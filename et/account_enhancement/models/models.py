@@ -694,6 +694,13 @@ class AccountMoveLineInherit(models.Model):
         return super().create(vals_list)
 
     def write(self, vals):
+        # PARA QUE DEJE LA IMPRESION DE LOS PDF DE FACTURA, AUNQUE EL USUARIO NO TENGA PERMISO DE EDICION SOBRE LA FACTURA,
+        # PERO QUE NO PERMITA OTRAS MODIFICACIONES SI EL PERIODO DE CORTE ESTA BLOQUEADO
+        full_reconcile_id = {'full_reconcile_id'}
+
+        if set(vals.keys()).issubset(full_reconcile_id):
+            return super().write(vals)
+
         _logger.warning(f"Intentando escribir en account.move.line con vals: {vals}")  
         for rec in self:
             if rec.period_cut_locked:
