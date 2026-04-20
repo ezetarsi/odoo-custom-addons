@@ -465,14 +465,13 @@ class WMSTask(models.Model):
         #validar la tarea que tenga date_done, task_line_ids.lot y invoicing_type para generar el remito
         if not self.date_done:
             raise UserError(_("La tarea debe tener una fecha de finalización para generar el remito."))
-        if not self.task_line_ids.filtered(lambda l: l.lot):
-            raise UserError(_("Todas las líneas de la tarea deben tener lote para generar el remito."))
+        #if not self.task_line_ids.filtered(lambda l: l.lot):
+        #    raise UserError(_("Todas las líneas de la tarea deben tener lote para generar el remito."))
         if not self.invoicing_type:
             raise UserError(_("La tarea debe tener un tipo de facturación para generar el remito."))
         if self.digip_state == 'received':
             self.send_remitido()
             
-
         return {
             'type': 'ir.actions.act_url',
             'url': f'/nremito/auto/{self.id}',
@@ -568,7 +567,7 @@ class WMSTask(models.Model):
                 c.drawString(col_bultos+1, y, f"{linea['bultos']:.2f}")
                 c.drawString(col_codigo, y, linea['code'])
                 c.drawString(col_producto, y, linea['description'])
-                c.drawString(col_lote +10, y, linea['lote'])
+                c.drawString(col_lote +10, y, linea['lote'] or '')
                 c.drawRightString(col_unidades + 35, y, f"{int(linea['unidades'])}")
                 y -= row_height
                 line_idx += 1
@@ -622,7 +621,7 @@ class WMSTask(models.Model):
             if qty > 0:
                 uxb = line.transfer_line_id.uxb
                 bultos = qty / uxb if uxb else 1
-                lote = line.lot
+                lote = line.lot or ''
                 product_code = line.product_id.default_code
                 product_description = f"{line.product_id.name}"
                 product_description = product_description[:55]
