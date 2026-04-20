@@ -514,6 +514,16 @@ class WMSTransferLine(models.Model):
         compute='_compute_category_producto_id',
         store=True
     )
+    
+    def name_get(self):
+        result = []
+        for rec in self:
+            product = rec.product_id.display_name or 'Sin producto'
+            qty = rec.qty_demand or 0
+            uxb = rec.uxb or 0
+            name = "%s | Demanda: %s | UxB: %s" % (product, qty, uxb)
+            result.append((rec.id, name))
+        return result    
 
     @api.depends('product_id', 'product_id.categ_id', 'product_id.categ_id.parent_id')
     def _compute_category_producto_id(self):
