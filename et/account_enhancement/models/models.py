@@ -694,6 +694,7 @@ class AccountMoveLineInherit(models.Model):
         return super().create(vals_list)
 
     def write(self, vals):
+        _logger.warning(f"Intentando escribir en account.move.line con vals: {vals}")  
         for rec in self:
             if rec.period_cut_locked:
                 raise ValidationError(_("No se pueden modificar líneas para un movimiento con 'Período de Corte Bloqueado' activo."))

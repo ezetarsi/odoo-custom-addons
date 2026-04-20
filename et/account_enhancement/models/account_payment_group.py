@@ -55,6 +55,7 @@ class AccountPaymentGroupInherit(models.Model):
         return super().create(vals_list)
 
     def write(self, vals):
+        _logger.warning(f"Intentando escribir en account.payment.group con vals: {vals}")
         for rec in self:
             period_cut_locked = vals.get('period_cut_locked', rec.period_cut_locked)
             if period_cut_locked:

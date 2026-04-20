@@ -46,6 +46,7 @@ class AccountPaymentInherit(models.Model):
         return res
 
     def write(self, vals):
+        _logger.warning(f"Intentando escribir en account.payment con vals: {vals}")
         if vals.get("period_cut_locked"):
             raise ValidationError(_("No se puede modificar manualmente 'period_cut_locked'."))
         for payment in self:
