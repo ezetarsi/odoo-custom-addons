@@ -694,10 +694,13 @@ class AccountMoveLineInherit(models.Model):
         return super().create(vals_list)
 
     def write(self, vals):
+        # QUE DEJE MODIFICAR SI NO TRAE NINGUNA KEYS
+        if not vals:
+            return super().write(vals)
+        
         # PARA QUE DEJE LA IMPRESION DE LOS PDF DE FACTURA, AUNQUE EL USUARIO NO TENGA PERMISO DE EDICION SOBRE LA FACTURA,
         # PERO QUE NO PERMITA OTRAS MODIFICACIONES SI EL PERIODO DE CORTE ESTA BLOQUEADO
         full_reconcile_id = {'full_reconcile_id'}
-
         if set(vals.keys()).issubset(full_reconcile_id):
             return super().write(vals)
 
