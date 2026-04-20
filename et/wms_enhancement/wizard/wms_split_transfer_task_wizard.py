@@ -123,7 +123,7 @@ class WmsSplitTransferTaskLineWizard(models.TransientModel):
 
     wms_transfer_line_id = fields.Many2one(
         "wms.transfer.line",
-        string="Línea de tarea original",
+        string="Línea origen",
         required=True
     )
 
