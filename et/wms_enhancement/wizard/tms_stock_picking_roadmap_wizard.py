@@ -17,7 +17,7 @@ class TmsStockPickingRoadmapWizard(models.TransientModel):
     roadmap_id = fields.Many2one("tms.roadmap", string="Hoja de Ruta (existente)")
     transport_id = fields.Many2one("tms.transport", string="Vehículo")
     empresa_id = fields.Many2one("delivery.carrier", string="Empresa")
-    industry_ids = fields.Many2many("res.partner.industry", string="Zonas", compute="_compute_industry_ids", store=True, tracking=True)
+    industry_ids = fields.Many2many("res.partner.industry", string="Zonas", compute="_compute_industry_ids", store=True)
     assistants = fields.Integer(string="Ayudantes", default=0)
 
     line_ids = fields.One2many(
@@ -136,7 +136,7 @@ class TmsStockPickingRoadmapLineWizard(models.TransientModel):
     type_roadmap = fields.Selection(string="Tipo", selection=[
         ("delivery", "Entrega"),
         ("pickup", "Retiro"),
-    ], required=True, default="delivery", tracking=True)
+    ], required=True, default="delivery")
     in_ruta = fields.Selection(string="Ind. Vuelta-Ruta", selection=[
         ('1', "1"),
         ('2', "2"),
@@ -144,7 +144,7 @@ class TmsStockPickingRoadmapLineWizard(models.TransientModel):
         ('4', "4"),
         ('5', "5"),
         ('6', "6"),
-    ], default='1', store=True, tracking=True)
+    ], default='1', store=True)
     
     
     @api.depends("tms_stock_picking_id")
