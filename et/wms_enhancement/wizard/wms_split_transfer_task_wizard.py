@@ -13,9 +13,9 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
         required=True
     )
 
-    selected_transfer_line_id = fields.Many2one(
+    selected_transfer_line_ids = fields.Many2many(
         "wms.transfer.line",
-        string="Agregar línea",
+        string="Líneas a dividir",
     )
 
     wms_slip_line_ids = fields.One2many(
