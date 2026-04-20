@@ -100,6 +100,8 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
             })
 
         task_id.calculate_bultos_demand()
+        #ejecutar la accion de wms.transfer
+        self.wms_transfer_id.action_update_wms_transfer_lines()
 
         return {
             'name': _('Tarea de Transferencia Dividida'),
