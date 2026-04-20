@@ -3,7 +3,7 @@ from odoo import models, fields, api, _
 from odoo.exceptions import UserError
 
 
-class WmsSplitTransferTaskWizard(models.Model):
+class WmsSplitTransferTaskWizard(models.TransientModel):
     _name = "wms.split.transfer.task.wizard"
     _description = "Wizard para dividir tareas de transferencia en el módulo WMS Enhancement"
 
