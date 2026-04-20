@@ -13,9 +13,9 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
         required=True
     )
 
-    selected_transfer_line_ids = fields.Many2many(
+    selected_transfer_line_id = fields.Many2one(
         "wms.transfer.line",
-        string="Líneas a dividir",
+        string="Agregar línea",
     )
 
     wms_slip_line_ids = fields.One2many(
@@ -26,25 +26,27 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
 
     @api.onchange('wms_transfer_id')
     def _onchange_wms_transfer_id(self):
-        self.selected_transfer_line_ids = [(5, 0, 0)]
+        self.selected_transfer_line_id = False
         self.wms_slip_line_ids = [(5, 0, 0)]
 
-    @api.onchange('selected_transfer_line_ids')
-    def _onchange_selected_transfer_line_ids(self):
+    @api.onchange('selected_transfer_line_id')
+    def _onchange_selected_transfer_line_id(self):
         for wizard in self:
-            qty_map = {
-                line.wms_transfer_line_id.id: line.qty_slip
-                for line in wizard.wms_slip_line_ids
-                if line.wms_transfer_line_id
-            }
+            if not wizard.selected_transfer_line_id:
+                continue
 
-            wizard.wms_slip_line_ids = [(5, 0, 0)] + [
-                (0, 0, {
-                    'wms_transfer_line_id': transfer_line.id,
-                    'qty_slip': qty_map.get(transfer_line.id, 0),
-                })
-                for transfer_line in wizard.selected_transfer_line_ids
-            ]
+            # no repetir la misma línea
+            exists = wizard.wms_slip_line_ids.filtered(
+                lambda l: l.wms_transfer_line_id.id == wizard.selected_transfer_line_id.id
+            )
+            if not exists:
+                wizard.wms_slip_line_ids = [(0, 0, {
+                    'wms_transfer_line_id': wizard.selected_transfer_line_id.id,
+                    'qty_slip': 0,
+                })]
+
+            # limpiar selector para permitir agregar otra
+            wizard.selected_transfer_line_id = False
 
     def action_slip_dividir(self):
         self.ensure_one()
@@ -90,6 +92,7 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
             'view_mode': 'form',
             'res_id': task_id.id,
         }
+
 
 class WmsSplitTransferTaskLineWizard(models.TransientModel):
     _name = "wms.split.transfer.task.line.wizard"
