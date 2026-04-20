@@ -733,6 +733,13 @@ class AccountMoveLineInherit(models.Model):
                     name = f'Descuento comercial x%'
                 self.name = name
 
+    @api.onchange('product_id')
+    def _onchange_delete_taxs(self):
+        for record in self:
+            if record.product_id:
+                if record.product_id.id == 35269:
+                    record.tax_ids = False
+
     @api.onchange('debit2')
     def onchange_debit2(self):
         for record in self:
