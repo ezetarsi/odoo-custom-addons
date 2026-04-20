@@ -56,8 +56,9 @@ class WmsSplitTransferTaskLineWizard(models.TransientModel):
     _name = "wms.split.transfer.task.line.wizard"
     _description = "Líneas del wizard para dividir tareas de transferencia"
 
+    
     wizard_id = fields.Many2one("wms.split.transfer.task.wizard", string="Wizard", required=True, ondelete="cascade")
-    wms_transfer_line_id = fields.Many2one("wms.transfer.line", string="Línea de tarea original")
+    wms_transfer_line_id = fields.Many2one("wms.transfer.line", domain="[('transfer_id', '=', wizard_id.wms_transfer_id)]", string="Línea de tarea original")
     product_id = fields.Many2one("product.product", string="Producto", related="wms_transfer_line_id.product_id", store=True)
     qty_demand = fields.Integer(string="Demanda Inicial", related="wms_transfer_line_id.qty_demand", store=True)
     uxb = fields.Integer(string="UxB Original", related="wms_transfer_line_id.uxb", store=True)
