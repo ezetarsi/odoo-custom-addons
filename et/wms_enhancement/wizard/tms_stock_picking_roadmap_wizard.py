@@ -21,7 +21,7 @@ class TmsStockPickingRoadmapWizard(models.TransientModel):
     assistants = fields.Integer(string="Ayudantes", default=0)
 
     line_ids = fields.One2many(
-        "tms.stock.picking.roadmap.line.wizard",
+        "tms.stock.picking.roadmap.wizard.line",
         "wizard_id",
         string="Líneas a crear",
     )
@@ -121,8 +121,8 @@ class TmsStockPickingRoadmapWizard(models.TransientModel):
         }
 
 
-class TmsStockPickingRoadmapLineWizard(models.TransientModel):
-    _name = "tms.stock.picking.roadmap.line.wizard"
+class TmsStockPickingRoadmapWizardLine(models.TransientModel):
+    _name = "tms.stock.picking.roadmap.wizard.line"
     _description = "Preview líneas HDR (wizard)"
 
     wizard_id = fields.Many2one("tms.stock.picking.roadmap.wizard", required=True, ondelete="cascade")
