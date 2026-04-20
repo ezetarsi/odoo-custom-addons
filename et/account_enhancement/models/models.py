@@ -738,7 +738,7 @@ class AccountMoveLineInherit(models.Model):
         for record in self:
             if record.product_id:
                 if record.product_id.id == 35269:
-                    record.tax_ids = False
+                    record.tax_ids = [(5, 0, 0)]
 
     @api.onchange('debit2')
     def onchange_debit2(self):
