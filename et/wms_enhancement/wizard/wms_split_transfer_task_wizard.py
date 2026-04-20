@@ -40,8 +40,7 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
                 'transfer_line_id': line.wms_task_line_id.transfer_line_id.id,
                 'sale_line_id': line.wms_task_line_id.sale_line_id.id,
                 'product_id': line.wms_task_line_id.product_id.id,
-                'quantity': line.qty_slip,
-                'lot': line.wms_task_line_id.lot_name,
+                'quantity': line.qty_slip
             })
         task_id.calculate_bultos_demand()
         
@@ -58,11 +57,11 @@ class WmsSplitTransferTaskLineWizard(models.TransientModel):
     _description = "Líneas del wizard para dividir tareas de transferencia"
 
     wizard_id = fields.Many2one("wms.split.transfer.task.wizard", string="Wizard")
-    wms_task_line_id = fields.Many2one("wms.task.line", string="Línea de tarea original")
-    product_id = fields.Many2one("product.product", string="Producto", related="wms_task_line_id.product_id", store=True)
-    qty_demand = fields.Integer(string="Demanda Inicial", related="wms_task_line_id.qty_demand", store=True)
-    uxb = fields.Integer(string="UxB Original", related="wms_task_line_id.uxb", store=True)
-    bultos = fields.Float(string="Bultos", related="wms_task_line_id.bultos", store=True)
+    wms_transfer_line_id = fields.Many2one("wms.transfer.line", string="Línea de tarea original")
+    product_id = fields.Many2one("product.product", string="Producto", related="wms_transfer_line_id.product_id", store=True)
+    qty_demand = fields.Integer(string="Demanda Inicial", related="wms_transfer_line_id.qty_demand", store=True)
+    uxb = fields.Integer(string="UxB Original", related="wms_transfer_line_id.uxb", store=True)
+    bultos = fields.Float(string="Bultos", related="wms_transfer_line_id.bultos", store=True)
     #MODIFICAR LAS CANTIDADES PARA LA NUEVA TAREA
     qty_slip = fields.Integer(string="Disponible para lanzar la tarea")
     
