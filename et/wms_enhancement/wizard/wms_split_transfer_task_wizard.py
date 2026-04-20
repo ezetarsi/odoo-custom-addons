@@ -9,16 +9,16 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
 
 
     wms_transfer_id = fields.Many2one("wms.transfer", string="Tarea de Transferencia a dividir", required=True) 
-    wms_transfer_line_ids = fields.One2many("wms.split.transfer.task.line.wizard", "wizard_id", string="Líneas de la tarea")
+    wms_slip_line_ids = fields.One2many("wms.split.transfer.task.line.wizard", "wizard_id", string="Líneas de la tarea")
 
     def action_slip_dividir(self):
         self.ensure_one()
         # Validar que se haya seleccionado una tarea
         if not self.wms_transfer_id:
             raise UserError(_("Debe seleccionar una tarea de transferencia para dividir."))
-        if not self.wms_transfer_line_ids:
+        if not self.wms_slip_line_ids:
             raise UserError(_("La tarea seleccionada no tiene líneas para dividir."))
-        if any(line.qty_slip <= 0 for line in self.wms_transfer_line_ids):
+        if any(line.qty_slip <= 0 for line in self.wms_slip_line_ids):
             raise UserError(_("Todas las líneas deben tener una cantidad mayor a cero para dividir la tarea."))
         #Crear la nueva tarea con las líneas seleccionadas
         vals = {
@@ -34,12 +34,12 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
         task_id = self.env['wms.task'].create(vals)
         
         #Crear las líneas de la nueva tarea basadas en las líneas del wizard
-        for line in self.wms_transfer_line_ids:
+        for line in self.wms_slip_line_ids:
             self.env['wms.task.line'].create({
                 'task_id': task_id.id,
-                'transfer_line_id': line.wms_task_line_id.transfer_line_id.id,
-                'sale_line_id': line.wms_task_line_id.sale_line_id.id,
-                'product_id': line.wms_task_line_id.product_id.id,
+                'transfer_line_id': line.wms_transfer_line_id.transfer_line_id.id,
+                'sale_line_id': line.wms_transfer_line_id.sale_line_id.id,
+                'product_id': line.wms_transfer_line_id.product_id.id,
                 'quantity': line.qty_slip
             })
         task_id.calculate_bultos_demand()
