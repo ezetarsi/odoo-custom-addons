@@ -3,7 +3,7 @@ from odoo import models, fields, api, _
 from odoo.exceptions import UserError
 
 
-class WmsSplitTransferTaskWizard(models.TransientModel):
+class WmsSplitTransferTaskWizard(models.Model):
     _name = "wms.split.transfer.task.wizard"
     _description = "Wizard para dividir tareas de transferencia en el módulo WMS Enhancement"
 
@@ -56,7 +56,7 @@ class WmsSplitTransferTaskLineWizard(models.TransientModel):
     _name = "wms.split.transfer.task.line.wizard"
     _description = "Líneas del wizard para dividir tareas de transferencia"
 
-    wizard_id = fields.Many2one("wms.split.transfer.task.wizard", string="Wizard")
+
     wms_transfer_line_id = fields.Many2one("wms.transfer.line", string="Línea de tarea original")
     product_id = fields.Many2one("product.product", string="Producto", related="wms_transfer_line_id.product_id", store=True)
     qty_demand = fields.Integer(string="Demanda Inicial", related="wms_transfer_line_id.qty_demand", store=True)
