@@ -26,27 +26,34 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
 
     @api.onchange('wms_transfer_id')
     def _onchange_wms_transfer_id(self):
-        self.selected_transfer_line_id = False
+        self.selected_transfer_line_ids = [(5, 0, 0)]
         self.wms_slip_line_ids = [(5, 0, 0)]
 
-    @api.onchange('selected_transfer_line_id')
-    def _onchange_selected_transfer_line_id(self):
+    @api.onchange('selected_transfer_line_ids')
+    def _onchange_selected_transfer_line_ids(self):
         for wizard in self:
-            if not wizard.selected_transfer_line_id:
-                continue
+            selected_ids = wizard.selected_transfer_line_ids.ids
 
-            # no repetir la misma línea
-            exists = wizard.wms_slip_line_ids.filtered(
-                lambda l: l.wms_transfer_line_id.id == wizard.selected_transfer_line_id.id
-            )
-            if not exists:
-                wizard.wms_slip_line_ids = [(0, 0, {
-                    'wms_transfer_line_id': wizard.selected_transfer_line_id.id,
-                    'qty_slip': 0,
-                })]
+            # borrar líneas no seleccionadas
+            new_lines = []
+            existing_map = {
+                line.wms_transfer_line_id.id: line
+                for line in wizard.wms_slip_line_ids
+                if line.wms_transfer_line_id
+            }
 
-            # limpiar selector para permitir agregar otra
-            wizard.selected_transfer_line_id = False
+            for transfer_line in wizard.selected_transfer_line_ids:
+                if transfer_line.id in existing_map:
+                    # mantener la línea existente para no perder qty_slip cargado
+                    new_lines.append((1, existing_map[transfer_line.id].id, {}))
+                else:
+                    # crear nueva línea del wizard
+                    new_lines.append((0, 0, {
+                        'wms_transfer_line_id': transfer_line.id,
+                        'qty_slip': 0,
+                    }))
+
+            wizard.wms_slip_line_ids = [(5, 0, 0)] + new_lines
 
     def action_slip_dividir(self):
         self.ensure_one()
@@ -54,13 +61,22 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
         if not self.wms_transfer_id:
             raise UserError(_("Debe seleccionar una tarea de transferencia para dividir."))
 
-        valid_lines = self.wms_slip_line_ids.filtered(lambda l: l.wms_transfer_line_id)
-
-        if not valid_lines:
+        if not self.wms_slip_line_ids:
             raise UserError(_("Debe seleccionar al menos una línea para dividir."))
 
-        if any(line.qty_slip <= 0 for line in valid_lines):
-            raise UserError(_("Todas las líneas seleccionadas deben tener una cantidad mayor a cero para dividir la tarea."))
+        for line in self.wms_slip_line_ids:
+            if not line.wms_transfer_line_id:
+                raise UserError(_("Debe seleccionar una línea válida."))
+
+            if line.qty_slip <= 0:
+                raise UserError(_(
+                    "Debe ingresar una cantidad mayor a cero para el producto %s."
+                ) % line.product_id.display_name)
+
+            if line.qty_slip > line.qty_demand:
+                raise UserError(_(
+                    "La cantidad a dividir no puede ser mayor que la demanda inicial para el producto %s."
+                ) % line.product_id.display_name)
 
         vals = {
             'transfer_id': self.wms_transfer_id.id,
@@ -74,10 +90,10 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
         }
         task_id = self.env['wms.task'].create(vals)
 
-        for line in valid_lines:
+        for line in self.wms_slip_line_ids:
             self.env['wms.task.line'].create({
                 'task_id': task_id.id,
-                'transfer_line_id': line.wms_transfer_line_id.id,
+                'transfer_line_id': line.wms_transfer_line_id.transfer_line_id.id,
                 'sale_line_id': line.wms_transfer_line_id.sale_line_id.id,
                 'product_id': line.wms_transfer_line_id.product_id.id,
                 'quantity': line.qty_slip,
@@ -101,12 +117,14 @@ class WmsSplitTransferTaskLineWizard(models.TransientModel):
     wizard_id = fields.Many2one(
         "wms.split.transfer.task.wizard",
         string="Wizard",
+        required=True,
         ondelete="cascade"
     )
 
     wms_transfer_line_id = fields.Many2one(
         "wms.transfer.line",
         string="Línea de tarea original",
+        required=True
     )
 
     product_id = fields.Many2one(
@@ -136,5 +154,4 @@ class WmsSplitTransferTaskLineWizard(models.TransientModel):
 
     qty_slip = fields.Integer(
         string="Demanda a dividir",
-        required=True
     )
