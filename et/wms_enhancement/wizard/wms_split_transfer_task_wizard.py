@@ -93,7 +93,7 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
         for line in self.wms_slip_line_ids:
             self.env['wms.task.line'].create({
                 'task_id': task_id.id,
-                'transfer_line_id': line.wms_transfer_line_id.transfer_line_id.id,
+                'transfer_line_id': line.wms_transfer_line_id.id,
                 'sale_line_id': line.wms_transfer_line_id.sale_line_id.id,
                 'product_id': line.wms_transfer_line_id.product_id.id,
                 'quantity': line.qty_slip,
