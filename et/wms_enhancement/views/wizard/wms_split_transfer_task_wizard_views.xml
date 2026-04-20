@@ -14,9 +14,9 @@
                             <tree editable="bottom">
                                 <field name="wms_task_line_id" readonly="1"/>
                                 <field name="product_id" readonly="1"/>
-                                <field name="bultos_origin" readonly="1"/>
-                                <field name="uxb_origin" readonly="1"/>
-                                <field name="qty_demand_origin" readonly="1"/>
+                                <field name="bultos" readonly="1"/>
+                                <field name="uxb" readonly="1"/>
+                                <field name="qty_demand" readonly="1"/>
                                 <field name="qty_slip"/>
                             </tree>
                         </field>

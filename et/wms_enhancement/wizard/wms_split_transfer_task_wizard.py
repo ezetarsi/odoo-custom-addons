@@ -60,9 +60,9 @@ class WmsSplitTransferTaskLineWizard(models.TransientModel):
     wizard_id = fields.Many2one("wms.split.transfer.task.wizard", string="Wizard")
     wms_task_line_id = fields.Many2one("wms.task.line", string="Línea de tarea original")
     product_id = fields.Many2one("product.product", string="Producto", related="wms_task_line_id.product_id", store=True)
-    qty_demand_origin = fields.Integer(string="Demanda Inicial", related="wms_task_line_id.qty_demand", store=True)
-    uxb_origin = fields.Integer(string="UxB Original", related="wms_task_line_id.uxb", store=True)
-    bultos_origin = fields.Float(string="Bultos", related="wms_task_line_id.bultos", store=True)
+    qty_demand = fields.Integer(string="Demanda Inicial", related="wms_task_line_id.qty_demand", store=True)
+    uxb = fields.Integer(string="UxB Original", related="wms_task_line_id.uxb", store=True)
+    bultos = fields.Float(string="Bultos", related="wms_task_line_id.bultos", store=True)
     #MODIFICAR LAS CANTIDADES PARA LA NUEVA TAREA
     qty_slip = fields.Integer(string="Disponible para lanzar la tarea")
     
