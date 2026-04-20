@@ -464,6 +464,20 @@ class WMSTransfer(models.Model):
             #cancelamos las tareas asociadas que no fueron enviadas a DIGIP
             record.task_ids.filtered(lambda t: t.digip_state == 'no').write({'state': 'cancel'})
             record.state = 'cancel'
+            
+    def action_open_split_transfer_task_wizard(self):
+        self.ensure_one()
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Dividir Tarea de Transferencia'),
+            'res_model': 'wms.split.transfer.task.wizard',
+            'view_mode': 'form',
+            'target': 'new',
+            'context': {
+                'default_wms_transfer_id': self.id,
+            }
+        }
+
 
 class WMSTransferLine(models.Model):
     _name = 'wms.transfer.line'
