@@ -1,3 +1,4 @@
 # -*- coding: utf-8 -*-
 
 from . import tms_stock_picking_roadmap_wizard, excel, import_container_excel_task_wizard, tms_roadmap_report_wizard, report_wms_task_factura_wizard
+from . import wms_split_transfer_task_wizard

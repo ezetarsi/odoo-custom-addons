@@ -1072,6 +1072,15 @@ class WMSTask(models.Model):
         for record in self:
             for line in record.task_line_ids:
                 line.get_lote_name()
+                
+    #ACTION PARA CANCELAR LA TAREA
+    def action_cancel_task(self):
+        for record in self:
+            # PRIMERO QUITAMOS LAS LINEAS DE STOCK_MOVE_ERP PARA QUE NO QUEDEN MOVIMIENTOS DE STOCK PENDIENTES CON REFERENCIA A ESTA TAREA
+            record.write({'state': 'cancel'})
+            #cancelar el ruteo de inventario asociado
+            if record.tms_stock_picking_id:
+                record.tms_stock_picking_id.write({'estado_despacho': 'void'})
 
 class WMSTaskLine(models.Model):
     _name = 'wms.task.line'
