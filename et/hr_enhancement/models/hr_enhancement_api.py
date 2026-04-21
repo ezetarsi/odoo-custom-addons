@@ -2,7 +2,8 @@ from odoo import http, api, SUPERUSER_ID, models, re
 from odoo.http import request
 from odoo.exceptions import ValidationError
 from datetime import datetime, timedelta, time
-import pytz, math, odoo
+import pytz, math, odoo, logging
+_logger = logging.getLogger(__name__)
 
 
 def _float_to_time(f):
@@ -32,16 +33,10 @@ class HrEnhancementApi(models.AbstractModel):
     _description = 'API hr_enhancement sin http.route'
 
 
-    def _create_temp_attendance_record(self, employee_id, check_date, notes):
-        self.env['hr.temp.attendance'].sudo().create({
-            'employee_id': employee_id,
-            'check_date': check_date,
-            'notes': notes,
-        })
-
     @api.model
     def attendance_webhook(self, data):
         # Para ver lo que llega siempre
+        _logger.info("Received attendance webhook data: %s", data)
         reg = odoo.registry('one')
         env = self.env
         with reg.cursor() as cr:
@@ -72,7 +67,6 @@ class HrEnhancementApi(models.AbstractModel):
                 p_day_start_limit_inicio_marcado = _float_to_time(float(hr_enhancement.get_param('hr_enhancement.hour_start_day_check_employee')) + 3)
 
                 day = check_utc.date()
-                dow = day.weekday()
                 start_limit_day = datetime.combine(day, p_day_start_limit)
                 end_limit_day   = datetime.combine(day, p_day_end_limit)
                 start_limit_night = datetime.combine(day, p_night_start_limit)
@@ -83,6 +77,10 @@ class HrEnhancementApi(models.AbstractModel):
                 employee = hr_employee.search([('id_lector', '=', employee_dni), ('state', '!=', 'inactive')], limit=1)
                 message = f'ingreso: {check_utc.strftime("%Y-%m-%d %H:%M:%S")}--'
                 dni, type_shift = _parse_shift_from_dni(employee_dni)
+                day_start= datetime.combine(check_utc.date(), time.min)
+                day_end = datetime.combine(check_utc.date(), time.max)
+                content = {'success': True, 'message': message, 'received': data}
+                type_income = 'P'  # Por defecto, marcado normal
                 if open_method == 'FACE_RECOGNITION':
                     if not employee:
                         employee = hr_employee.create({
@@ -94,8 +92,9 @@ class HrEnhancementApi(models.AbstractModel):
                             'work_schedule_id': env['hr.work.schedule'].search([('type', '=', 'employee'), ('state', '=', 'active')], limit=1).id,
                         })
                         if check_utc > start_limit_day_inicio_marcado_employee:
-                            self._create_temp_attendance_record(employee.id, check_utc, 'Intento marcar Entrada fuera del rango diurno (%s-%s)' % (start_limit_day.strftime("%H:%M"), end_limit_day.strftime("%H:%M")))
-                            self.action_create_asistencia(hr_attendance, employee, check_utc, checkin_origin='reader_face', type_income='PT')
+                            type_income = 'PT'
+                            self._create_temp_attendance_record(employee.id, check_utc, 'Crear Empleado asignado (%s-%s)' % (start_limit_day.strftime("%H:%M"), end_limit_day.strftime("%H:%M")))
+                            self.action_create_asistencia(hr_attendance, employee, check_utc, checkin_origin='reader_face', type_income=type_income)
                             message += '--asistencia fuera del rango diurno de inicio de marcado, pero se registró como PT'
                         else:
                             open_att = self.action_create_asistencia(hr_attendance, employee, check_utc, checkin_origin='reader_face')
@@ -141,156 +140,170 @@ class HrEnhancementApi(models.AbstractModel):
                             'type_shift': type_shift,
                             'state': 'active',
                         })
-                        if employee.type_shift == 'day':
-                            if dow in [0,1,2,3,4]:  # Lunes a Viernes
-                                if check_utc > start_limit_day:
-                                    # lo registro en el hr temp attendance
-                                    self._create_temp_attendance_record(employee.id, check_utc, 'Intento marcar Entrada fuera del rango diurno (%s-%s)' % (start_limit_day.strftime("%H:%M"), end_limit_day.strftime("%H:%M")))
-                                    message += f'--asistencia fuera de rango diurno ({start_limit_day.strftime("%H:%M")}-{end_limit_day.strftime("%H:%M")})'
-                                    return {'success': False, 'error': message, 'received': data}
-                            elif dow == 5:  # Sábado
-                                start_limit_day = start_limit_day + timedelta(hours=1)
-                                if check_utc > end_limit_day:
-                                    # lo registro en el hr temp attendance
-                                    self._create_temp_attendance_record(employee.id, check_utc, 'Intento marcar Entrada fuera del rango diurno (%s-%s)' % (start_limit_day.strftime("%H:%M"), end_limit_day.strftime("%H:%M")))
-                                    message += f'--asistencia fuera de rango diurno ({start_limit_day.strftime("%H:%M")}-{end_limit_day.strftime("%H:%M")})'
-                                    return {'success': False, 'error': message, 'received': data}
-                            open_att = hr_attendance.create({
-                                'employee_id': employee.id,
-                                'check_in': check_utc,
-                                'create_lector': True,
-                            })
-                            message += f'--asistencia abierta: {open_att.id}, {open_att.employee_id.name}'
-                        elif employee.type_shift == 'night':
-                            if check_utc > start_limit_night:
-                                # lo registro en el hr temp attendance
-                                self._create_temp_attendance_record(employee.id, check_utc, 'Intento marcar Entrada fuera del rango nocturno (%s-%s)' % (start_limit_night.strftime("%H:%M"), end_limit_night.strftime("%H:%M")))
-                                message += f'--asistencia fuera de rango nocturno ({start_limit_night.strftime("%H:%M")}-{end_limit_night.strftime("%H:%M")})'
-                                return {'success': False, 'error': message, 'received': data}
-                            open_att = hr_attendance.create({
-                                'employee_id': employee.id,
-                                'check_in': check_utc,
-                                'create_lector': True,
-                            })
-                            message += f'--asistencia abierta: {open_att.id}, {open_att.employee_id.name}'
+                        # lo registro en el hr temp attendance
+                        self._create_temp_attendance_record(employee.id, check_utc, 'Primera asistencia de creacion (%s-%s)' % (start_limit_day.strftime("%H:%M"), end_limit_day.strftime("%H:%M")))
+                        content = {'success': True, 'message': f'Empleado creado: {employee.name} ({employee.id})', 'received': data}
                     else:
-                        if employee.employee_type == 'eventual':
-                            # Limites del día (para agrupar por día local)
-                            open_att = hr_attendance.search([
-                                ('employee_id', '=', employee.id),
-                                ('check_out', '=', False),
-                                ('blocked', '=', False)], limit=1, order='check_in desc')
-                            if employee.type_shift == 'day':
-                                if open_att:
-                                    if open_att.check_in.date() == check_utc.date():
-                                        min_minutes = 60
-                                        delta_minutes = (check_utc - open_att.check_in).total_seconds() / 60.0
-                                        if delta_minutes < min_minutes:
-                                            self._create_temp_attendance_record(employee.id, check_utc, 'Intento marcar la salida antes de %d minutos de la entrada (%s)' % (min_minutes, open_att.check_in.strftime("%Y-%m-%d %H:%M")))    
-                                            message += f'--la salida debe ser al menos {min_minutes} minutos después de la entrada ({open_att.check_in.strftime("%Y-%m-%d %H:%M")})'
-                                            return {'success': False, 'error': message, 'received': data}
-                                        if dow == 5:  # Sábado
-                                            end_limit_day = end_limit_day - timedelta(hours=2)
-                                            if check_utc > end_limit_day:
-                                                self._create_temp_attendance_record(employee.id, check_utc, 'Intento marcar la salida fuera del rango diurno (%s-%s)' % (start_limit_day.strftime("%H:%M"), end_limit_day.strftime("%H:%M")))
-                                                message += f'--asistencia fuera del limite de salida diurno ({end_limit_day.strftime("%H:%M")})'
-                                                return {'success': False, 'error': message, 'received': data}
-                                        if dow in [0,1,2,3,4]:  # Lunes a Viernes
-                                            if check_utc > end_limit_day:
-                                                self._create_temp_attendance_record(employee.id, check_utc, 'Intento marcar la salida fuera del rango diurno (%s-%s)' % (start_limit_day.strftime("%H:%M"), end_limit_day.strftime("%H:%M")))
-                                                message += f'--asistencia fuera del limite de salida diurno ({end_limit_day.strftime("%H:%M")})'
-                                                return {'success': False, 'error': message, 'received': data}
-                                        # Cerrar asistencia abierta
-                                        open_att.write({'check_out': check_utc})
-                                        message += f' (asistencia cerrada: {open_att.id}, {employee.name})'
-                                    else:
-                                        #bloquear la asistencia abierta anterior
-                                        justification_text = ''
-                                        if open_att.justification:
-                                            justification_text = open_att.justification + ' | '
-                                        open_att.write({'blocked': True, 'check_out': open_att.check_in.replace(hour=20, minute=0, second=0, microsecond=0), 'justification': justification_text + 'Bloqueo automático por nuevo ingreso desde lector huella y cierre a las 17:00 hrs.'}) 
-                                        if dow in [0,1,2,3,4]:  # Lunes a Viernes
-                                            if check_utc > start_limit_day:
-                                                self._create_temp_attendance_record(employee.id, check_utc, 'Intento marcar la salida fuera del rango diurno (%s-%s)' % (start_limit_day.strftime("%H:%M"), end_limit_day.strftime("%H:%M")))
-                                                message += f'--asistencia fuera del limite de ingreso diurno ({start_limit_day.strftime("%H:%M")})'
-                                                return {'success': False, 'error': message, 'received': data}
-                                        elif dow == 5:  # Sábado
-                                            start_limit_day = start_limit_day + timedelta(hours=1)
-                                            if check_utc > start_limit_day:
-                                                self._create_temp_attendance_record(employee.id, check_utc, 'Intento marcar la salida fuera del rango diurno (%s-%s)' % (start_limit_day.strftime("%H:%M"), end_limit_day.strftime("%H:%M")))
-                                                message += f'--asistencia fuera del limite de salida diurno ({end_limit_day.strftime("%H:%M")})'
-                                                return {'success': False, 'error': message, 'received': data}
-                                        # Crear asistencia abierta
-                                        open_att = hr_attendance.create({
-                                            'employee_id': employee.id,
-                                            'check_in': check_utc,
-                                            'create_lector': True,
-                                        })
-                                        message += f' (asistencia abierta: {open_att.id}, {open_att.employee_id.name})'
-                                else:
-                                    if dow in [0,1,2,3,4]:  # Lunes a Viernes
-                                        if check_utc > start_limit_day:
-                                            self._create_temp_attendance_record(employee.id, check_utc, 'Intento marcar la salida fuera del rango diurno (%s-%s)' % (start_limit_day.strftime("%H:%M"), end_limit_day.strftime("%H:%M")))
-                                            message += f'--asistencia fuera del limite de ingreso diurno ({start_limit_day.strftime("%H:%M")})'
-                                            return {'success': False, 'error': message, 'received': data}
-                                    elif dow == 5:  # Sábado
-                                        start_limit_day = start_limit_day + timedelta(hours=1)
-                                        if check_utc > start_limit_day:
-                                            self._create_temp_attendance_record(employee.id, check_utc, 'Intento marcar la salida fuera del rango diurno (%s-%s)' % (start_limit_day.strftime("%H:%M"), end_limit_day.strftime("%H:%M")))
-                                            message += f'--asistencia fuera del limite de salida diurno ({end_limit_day.strftime("%H:%M")})'
-                                            return {'success': False, 'error': message, 'received': data}
-                                    open_att = hr_attendance.create({
-                                        'employee_id': employee.id,
-                                        'check_in': check_utc,
-                                        'create_lector': True,
-                                    })
-                                    message += f' (asistencia abierta: {open_att.id}, {open_att.employee_id.name})'
-                            elif employee.type_shift == 'night':
-                                if open_att:
-                                    # Validar el rango de la salida nocturna
-                                    min_minutes = 60
-                                    delta_minutes = (check_utc - open_att.check_in).total_seconds() / 60.0
-                                    if delta_minutes < min_minutes:
-                                        message += f'--la salida debe ser al menos {min_minutes} minutos después de la entrada ({open_att.check_in.strftime("%Y-%m-%d %H:%M")})'
-                                        return {'success': False, 'error': message, 'received': data}
-                                    delta_days = (check_utc.date() - open_att.check_in.date()).days
-                                    if delta_days == 1:
-                                        open_att.write({'check_out': check_utc})
-                                        message += f' (asistencia nocturna cerrada: {open_att.id})'
-                                    else:
-                                        justification_text = ''
-                                        if open_att.justification:
-                                            justification_text = open_att.justification + ' | '
-                                        open_att.write({'blocked': True, 'check_out': open_att.check_in.replace(hour=9, minute=0, second=0, microsecond=0) + timedelta(days=1), 'justification': justification_text + 'Bloqueo automático por nuevo ingreso desde lector huella y cierre a las 06:00 hrs.'})
-                                        # Crear asistencia abierta
-                                        if check_utc > start_limit_night:
-                                            self._create_temp_attendance_record(employee.id, check_utc, 'Intento marcar la salida fuera del rango nocturno (%s-%s)' % (start_limit_night.strftime("%H:%M"), end_limit_night.strftime("%H:%M"))) 
-                                            message += f'--asistencia fuera de rango nocturno ({start_limit_night.strftime("%H:%M")}-{end_limit_night.strftime("%H:%M")})'
-                                            return {'success': False, 'error': message, 'received': data}
-                                        open_att = hr_attendance.create({
-                                            'employee_id': employee.id,
-                                            'check_in': check_utc,
-                                            'create_lector': True,
-                                        })
-                                        message += f' (asistencia nocturna abierta: {open_att.id}, {open_att.employee_id.name})'
-                                else:
-                                    if check_utc > start_limit_night:
-                                        self._create_temp_attendance_record(employee.id, check_utc, 'Intento marcar la salida fuera del rango nocturno (%s-%s)' % (start_limit_night.strftime("%H:%M"), end_limit_night.strftime("%H:%M"))) 
-                                        message += f'--asistencia fuera de rango nocturno ({start_limit_night.strftime("%H:%M")}-{end_limit_night.strftime("%H:%M")})'
-                                        return {'success': False, 'error': message, 'received': data}
-                                    open_att = hr_attendance.create({
-                                        'employee_id': employee.id,
-                                        'check_in': check_utc,
-                                        'create_lector': True,
-                                    })
-                                    message += f'--asistencia nocturna abierta: {open_att.id}, {open_att.employee_id.name}'
-                return {'success': True, 'message': message, 'status_code': 200, 'received': data}
+                        if employee.type_shift == 'day':
+                            content = self._process_day_shift_attendance(employee, check_utc, data, start_limit_day)
+                        elif employee.type_shift == 'night':
+                            content = self._process_night_shift_attendance(employee, check_utc, data, start_limit_night, end_limit_night)
+
+                return content
             except ValidationError as ve:
                 return {'success': False, 'error': str(ve), 'error_class': ve.__class__.__name__, 'received': data, 'status_code': 400}
             except Exception as e:
                 # rollback explícito por si quedó algo a medio camino
                 env.cr.rollback()
                 return {'success': False, 'error': str(e), 'received': data, 'status_code': 500}
+
+    def _process_day_shift_attendance(self, employee, check_utc, data, start_limit_day):
+        hr_attendance = self.env['hr.attendance'].sudo()
+        day_start = datetime.combine(check_utc.date(), time.min)
+        day_end = datetime.combine(check_utc.date(), time.max)
+        dow = check_utc.weekday()
+        success = True
+        open_att = hr_attendance.search([
+            ('employee_id', '=', employee.id),
+            ('check_in', '>=', day_start),
+            ('check_in', '<=', day_end),
+            ('blocked', '=', False),
+        ], limit=1, order='check_in desc')
+        message = f'ingreso: {check_utc.strftime("%Y-%m-%d %H:%M:%S")}--'
+
+        if open_att:
+            min_minutes = 60
+            delta_minutes = (check_utc - open_att.check_in).total_seconds() / 60.0
+            if delta_minutes < min_minutes:
+                self._create_temp_attendance_record(employee.id, check_utc, 'Intento marcar la salida antes de %d minutos de la entrada (%s)' % (min_minutes, open_att.check_in.strftime("%Y-%m-%d %H:%M")))    
+                message += f'--la salida debe ser al menos {min_minutes} minutos después de la entrada ({open_att.check_in.strftime("%Y-%m-%d %H:%M")})'
+                return {'success': False, 'error': message, 'received': data}
+            open_att.write({'check_out': check_utc, 'checkout_origin': 'reader_finger', 'auto_checkout': True})
+            message = f' (asistencia cerrada: {open_att.id})'
+        else:
+            if dow in [0,1,2,3,4]:  # Lunes a Viernes
+                if check_utc > start_limit_day:
+                    self._create_temp_attendance_record(employee.id, check_utc, 'Intento marcar la entrada fuera del rango diurno (%s)' % (start_limit_day.strftime("%H:%M")))
+                    type_income = 'PT'
+            elif dow == 5:  # Sábado
+                start_limit_day = start_limit_day + timedelta(hours=1)
+                if check_utc > start_limit_day:
+                    self._create_temp_attendance_record(employee.id, check_utc, 'Intento marcar la entrada fuera del rango diurno (%s)' % (start_limit_day.strftime("%H:%M")))
+                    type_income = 'PT'
+            open_att = self.action_create_asistencia(hr_attendance, employee, check_utc, checkin_origin='reader_finger', type_income=type_income)
+            message += f' (asistencia abierta: {open_att.id}, {open_att.employee_id.name})'
+            
+        return {'success': success, 'message': message, 'received': data}
+    
+    def _process_night_shift_attendance(self, employee, check_utc, data, start_limit_night, end_limit_night):
+        hr_attendance = self.env['hr.attendance'].sudo()
+        message = f'ingreso: {check_utc.strftime("%Y-%m-%d %H:%M:%S")}--'
+        type_income = 'P'
+
+        # 1) Buscar asistencia abierta
+        open_att = hr_attendance.search([
+            ('employee_id', '=', employee.id),
+            ('check_out', '=', False),
+            ('blocked', '=', False),
+        ], limit=1, order='check_in desc')
+
+        if open_att:
+            min_minutes = 60
+            delta_minutes = (check_utc - open_att.check_in).total_seconds() / 60.0
+
+            if delta_minutes < min_minutes:
+                self._create_temp_attendance_record(
+                    employee.id,
+                    check_utc,
+                    'Intento marcar la salida antes de %d minutos de la entrada (%s)' % (
+                        min_minutes,
+                        open_att.check_in.strftime("%Y-%m-%d %H:%M")
+                    )
+                )
+                message += f'la salida debe ser al menos {min_minutes} minutos después de la entrada ({open_att.check_in.strftime("%Y-%m-%d %H:%M")})'
+                return {'success': False, 'error': message, 'received': data}
+
+            checkout_deadline = datetime.combine(
+                open_att.check_in.date() + timedelta(days=1),
+                end_limit_night.time()
+            )
+
+            if check_utc > checkout_deadline:
+                self._create_temp_attendance_record(
+                    employee.id,
+                    check_utc,
+                    'Intento marcar la salida fuera del rango nocturno (%s)' % checkout_deadline.strftime("%Y-%m-%d %H:%M")
+                )
+                message += f'salida nocturna fuera de rango. Límite: {checkout_deadline.strftime("%Y-%m-%d %H:%M")}'
+                return {'success': False, 'error': message, 'received': data}
+
+            open_att.write({
+                'check_out': check_utc,
+                'checkout_origin': 'reader_finger',
+            })
+            message += f'asistencia nocturna cerrada: {open_att.id}, {employee.name}'
+            return {'success': True, 'message': message, 'received': data}
+
+        # 2) Si no hay abierta, buscar la última cerrada de la jornada nocturna
+        last_att = hr_attendance.search([
+            ('employee_id', '=', employee.id),
+            ('check_out', '!=', False),
+            ('blocked', '=', False),
+        ], limit=1, order='check_in desc')
+
+        if last_att:
+            checkout_deadline = datetime.combine(
+                last_att.check_in.date() + timedelta(days=1),
+                end_limit_night.time()
+            )
+
+            same_night_shift = (
+                check_utc.date() == (last_att.check_in.date() + timedelta(days=1))
+            )
+
+            if same_night_shift and check_utc <= checkout_deadline:
+                if check_utc > last_att.check_out:
+                    last_att.write({
+                        'check_out': check_utc,
+                        'checkout_origin': 'reader_finger',
+                    })
+                    message += f'asistencia nocturna actualizada: {last_att.id}, salida={check_utc.strftime("%Y-%m-%d %H:%M:%S")}'
+                    return {'success': True, 'message': message, 'received': data}
+                else:
+                    message += f'la nueva salida no es mayor a la ya registrada ({last_att.check_out.strftime("%Y-%m-%d %H:%M:%S")})'
+                    return {'success': False, 'error': message, 'received': data}
+
+        # 3) Si no hay abierta ni una cerrada actualizable, recién ahí crear nueva entrada nocturna
+        entry_deadline = start_limit_night
+
+        # Evitar abrir una nueva nocturna de madrugada/mañana por error
+        if check_utc.time() < start_limit_night.time():
+            self._create_temp_attendance_record(
+                employee.id,
+                check_utc,
+                'No existe asistencia nocturna abierta para cerrar y la marca no corresponde a una entrada nocturna'
+            )
+            message += 'no existe asistencia nocturna abierta para cerrar'
+            return {'success': False, 'error': message, 'received': data}
+
+        if check_utc > entry_deadline:
+            type_income = 'PT'
+            self._create_temp_attendance_record(
+                employee.id,
+                check_utc,
+                'Intento marcar la entrada nocturna fuera del rango (%s)' % entry_deadline.strftime("%H:%M")
+            )
+
+        new_att = self.action_create_asistencia(
+            hr_attendance=hr_attendance,
+            employee=employee,
+            check_utc=check_utc,
+            checkin_origin='reader_finger',
+            type_income=type_income,
+        )
+
+        message += f'asistencia nocturna abierta: {new_att.id}, {employee.name}, tipo={type_income}'
+        return {'success': True, 'message': message, 'received': data}
     
     def action_create_asistencia(self, hr_attendance, employee, check_utc, checkin_origin, type_income=False):
         open_att = hr_attendance.create({
@@ -301,3 +314,10 @@ class HrEnhancementApi(models.AbstractModel):
             'type_income': type_income if type_income else 'P',
         })
         return open_att
+    
+    def _create_temp_attendance_record(self, employee_id, check_date, notes):
+        self.env['hr.temp.attendance'].sudo().create({
+            'employee_id': employee_id,
+            'check_date': check_date,
+            'notes': notes,
+        })
