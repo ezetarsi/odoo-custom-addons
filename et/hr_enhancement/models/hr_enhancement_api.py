@@ -153,9 +153,9 @@ class HrEnhancementApi(models.AbstractModel):
                         )
 
                         if employee.type_shift == 'day':
-                            content = self._process_day_shift_attendance(employee, check_utc, data, start_limit_day)
+                            content = self._process_day_shift_attendance(employee, check_utc, data, type_income, start_limit_day)
                         elif employee.type_shift == 'night':
-                            content = self._process_night_shift_attendance(employee, check_utc, data, start_limit_night, end_limit_night)
+                            content = self._process_night_shift_attendance(employee, check_utc, data, type_income, start_limit_night, end_limit_night)
 
                 return content
             except ValidationError as ve:
@@ -165,7 +165,7 @@ class HrEnhancementApi(models.AbstractModel):
                 env.cr.rollback()
                 return {'success': False, 'error': str(e), 'received': data, 'status_code': 500}
 
-    def _process_day_shift_attendance(self, employee, check_utc, data, start_limit_day):
+    def _process_day_shift_attendance(self, employee, check_utc, data, type_income, start_limit_day):
         hr_attendance = self.env['hr.attendance'].sudo()
         day_start = datetime.combine(check_utc.date(), time.min)
         day_end = datetime.combine(check_utc.date(), time.max)
@@ -203,10 +203,9 @@ class HrEnhancementApi(models.AbstractModel):
             
         return {'success': success, 'message': message, 'received': data}
     
-    def _process_night_shift_attendance(self, employee, check_utc, data, start_limit_night, end_limit_night):
+    def _process_night_shift_attendance(self, employee, check_utc, data, type_income, start_limit_night, end_limit_night):
         hr_attendance = self.env['hr.attendance'].sudo()
         message = f'ingreso: {check_utc.strftime("%Y-%m-%d %H:%M:%S")}--'
-        type_income = 'P'
 
         # 1) Buscar asistencia abierta
         open_att = hr_attendance.search([
