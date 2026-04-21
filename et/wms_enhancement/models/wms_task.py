@@ -1087,8 +1087,14 @@ class WMSTask(models.Model):
                     stock_move_erp = self.env['stock.move.erp'].search([('sale_line_id', '=', line.sale_line_id.id), ('type', '=', 'reserve')], limit=1)
                     if stock_move_erp:
                         stock_move_erp.unreserve_stock()
+                else:
+                    sale_line_id = line.sale_line_id
+                    sale_line_id.write({
+                        'product_uom_qty': sale_line_id.product_uom_qty - line.quantity,
+                    })
+
             # PRIMERO QUITAMOS LAS LINEAS DE STOCK_MOVE_ERP PARA QUE NO QUEDEN MOVIMIENTOS DE STOCK PENDIENTES CON REFERENCIA A ESTA TAREA
-            record.write({'state': 'cancel'})
+            record.write({'state_preparation': 'cancel'})
             #cancelar el ruteo de inventario asociado
             if record.tms_stock_picking_id:
                 record.tms_stock_picking_id.write({'estado_despacho': 'void'})
