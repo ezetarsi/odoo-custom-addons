@@ -1106,7 +1106,7 @@ class WMSTask(models.Model):
 
     def action_undo_task(self):
         for record in self:
-            record.write({'state_preparation': 'cancel'})
+            record.write({'state_preparation': 'cancel', 'digip_state': 'no'})
             if record.tms_stock_picking_id:
                 record.tms_stock_picking_id.write({'estado_despacho': 'void'})
             for line in record.task_line_ids:
