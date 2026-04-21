@@ -1092,7 +1092,7 @@ class WMSTask(models.Model):
                     })
 
             # PRIMERO QUITAMOS LAS LINEAS DE STOCK_MOVE_ERP PARA QUE NO QUEDEN MOVIMIENTOS DE STOCK PENDIENTES CON REFERENCIA A ESTA TAREA
-            record.write({'state_preparation': 'cancel'})
+            record.write({'state_preparation': 'cancel', 'digip_state': 'no'})
             #cancelar el ruteo de inventario asociado
             if record.tms_stock_picking_id:
                 record.tms_stock_picking_id.write({'estado_despacho': 'void'})
