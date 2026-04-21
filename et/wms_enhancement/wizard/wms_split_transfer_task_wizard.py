@@ -50,7 +50,7 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
                     # crear nueva línea del wizard
                     new_lines.append((0, 0, {
                         'wms_transfer_line_id': transfer_line.id,
-                        'qty_slip': 0,
+                        'qty_slip': transfer_line.qty_demand,  # por defecto se propone dividir toda la demanda
                     }))
 
             wizard.wms_slip_line_ids = [(5, 0, 0)] + new_lines

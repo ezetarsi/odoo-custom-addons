@@ -144,6 +144,14 @@ class HrEnhancementApi(models.AbstractModel):
                         self._create_temp_attendance_record(employee.id, check_utc, 'Primera asistencia de creacion (%s-%s)' % (start_limit_day.strftime("%H:%M"), end_limit_day.strftime("%H:%M")))
                         content = {'success': True, 'message': f'Empleado creado: {employee.name} ({employee.id})', 'received': data}
                     else:
+                        self._block_previous_open_attendances(
+                            employee=employee,
+                            check_utc=check_utc,
+                            end_limit_day_time=time(20, 0),
+                            end_limit_night_time=time(9, 0),
+                            reason='Bloqueo automático por nueva entrada diurna; quedó una asistencia anterior abierta.'
+                        )
+
                         if employee.type_shift == 'day':
                             content = self._process_day_shift_attendance(employee, check_utc, data, start_limit_day)
                         elif employee.type_shift == 'night':
@@ -321,3 +329,50 @@ class HrEnhancementApi(models.AbstractModel):
             'check_date': check_date,
             'notes': notes,
         })
+        
+    def _block_previous_open_attendances(self, employee, check_utc, end_limit_day_time, end_limit_night_time, reason=None):
+        hr_attendance = self.env['hr.attendance'].sudo()
+        today_start = datetime.combine(check_utc.date(), time.min)
+
+        open_atts = hr_attendance.search([
+            ('employee_id', '=', employee.id),
+            ('check_out', '=', False),
+            ('blocked', '=', False),
+            ('check_in', '<', today_start),
+        ], order='check_in asc')
+
+        if not open_atts:
+            return hr_attendance.browse()
+
+        reason = reason or 'Bloqueo automático por nueva marcación con asistencia anterior sin salida.'
+
+        for att in open_atts:
+            if employee.type_shift == 'night':
+                default_checkout = datetime.combine(
+                    att.check_in.date() + timedelta(days=1),
+                    end_limit_night_time
+                )
+            else:
+                default_checkout = datetime.combine(
+                    att.check_in.date(),
+                    end_limit_day_time
+                )
+                if default_checkout <= att.check_in:
+                    default_checkout = att.check_in
+
+            justification_text = att.justification + ' | ' if att.justification else ''
+            justification_text += (
+                f'{reason} '
+                f'Salida asignada automáticamente: {default_checkout.strftime("%Y-%m-%d %H:%M:%S")}.'
+            )
+
+            att.write({
+                'check_out': default_checkout,
+                'checkout_origin': 'auto',
+                'auto_checkout': True,
+                'blocked': True,
+                'no_checkout': True,
+                'justification': justification_text,
+            })
+
+        return open_atts
