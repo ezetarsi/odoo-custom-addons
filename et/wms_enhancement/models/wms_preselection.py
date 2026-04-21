@@ -241,6 +241,30 @@ class WMSPreselectionLine(models.Model):
         return res
 
 
+    def unlink(self):
+        TransferLine = self.env['wms.transfer.line']
+
+        lines_to_delete = []
+        for line in self:
+            transfer = line.preselection_id.transfer_id
+            if transfer and line.product_id:
+                lines_to_delete.append((
+                    transfer.id,
+                    line.product_id.id,
+                ))
+
+        res = super().unlink()
+
+        for transfer_id, product_id in lines_to_delete:
+            transfer_line = TransferLine.search([
+                ('transfer_id', '=', transfer_id),
+                ('product_id', '=', product_id),
+            ], limit=1)
+            if transfer_line:
+                transfer_line.unlink()
+
+        return res
+
     @api.depends('quantity')
     def _compute_bultos(self):
         for record in self:
