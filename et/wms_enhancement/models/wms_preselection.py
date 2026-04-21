@@ -177,11 +177,14 @@ class WMSPreselectionLine(models.Model):
             if new_pending < 0:
                 new_pending = 0
 
+            default_state = 'pending'
+
             transfer_line.write({
                 'name': line.product_id.display_name,
                 'uxb': line.uxb,
                 'qty_demand': new_qty,
                 'qty_pending': new_pending,
+                'state': default_state,
             })
 
 
