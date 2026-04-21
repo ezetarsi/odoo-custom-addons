@@ -1083,10 +1083,8 @@ class WMSTask(models.Model):
             for line in record.task_line_ids:
                 if line.quantity == line.transfer_line_id.qty_demand:
                     #poner qty_demand en 0 para que no quede pendiente en la transferencia
+                    line.sale_line_id.unreserve_stock() #desreserva el stock en caso de que la línea ya haya sido reservada
                     line.transfer_line_id.qty_demand = 0
-                    stock_move_erp = self.env['stock.move.erp'].search([('sale_line_id', '=', line.sale_line_id.id), ('type', '=', 'reserve')], limit=1)
-                    if stock_move_erp:
-                        stock_move_erp.unreserve_stock()
                 else:
                     sale_line_id = line.sale_line_id
                     sale_line_id.write({
