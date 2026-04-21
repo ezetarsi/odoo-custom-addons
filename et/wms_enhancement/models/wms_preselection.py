@@ -121,6 +121,124 @@ class WMSPreselectionLine(models.Model):
     quantity_ordered = fields.Integer(string="Pedido")
 
 
+    def _get_transfer_line(self):
+        self.ensure_one()
+
+        transfer = self.preselection_id.transfer_id
+        if not transfer or not self.product_id:
+            return self.env['wms.transfer.line']
+
+        return self.env['wms.transfer.line'].search([
+            ('transfer_id', '=', transfer.id),
+            ('product_id', '=', self.product_id.id),
+        ], limit=1)
+
+
+    def _prepare_transfer_line_create_vals(self):
+        self.ensure_one()
+
+        return {
+            'transfer_id': self.preselection_id.transfer_id.id,
+            'product_id': self.product_id.id,
+            'name': self.product_id.display_name,
+            'uxb': self.uxb,
+            'qty_demand': self.quantity,
+            'qty_pending': self.quantity,
+        }
+
+
+    def _sync_transfer_line(self, old_qty_map=None):
+        """
+        old_qty_map: dict opcional {preselection_line_id: old_quantity}
+        Si existe la línea de transferencia:
+          - actualiza qty_demand
+          - ajusta qty_pending según la diferencia de demanda
+        Si no existe:
+          - la crea
+        """
+        TransferLine = self.env['wms.transfer.line']
+
+        for line in self:
+            transfer = line.preselection_id.transfer_id
+            if not transfer or not line.product_id:
+                continue
+
+            transfer_line = line._get_transfer_line()
+
+            if not transfer_line:
+                TransferLine.create(line._prepare_transfer_line_create_vals())
+                continue
+
+            old_qty = old_qty_map.get(line.id, transfer_line.qty_demand) if old_qty_map else transfer_line.qty_demand
+            new_qty = line.quantity
+            diff = new_qty - old_qty
+
+            new_pending = transfer_line.qty_pending + diff
+            if new_pending < 0:
+                new_pending = 0
+
+            transfer_line.write({
+                'name': line.product_id.display_name,
+                'uxb': line.uxb,
+                'qty_demand': new_qty,
+                'qty_pending': new_pending,
+            })
+
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        records = super().create(vals_list)
+        records._sync_transfer_line()
+        return records
+
+
+    def write(self, vals):
+        old_data = {
+            line.id: {
+                'transfer_id': line.preselection_id.transfer_id.id if line.preselection_id and line.preselection_id.transfer_id else False,
+                'product_id': line.product_id.id,
+                'quantity': line.quantity,
+            }
+            for line in self
+        }
+
+        res = super().write(vals)
+
+        # sincroniza la combinación nueva, ajustando qty_pending por diferencia
+        self._sync_transfer_line(
+            old_qty_map={line_id: data['quantity'] for line_id, data in old_data.items()}
+        )
+
+        # si cambió producto o preselección, eliminar línea vieja
+        if 'product_id' in vals or 'preselection_id' in vals:
+            TransferLine = self.env['wms.transfer.line']
+
+            for line in self:
+                old_transfer_id = old_data[line.id]['transfer_id']
+                old_product_id = old_data[line.id]['product_id']
+
+                new_transfer_id = line.preselection_id.transfer_id.id if line.preselection_id and line.preselection_id.transfer_id else False
+                new_product_id = line.product_id.id
+
+                if (
+                    old_transfer_id
+                    and old_product_id
+                    and (
+                        old_transfer_id != new_transfer_id
+                        or old_product_id != new_product_id
+                    )
+                ):
+                    old_transfer_line = TransferLine.search([
+                        ('transfer_id', '=', old_transfer_id),
+                        ('product_id', '=', old_product_id),
+                    ], limit=1)
+
+                    if old_transfer_line:
+                        old_transfer_line.unlink()
+
+        return res
+
+
     @api.depends('quantity')
     def _compute_bultos(self):
         for record in self:
@@ -137,10 +255,3 @@ class WMSPreselectionLine(models.Model):
         for record in self:
             if record.product_id:
                 record.uxb = record.product_id.packaging_ids[0].qty or 1
-
-    
-    # @api.onchange('quantity')
-    # def _onchange_quantity(self):
-    #     for record in self:
-    #         if record.product_id and record.quantity == 0:
-    #             raise UserWarning('La demanda debe ser mayor a 0')
