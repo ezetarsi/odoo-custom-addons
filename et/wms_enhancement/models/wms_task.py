@@ -1109,8 +1109,9 @@ class WMSTask(models.Model):
             record.write({'state_preparation': 'cancel'})
             if record.tms_stock_picking_id:
                 record.tms_stock_picking_id.write({'estado_despacho': 'void'})
-            #ejecutar la linea de transfer update_qty_pending_done_invoiced
-            record.transfer_line_id.update_qty_pending_done_invoiced()
+            for line in record.task_line_ids:
+                #ejecutar la linea de transfer update_qty_pending_done_invoiced
+                line.transfer_line_id.update_qty_pending_done_invoiced()
         return {
             'name': "Tarea descartada", 
             'type': 'ir.actions.act_window',
