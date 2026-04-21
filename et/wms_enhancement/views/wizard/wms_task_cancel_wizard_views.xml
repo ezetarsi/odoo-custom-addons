@@ -6,7 +6,9 @@
         <field name="arch" type="xml">
             <form string="Confirmar cancelación">
                 <group>
-                    <label string="¿Está seguro de cancelar esta tarea?"/>
+                    <div class="o_form_label">
+                        ¿Está seguro de cancelar esta tarea?
+                    </div>
                     <field name="wms_task_id" invisible="1"/>
                 </group>
                 <footer>
