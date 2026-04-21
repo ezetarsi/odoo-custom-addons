@@ -1104,6 +1104,21 @@ class WMSTask(models.Model):
             'res_id': self.id,
         }       
 
+    def action_undo_task(self):
+        for record in self:
+            record.write({'state_preparation': 'cancel'})
+            if record.tms_stock_picking_id:
+                record.tms_stock_picking_id.write({'estado_despacho': 'void'})
+            #ejecutar la linea de transfer update_qty_pending_done_invoiced
+            record.transfer_line_id.update_qty_pending_done_invoiced()
+        return {
+            'name': "Tarea descartada", 
+            'type': 'ir.actions.act_window',
+            'res_model': 'wms.task',
+            'view_mode': 'form',
+            'res_id': self.id,
+        }
+
 
 class WMSTaskLine(models.Model):
     _name = 'wms.task.line'

@@ -362,7 +362,6 @@ class HrEnhancementApi(models.AbstractModel):
             justification_text = att.justification + ' | ' if att.justification else ''
             justification_text += (
                 f'{reason} '
-                f'Salida asignada automáticamente: {default_checkout.strftime("%Y-%m-%d %H:%M:%S")}.'
             )
 
             att.write({
