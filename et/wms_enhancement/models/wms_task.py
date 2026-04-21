@@ -1079,11 +1079,27 @@ class WMSTask(models.Model):
     #ACTION PARA CANCELAR LA TAREA
     def action_cancel_task(self):
         for record in self:
+            #Primero verifica las lineas
+            for line in record.task_line_ids:
+                if line.quantity == line.transfer_line_id.qty_demand:
+                    #poner qty_demand en 0 para que no quede pendiente en la transferencia
+                    line.transfer_line_id.qty_demand = 0
+                    stock_move_erp = self.env['stock.move.erp'].search([('sale_line_id', '=', line.sale_line_id.id), ('type', '=', 'reserve')], limit=1)
+                    if stock_move_erp:
+                        stock_move_erp.unreserve_stock()
             # PRIMERO QUITAMOS LAS LINEAS DE STOCK_MOVE_ERP PARA QUE NO QUEDEN MOVIMIENTOS DE STOCK PENDIENTES CON REFERENCIA A ESTA TAREA
             record.write({'state': 'cancel'})
             #cancelar el ruteo de inventario asociado
             if record.tms_stock_picking_id:
                 record.tms_stock_picking_id.write({'estado_despacho': 'void'})
+        return {
+            'name': "Tarea cancelada", 
+            'type': 'ir.actions.act_window',
+            'res_model': 'wms.task',
+            'view_mode': 'form',
+            'res_id': self.id,
+        }       
+
 
 class WMSTaskLine(models.Model):
     _name = 'wms.task.line'

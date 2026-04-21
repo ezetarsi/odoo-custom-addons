@@ -6,3 +6,4 @@ access_tms_roadmap_report_wizard,tms.roadmap.report.wizard,model_tms_roadmap_rep
 access_report_wms_task_factura_wizard,report.wms.task.factura.wizard,model_report_wms_task_factura_wizard,base.group_user,1,1,1,1
 access_wms_split_transfer_task_wizard,wms.split.transfer.task.wizard,model_wms_split_transfer_task_wizard,base.group_user,1,1,1,1
 access_wms_split_transfer_task_line_wizard,wms.split.transfer.task.line.wizard,model_wms_split_transfer_task_line_wizard,base.group_user,1,1,1,1
+access_wms_task_cancel_wizard,wms.task.cancel.wizard,model_wms_task_cancel_wizard,base.group_user,1,1,1,1
