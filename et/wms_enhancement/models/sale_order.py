@@ -1,5 +1,6 @@
 from odoo import _, models, fields, api
-
+import logging
+_logger = logging.getLogger(__name__)
 
 class SaleOrderInherit(models.Model):
     _inherit = 'sale.order'
@@ -119,10 +120,13 @@ class SaleOrderInherit(models.Model):
     def action_update_lines_wms_transfer_line(self):
         for record in self:
             for line in record.order_line:
+                
                 transfer_line_id = self.env['wms.transfer.line'].search([('sale_line_id', '=', line.id)], limit=1)
                 if transfer_line_id or line.product_id == False:
+                    _logger.warning(f"Linea de pedido {line.id} ya tiene linea de transferencia asociada o no tiene producto, se omite la creación de linea de transferencia")
                     continue
                 else:
+                    _logger.warning(f"Linea de pedido {line.id} no tiene linea de transferencia asociada, se crea la linea de transferencia")
                     vals = {
                         'transfer_id': record.transfer_id.id,
                         'product_id': line.product_id.id,
