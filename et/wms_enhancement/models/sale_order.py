@@ -125,19 +125,19 @@ class SaleOrderInherit(models.Model):
                 if transfer_line_id or line.product_id == False:
                     _logger.warning(f"Linea de pedido {line.id} ya tiene linea de transferencia asociada o no tiene producto, se omite la creación de linea de transferencia")
                     continue
-                else:
-                    _logger.warning(f"Linea de pedido {line.id} no tiene linea de transferencia asociada, se crea la linea de transferencia")
-                    vals = {
-                        'transfer_id': record.transfer_id.id,
-                        'product_id': line.product_id.id,
-                        'state': 'pending',
-                        'invoice_state': 'no',
-                        'sale_line_id': line.id,
-                        'uxb': line.product_packaging_id.qty or False,
-                        'qty_demand': line.product_uom_qty,
-                    }
-                    self.env['wms.transfer.line'].create(vals)
-                
+
+                _logger.warning(f"Linea de pedido {line.id} no tiene linea de transferencia asociada, se crea la linea de transferencia")
+                vals = {
+                    'transfer_id': record.transfer_id.id,
+                    'product_id': line.product_id.id,
+                    'state': 'pending',
+                    'invoice_state': 'no',
+                    'sale_line_id': line.id,
+                    'uxb': line.product_packaging_id.qty or False,
+                    'qty_demand': line.product_uom_qty,
+                }
+                self.env['wms.transfer.line'].create(vals)
+            
                 
 class SaleOrderLineInherit(models.Model):
     _inherit = 'sale.order.line'
