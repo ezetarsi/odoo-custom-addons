@@ -67,8 +67,10 @@
             <xpath expr="//tree/field[@name='move_type']" position="after">
                 <field name="company_id" optional="show"/>
             </xpath>
-            <xpath expr="//tree/field[@name='amount_untaxed']" position="before">
+            <xpath expr="//tree/field[@name='amount_untaxed']" position="after">
                 <field name="amount_iva" widget="monetary" string="Imp. IVA" sum="Total IVA" optional="show"/>
+            </xpath>
+            <xpath expr="//tree/field[@name='amount_total']" position="before">
                 <field name="amount_percepcion" widget="monetary" string="Imp. Percepciones" sum="Total Percepciones" optional="show"/>
             </xpath>
         </field>
