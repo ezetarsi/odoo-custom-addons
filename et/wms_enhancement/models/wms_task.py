@@ -1159,6 +1159,12 @@ class WMSTaskLine(models.Model):
                     lot = self.env['stock.move.line'].search([('product_id', '=', record.product_id.id), ('lot_id', '!=', False)], order='date desc', limit=1)
                     if lot:
                         record.lot = lot.lot_id.name
+                    else:
+                        #buscar por default_code pporque hay codigos repetidos pero estan ejemplo 123 a 123-1, 123-2, entonces busca el que tenga el default_code igual al product_id.default_code
+                        default_code = record.product_id.default_code.split('-')[0]
+                        lot = self.env['wms.product.lot'].search([('product_id.default_code', '=', default_code)], order='date desc', limit=1)
+                        if lot:
+                            record.lot = lot.lot_name
                     
     def write(self, vals):
         res = super().write(vals)
