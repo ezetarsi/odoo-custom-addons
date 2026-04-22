@@ -63,13 +63,13 @@ class AccountMoveInherit(models.Model):
     amount_percepcion = fields.Monetary(
         string='Imp. Percepciones',
         compute='_compute_tax_split_amounts',
-        store=True,
+        store=False,
         currency_field='currency_id',
     )
     amount_iva = fields.Monetary(
         string='Imp. IVA',
         compute='_compute_tax_split_amounts',
-        store=True,
+        store=False,
         currency_field='currency_id',
     )
 
