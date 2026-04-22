@@ -179,7 +179,7 @@ class Container(models.Model):
     def create_wms_product_lot(self, product_id, dispatch_number, eta):
         vals = {
             'product_id': product_id.id,
-            'lot_name': dispatch_number,
+            'lot_name': dispatch_number if dispatch_number else '',
             'date': eta
         }
         self.env['wms.product.lot'].create(vals)
