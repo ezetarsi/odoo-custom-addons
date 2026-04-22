@@ -67,9 +67,9 @@
             <xpath expr="//tree/field[@name='move_type']" position="after">
                 <field name="company_id" optional="show"/>
             </xpath>
-            <xpath expr="//tree/field[@name='amount_untaxed']" position="after">
-                <field name="amount_percepcion" widget="monetary" string="Imp. Percepciones" sum="Total Percepciones" optional="show"/>
+            <xpath expr="//tree/field[@name='amount_untaxed']" position="before">
                 <field name="amount_iva" widget="monetary" string="Imp. IVA" sum="Total IVA" optional="show"/>
+                <field name="amount_percepcion" widget="monetary" string="Imp. Percepciones" sum="Total Percepciones" optional="show"/>
             </xpath>
         </field>
     </record>
@@ -86,11 +86,11 @@
                 <field name="invoice_date" string="Fecha" optional="show"/>
                 <field name="invoice_date_due" string="Fecha Vencimiento" optional="show" />
                 <field name="payment_refs_html_rp" widget="html" optional="show" />
+                <field name="amount_iva" widget="monetary" string="Imp. IVA" sum="Total IVA" optional="show"/>
+                <field name="amount_percepcion" widget="monetary" string="Imp. Percepciones" sum="Total Percepciones" optional="show"/>
                 <field name="amount_total" widget="monetary" string="Debe" sum="Total Debe" optional="show" />
                 <field name="total_amount_paid" widget="monetary" sum="Total Haber" string="Haber" optional="show"/>
                 <field name="payment_amount_html_rp" widget="html" optional="show" />
-                <field name="amount_percepcion" widget="monetary" string="Imp. Percepciones" sum="Total Percepciones" optional="show"/>
-                <field name="amount_iva" widget="monetary" string="Imp. IVA" sum="Total IVA" optional="show"/>
                 <field name="amount_residual" widget="monetary" sum="Total Saldo" string="Saldo Restante" optional="show"/>
                 <field name="company_id" groups="base.group_multi_company" optional="hide"/>
                 <field name="payment_state" widget="badge" decoration-danger="payment_state == 'not_paid'" decoration-warning="payment_state in ('partial', 'in_payment')" decoration-success="payment_state in ('paid', 'reversed')" attrs="{'invisible': [('payment_state', 'in', ('invoicing_legacy'))]}" optional="hide"/>
