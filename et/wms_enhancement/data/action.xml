@@ -112,4 +112,14 @@ action = {
 }
         </field>
     </record>
+
+    <!-- VENTAS action_update_lines_wms_transfer_line -->
+    <record id="action_update_lines_wms_transfer_line" model="ir.actions.server">
+        <field name="name">Migrar Lineas faltantes a Transferencia</field>
+        <field name="model_id" ref="wms_enhancement.model_sale_order"/>
+        <field name="binding_model_id" ref="wms_enhancement.model_sale_order"/>
+        <field name="binding_view_types">form</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_update_lines_wms_transfer_line()</field>
+    </record>
 </odoo>

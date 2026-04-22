@@ -116,6 +116,24 @@ class SaleOrderInherit(models.Model):
                 transfers.write(vals_to_write_transfer)
                 transfers.mapped('task_ids').write(vals_to_write_task)
                 
+    def action_update_lines_wms_transfer_line(self):
+        for record in self:
+            for line in record.order_line:
+                transfer_line_id = self.env['wms.transfer.line'].search([('sale_line_id', '=', line.id)], limit=1)
+                if transfer_line_id or line.product_id == False:
+                    continue
+                else:
+                    vals = {
+                        'transfer_id': record.transfer_id.id,
+                        'product_id': line.product_id.id,
+                        'state': 'pending',
+                        'invoice_state': 'no',
+                        'sale_line_id': line.id,
+                        'uxb': line.product_packaging_id.qty or False,
+                        'qty_demand': line.product_uom_qty,
+                    }
+                    self.env['wms.transfer.line'].create(vals)
+                
                 
 class SaleOrderLineInherit(models.Model):
     _inherit = 'sale.order.line'
