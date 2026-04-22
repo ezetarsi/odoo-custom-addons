@@ -172,8 +172,17 @@ class Container(models.Model):
                 else:
                     raise UserError(f'No se encuentra el producto [{line.product_id.default_code}]{line.product_id.name} en el Stock')
                 
+                #CREAR LOTES EN WMS
+                self.create_wms_product_lot(line.product_id, record.dispatch_number, record.eta)
             record.state = 'confirmed'
 
+    def create_wms_product_lot(self, product_id, dispatch_number, eta):
+        vals = {
+            'product_id': product_id.id,
+            'lot_name': dispatch_number,
+            'date': eta
+        }
+        self.env['wms.product.lot'].create(vals)
 
     @api.onchange('eta')
     def _onchange_eta(self):
