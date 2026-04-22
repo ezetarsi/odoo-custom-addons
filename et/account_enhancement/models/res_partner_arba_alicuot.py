@@ -18,13 +18,6 @@ class ResPartnerArbaAlicuot(models.Model):
     exclusion_percepcion = fields.Boolean(string="Exclusión Percepción", default=False)
     exclusion_retencion = fields.Boolean(string="Exclusión Retención", default=False)
 
-    def write(self, vals):
-        if 'exclusion_percepcion' in vals and vals['exclusion_percepcion']:
-            vals['alicuota_percepcion'] = 0.0
-        if 'exclusion_retencion' in vals and vals['exclusion_retencion']:
-            vals['alicuota_retencion'] = 0.0
-        return super().write(vals)
-
     @api.model
     def _to_float_ar_sql_cron(self, value):
         if value in (None, False, ""):

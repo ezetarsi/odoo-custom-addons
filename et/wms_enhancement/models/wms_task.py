@@ -744,7 +744,7 @@ class WMSTask(models.Model):
         sequence = 1
 
         for line in self.task_line_ids:
-            if line.quantity == 0:
+            if line.quantity == 0 or line.quantity_picked == 0:
                 continue
             
             base_vals = line.sale_line_id._prepare_invoice_line(sequence=sequence)
