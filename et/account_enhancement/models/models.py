@@ -60,6 +60,50 @@ class AccountMoveInherit(models.Model):
     ], help='Seleccionar el método de pago para los pagos automáticos a proveedores de AFIP.', default='cash')
     invoice_payment_term_id = fields.Many2one('account.payment.term', string='Plazos de pago', check_company=True, tracking=True, domain="['|', ('company_id', '=', False), ('company_id', '=', company_id)]")
 
+    amount_percepcion = fields.Monetary(
+        string='Imp. Percepciones',
+        compute='_compute_tax_split_amounts',
+        store=True,
+        currency_field='currency_id',
+    )
+    amount_iva = fields.Monetary(
+        string='Imp. IVA',
+        compute='_compute_tax_split_amounts',
+        store=True,
+        currency_field='currency_id',
+    )
+
+    @api.depends(
+        'line_ids.tax_line_id',
+        'line_ids.amount_currency',
+        'line_ids.balance',
+        'line_ids.display_type',
+        'move_type',
+    )
+    def _compute_tax_split_amounts(self):
+        for move in self:
+            amount_percepcion = 0.0
+            amount_iva = 0.0
+
+            tax_lines = move.line_ids.filtered(lambda l: l.tax_line_id)
+
+            for line in tax_lines:
+                tax = line.tax_line_id
+
+                # usar amount_currency para que siga la moneda de la factura
+                line_amount = abs(line.amount_currency)
+
+                # PERCEPCIONES: en tu custom las de partner salen con amount_type = partner_tax
+                if tax.amount_type == 'partner_tax':
+                    amount_percepcion += line_amount
+
+                # IVA: idealmente identificar por grupo de impuesto o por un boolean custom
+                elif tax.tax_group_id and tax.tax_group_id.name and 'IVA' in tax.tax_group_id.name.upper():
+                    amount_iva += line_amount
+
+            move.amount_percepcion = amount_percepcion
+            move.amount_iva = amount_iva
+
     # ENVIO DE CORREO---------------------------------------------------------
     def _get_default_invoice_mail_template(self):
         """Toma una plantilla estándar si existe; si no, buscá una de account.move."""
