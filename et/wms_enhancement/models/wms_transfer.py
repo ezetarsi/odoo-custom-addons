@@ -58,6 +58,20 @@ class WMSTransfer(models.Model):
         store=True
     )
 
+
+    product_ids = fields.Many2many(
+        comodel_name='product.product',
+        string='Productos',
+        compute='_compute_product_ids',
+        store=True
+    )
+
+    @api.depends('line_ids.product_id')
+    def _compute_product_ids(self):
+        for record in self:
+            record.product_ids = record.line_ids.mapped('product_id')
+
+
     @api.depends('line_ids.category_producto_id')
     def _compute_category_producto_ids(self):
         for record in self:

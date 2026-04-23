@@ -106,6 +106,12 @@ class WMSTask(models.Model):
     carrier_id = fields.Many2one(string="Transporte", related='partner_address_id.property_delivery_carrier_id', store=True)
     tms_stock_picking_id = fields.Many2one("tms.stock.picking", string="Ruteo TMS", ondelete="set null", index=True, tracking=True)
     
+    product_ids = fields.Many2many(
+        comodel_name='product.product',
+        string='Productos',
+        compute='_compute_product_ids',
+        store=True
+    )
     
     @api.model
     def create(self, vals):
@@ -159,7 +165,11 @@ class WMSTask(models.Model):
                 ('has_pending', '=', True)
             ])
 
-
+    @api.depends('task_line_ids.product_id')
+    def _compute_product_ids(self):
+        for task in self:
+            task.product_ids = task.task_line_ids.mapped('product_id')
+            
     # @api.depends('pending_task_lines')
     # def _compute_next_location(self):
     #     for record in self:
