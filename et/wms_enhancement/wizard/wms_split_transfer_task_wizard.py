@@ -1,11 +1,14 @@
-# -*- coding: utf-8 -*-
-from odoo import models, fields, api, _
-# COLUMNA A CODIGO DE PRODUCTO EL DEFAULT_CODE Y EN LA COLUMNA B LA CANTIDAD A DIVIDIR
-import base64
-import io
-import pandas as pd
+from odoo import api, fields, models, _
 from odoo.exceptions import UserError
+import base64
+import re
+import unicodedata
+from io import BytesIO
+from datetime import datetime, date
+from openpyxl import load_workbook
+import logging
 
+_logger = logging.getLogger(__name__)
 
 class WmsSplitTransferTaskWizard(models.TransientModel):
     _name = "wms.split.transfer.task.wizard"
@@ -73,13 +76,107 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
                     }))
 
             wizard.wms_slip_line_ids = [(5, 0, 0)] + new_lines
+            
+    def _normalize_header(self, value):
+        value = value or ''
+        value = str(value).strip().lower()
+        value = unicodedata.normalize('NFKD', value).encode('ascii', 'ignore').decode('ascii')
+        value = re.sub(r'[^a-z0-9_]+', '_', value)
+        return value.strip('_')
 
+    def _to_int_qty(self, value, product_code):
+        if value in (None, '', False):
+            raise UserError(_("La cantidad está vacía para el producto %s.") % product_code)
+
+        try:
+            qty = int(float(value))
+        except Exception:
+            raise UserError(_("La cantidad '%s' no es válida para el producto %s.") % (value, product_code))
+
+        if qty <= 0:
+            raise UserError(_("Debe ingresar una cantidad mayor a cero para el producto %s.") % product_code)
+
+        return qty
+
+    def _read_excel_rows(self):
+        if not self.archive:
+            raise UserError(_("Debe cargar un archivo Excel."))
+
+        try:
+            content = base64.b64decode(self.archive)
+            wb = load_workbook(filename=BytesIO(content), data_only=True)
+        except Exception as e:
+            raise UserError(_("No se pudo leer el archivo Excel: %s") % str(e))
+
+        ws = wb.active
+
+        rows = list(ws.iter_rows(values_only=True))
+        if not rows:
+            raise UserError(_("El archivo Excel está vacío."))
+
+        header_row = rows[0]
+        headers = [self._normalize_header(col) for col in header_row]
+
+        header_map = {}
+        for idx, header in enumerate(headers):
+            if header:
+                header_map[header] = idx
+
+        product_idx = None
+        qty_idx = None
+
+        # soporta Producto/Cantidad
+        if 'producto' in header_map:
+            product_idx = header_map['producto']
+        elif 'default_code' in header_map:
+            product_idx = header_map['default_code']
+
+        if 'cantidad' in header_map:
+            qty_idx = header_map['cantidad']
+        elif 'qty_slip' in header_map:
+            qty_idx = header_map['qty_slip']
+
+        if product_idx is None or qty_idx is None:
+            raise UserError(_(
+                "El archivo Excel debe contener las columnas "
+                "'Producto' y 'Cantidad' o 'default_code' y 'qty_slip'."
+            ))
+
+        data = []
+        for line_no, row in enumerate(rows[1:], start=2):
+            if not row:
+                continue
+
+            product_code = row[product_idx] if product_idx < len(row) else None
+            qty_value = row[qty_idx] if qty_idx < len(row) else None
+
+            if product_code in (None, '', False) and qty_value in (None, '', False):
+                continue
+
+            if product_code in (None, '', False):
+                raise UserError(_("Falta el código de producto en la fila %s.") % line_no)
+
+            product_code = str(product_code).strip()
+            qty_slip = self._to_int_qty(qty_value, product_code)
+
+            data.append({
+                'default_code': product_code,
+                'qty_slip': qty_slip,
+                'line_no': line_no,
+            })
+
+        if not data:
+            raise UserError(_("El archivo Excel no contiene líneas válidas para importar."))
+
+        return data
+    
+    
     def action_slip_dividir(self):
         self.ensure_one()
 
         if not self.wms_transfer_id:
             raise UserError(_("Debe seleccionar una tarea de transferencia para dividir."))
-        
+
         if self.type == 'automatic' and not self.archive:
             raise UserError(_("Debe cargar un archivo Excel para dividir de forma automática."))
 
@@ -123,7 +220,6 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
                 })
 
             task_id.calculate_bultos_demand()
-            #ejecutar la accion de wms.transfer
             self.wms_transfer_id.action_update_wms_transfer_lines()
 
             return {
@@ -133,12 +229,9 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
                 'view_mode': 'form',
                 'res_id': task_id.id,
             }
-        else:
-            df = pd.read_excel(io.BytesIO(base64.b64decode(self.archive)), dtype={'Producto': str})
-            df.columns = [str(col).strip() for col in df.columns]
 
-            if 'Producto' not in df.columns or 'Cantidad' not in df.columns:
-                raise UserError(_("El archivo Excel debe contener las columnas 'Producto' y 'Cantidad'."))
+        else:
+            excel_lines = self._read_excel_rows()
 
             vals = {
                 'transfer_id': self.wms_transfer_id.id,
@@ -152,39 +245,39 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
             }
             task_id = self.env['wms.task'].create(vals)
 
-            line_vals = []
+            for item in excel_lines:
+                default_code = item['default_code']
+                qty_slip = item['qty_slip']
+                line_no = item['line_no']
 
-            for index, row in df.iterrows():
-                default_code = str(row['Producto']).strip()
-                qty_slip = int(float(row['Cantidad'] or 0))
-
-                transfer_line = self.wms_transfer_id.line_ids.filtered(
+                transfer_lines = self.wms_transfer_id.line_ids.filtered(
                     lambda l: (l.product_id.default_code or '').strip() == default_code
                 )
 
-                if not transfer_line:
-                    raise UserError(_("No se encontró la línea de transferencia para el producto con código %s.") % default_code)
+                if not transfer_lines:
+                    raise UserError(_(
+                        "No se encontró la línea de transferencia para el producto con código %s (fila %s)."
+                    ) % (default_code, line_no))
 
-                if len(transfer_line) > 1:
-                    raise UserError(_("Hay más de una línea de transferencia para el producto con código %s.") % default_code)
+                if len(transfer_lines) > 1:
+                    raise UserError(_(
+                        "Hay más de una línea de transferencia para el producto con código %s (fila %s)."
+                    ) % (default_code, line_no))
 
-                transfer_line = transfer_line[0]
-
-                if qty_slip <= 0:
-                    raise UserError(_("Debe ingresar una cantidad mayor a cero para el producto con código %s.") % default_code)
+                transfer_line = transfer_lines[0]
 
                 if qty_slip > transfer_line.qty_demand:
-                    raise UserError(_("La cantidad a dividir no puede ser mayor que la demanda inicial para el producto con código %s.") % default_code)
+                    raise UserError(_(
+                        "La cantidad a dividir no puede ser mayor que la demanda inicial para el producto %s (fila %s)."
+                    ) % (default_code, line_no))
 
-                line_vals.append({
+                self.env['wms.task.line'].create({
                     'task_id': task_id.id,
                     'transfer_line_id': transfer_line.id,
                     'sale_line_id': transfer_line.sale_line_id.id,
                     'product_id': transfer_line.product_id.id,
                     'quantity': qty_slip,
                 })
-
-            self.env['wms.task.line'].create(line_vals)
 
             task_id.calculate_bultos_demand()
             self.wms_transfer_id.action_update_wms_transfer_lines()
