@@ -1081,19 +1081,19 @@ class WMSTask(models.Model):
             for line in record.task_line_ids:
                 if line.quantity == line.transfer_line_id.qty_demand:
                     #poner qty_demand en 0 para que no quede pendiente en la transferencia
-                    line.sale_line_id.unreserve_stock() #desreserva el stock en caso de que la línea ya haya sido reservada
+                    line.sale_line_id.action_release_stock() #desreserva el stock en caso de que la línea ya haya sido reservada
                     line.transfer_line_id.qty_demand = 0
                 else:
                     sale_line_id = line.sale_line_id
-                    sale_line_id.write({
-                        'product_uom_qty': sale_line_id.product_uom_qty - line.quantity,
-                    })
+                    sale_line_id.write({'product_uom_qty': sale_line_id.product_uom_qty - line.quantity})
+                
 
             # PRIMERO QUITAMOS LAS LINEAS DE STOCK_MOVE_ERP PARA QUE NO QUEDEN MOVIMIENTOS DE STOCK PENDIENTES CON REFERENCIA A ESTA TAREA
             record.write({'state_preparation': 'cancel', 'digip_state': 'no'})
             #cancelar el ruteo de inventario asociado
             if record.tms_stock_picking_id:
                 record.tms_stock_picking_id.write({'estado_despacho': 'void'})
+
         return {
             'name': "Tarea cancelada", 
             'type': 'ir.actions.act_window',

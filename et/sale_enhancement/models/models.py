@@ -937,7 +937,14 @@ class SaleOrderLineInherit(models.Model):
                             line._compute_is_available()
                         else:
                             raise UserError('No se puede comprometer más unidades de las disponibles.')
-        
+                        
+    def action_release_stock(self):
+        for record in self:
+            stock_moves_erp = self.env['stock.moves.erp'].search([('sale_line_id', '=', record.id), ('type', '=', 'reserve')])
+            for move in stock_moves_erp:
+                move.unlink()        
+            record.is_compromised = False
+
 
     @api.onchange('product_packaging_qty')
     def _onchange_product_packaging_qty(self):
