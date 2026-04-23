@@ -103,7 +103,7 @@ class WMSTask(models.Model):
     shared_route = fields.Selection([('no', 'No Enviado HDR'), ('si', 'Enviado HDR')], default='no', string='Ruteo HDR', copy=False)
     
     # transporte
-    carrier_id = fields.Many2one(string="Transporte", related='partner_id.property_delivery_carrier_id', store=True)
+    carrier_id = fields.Many2one(string="Transporte", related='partner_address_id.property_delivery_carrier_id', store=True)
     tms_stock_picking_id = fields.Many2one("tms.stock.picking", string="Ruteo TMS", ondelete="set null", index=True, tracking=True)
     
     
@@ -960,35 +960,32 @@ class WMSTask(models.Model):
             cliente = ""
             if record.carrier_id:
                 if record.carrier_id.name == 'Reparto Propio':
-                    direccion_entrega = f"{record.partner_id.street or '-'}, {record.partner_id.zip or '-'}, {record.partner_id.city or '-' }"
+                    direccion_entrega = f"{record.partner_address_id.street or '-'}, {record.partner_address_id.zip or '-'}, {record.partner_address_id.city or '-' }"
                 else:
                     direccion_entrega = record.carrier_id.address
-            if record.partner_id:
-                if record.partner_id.parent_id:
-                    cliente = f"{record.partner_id.parent_id.name}, {record.partner_id.name}"
-                else:
-                    cliente = record.partner_id.name
+            if record.partner_address_id:
+                cliente = record.partner_address_id.display_name
             try:
                 values = [
-                    "",                                          # A
+                    "",                                                     # A
                     record._fmt_dt_local(record.transfer_id.create_date),   # B
-                    record.name or "",                     # C
-                    record.transfer_id.origin or "",                         # D
-                    record.transfer_id.name or "",                           # E
-                    cliente,                                    # F
-                    (round(record.bultos_count, 2) or ""),     # G
-                    len(record.task_line_ids) or 0,   # H
-                    "",                                          # I
-                    "",                                          # J
-                    "", "", "", "",                              # K L M N
-                    "", "",                                      # O P
-                    record.partner_id.industry_id.name or "",    # Q
-                    record.carrier_id.name or "",                # R
-                    direccion_entrega,                           # S
-                    record.partner_id.street or "",              # T
-                    record.partner_id.zip or "",                 # U
-                    record.partner_id.city or "",                # V
-                    "0",                                         # W
+                    record.name or "",                                      # C
+                    record.transfer_id.origin or "",                        # D
+                    record.transfer_id.name or "",                          # E
+                    cliente,                                                # F
+                    (round(record.bultos_count, 2) or ""),                  # G
+                    len(record.task_line_ids) or 0,                         # H
+                    "",                                                     # I
+                    "",                                                     # J
+                    "", "", "", "",                                         # K L M N
+                    "", "",                                                 # O P
+                    record.partner_address_id.industry_id.name or "",       # Q
+                    record.carrier_id.name or "",                           # R
+                    direccion_entrega,                                      # S
+                    record.partner_address_id.street or "",                 # T
+                    record.partner_address_id.zip or "",                    # U
+                    record.partner_address_id.city or "",                   # V
+                    "0",                                                    # W
                     record.transfer_id.sale_id.company_id.name if record.transfer_id.sale_id and record.transfer_id.sale_id.company_id else "",                                          # X
                 ]
                 enviado = record.env["google.sheets.client"].append_row(values)
@@ -1005,7 +1002,7 @@ class WMSTask(models.Model):
                 direccion_entrega = ""
                 if record.carrier_id:
                     if record.carrier_id.name == 'Reparto Propio':
-                        direccion_entrega = f"{record.partner_id.street or '-'}, {record.partner_id.zip or '-'}, {record.partner_id.city or '-' }"
+                        direccion_entrega = f"{record.partner_address_id.street or '-'}, {record.partner_address_id.zip or '-'}, {record.partner_address_id.city or '-' }"
                     else:
                         direccion_entrega = record.carrier_id.address
                 vals = {
@@ -1016,21 +1013,22 @@ class WMSTask(models.Model):
                     'codigo_wms': record.name,
                     'doc_origen': record.origin,
                     'partner_id': record.partner_id.id,
+                    'partner_address_id': record.partner_address_id.id,
                     'cantidad_bultos': record.bultos_count,
                     'cantidad_lineas': len(record.task_line_ids) or 0,
                     'carrier_id': record.carrier_id.id,
                     'observaciones': '',
-                    'industry_id': record.partner_id.industry_id.id,
+                    'industry_id': record.partner_address_id.industry_id.id,
                     'ubicacion': '',
                     'estado_digip': record.digip_state,
                     'estado_despacho': 'in_preparation',
                     'sale_id': record.transfer_id.sale_id.id if record.transfer_id.sale_id else False,
                     'fecha_despacho': False,
                     'observacion_despacho': False,
-                    'contacto_calle': record.partner_id.street or False,
+                    'contacto_calle': record.partner_address_id.street or False,
                     'direccion_entrega': direccion_entrega,
-                    'contacto_cp': record.partner_id.zip or False,
-                    'contacto_ciudad': record.partner_id.city or False,
+                    'contacto_cp': record.partner_address_id.zip or False,
+                    'contacto_ciudad': record.partner_address_id.city or False,
                     'company_id': record.transfer_id.sale_id.company_id.id if record.transfer_id.sale_id and record.transfer_id.sale_id.company_id else False,
                     'user_id': record.env.user.id,
                 }

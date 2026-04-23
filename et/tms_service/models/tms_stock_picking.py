@@ -24,6 +24,7 @@ class TmsStockPicking(models.Model):
     codigo_wms = fields.Char(string='Código WMS', tracking=True)
     doc_origen = fields.Char( string='Doc. Origen', tracking=True)
     partner_id = fields.Many2one('res.partner', string='Cliente', tracking=True)
+    partner_address_id = fields.Many2one('res.partner', string='Dirección de Entrega', tracking=True)
     cantidad_bultos = fields.Float(string='Cantidad de Bultos', tracking=True)
     cantidad_lineas = fields.Integer(string='Linea de Pedido', tracking=True)
     carrier_id = fields.Many2one('delivery.carrier', string='Transportista', tracking=True)
