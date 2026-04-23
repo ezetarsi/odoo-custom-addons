@@ -11,26 +11,22 @@ class TmsStockPickingRoadmapWizard(models.TransientModel):
         ("link", "Vincular a HDR existente"),
         ("create", "Crear nueva HDR"),
     ], required=True, default="link")
-
     stock_picking_ids = fields.Many2many("tms.stock.picking", string="Ruteos", required=True)
-
     roadmap_id = fields.Many2one("tms.roadmap", string="Hoja de Ruta (existente)")
     transport_id = fields.Many2one("tms.transport", string="Vehículo")
     empresa_id = fields.Many2one("delivery.carrier", string="Empresa")
-    industry_ids = fields.Many2many("res.partner.industry", string="Zonas", compute="_compute_industry_ids", store=True)
+    industry_ids = fields.Many2many("res.partner.industry", string="Zonas", compute="_compute_industry_ids")
     assistants = fields.Integer(string="Ayudantes", default=0)
-
-    line_ids = fields.One2many(
-        "tms.stock.picking.roadmap.wizard.line",
-        "wizard_id",
-        string="Líneas a crear",
-    )
-
-    total_bulk_defendant = fields.Float(
-        string="Total bultos demandados",
-        compute="_compute_total_bulk_defendant",
-        store=False,
-    )
+    in_ruta = fields.Selection(string="Ind. Vuelta-Ruta", selection=[
+        ('1', "1"),
+        ('2', "2"),
+        ('3', "3"),
+        ('4', "4"),
+        ('5', "5"),
+        ('6', "6"),
+    ], default='1')
+    line_ids = fields.One2many("tms.stock.picking.roadmap.wizard.line", "wizard_id", string="Líneas a crear")
+    total_bulk_defendant = fields.Float(string="Total bultos demandados", compute="_compute_total_bulk_defendant")
     
     def _compute_industry_ids(self):
         for rec in self:
@@ -41,6 +37,13 @@ class TmsStockPickingRoadmapWizard(models.TransientModel):
     def _compute_total_bulk_defendant(self):
         for rec in self:
             rec.total_bulk_defendant = sum(rec.stock_picking_ids.mapped("cantidad_bultos"))
+            
+    @api.onchange("in_ruta")
+    def _onchange_in_ruta(self):
+        for rec in self:
+            if rec.line_ids:
+                for line in rec.line_ids:
+                    line.in_ruta = rec.in_ruta
 
     @api.onchange("stock_picking_ids", "type", "roadmap_id")
     def _onchange_build_lines(self):
