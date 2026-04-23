@@ -12,6 +12,7 @@
                     <field name="transport_id" attrs="{'invisible':[('type','!=','create')], 'required':[('type','=','create')]}"/>
                     <field name="industry_ids" widget="many2many_tags" attrs="{'invisible':[('type','!=','create')]}"/>
                     <field name="assistants" attrs="{'invisible':[('type','!=','create')]}"/>
+                    <field name="in_ruta"/>
                     <field name="total_bulk_defendant" readonly="1"/>
                     <field name="stock_picking_ids" widget="many2many_tags" options="{'no_create': True}"/>
                 </group>
