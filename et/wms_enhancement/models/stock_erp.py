@@ -34,6 +34,6 @@ class StockERP(models.Model):
                                     'stock_erp': record.id,
                                     'sale_id': move.sale_id.id,
                                 }
-                                self.env['stock.move.erp'].create(vals)
+                                self.env['stock.moves.erp'].create(vals)
                                 move.quantity -= wms_task_line.quantity_picked
     
