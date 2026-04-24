@@ -90,15 +90,29 @@ class AccountMoveInherit(models.Model):
             for line in tax_lines:
                 tax = line.tax_line_id
 
-                # usar amount_currency para que siga la moneda de la factura
-                line_amount = abs(line.amount_currency)
+                line_amount = abs(line.amount_currency or line.balance)
 
-                # PERCEPCIONES: en tu custom las de partner salen con amount_type = partner_tax
-                if tax.amount_type == 'partner_tax':
+                tax_name = (tax.name or '').upper()
+                tax_desc = (tax.description or '').upper()
+                group_name = (tax.tax_group_id.name or '').upper() if tax.tax_group_id else ''
+
+                text = '%s %s %s' % (tax_name, tax_desc, group_name)
+
+                is_iva = 'IVA' in text
+
+                is_percepcion = (
+                    tax.amount_type == 'partner_tax'
+                    or 'PERCEPC' in text
+                    or 'PERCEPCION' in text
+                    or 'PERCEPCIÓN' in text
+                    or 'IIBB' in text
+                    or 'ARBA' in text
+                    or 'AGIP' in text
+                )
+
+                if is_percepcion:
                     amount_percepcion += line_amount
-
-                # IVA: idealmente identificar por grupo de impuesto o por un boolean custom
-                elif tax.tax_group_id and tax.tax_group_id.name and 'IVA' in tax.tax_group_id.name.upper():
+                elif is_iva:
                     amount_iva += line_amount
 
             move.amount_percepcion = amount_percepcion
