@@ -114,12 +114,11 @@ class StockMovesERP(models.Model):
         for record in records:
             if record.type == 'reserve':
                 record.stock_erp.increase_comprometido_unidades(record.quantity)
-            elif record.type == 'delivery':
-                record.stock_erp.decrease_fisico_unidades(record.quantity)
-                record.stock_erp.decrease_comprometido_unidades(record.quantity)
-            elif record.type == 'preparation':
-                record.stock_erp.decrease_entregable_unidades(record.quantity)
-
+            #elif record.type == 'delivery':
+            #    record.stock_erp.decrease_fisico_unidades(record.quantity)
+            #    record.stock_erp.decrease_comprometido_unidades(record.quantity)
+            #elif record.type == 'preparation':
+            #    record.stock_erp.decrease_entregable_unidades(record.quantity)
             record.update_sale_orders()
 
         return records

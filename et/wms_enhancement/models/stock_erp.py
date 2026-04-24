@@ -36,4 +36,8 @@ class StockERP(models.Model):
                                 }
                                 self.env['stock.moves.erp'].create(vals)
                                 move.quantity -= wms_task_line.quantity_picked
+
+                #actualizar el campo comprometido
+                total_comprometido = sum(move.quantity for move in record.move_lines if move.type == 'reserve')
+                record.comprometido_unidades = total_comprometido
     
