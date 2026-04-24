@@ -21,11 +21,11 @@ class StockERP(models.Model):
                 for move in record.move_lines:
                     if move.type == 'reserve':
                         wms_task_line = self.env['wms.task.line'].search([('sale_line_id', '=', move.sale_line_id.id)], limit=1)
-                        if wms_task_line:
+                        if wms_task_line and wms_task_line.task_id.type=='preparation':
                             if wms_task_line.quantity_picked == move.quantity:
                                 if wms_task_line.task_id.digip_state=='remitido' and wms_task_line.task_id.state_preparation != 'cancel':
                                     move.type = 'delivery'
-                            else:
+                            elif wms_task_line.task_id.digip_state=='remitido' and wms_task_line.task_id.state_preparation != 'cancel' and wms_task_line.quantity_picked > 0:
                                 vals = {
                                     'type': 'delivery',
                                     'sale_line_id': move.sale_line_id.id,
