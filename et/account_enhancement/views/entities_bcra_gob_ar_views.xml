@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_entities_bcra_gob_ar_form" model="ir.ui.view">
+        <field name="name">entities.bcra.gob.ar.form</field>
+        <field name="model">entities.bcra.gob.ar</field>
+        <field name="arch" type="xml">
+            <form string="Entidades BCRA GOB AR">
+                <sheet>
+                    <group>
+                        <field name="name"/>
+                        <field name="code_entity"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_entities_bcra_gob_ar_tree" model="ir.ui.view">
+        <field name="name">entities.bcra.gob.ar.tree</field>
+        <field name="model">entities.bcra.gob.ar</field>
+        <field name="arch" type="xml">
+            <tree string="Entidades BCRA GOB AR">
+                <field name="name"/>
+                <field name="code_entity"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="entities_bcra_gob_ar_action" model="ir.actions.act_window">
+        <field name="name">Entidades BCRA GOB AR</field>
+        <field name="res_model">entities.bcra.gob.ar</field>
+        <field name="view_mode">tree,form</field>
+        <field name="view_id" ref="view_entities_bcra_gob_ar_tree"/>
+    </record>
+</odoo>

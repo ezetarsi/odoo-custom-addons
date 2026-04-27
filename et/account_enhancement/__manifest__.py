@@ -95,6 +95,8 @@
         'views/account_export_arba_views.xml',
         'views/account_blocked_views.xml',
         'views/res_partner_arba_alicuot_views.xml',
+        'views/entities_bcra_gob_ar_views.xml',
+        'views/req_bcra_gob_ar_views.xml',
         #'views/templates.xml',
         'views/menu.xml',
         'views/res_partner_debt_composition_report_views.xml'
