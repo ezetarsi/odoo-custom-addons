@@ -27,7 +27,7 @@
         </field>
     </record>
 
-    <record id="entities_bcra_gob_ar_action" model="ir.actions.act_window">
+    <record id="action_entities_bcra" model="ir.actions.act_window">
         <field name="name">Entidades BCRA GOB AR</field>
         <field name="res_model">entities.bcra.gob.ar</field>
         <field name="view_mode">tree,form</field>
