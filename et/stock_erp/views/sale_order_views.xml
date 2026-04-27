@@ -18,7 +18,6 @@
                     <field name="display_type" invisible="1"/>
                 </xpath>
                 <xpath expr="//field[@name='order_line']/tree/field[@name='product_uom_qty']" position="after">
-                    <field name="disponible_unidades" string="Disponible" optional="hide"/>
                     <field name="is_compromised" string="Comprom." optional="hide"/>
                     <field name="is_available" string="Disponible" optional="hide"/>
                 </xpath>
