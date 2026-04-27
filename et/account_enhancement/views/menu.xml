@@ -103,7 +103,7 @@
     <!-- MENU BCRA -->
     <menuitem
         id="account_enhancement.menu_account_bcra"
-        name="CENTRAL DE DEUDORES BCRA"
+        name="Central de Deudores BCRA"
         parent="account.menu_finance_configuration"
         sequence="20"/>
     <menuitem

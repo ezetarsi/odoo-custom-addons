@@ -1,7 +1,7 @@
 from odoo import models, fields, api, _
 from odoo.exceptions import UserError, ValidationError
 from collections import defaultdict
-from odoo.tools import float_round, float_compare  # Importa float_round si lo necesitas
+from odoo.tools import float_round, float_compare, html2plaintext  # Importa float_round si lo necesitas
 # from odoo.tools import float_compare  # Elimina esta línea si no usas float_compare
 import math, json 
 import logging
@@ -11,7 +11,7 @@ class SaleOrderInherit(models.Model):
     _inherit = 'sale.order'
 
     # inherited
-    note = fields.Html('Terms and conditions')
+    note = fields.Text(string='Terminos y condiciones')
     pricelist_id = fields.Many2one(
         'product.pricelist', string='Lista de Precios', check_company=True,  # Unrequired company
         required=True, readonly=True, states={'draft': [('readonly', False)], 'sent': [('readonly', False)], 'sale': [('readonly', False)],},
@@ -49,6 +49,12 @@ class SaleOrderInherit(models.Model):
                 order.partner_tag_ids = order.partner_id.category_id
             else:
                 order.partner_tag_ids = False
+
+    @api.onchange('note')
+    def _onchange_note_limit_280(self):
+        for rec in self:
+            if rec.note and len(rec.note) > 280:
+                raise ValidationError(_("Los términos y condiciones no pueden superar los 280 caracteres."))
 
     def unlink(self):
         for order in self:

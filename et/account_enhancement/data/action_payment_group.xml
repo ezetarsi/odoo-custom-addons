@@ -50,7 +50,7 @@ action = records._forzar_reemplazo_product_id_sin_nueve()
         <field name="binding_view_types">list,form</field>
         <field name="state">code</field>
         <field name="code">
-action = env['entities.bcra.gob.ar'].sudo().action_update_entities()
+action = records.action_update_entities()
         </field>
     </record>
 </odoo>
