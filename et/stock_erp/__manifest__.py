@@ -29,6 +29,7 @@
         'data/stock_erp_alert.xml',
         'views/stock_season_views.xml',
         'views/product_template_views.xml',
+        'views/sale_order_views.xml',
         'views/views.xml',
         'views/templates.xml',
     ],

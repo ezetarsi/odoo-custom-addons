@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data>
+        <!-- Heredar la vista de formulario de sale.order -->
+        <record id="view_sale_order_form_erp" model="ir.ui.view">
+            <field name="name">sale.order.form.erp.view</field>
+            <field name="model">sale.order</field>
+            <field name="inherit_id" ref="sale.view_order_form"/>
+            <field name="arch" type="xml">
+                <!-- ACA TITO -->
+                <xpath expr="//field[@name='order_line']/tree" position="attributes">
+                    <attribute name="decoration-danger">not is_compromised and not is_available</attribute>
+                    <attribute name="decoration-warning">not is_compromised and is_available</attribute>
+                    <attribute name="default_order">is_compromised asc, sequence asc, id asc</attribute>
+                </xpath>
+                <xpath expr="//field[@name='order_line']/tree" position="inside">
+                    <field name="is_available" invisible="1"/>
+                    <field name="display_type" invisible="1"/>
+                </xpath>
+                <xpath expr="//field[@name='order_line']/tree/field[@name='product_uom_qty']" position="after">
+                    <field name="disponible_unidades" string="Disponible" optional="hide"/>
+                    <field name="is_compromised" string="Comprom." optional="hide"/>
+                    <field name="is_available" string="Disponible" optional="hide"/>
+                </xpath>
+            </field>
+        </record>
+    </data>
+</odoo>
