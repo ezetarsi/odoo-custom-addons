@@ -72,7 +72,7 @@ class EntitiesBcraGobAr(models.Model):
                 }
             )
             response.raise_for_status()
-
+            _logger.warning(f"Respuesta de BCRA: {response.status_code} - {response.text}")
         except requests.exceptions.Timeout:
             raise UserError(_("Tiempo de espera agotado consultando BCRA."))
 
@@ -82,6 +82,7 @@ class EntitiesBcraGobAr(models.Model):
 
         try:
             data = response.json()
+            _logger.warning(f"Datos parseados de BCRA: {data}")
         except ValueError:
             raise UserError(_("La respuesta de BCRA no es un JSON válido."))
 
@@ -92,7 +93,7 @@ class EntitiesBcraGobAr(models.Model):
 
         if not isinstance(results, list):
             raise UserError(_("Formato inválido recibido desde BCRA. Se esperaba una lista en 'results'."))
-
+        _logger.warning(f"Cantidad de entidades recibidas de BCRA: {len(results)}")
         created_count = 0
         updated_count = 0
         skipped_count = 0
@@ -123,7 +124,7 @@ class EntitiesBcraGobAr(models.Model):
             else:
                 Entity.create(vals)
                 created_count += 1
-
+            _logger.warning(f"Procesada entidad BCRA - Código: {code_entity}, Denominación: {denominacion}, Creada: {not existing_entity}, Actualizada: {bool(existing_entity)}")
         message = _("Entidades BCRA actualizadas. %d creadas, %d actualizadas, %d omitidas por datos incompletos.") % (created_count, updated_count, skipped_count)
         _logger.info(message)
         return message
