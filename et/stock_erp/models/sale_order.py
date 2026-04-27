@@ -33,7 +33,7 @@ class SaleOrderInherit(models.Model):
 class SaleOrderLineInherit(models.Model):
     _inherit = 'sale.order.line'    
 
-    is_available = fields.Boolean(string='Disponible', compute="_compute_is_available", store=True)
+    is_available = fields.Boolean(string='Disponible', store=True)
     is_cancelled = fields.Boolean(default=False)
     is_compromised = fields.Boolean(default=False)
 
@@ -64,7 +64,7 @@ class SaleOrderLineInherit(models.Model):
             stock_moves_erp_res = self.env['stock.moves.erp'].search([('sale_line_id', '=', record.id)], limit=1)
 
             if stock_moves_erp_res:
-                stock_moves_erp_res.unreserve_stock()
+                stock_moves_erp_res.unreserve_stock_from_sale()
 
             return super().unlink()
 
@@ -81,37 +81,36 @@ class SaleOrderLineInherit(models.Model):
 
 
     def create_stock_move_erp(self):
-        for record in self:
+        for record in self:            
 
-            if record.is_available:
-                vals = {}
+            vals = {}
 
-                stock_erp = self.env['stock.erp'].search([
-                    ('product_id', '=', record.product_id.id)
-                ], limit=1)
-                if not stock_erp:
-                    raise UserError(f'No se encontró el producto en stock ERP para comprometer. Código: [{record.product_id.default_code}] {record.product_id.name}')
+            stock_erp = self.env['stock.erp'].search([
+                ('product_id', '=', record.product_id.id)
+            ], limit=1)
+            if not stock_erp:
+                raise UserError(f'No se encontró el producto en stock ERP para comprometer. Código: [{record.product_id.default_code}] {record.product_id.name}')
 
-                #VERIFCAR SI YA EXISTE UNA LINEA YA CREADA Y RESERVADA PARA ESTA LÍNEA DE PEDIDO, SI EXISTE NO CREAR OTRA, SOLO RESEVAR DE ESA
-                stock_move_erp = self.env['stock.moves.erp'].search([('sale_line_id', '=', record.id), ('type', '=', 'reserve')], limit=1)
-                
-                if stock_move_erp:
-                    if stock_move_erp.product_id.id != record.product_id.id:
-                        raise UserError('No se puede cambiar el producto de una línea ya comprometida.')
-                    else:
-                        stock_move_erp.write({
-                            'quantity': record.product_uom_qty,
-                            'uxb': record.product_packaging_id.qty or '',
-                        })
+            #VERIFCAR SI YA EXISTE UNA LINEA YA CREADA Y RESERVADA PARA ESTA LÍNEA DE PEDIDO, SI EXISTE NO CREAR OTRA, SOLO RESEVAR DE ESA
+            stock_move_erp = self.env['stock.moves.erp'].search([('sale_line_id', '=', record.id), ('type', '=', 'reserve')], limit=1)
+            
+            if stock_move_erp:
+                if stock_move_erp.product_id.id != record.product_id.id:
+                    raise UserError('No se puede cambiar el producto de una línea ya comprometida.')
                 else:
-                    vals['stock_erp'] = stock_erp.id
-                    vals['sale_id'] = record.order_id.id
-                    vals['sale_line_id'] = record.id
-                    vals['partner_id'] = record.order_id.partner_id.id
-                    vals['product_id'] = record.product_id.id
-                    vals['quantity'] = record.product_uom_qty
-                    vals['uxb'] = record.product_packaging_id.qty or ''
-                    self.env['stock.moves.erp'].create(vals)
+                    stock_move_erp.write({
+                        'quantity': record.product_uom_qty,
+                        'uxb': record.product_packaging_id.qty or '',
+                    })
+            else:
+                vals['stock_erp'] = stock_erp.id
+                vals['sale_id'] = record.order_id.id
+                vals['sale_line_id'] = record.id
+                vals['partner_id'] = record.order_id.partner_id.id
+                vals['product_id'] = record.product_id.id
+                vals['quantity'] = record.product_uom_qty
+                vals['uxb'] = record.product_packaging_id.qty or ''
+                self.env['stock.moves.erp'].create(vals)
 
 
     @api.onchange('product_id')
@@ -129,7 +128,7 @@ class SaleOrderLineInherit(models.Model):
     def _onchange_product_demand(self):
         for record in self:
             if record.product_id and record.product_uom_qty > 0:
-                stock_move_erp = self.env['stock.move.erp'].search([('sale_line_id', '=', record.id)])
+                stock_move_erp = self.env['stock.moves.erp'].search([('sale_line_id', '=', record.id)])
 
                 if record.product_uom_qty > stock_move_erp.quantity:
                     if stock_move_erp.is_compromised:
