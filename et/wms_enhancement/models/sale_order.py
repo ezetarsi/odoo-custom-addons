@@ -47,7 +47,7 @@ class SaleOrderInherit(models.Model):
             transfer_lines_list = []
             for line in record.order_line:
                qty_demand = line.product_uom_qty
-               if not line.is_available:
+               if not line.is_compromised:
                    qty_demand = 0
                    
                if line.product_id:
@@ -172,3 +172,17 @@ class SaleOrderLineInherit(models.Model):
                     if line_task_lines:
                         line_task_lines.write({'quantity': line.product_uom_qty})
                 transfer_line.update_qty_pending_done_invoiced()
+            else:
+                #crear linea de transferencia si no existe y el pedido ya tiene una transferencia creada
+                if line.order_id.transfer_id:
+                    _logger.warning(f"Linea de pedido {line.id} no tiene linea de transferencia asociada, se crea la linea de transferencia")
+                    vals = {
+                        'transfer_id': line.order_id.transfer_id.id,
+                        'product_id': line.product_id.id,
+                        'state': 'pending',
+                        'invoice_state': 'no',
+                        'sale_line_id': line.id,
+                        'uxb': line.product_packaging_id.qty or False,
+                        'qty_demand': line.product_uom_qty,
+                    }
+                    self.env['wms.transfer.line'].create(vals)
