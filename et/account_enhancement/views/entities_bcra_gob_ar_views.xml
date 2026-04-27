@@ -20,7 +20,7 @@
         <field name="name">entities.bcra.gob.ar.tree</field>
         <field name="model">entities.bcra.gob.ar</field>
         <field name="arch" type="xml">
-            <tree string="Entidades BCRA GOB AR">
+            <tree string="Entidades BCRA GOB AR" create="true" delete="false" edit="true" default_order="code_entity asc">
                 <field name="name"/>
                 <field name="code_entity"/>
             </tree>
