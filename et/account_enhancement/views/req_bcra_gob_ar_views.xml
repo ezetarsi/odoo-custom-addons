@@ -75,7 +75,6 @@
             <search string="Buscar Requerimientos BCRA GOB AR">
                 <field name="partner_id"/>
                 <field name="currency_id"/>
-
                 <filter name="filter_with_rejected_checks"
                         string="Con Cheques Rechazados"
                         domain="[('total_rejected_checks', '>', 0)]"/>
@@ -94,5 +93,4 @@
         <field name="view_mode">tree,form</field>
         <field name="search_view_id" ref="view_req_bcra_gob_ar_search"/>
     </record>
-
 </odoo>

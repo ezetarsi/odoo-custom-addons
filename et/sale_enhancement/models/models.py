@@ -936,7 +936,9 @@ class SaleOrderLineInherit(models.Model):
                             line.update_stock_erp()
                             line._compute_is_available()
                         else:
-                            raise UserError('No se puede comprometer más unidades de las disponibles.')
+                            line.comprometer_stock()
+                            line.update_stock_erp()
+                            line._compute_is_available()
                         
     def action_release_stock(self):
         for record in self:
