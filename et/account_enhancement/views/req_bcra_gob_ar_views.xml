@@ -1,16 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
+
     <record id="view_req_bcra_gob_ar_form" model="ir.ui.view">
         <field name="name">req.bcra.gob.ar.form</field>
         <field name="model">req.bcra.gob.ar</field>
         <field name="arch" type="xml">
-            <form string="Requerimiento BCRA GOB AR" version="7.0">
+            <form string="Requerimiento BCRA GOB AR">
                 <sheet>
                     <group>
                         <group name="information_general" string="Información General">
                             <field name="partner_id"/>
                             <field name="currency_id" readonly="1"/>
                         </group>
+
                         <group name="information_check" string="Información de Cheques Totales">
                             <field name="total_rejected_checks" readonly="1"/>
                             <field name="amount_total_rejected_checks" readonly="1"/>
@@ -24,18 +26,19 @@
                     <notebook>
                         <page string="Cheques Rechazados/Abonados">
                             <field name="check_bcra_line_ids" context="{'default_type': 'rejected'}">
-                                <tree editable="bottom" string="Cheques Rechazados/Abonados" delete="False">
-                                    <field name="req_bcra_id"/>
+                                <tree editable="bottom" string="Cheques Rechazados/Abonados" delete="false">
+                                    <field name="req_bcra_id" invisible="1"/>
                                     <field name="partner_id"/>
                                     <field name="currency_id"/>
                                     <field name="nro_check"/>
                                 </tree>
                             </field>
                         </page>
+
                         <page string="Detalle de Deudores">
                             <field name="debtor_bcra_line_ids">
-                                <tree editable="bottom" string="Detalle de Deudores" delete="False">
-                                    <field name="req_bcra_id"/>
+                                <tree editable="bottom" string="Detalle de Deudores" delete="false">
+                                    <field name="req_bcra_id" invisible="1"/>
                                     <field name="partner_id"/>
                                     <field name="currency_id"/>
                                     <field name="entity_id"/>
@@ -48,12 +51,12 @@
         </field>
     </record>
 
-    <!-- VISTA TREEE -->
+    <!-- VISTA TREE -->
     <record id="view_req_bcra_gob_ar_tree" model="ir.ui.view">
         <field name="name">req.bcra.gob.ar.tree</field>
         <field name="model">req.bcra.gob.ar</field>
         <field name="arch" type="xml">
-            <tree string="Requerimientos BCRA GOB AR" version="7.0">
+            <tree string="Requerimientos BCRA GOB AR">
                 <field name="partner_id"/>
                 <field name="currency_id"/>
                 <field name="total_rejected_checks"/>
@@ -69,21 +72,27 @@
         <field name="name">req.bcra.gob.ar.search</field>
         <field name="model">req.bcra.gob.ar</field>
         <field name="arch" type="xml">
-            <search string="Buscar Requerimientos BCRA GOB AR" version="7.0">
+            <search string="Buscar Requerimientos BCRA GOB AR">
                 <field name="partner_id"/>
                 <field name="currency_id"/>
-                <filter string="Con Cheques Rechazados" domain="[('total_rejected_checks', '>', 0)]"/>
-                <filter string="Sin Cheques Rechazados" domain="[('total_rejected_checks', '=', 0)]"/>
+
+                <filter name="filter_with_rejected_checks"
+                        string="Con Cheques Rechazados"
+                        domain="[('total_rejected_checks', '>', 0)]"/>
+
+                <filter name="filter_without_rejected_checks"
+                        string="Sin Cheques Rechazados"
+                        domain="[('total_rejected_checks', '=', 0)]"/>
             </search>
         </field>
     </record>
 
-    <!--ACTION-->
+    <!-- ACTION -->
     <record id="action_req_bcra_gob_ar" model="ir.actions.act_window">
         <field name="name">CLIENTE/PROVEEDOR-BCRA GOB AR</field>
         <field name="res_model">req.bcra.gob.ar</field>
         <field name="view_mode">tree,form</field>
-        <field name="view_id" ref="view_req_bcra_gob_ar_tree"/>
         <field name="search_view_id" ref="view_req_bcra_gob_ar_search"/>
     </record>
+
 </odoo>
