@@ -99,4 +99,23 @@
         parent="account_enhancement.menu_account_configuration_fiscal_period"
         action="action_account_blocked"
         sequence="20"/>
+
+    <!-- MENU BCRA -->
+    <menuitem
+        id="account_enhancement.menu_account_bcra"
+        name="CENTRAL DE DEUDORES BCRA"
+        parent="account.menu_finance_configuration"
+        sequence="20"/>
+    <menuitem
+        id="account_enhancement.menu_account_bcra_entities"
+        name="Entidades BCRA"
+        parent="account_enhancement.menu_account_bcra"
+        action="action_entities_bcra"
+        sequence="10"/>
+    <menuitem
+        id="account_enhancement.menu_account_bcra_requirements"
+        name="Requerimientos BCRA"
+        parent="account_enhancement.menu_account_bcra"
+        action="action_req_bcra_gob_ar"
+        sequence="20"/>
 </odoo>
