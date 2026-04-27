@@ -156,6 +156,14 @@ class SaleOrderLineInherit(models.Model):
                 line.update_wms_transfer_line()
         return res
     
+
+    # CHEQUEAR LINEAS DE TRANSFERENCIA Y DE TAREAS
+    # def unlink(self):
+    #     return
+
+
+
+
     def update_wms_transfer_line(self):
         for line in self:
             transfer_lines = self.env['wms.transfer.line'].search([('sale_line_id', '=', line.id)])

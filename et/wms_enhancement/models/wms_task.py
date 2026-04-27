@@ -87,6 +87,7 @@ class WMSTask(models.Model):
     pending_task_line_ids = fields.One2many(string="Pendiente", comodel_name="wms.task.line", compute="_compute_pending_task_lines")
     declared_value = fields.Float(string="Valor Declarado", default=0)
     next_location_id = fields.Many2one(string="Siguiente Ubicación", comodel_name="wms.stock.location", compute="_compute_next_location")
+    stock_move_erp = fields.Many2one(comodel_name="wms.task", string="Movimiento de Stock ERP")
 
     ## statistics
     percent_complete = fields.Float(string="Completado %")

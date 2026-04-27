@@ -79,15 +79,6 @@ class SaleOrderInherit(models.Model):
             record.unreserve_stock_sale_order()
             record.action_cancel()
     
-    def cancel_pickings(self):
-        for record in self:
-            for picking in record.picking_ids:
-                for move in picking.move_ids_without_package:
-                    move.state = 'draft'
-                    move.quantity_done = 0
-                    move.unlink()
-                picking.state = 'draft'
-                picking.unlink()
 
     @api.onchange("partner_id")
     def onchange_partner_id(self):
@@ -648,11 +639,6 @@ class SaleOrderLineInherit(models.Model):
         compute='_compute_qty_invoiced', string='Invoiced Quantity', store=True,
         digits='Product Unit of Measure', readonly=False)
 
-    is_available = fields.Boolean(string='Disponible', compute="_compute_is_available", store=True)
-    is_cancelled = fields.Boolean(default=False)
-    disponible_unidades = fields.Integer('Disponible')
-    is_compromised = fields.Boolean(default=False)
-
     def create(self, vals):
         res = super().create(vals)
         for rec in res:
@@ -671,175 +657,11 @@ class SaleOrderLineInherit(models.Model):
                     if rec.product_id.packaging_ids:
                         rec.product_packaging_id = rec.product_id.packaging_ids[0]
                         rec.product_packaging_qty = rec.product_uom_qty / rec.product_packaging_id.qty
-                rec.update_stock_erp()
-                # rec.check_client_purchase_intent()
 
-                tag = self.env['res.partner.category'].search([('name', '=', 'Fraccionado')], limit=1)
-                
-                if not tag in rec.order_id.partner_id.category_id:
-                    rec.comprometer_stock()
                 
         return res
     
-    def unlink(self):
-        for record in self:
-            if record.state == 'draft':
-                stock_moves_erp_res = self.env['stock.moves.erp'].search([('sale_line_id', '=', record.id), ('type', '=', 'reserve')], limit=1)
-
-                if stock_moves_erp_res:
-                    stock_moves_erp_res.sale_line_id = False
-                    stock_moves_erp_res.unreserve_stock()
-
-                return super().unlink()
-        
-    def unreserve_stock(self):
-        for record in self:
-            stock_moves_erp_prep = self.env['stock.moves.erp'].search([('sale_line_id', '=', record.id), ('type', '=', 'preparation')])
-            if stock_moves_erp_prep:
-                raise UserError(f'No puede borrar o liberar stock de una linea que está siendo preparada. Código: [{record.product_id.code}] {record.product_id.name}')
-            
-            stock_moves_erp_res = self.env['stock.moves.erp'].search([('sale_line_id', '=', record.id), ('type', '=', 'reserve')], limit=1)
-
-            if stock_moves_erp_res:
-                stock_moves_erp_res.unreserve_stock()
-
-            if record.state == 'draft':
-                record.unlink()
-
-    def update_stock_erp(self):
-        for record in self:
-            disponible = 0
-            default_code = record.product_id.default_code
-
-            if default_code:
-                search_code = default_code[1:] if default_code.startswith('9') else default_code
-                stock_erp = self.env['stock.erp'].search([
-                    ('product_id.default_code', '=', search_code)
-                ], limit=1)
-                disponible = int(stock_erp.disponible_unidades) if stock_erp else 0
-
-            record.disponible_unidades = disponible
-        
-
-    def check_client_purchase_intent(self):
-        for record in self:
-            if not record.is_available:
-
-                client_purchase_intent = self.env['client.purchase.intent']
-                cpi = client_purchase_intent.search([('sale_line_id', '=', record.id)], limit=1)
-
-                if cpi:
-                    cpi.quantity = record.product_uom_qty
-                else:
-                    vals = {}
-                    vals['sale_id'] = record.order_id.id
-                    vals['sale_line_id'] = record.id
-                    vals['partner_id'] = record.order_id.partner_id.id
-                    vals['product_id'] = record.product_id.id
-                    vals['quantity'] = record.product_uom_qty
-                    vals['uxb'] = record.product_id.packaging_ids[0].qty
-
-                    client_purchase_intent.create(vals)
-
-
-    def comprometer_stock(self):
-        for record in self:
-            if record.is_available:
-                vals = {}
-                default_code = record.product_id.default_code
-                if default_code:
-                    if default_code.startswith('9'):
-                        search_code = default_code[1:]
-                    else:
-                        search_code = default_code
-
-                    stock_erp = self.env['stock.erp'].search([
-                        ('product_id.default_code', '=', search_code)
-                    ], limit=1)
-                    if not stock_erp:
-                        raise UserError(f'No se encontró el producto en stock ERP para comprometer. Código: {record.product_id.default_code}')
-
-                #VERIFCAR SI YA EXISTE UNA LINEA YA CREADA Y RESERVADA PARA ESTA LÍNEA DE PEDIDO, SI EXISTE NO CREAR OTRA, SOLO RESEVAR DE ESA
-                stock_move_erp = self.env['stock.moves.erp'].search([('sale_line_id', '=', record.id), ('type', '=', 'reserve')], limit=1)
-                if stock_move_erp:
-                    stock_move_erp.write({
-                        'quantity': record.product_uom_qty,
-                        'uxb': record.product_packaging_id.qty or '',
-                        'bultos': record.product_packaging_qty
-                    })
-                else:
-                    vals['stock_erp'] = stock_erp.id
-                    vals['sale_id'] = record.order_id.id
-                    vals['sale_line_id'] = record.id
-                    vals['partner_id'] = record.order_id.partner_id.id
-                    vals['product_id'] = stock_erp.product_id.id
-                    vals['quantity'] = record.product_uom_qty
-                    vals['uxb'] = record.product_packaging_id.qty or ''
-                    vals['bultos'] = record.product_packaging_qty
-                    vals['type'] = 'reserve'
-                    self.env['stock.moves.erp'].create(vals)
-                record.is_compromised = True
-
-    def comprometer_stock2(self):
-        for record in self:
-            if record.is_available:
-                vals = {}
-                default_code = record.product_id.default_code
-                if default_code:
-                    if default_code.startswith('9'):
-                        search_code = default_code[1:]
-                    else:
-                        search_code = default_code
-
-                    stock_erp = self.env['stock.erp'].search([
-                        ('product_id.default_code', '=', search_code)
-                    ], limit=1)
-                    if not stock_erp:
-                        raise UserError(f'No se encontró el producto en stock ERP para comprometer. Código: {record.product_id.default_code}')
-
-                #VERIFCAR SI YA EXISTE UNA LINEA YA CREADA Y RESERVADA PARA ESTA LÍNEA DE PEDIDO, SI EXISTE NO CREAR OTRA, SOLO RESEVAR DE ESA
-                stock_move_erp = self.env['stock.moves.erp'].search([('sale_line_id', '=', record.id), ('type', '=', 'reserve')], limit=1)
-                if stock_move_erp:
-                    stock_move_erp.write({
-                        'quantity': record.product_uom_qty,
-                        'uxb': record.product_packaging_id.qty or '',
-                        'bultos': record.product_packaging_qty
-                    })
-                else:
-                    vals['stock_erp'] = stock_erp.id
-                    vals['sale_id'] = record.order_id.id
-                    vals['sale_line_id'] = record.id
-                    vals['partner_id'] = record.order_id.partner_id.id
-                    vals['product_id'] = stock_erp.product_id.id
-                    vals['quantity'] = record.product_uom_qty
-                    vals['uxb'] = record.product_packaging_id.qty or ''
-                    vals['bultos'] = record.product_packaging_qty
-                    vals['type'] = 'reserve'
-                    self.env['stock.moves.erp'].create(vals)
-                record.is_compromised = True
-
-    @api.depends('disponible_unidades', 'product_uom_qty')
-    def _compute_is_available(self):
-        stock_moves_erp = self.env['stock.moves.erp']
-        for record in self:
-            if getattr(record, 'display_type', False):
-                record.is_available = True
-                continue
-            reserve = stock_moves_erp.search([
-                ('sale_line_id', '=', record.id),
-                ('type', '=', 'reserve')
-            ], limit=1)
-            disponible_real = record.disponible_unidades + (reserve.quantity if reserve else 0.0)
-            record.is_available = bool(record.product_uom_qty <= disponible_real)
     
-
-
-    @api.onchange('product_id')
-    def _onchange_availability(self):
-        for record in self:
-            record.update_stock_erp()
-
-
     def _update_line_quantity(self, values):
         orders = self.mapped('order_id')
         for order in orders:
@@ -901,51 +723,8 @@ class SaleOrderLineInherit(models.Model):
                 line.product_packaging_qty = line.product_uom_qty / line.product_packaging_id.qty
 
 
-            if line.product_uom_qty > 0:
-                if line._origin and line._origin.id and line.product_id:
-                    in_preparation = self.env['stock.moves.erp'].search([('sale_line_id', '=', line._origin.id), ('type', '=', 'preparation')], limit=1)
-                    if in_preparation:
-                        raise UserError('No se puede actualizar las cantidades porque ya están siendo preparadas o ya fueron entregadas')
-                    stock_moves_erp = self.env['stock.moves.erp'].search([('sale_line_id', '=', line._origin.id), ('type', '=', 'reserve')], limit=1)
-
-                    if stock_moves_erp:
-                        if line.product_uom_qty < stock_moves_erp.quantity:
-                            diferencia = stock_moves_erp.quantity - line.product_uom_qty
-                            stock_moves_erp.quantity = line.product_uom_qty
-                            stock_erp = stock_moves_erp.stock_erp
-                            stock_erp.write({'comprometido_unidades': stock_erp.comprometido_unidades - diferencia})
-                            stock_moves_erp.update_sale_orders()
-                            line.update_stock_erp()                            
-                            line._compute_is_available()
-
-                        else:
-                            disponible_real = stock_moves_erp.quantity + line.disponible_unidades                    
-                            if line.product_uom_qty <= disponible_real:                 
-                                diferencia = line.product_uom_qty - stock_moves_erp.quantity
-                                
-                                stock_moves_erp.quantity = line.product_uom_qty
-                                stock_erp = stock_moves_erp.stock_erp
-                                stock_erp.write({
-                                    'comprometido_unidades': stock_erp.comprometido_unidades + diferencia
-                                })
-                                stock_moves_erp.update_sale_orders()
-                                line.update_stock_erp()
-                                line._compute_is_available()
-                                
-                            else:
-                                raise UserError(f'No puede comprometer más cantidades de las disponibles. Actualmente tiene comprometidas: {stock_moves_erp.quantity} y quedan disponibles para agregar: {line.disponible_unidades}')
-                        
-                    else:
-                        line.update_stock_erp()
-                        if line.product_uom_qty <= line.disponible_unidades:
-                            line.comprometer_stock()
-                            line.update_stock_erp()
-                            line._compute_is_available()
-                        else:
-                            line.comprometer_stock()
-                            line.update_stock_erp()
-                            line._compute_is_available()
-                        
+            
+    # REVISAR                
     def action_release_stock(self):
         for record in self:
             stock_moves_erp = self.env['stock.moves.erp'].search([('sale_line_id', '=', record.id), ('type', '=', 'reserve')])
