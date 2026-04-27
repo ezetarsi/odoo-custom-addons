@@ -33,7 +33,7 @@ class SaleOrderInherit(models.Model):
 class SaleOrderLineInherit(models.Model):
     _inherit = 'sale.order.line'    
 
-    is_available = fields.Boolean(string='Disponible', compute="_compute_is_available", store=True)
+    is_available = fields.Boolean(string='Disponible', store=True)
     is_cancelled = fields.Boolean(default=False)
     is_compromised = fields.Boolean(default=False)
 
