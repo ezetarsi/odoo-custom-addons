@@ -41,4 +41,16 @@ action = records._forzar_reemplazo_product_id_con_nueve()
 action = records._forzar_reemplazo_product_id_sin_nueve()
         </field>
     </record>
+
+    <!-- ACTION ENTITIES BCRA -->
+    <record id="action_entities_bcra" model="ir.actions.server">
+        <field name="name">Actualizar Entidades BCRA</field>
+        <field name="model_id" ref="account.model_account_move_line"/>
+        <field name="binding_model_id" ref="account.model_account_move_line"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">
+action = records.action_update_entities()
+        </field>
+    </record>
 </odoo>

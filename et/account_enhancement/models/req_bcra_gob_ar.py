@@ -43,8 +43,25 @@ class EntitiesBcraGobAr(models.Model):
         )
     ]
 
-    @api.model
+
     def action_update_entities(self):
+        message = ""
+        for record in self:
+            message += record.update_entities()
+        
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'title': _('BCRA'),
+                'message': message,
+                'type': 'success',
+                'sticky': False,
+            }
+        }
+
+    @api.model
+    def update_entities(self):
         try:
             response = requests.get(
                 self.GET_ENTITIES,
@@ -107,22 +124,9 @@ class EntitiesBcraGobAr(models.Model):
                 Entity.create(vals)
                 created_count += 1
 
-        message = _(
-            "Entidades BCRA actualizadas.\nCreadas: %s\nActualizadas: %s\nOmitidas: %s"
-        ) % (created_count, updated_count, skipped_count)
-
+        message = _("Entidades BCRA actualizadas. %d creadas, %d actualizadas, %d omitidas por datos incompletos.") % (created_count, updated_count, skipped_count)
         _logger.info(message)
-
-        return {
-            'type': 'ir.actions.client',
-            'tag': 'display_notification',
-            'params': {
-                'title': _('BCRA'),
-                'message': message,
-                'type': 'success',
-                'sticky': False,
-            }
-        }
+        return message
         
         
 
