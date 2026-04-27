@@ -128,7 +128,7 @@ class SaleOrderLineInherit(models.Model):
     def _onchange_product_demand(self):
         for record in self:
             if record.product_id and record.product_uom_qty > 0:
-                stock_move_erp = self.env['stock.move.erp'].search([('sale_line_id', '=', record.id)])
+                stock_move_erp = self.env['stock.moves.erp'].search([('sale_line_id', '=', record.id)])
 
                 if record.product_uom_qty > stock_move_erp.quantity:
                     if stock_move_erp.is_compromised:
