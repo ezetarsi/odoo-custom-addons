@@ -60,7 +60,6 @@ class EntitiesBcraGobAr(models.Model):
             }
         }
 
-    @api.model
     def update_entities(self):
         try:
             response = requests.get(
