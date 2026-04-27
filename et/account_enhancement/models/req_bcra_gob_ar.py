@@ -32,7 +32,6 @@ class EntitiesBcraGobAr(models.Model):
     name = fields.Char(string='Nombre de la Entidad', required=True)
     code_entity = fields.Char(string='Código de la Entidad', required=True, index=True)
     active = fields.Boolean(string='Activo', default=True)
-
     GET_ENTITIES = 'https://api.bcra.gob.ar/cheques/v1.0/entidades'
 
     _sql_constraints = [
@@ -47,7 +46,9 @@ class EntitiesBcraGobAr(models.Model):
     def action_update_entities(self):
         message = ""
         for record in self:
+            _logger.warning(f"Iniciando actualización de entidades BCRA para el registro ID {record.id} - {record.name}")
             message += record.update_entities()
+            _logger.warning(f"Finalizada actualización de entidades BCRA para el registro ID {record.id} - {record.name}")
         
         return {
             'type': 'ir.actions.client',
