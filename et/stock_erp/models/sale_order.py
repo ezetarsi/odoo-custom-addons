@@ -166,7 +166,7 @@ class SaleOrderLineInherit(models.Model):
                         
                         if new_demand <= disponible:
                             stock_move_erp.quantity = new_demand
-                            stock_move_erp.is_compromied = True
+                            stock_move_erp.is_compromised = True
                             record.is_available = True
                             record.is_compromised = True
                         else:                            
