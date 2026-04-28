@@ -35,15 +35,12 @@ class StockERP(models.Model):
                 ])
 
                 cantidad_remitida = 0
-                cantidad_en_preparacion = 0
 
                 for wms_line in wms_task_lines:
-                    qty_picked = wms_line.quantity_picked or 0
+                    qty_picked = wms_line.quantity_picked
 
                     if wms_line.task_id.digip_state == 'remitido':
                         cantidad_remitida += qty_picked
-                    else:
-                        cantidad_en_preparacion += qty_picked
 
                 # Seguridad: no permitir entregado mayor a lo vendido
                 if cantidad_remitida > cantidad_venta:
@@ -54,7 +51,7 @@ class StockERP(models.Model):
                 # Está totalmente remitido cuando:
                 # 1) hay líneas WMS
                 # 2) todo lo vendido está remitido
-                totalmente_remitido = bool(wms_task_lines) and cantidad_remitida >= cantidad_venta
+                totalmente_remitido = bool(wms_task_lines) and cantidad_remitida == cantidad_venta
 
                 if totalmente_remitido:
                     move.write({
@@ -74,14 +71,13 @@ class StockERP(models.Model):
                     move.write({
                         'quantity': cantidad_pendiente,
                         'quantity_delivered': cantidad_remitida,
-                        'quantity_prepared': cantidad_en_preparacion,
                         'is_compromised': cantidad_pendiente > 0,
                         'type': 'reserve',
                     })
 
                     sale_line.write({
                         'is_compromised': cantidad_pendiente > 0,
-                        'is_available': False if (cantidad_remitida or cantidad_en_preparacion) else sale_line.is_available,
+                        'is_available': False if cantidad_remitida else sale_line.is_available,
                     })
 
             # Recalcular comprometido real del producto.
