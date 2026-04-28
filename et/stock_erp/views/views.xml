@@ -1,14 +1,14 @@
 <odoo>
-  <data>
+    <data>
     <!-- explicit list view definition -->
     <record id="view_stock_erp_tree" model="ir.ui.view">
         <field name="name">stock.erp.tree</field>
         <field name="model">stock.erp</field>
         <field name="arch" type="xml">
             <tree>
-              <header>
-                  <button name="update_digip_stock" type="object" string="Actualizar Stock"/>
-                  <button name="update_uxb" type="object" string="Actualizar UXB"/>
+                <header>
+                    <button name="update_digip_stock" type="object" string="Actualizar Stock"/>
+                    <button name="update_uxb" type="object" string="Actualizar UXB"/>
                 </header>
                 <field name="product_id" invisible="1"/>
                 <field name="product_code"/>
@@ -42,18 +42,18 @@
         <field name="arch" type="xml">
             <form>
                 <sheet>
-                  <group col="2">
+                    <group col="2">
                     <group name="general_info" string="Información General">
-                      <field name="product_id"/>
-                      <field name="product_category"/>
-                      <field name="digip_unidades"/>
-                      <field name="fisico_unidades"/>
-                      <field name="entregable_unidades"/>
-                      <field name="enelagua_unidades" readonly="1"/>
-                      <field name="uxb"/>
-                      <field name="comprometido_unidades"/>
-                      <field name="disponible_unidades"/>
-                      <field name="salable_physical_unidades" readonly="1"/> <!-- Nuevo campo para mostrar el stock físico vendible -->
+                        <field name="product_id"/>
+                        <field name="product_category"/>
+                        <field name="digip_unidades"/>
+                        <field name="fisico_unidades"/>
+                        <field name="entregable_unidades"/>
+                        <field name="enelagua_unidades" readonly="1"/>
+                        <field name="uxb"/>
+                        <field name="comprometido_unidades"/>
+                        <field name="disponible_unidades"/>
+                        <field name="salable_physical_unidades" readonly="1"/> <!-- Nuevo campo para mostrar el stock físico vendible -->
                     </group>
                     <group name="alert_stock" string="Alertas de Stock" groups="stock_erp.group_alert_stock">
                         <field name="stock_limit_unidades"/>
@@ -61,49 +61,47 @@
                         <field name="alert_sent" readonly="1"/>
                         <field name="last_alert_sent" readonly="1"/>
                     </group>
-                  </group>
+                    </group>
 
-                  <separator string="Movimientos Relacionados"/>
+                    <separator string="Movimientos Relacionados"/>
 
-                  <notebook>
+                    <notebook>
                     <page string="Comprometido En">
                         <field name="move_lines_reserved" mode="tree" readonly="1">
-                          <tree string="Return Items">
-                              <field name="sale_id" string="Pedido"/>
-                              <field name="partner_id" string="Cliente"/>
-                              <field name="quantity" string="Cantidad" sum="Total"/>
-                              <field name="quantity_delivered" string="Cantidad Entregada" sum="Total"/>
-                              <field name="uxb" string="UxB"/>
-                              <field name="bultos" string="Bultos" sum="Total"/>      
-                              <!-- <field name="transfer_picking_ids" string="Transferencias" widget="many2many_tags" optional="hide"/> -->
-                              <!-- <field name="transfer_quantity_comprometida" string="Cantidad Comprometida" optional="hide"/> -->
-                              <!-- <field name="transfer_quantity_done" string="Cantidad Hechas" optional="hide"/> -->
-                              <!-- <field name="transfer_quantity_cancel" string="Cantidad Canceladas" optional="hide"/> -->
-                              <button name="unreserve_stock" type="object" string="Liberar"/>               
-                          </tree>
+                            <tree string="Return Items">
+                                <field name="sale_id" string="Pedido" optional="show"/>
+                                <field name="partner_id" string="Cliente" optional="show"/>
+                                <field name="quantity" string="Cantidad" sum="Total" optional="show"/>
+                                <field name="quantity_delivered" string="Cantidad Entregada" sum="Total" optional="show"/>
+                                <field name="uxb" string="UxB" optional="show"/>
+                                <field name="bultos" string="Bultos" sum="Total" optional="show"/>      
+                                <field name="is_compromised" optional="show"/>
+                                <button name="unreserve_stock" type="object" string="Liberar" attrs="{'invisible': [('is_compromised', '=', False)]}"/>   
+                                <button name="compromised_stock" type="object" string="Comprometer" attrs="{'invisible': [('is_compromised', '=', True)]}"/>
+                            </tree>
                         </field>
                     </page>
                     <page string="Preparado En">
                         <field name="move_lines_prepared" mode="tree" readonly="1">
-                          <tree editable="bottom" string="Delivered Items">
-                              <field name="partner_id" string="Cliente"/>
-                              <field name="quantity" string="Cantidad" sum="Total"/>
-                              <field name="uxb" string="UxB"/>
-                              <field name="bultos" string="Bultos" sum="Total"/>                
-                          </tree>
+                            <tree editable="bottom" string="Delivered Items">
+                                <field name="partner_id" string="Cliente" optional="show"/>
+                                <field name="quantity" string="Cantidad" sum="Total" optional="show"/>
+                                <field name="uxb" string="UxB" optional="show"/>
+                                <field name="bultos" string="Bultos" sum="Total" optional="show"/>                
+                            </tree>
                         </field>
                     </page>
                     <page string="Entregado En">
                         <field name="move_lines_delivered" mode="tree" readonly="1">
-                          <tree editable="bottom" string="Delivered Items">
-                              <field name="partner_id" string="Cliente"/>
-                              <field name="quantity" string="Cantidad" sum="Total"/>
-                              <field name="uxb" string="UxB"/>
-                              <field name="bultos" string="Bultos" sum="Total"/>                
-                          </tree>
+                            <tree editable="bottom" string="Delivered Items">
+                                <field name="partner_id" string="Cliente" optional="show"/>
+                                <field name="quantity" string="Cantidad" sum="Total" optional="show"/>
+                                <field name="uxb" string="UxB" optional="show"/>
+                                <field name="bultos" string="Bultos" sum="Total" optional="show"/>                
+                            </tree>
                         </field>
                     </page>
-                  </notebook>
+                    </notebook>
                 </sheet>
                 <!-- chatter -->
                 <div class="oe_chatter">
@@ -124,47 +122,47 @@
     </record>
 
     <!-- actions opening views on models -->
-<!--
+    <!--
     <record model="ir.actions.act_window" id="stock_erp.action_window">
-      <field name="name">stock_erp window</field>
-      <field name="res_model">stock_erp.stock_erp</field>
-      <field name="view_mode">tree,form</field>
+        <field name="name">stock_erp window</field>
+        <field name="res_model">stock_erp.stock_erp</field>
+        <field name="view_mode">tree,form</field>
     </record>
--->
+    -->
 
     <!-- server action to the one above -->
-<!--
+    <!--
     <record model="ir.actions.server" id="stock_erp.action_server">
-      <field name="name">stock_erp server</field>
-      <field name="model_id" ref="model_stock_erp_stock_erp"/>
-      <field name="state">code</field>
-      <field name="code">
+        <field name="name">stock_erp server</field>
+        <field name="model_id" ref="model_stock_erp_stock_erp"/>
+        <field name="state">code</field>
+        <field name="code">
         action = {
-          "type": "ir.actions.act_window",
-          "view_mode": "tree,form",
-          "res_model": model._name,
+            "type": "ir.actions.act_window",
+            "view_mode": "tree,form",
+            "res_model": model._name,
         }
-      </field>
+        </field>
     </record>
--->
+    -->
 
     <!-- Top menu item -->
-    
+
 
 
     <!-- menu categories -->
 
     <!-- <menuitem name="Stock" id="stock_erp.stock" parent="stock_erp.menu_root"/> -->
 
-<!--
+    <!--
     <menuitem name="Menu 2" id="stock_erp.menu_2" parent="stock_erp.menu_root"/>
--->
+    -->
     <!-- actions -->
-<!--
+    <!--
     <menuitem name="List" id="stock_erp.menu_1_list" parent="stock_erp.menu_1"
-              action="stock_erp.action_window"/>
+                action="stock_erp.action_window"/>
     <menuitem name="Server to list" id="stock_erp" parent="stock_erp.menu_2"
-              action="stock_erp.action_server"/>
--->
-  </data>
+                action="stock_erp.action_server"/>
+    -->
+    </data>
 </odoo>

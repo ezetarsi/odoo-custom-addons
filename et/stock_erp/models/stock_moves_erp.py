@@ -127,13 +127,20 @@ class StockMovesERP(models.Model):
             record.sale_line_id.is_compromised = True
             record.sale_line_id.is_available = True
 
-
     def unreserve_stock_from_sale(self):
         for record in self:
             if record.is_compromised:
                 record.stock_erp.comprometido_unidades -= record.quantity
             record.unlink()
     
+    def compromised_stock(self):
+        for record in self:
+            if not record.is_compromised:
+                if record.quantity <= record.stock_erp.disponible_unidades:
+                    record.update_compromised(record.quantity)
+                    record.stock_erp.update_sale_line_ids()
+                else:
+                    raise UserError(_("No hay suficiente stock disponible para comprometer esta cantidad. Disponible: %s, Intentado comprometer: %s") % (record.stock_erp.disponible_unidades, record.quantity))
 
     def unreserve_stock(self):
         for record in self:
@@ -141,7 +148,6 @@ class StockMovesERP(models.Model):
                 record.stock_erp.comprometido_unidades -= record.quantity
                 record.is_compromised = False
                 record.sale_line_id.is_compromised = False
-
                 record.stock_erp.update_sale_line_ids()
 
 

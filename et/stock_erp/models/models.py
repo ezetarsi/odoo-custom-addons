@@ -92,12 +92,13 @@ class StockERP(models.Model):
 
     def update_sale_line_ids(self):
         for record in self:
-
             lines_to_update = record.move_lines.filtered(lambda move: not move.is_compromised)
             sale_lines_to_update = lines_to_update.mapped('sale_line_id')
             for line in sale_lines_to_update:
                 if line.product_uom_qty <= record.disponible_unidades:
                     line.is_available = True
+                else:
+                    line.is_available = False
 
 
     def calculate_stock_value(self):

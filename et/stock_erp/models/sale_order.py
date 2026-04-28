@@ -42,11 +42,8 @@ class SaleOrderLineInherit(models.Model):
         response = super().create(vals)
 
         for record in response:
-
             if not record.order_id.preselection_id:
                 record.create_stock_move_erp()
-
-
         return response
 
 
@@ -55,24 +52,20 @@ class SaleOrderLineInherit(models.Model):
         for record in self:
             if 'product_uom_qty' in vals and not record.order_id.preselection_id:
                 record.create_stock_move_erp()
-
         return response
     
 
     def unlink(self):
         for record in self:
             stock_moves_erp_res = self.env['stock.moves.erp'].search([('sale_line_id', '=', record.id)], limit=1)
-
             if stock_moves_erp_res:
                 stock_moves_erp_res.unreserve_stock_from_sale()
-
             return super().unlink()
 
 
     def update_available(self):
         for record in self:
             stock_erp = self.env['stock.erp'].search([('product_id', '=', record.product_id.id)])
-
             if stock_erp and record.product_uom_qty <= stock_erp.disponible_unidades:
                 record.is_available = True
             else:
@@ -118,7 +111,6 @@ class SaleOrderLineInherit(models.Model):
         for record in self:
             if record.product_id:
                 stock_move_erp = self.env['stock.moves.erp'].search([('sale_line_id', '=', record.id), ('type', '=', 'reserve')], limit=1)
-                
                 if stock_move_erp:
                     if stock_move_erp.product_id.id != record.product_id.id:
                         raise UserError('No se puede cambiar el producto de una línea ya comprometida.')
