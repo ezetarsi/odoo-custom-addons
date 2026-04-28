@@ -49,6 +49,8 @@
                                     <field name="amount" optional="show"/>
                                     <field name="day_overdue" optional="show"/>
                                     <field name="observations" optional="show"/>
+                                    <field name="en_revision" optional="hide"/>
+                                    <field name="proceso_jud" optional="hide"/>
                                 </tree>
                             </field>
                         </page>

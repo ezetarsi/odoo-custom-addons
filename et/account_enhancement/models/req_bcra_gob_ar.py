@@ -229,4 +229,6 @@ class DebtorsBcraGobArLine(models.Model):
     amount = fields.Monetary(string='Monto', currency_field='currency_id')
     day_overdue = fields.Integer(string='Días de atraso')
     observations = fields.Char(string='Observaciones')
+    en_revision = fields.Boolean(string='En revisión')
+    proceso_jud = fields.Boolean(string='Proceso judicial')
     
