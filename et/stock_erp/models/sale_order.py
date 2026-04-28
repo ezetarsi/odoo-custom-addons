@@ -36,6 +36,7 @@ class SaleOrderLineInherit(models.Model):
     is_available = fields.Boolean(string='Disponible', store=True, defaulta=False)
     is_cancelled = fields.Boolean(default=False)
     is_compromised = fields.Boolean(default=False)
+    disponible_unidades = fields.Integer(string="Disponible")
 
     
     def create(self, vals):        
@@ -113,6 +114,11 @@ class SaleOrderLineInherit(models.Model):
     def _onchange_product(self):
         for record in self:
             if record.product_id:
+                stock_erp = self.env['stock.erp'].search([('product_id', '=', record.product_id.id)], limit=1)
+                if stock_erp:
+                    record.disponible_unidades = stock_erp.disponible_unidades
+
+
                 stock_move_erp = self.env['stock.moves.erp'].search([('sale_line_id', '=', record.id), ('type', '=', 'reserve')], limit=1)
                 if stock_move_erp:
                     if stock_move_erp.product_id.id != record.product_id.id:
@@ -152,4 +158,11 @@ class SaleOrderLineInherit(models.Model):
                         stock_move_erp.quantity = record.product_uom_qty
 
             elif record.product_id and record.product_uom_qty == 0:
-                raise UserError('La cantidad no puede ser 0')
+                raise UserError('La cantidad no puede ser 0')            
+
+    
+    def update_disponible_unidades(self):
+        for record in self:
+            stock_erp = self.env['stock.erp'].search([('product_id', '=', record.product_id.id)], limit=1)
+            if stock_erp:
+                record.disponible_unidades = stock_erp.disponible_unidades
