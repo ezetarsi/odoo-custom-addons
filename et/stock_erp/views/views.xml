@@ -68,7 +68,7 @@
                     <notebook>
                     <page string="Comprometido En">
                         <field name="move_lines_reserved" mode="tree" readonly="1">
-                            <tree string="Return Items" decoration-danger="not is_compromised" default_order="is_compromised desc, id asc">
+                            <tree string="Return Items" decoration-danger="not is_compromised" default_order="is_compromised asc, id asc">
                                 <field name="id" invisible="1"/>
                                 <field name="sale_id" string="Pedido" optional="show"/>
                                 <field name="partner_id" string="Cliente" optional="show"/>
