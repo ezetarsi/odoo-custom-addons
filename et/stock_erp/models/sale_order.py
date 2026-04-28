@@ -128,6 +128,7 @@ class SaleOrderLineInherit(models.Model):
     @api.onchange('product_uom_qty', 'product_packaging_id', 'product_packaging_qty')
     def _onchange_product_demand(self):
         for record in self:
+            record.update_disponible_unidades()
             record.update_stock_erp()
             
 
@@ -135,11 +136,11 @@ class SaleOrderLineInherit(models.Model):
         for record in self:
             if record.product_id and record.product_uom_qty > 0:
                 stock_move_erp = self.env['stock.moves.erp'].search([('sale_line_id', '=', record.id)])
+                stock_erp = stock_move_erp.stock_erp
+                old_demand = stock_move_erp.quantity
+                new_demand = record.product_uom_qty
                 if stock_move_erp:
-                    if stock_move_erp.is_compromised:
-                        stock_erp = stock_move_erp.stock_erp
-                        old_demand = stock_move_erp.quantity
-                        new_demand = record.product_uom_qty
+                    if stock_move_erp.is_compromised:  # linea negra               
 
                         if new_demand > old_demand:
                             compromised_diff = new_demand - old_demand
@@ -153,10 +154,16 @@ class SaleOrderLineInherit(models.Model):
 
                             stock_erp.comprometido_unidades -= compromised_diff
                             stock_move_erp.quantity = new_demand
-                    else:
-
-                        stock_move_erp.quantity = record.product_uom_qty       
-
+                    else: # linea roja o amarilla
+                        
+                        if new_demand <= stock_erp.disponible_unidades:
+                            stock_move_erp.quantity = new_demand
+                            stock_move_erp.is_compromied = True
+                            record.is_available = True
+                            record.is_compromised = True
+                        else:                            
+                            stock_move_erp.quantity = new_demand                            
+                            record.is_available = False
     
     def update_disponible_unidades(self):
         for record in self:
