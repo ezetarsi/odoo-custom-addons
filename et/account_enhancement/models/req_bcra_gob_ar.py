@@ -192,6 +192,13 @@ class ReqBcraGobAr(models.Model):
         }
         
 
+    def action_fetch_checks_bcra(self):
+        """
+        Método para consultar cheques rechazados y abonados desde BCRA.gob.ar.
+        Carga líneas en check.bcra.gob.ar.line
+        """
+        return False  # Implementación pendiente, se puede modelar similar a action_fetch_debtors_bcra pero con la estructura de datos específica de cheques.
+
 class CheckBcraGobArLine(models.Model):
     _name = 'check.bcra.gob.ar.line'
     _description = 'Detalle de Cheques rechazados y abonados para requerimiento BCRA.gob.ar'
