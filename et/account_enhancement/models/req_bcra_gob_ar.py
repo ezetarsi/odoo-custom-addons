@@ -280,8 +280,6 @@ class ReqBcraGobAr(models.Model):
 
                 for entidad_data in entidades:
                     # En esta API entidad puede venir como número
-                    entidad_bcra = entidad_data.get('entidad')
-                    entity_name = entidad_data.get('nombre')  # Almacena el nombre original de la entidad
                     detalles = entidad_data.get('detalle') or []
 
                     if not detalles:
@@ -328,6 +326,18 @@ class ReqBcraGobAr(models.Model):
                         else:
                             Line.create(vals)
                             total_created += 1
+            
+            # Actualizar informacion de cheques totales
+            total_check_rejected = sum(1 for line in req.check_bcra_line_ids if line.state_multa.lower() == 'impaga')
+            total_amount_check_rejected = sum(line.amount for line in req.check_bcra_line_ids if line.state_multa.lower() == 'impaga')
+            total_check_aboned = sum(1 for line in req.check_bcra_line_ids if not line.state_multa or line.state_multa.lower() != 'impaga')
+            total_amount_check_aboned = sum(line.amount for line in req.check_bcra_line_ids if not line.state_multa or line.state_multa.lower() != 'impaga')
+            req.write({
+                'total_rejected_checks': total_check_rejected,
+                'amount_total_rejected_checks': total_amount_check_rejected,
+                'total_paid_checks': total_check_aboned,
+                'amount_total_paid_checks': total_amount_check_aboned,
+            })
 
         message = _(
             "Cheques rechazados BCRA actualizados.\n"
