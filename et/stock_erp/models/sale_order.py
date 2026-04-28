@@ -122,16 +122,27 @@ class SaleOrderLineInherit(models.Model):
         for record in self:
             if record.product_id and record.product_uom_qty > 0:
                 stock_move_erp = self.env['stock.moves.erp'].search([('sale_line_id', '=', record.id)])
-
-                if record.product_uom_qty > stock_move_erp.quantity:
+                if stock_move_erp:
                     if stock_move_erp.is_compromised:
                         stock_erp = stock_move_erp.stock_erp
                         old_demand = stock_move_erp.quantity
                         new_demand = record.product_uom_qty
-                        compromised_diff = new_demand - old_demand
 
-                        if compromised_diff <= stock_erp.disponible_unidades:
-                            stock_move_erp.update_compromised(compromised_diff)
+                        if new_demand > old_demand:
+                            compromised_diff = new_demand - old_demand
+                            if compromised_diff <= stock_erp.disponible_unidades:
+                                stock_move_erp.update_compromised(compromised_diff)
+                            else:
+                                raise UserError(f'Está intentando comprometer: {new_demand} unidades pero no hay disponible suficiente. Se mantendrá la cantidad comprometida anterior: {old_demand} unidades.')
+                        
+                        elif new_demand < old_demand:
+                            compromised_diff = old_demand - new_demand
 
+                            stock_erp.comprometido_unidades -= compromised_diff
+                            stock_move_erp.quantity = new_demand
                     else:
+
                         stock_move_erp.quantity = record.product_uom_qty
+
+            elif record.product_id and record.product_uom_qty == 0:
+                raise UserError('La cantidad no puede ser 0')
