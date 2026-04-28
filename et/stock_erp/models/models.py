@@ -313,21 +313,19 @@ class StockERP(models.Model):
     @api.depends('move_lines')
     def _compute_move_lines_reserved(self):
         for record in self:
-            record.move_lines_reserved = record.move_lines
+            record.move_lines_reserved = record.move_lines.filtered(lambda l: l.type == 'reserve')
 
 
     @api.depends('move_lines')
     def _compute_move_lines_prepared(self):
         for record in self:
-            record.move_lines_prepared = record.move_lines.filtered(
-                lambda l: l.type == 'preparation')
+            record.move_lines_prepared = record.move_lines.filtered(lambda l: l.type == 'preparation')
             
     
     @api.depends('move_lines')
     def _compute_move_lines_delivered(self):
         for record in self:
-            record.move_lines_delivered = record.move_lines.filtered(
-                lambda l: l.type == 'delivery')
+            record.move_lines_delivered = record.move_lines.filtered(lambda l: l.type == 'delivery')
 
 
     @api.depends('product_id')
