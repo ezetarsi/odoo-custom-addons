@@ -70,10 +70,7 @@ class SaleOrderLineInherit(models.Model):
         for record in self:
             stock_erp = self.env['stock.erp'].search([('product_id', '=', record.product_id.id)])
             if stock_erp and record.product_uom_qty <= stock_erp.disponible_unidades:
-                record.is_available = True
-            else:
-                record.is_available = False
-    
+                record.is_available = True    
 
 
     def create_stock_move_erp(self):
@@ -139,12 +136,13 @@ class SaleOrderLineInherit(models.Model):
                 stock_erp = stock_move_erp.stock_erp
                 old_demand = stock_move_erp.quantity
                 new_demand = record.product_uom_qty
+                disponible = stock_erp.fisico_unidades + stock_erp.enelagua_unidades - stock_erp.comprometido_unidades
                 if stock_move_erp:
                     if stock_move_erp.is_compromised:  # linea negra               
 
                         if new_demand > old_demand:
                             compromised_diff = new_demand - old_demand
-                            if compromised_diff <= stock_erp.disponible_unidades:
+                            if compromised_diff <= disponible:
                                 stock_move_erp.update_compromised(compromised_diff)
                             else:
                                 raise UserError(f'Está intentando comprometer: {new_demand} unidades pero no hay disponible suficiente. Se mantendrá la cantidad comprometida anterior: {old_demand} unidades.')
@@ -156,7 +154,7 @@ class SaleOrderLineInherit(models.Model):
                             stock_move_erp.quantity = new_demand
                     else: # linea roja o amarilla
                         
-                        if new_demand <= stock_erp.disponible_unidades:
+                        if new_demand <= disponible:
                             stock_move_erp.quantity = new_demand
                             stock_move_erp.is_compromied = True
                             record.is_available = True
