@@ -49,19 +49,25 @@ class SaleOrderLineInherit(models.Model):
 
 
     def write(self, vals):
+        lines_to_update = self.env['sale.order.line']
 
         if 'product_uom_qty' in vals:
             new_demand = vals.get('product_uom_qty')
-        
-        for line in self:
-            old_demand = line.product_uom_qty
 
-        if new_demand != old_demand:
+            for line in self:
+                old_demand = line.product_uom_qty
+
+                if new_demand != old_demand:
+                    lines_to_update |= line
+
+        res = super().write(vals)
+
+        for line in lines_to_update:
             line.update_stock_erp()
-              
-        return super().write(vals)
-    
 
+        return res
+    
+    
     def unlink(self):
         for record in self:
             stock_moves_erp_res = self.env['stock.moves.erp'].search([('sale_line_id', '=', record.id)], limit=1)
