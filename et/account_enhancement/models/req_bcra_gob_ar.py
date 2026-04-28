@@ -152,7 +152,6 @@ class ReqBcraGobAr(models.Model):
                         'partner_id': req.partner_id.id,
                         'currency_id': req.currency_id.id or self.env.company.currency_id.id,
                         'entity_id': entity.id if entity else False,
-                        'entity_name': entity_name,
                         'period': period,
                         'date': date_period,
                         'situation': str(entidad_data.get('situacion') or ''),
@@ -166,7 +165,7 @@ class ReqBcraGobAr(models.Model):
                     existing_line = Line.search([
                         ('req_bcra_id', '=', req.id),
                         ('period', '=', period),
-                        ('entity_name', '=', entity_name),
+                        ('entity_id', '=', entity.id if entity else False),
                     ], limit=1)
 
                     if existing_line:
