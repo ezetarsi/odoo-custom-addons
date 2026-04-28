@@ -17,8 +17,9 @@
                 <field name="fisico_unidades" optional="show"/>
                 <field name="enelagua_unidades" optional="show"/>
                 <field name="total_unidades" optional="hide"/>
-                <field name="comprometido_unidades" optional="hide"/>
+                <field name="comprometido_unidades" optional="show"/>
                 <field name="disponible_unidades" optional="show"/>
+                <field name="oversold" optional="show"/>
                 <field name="entregable_unidades" optional="show"/>
                 <field name="salable_physical_unidades" optional="show"/> <!-- Nuevo campo para mostrar el stock físico vendible -->
                 <field name="fisico_bultos" optional="hide"/>
@@ -68,7 +69,7 @@
                     <notebook>
                     <page string="Comprometido En">
                         <field name="move_lines_reserved" mode="tree" readonly="1">
-                            <tree string="Return Items" decoration-danger="not is_compromised" default_order="is_compromised asc, id asc">
+                            <tree string="Return Items" decoration-danger="not is_compromised" default_order="is_compromised desc, id asc">
                                 <field name="id" invisible="1"/>
                                 <field name="sale_id" string="Pedido" optional="show"/>
                                 <field name="partner_id" string="Cliente" optional="show"/>

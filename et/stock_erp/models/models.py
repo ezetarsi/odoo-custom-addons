@@ -37,6 +37,7 @@ class StockERP(models.Model):
     comprado_unidades = fields.Integer('Comprado Unidades')
     entrante_unidades = fields.Integer('Entrante Unidades')
     salable_physical_unidades = fields.Integer('Fisico Vendible', compute="_compute_fisico_vendible", store=True)
+    oversold = fields.Integer(string="Sobrevendido", compute="_compute_oversold", store=True)
     
 
     fisico_bultos = fields.Float('Físico Bultos', compute="_compute_fisico_bultos", store=True)
@@ -313,7 +314,7 @@ class StockERP(models.Model):
     @api.depends('move_lines')
     def _compute_move_lines_reserved(self):
         for record in self:
-            record.move_lines_reserved = record.move_lines
+            record.move_lines_reserved = record.move_lines.filtered(lambda move: move.quantity > 0)
 
 
     @api.depends('move_lines')
@@ -341,6 +342,15 @@ class StockERP(models.Model):
         for record in self:
             record.disponible_unidades = record.fisico_unidades + record.enelagua_unidades - record.comprometido_unidades
 
+
+    @api.depends('move_lines')
+    def _compute_oversold(self):
+        for record in self:
+            if record.move_lines:
+                not_compromised = record.move_lines.filtered(lambda move: not move.is_compromised)
+                record.oversold = sum(not_compromised.mapped('quantity'))
+            else:
+                record.oversold = 0
 
     @api.depends('product_id')
     def _compute_category_id(self):
