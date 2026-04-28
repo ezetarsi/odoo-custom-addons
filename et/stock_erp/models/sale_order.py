@@ -155,7 +155,7 @@ class SaleOrderLineInherit(models.Model):
                             if compromised_diff <= disponible:
                                 stock_move_erp.update_compromised(compromised_diff)
                             else:
-                                raise UserError(f'Está intentando comprometer: {new_demand} unidades pero no hay disponible suficiente. Se mantendrá la cantidad comprometida anterior: {old_demand} unidades.')
+                                raise UserError(f'Para el producto: [{record.product_id.default_code}] {record.product_id.name} : Está intentando comprometer: {new_demand} unidades pero no hay disponible suficiente.')
                         
                         elif new_demand < old_demand:
                             compromised_diff = old_demand - new_demand
