@@ -68,7 +68,8 @@
                     <notebook>
                     <page string="Comprometido En">
                         <field name="move_lines_reserved" mode="tree" readonly="1">
-                            <tree string="Return Items">
+                            <tree string="Return Items" decoration-danger="not is_compromised" default_order="not is_compromised asc, id asc">
+                                <field name="id" invisible="1"/>
                                 <field name="sale_id" string="Pedido" optional="show"/>
                                 <field name="partner_id" string="Cliente" optional="show"/>
                                 <field name="quantity" string="Cantidad" sum="Total" optional="show"/>
@@ -81,26 +82,28 @@
                             </tree>
                         </field>
                     </page>
-                    <page string="Preparado En">
-                        <field name="move_lines_prepared" mode="tree" readonly="1">
-                            <tree editable="bottom" string="Delivered Items">
-                                <field name="partner_id" string="Cliente" optional="show"/>
-                                <field name="quantity" string="Cantidad" sum="Total" optional="show"/>
-                                <field name="uxb" string="UxB" optional="show"/>
-                                <field name="bultos" string="Bultos" sum="Total" optional="show"/>                
-                            </tree>
-                        </field>
-                    </page>
-                    <page string="Entregado En">
-                        <field name="move_lines_delivered" mode="tree" readonly="1">
-                            <tree editable="bottom" string="Delivered Items">
-                                <field name="partner_id" string="Cliente" optional="show"/>
-                                <field name="quantity" string="Cantidad" sum="Total" optional="show"/>
-                                <field name="uxb" string="UxB" optional="show"/>
-                                <field name="bultos" string="Bultos" sum="Total" optional="show"/>                
-                            </tree>
-                        </field>
-                    </page>
+                    <!-- 
+                        <page string="Preparado En">
+                            <field name="move_lines_prepared" mode="tree" readonly="1">
+                                <tree editable="bottom" string="Delivered Items" decoration-danger="not is_compromised" default_order="not is_compromised asc, id asc">
+                                    <field name="partner_id" string="Cliente" optional="show"/>
+                                    <field name="quantity" string="Cantidad" sum="Total" optional="show"/>
+                                    <field name="uxb" string="UxB" optional="show"/>
+                                    <field name="bultos" string="Bultos" sum="Total" optional="show"/>                
+                                </tree>
+                            </field>
+                        </page>
+                        <page string="Entregado En">
+                            <field name="move_lines_delivered" mode="tree" readonly="1">
+                                <tree editable="bottom" string="Delivered Items">
+                                    <field name="partner_id" string="Cliente" optional="show"/>
+                                    <field name="quantity" string="Cantidad" sum="Total" optional="show"/>
+                                    <field name="uxb" string="UxB" optional="show"/>
+                                    <field name="bultos" string="Bultos" sum="Total" optional="show"/>                
+                                </tree>
+                            </field>
+                        </page>
+                    -->
                     </notebook>
                 </sheet>
                 <!-- chatter -->

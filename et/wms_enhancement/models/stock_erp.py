@@ -80,8 +80,6 @@ class StockERP(models.Model):
                         'is_available': True,
                     })
 
-            # Recalcular comprometido real del producto.
-            # Solo quedan comprometidas las reservas pendientes.
             total_comprometido = sum(
                 move.quantity
                 for move in record.move_lines
