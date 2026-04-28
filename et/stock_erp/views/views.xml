@@ -73,7 +73,7 @@
                                 <field name="id" invisible="1"/>
                                 <field name="sale_id" string="Pedido" optional="show"/>
                                 <field name="partner_id" string="Cliente" optional="show"/>
-                                <field name="quantity" string="Cantidad" sum="Total" optional="show"/>
+                                <field name="quantity" string="Cantidad Comprometida" sum="Total" optional="show"/>
                                 <field name="quantity_delivered" string="Cantidad Entregada" sum="Total" optional="show"/>
                                 <field name="uxb" string="UxB" optional="show"/>
                                 <field name="bultos" string="Bultos" sum="Total" optional="show"/>      

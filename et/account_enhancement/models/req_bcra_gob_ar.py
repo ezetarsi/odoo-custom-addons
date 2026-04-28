@@ -38,19 +38,20 @@ class ReqBcraGobAr(models.Model):
             )
         return identificacion    
     
-    def _find_bcra_entity(self, code_entity):
+    def _find_bcra_entity(self, entity_name):
         self.ensure_one()
         """
-        Busca entidad BCRA por código.
+        Busca entidad BCRA por nombre.
         Recomendado: primero ejecutar la actualización del maestro de entidades.
         """
-        if not code_entity:
+        if not entity_name:
             return False
-        entity = self.env['entities.bcra.gob.ar'].search([('code_entity', '=', code_entity)], limit=1)
+        entity = self.env['entities.bcra.gob.ar'].search([('name', '=', entity_name)], limit=1)
         if entity:
             return entity
         else:
-            return entity  # Devuelve False si no encuentra, lo que es manejable en las relaciones Many2one
+            entity = self.env['entities.bcra.gob.ar'].search([('name', 'ilike', entity_name)], limit=1)
+            return entity if entity else False
 
     def _get_date_from_period(self, period):
         """
