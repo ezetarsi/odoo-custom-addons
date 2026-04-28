@@ -33,7 +33,7 @@ class SaleOrderInherit(models.Model):
 class SaleOrderLineInherit(models.Model):
     _inherit = 'sale.order.line'    
 
-    is_available = fields.Boolean(string='Disponible', store=True)
+    is_available = fields.Boolean(string='Disponible', store=True, defaulta=False)
     is_cancelled = fields.Boolean(default=False)
     is_compromised = fields.Boolean(default=False)
 
@@ -103,6 +103,7 @@ class SaleOrderLineInherit(models.Model):
                 vals['product_id'] = record.product_id.id
                 vals['quantity'] = record.product_uom_qty
                 vals['uxb'] = record.product_packaging_id.qty or ''
+                vals['type'] = 'reserve'
                 self.env['stock.moves.erp'].create(vals)
 
 

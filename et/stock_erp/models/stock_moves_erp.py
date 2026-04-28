@@ -27,7 +27,7 @@ class StockMovesERP(models.Model):
     bultos = fields.Float(compute="_compute_bultos")
     uxb = fields.Integer()
     type = fields.Selection(selection=[('reserve', 'Reserva'), ('delivery', 'Entrega'), ('preparation', 'Preparación')])
-    is_compromised = fields.Boolean(string="Comprometido")
+    is_compromised = fields.Boolean(string="Comprometido", default=False)
     
     #SOLO PARA SABER QUE TRANSFERENCIAS ESTAN HECHAS O CANCELADAS
     # transfer_picking_ids = fields.Many2many(
@@ -113,10 +113,8 @@ class StockMovesERP(models.Model):
         records = super().create(vals)
 
         for record in records:
-
-            if record.quantity < record.stock_erp.disponible_unidades:
+            if record.quantity <= record.stock_erp.disponible_unidades:
                 record.update_compromised(record.quantity)
-
         return records
 
 
