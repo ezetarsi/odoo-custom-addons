@@ -155,10 +155,7 @@ class SaleOrderLineInherit(models.Model):
                             stock_move_erp.quantity = new_demand
                     else:
 
-                        stock_move_erp.quantity = record.product_uom_qty
-
-            elif record.product_id and record.product_uom_qty == 0:
-                raise UserError('La cantidad no puede ser 0')            
+                        stock_move_erp.quantity = record.product_uom_qty       
 
     
     def update_disponible_unidades(self):
