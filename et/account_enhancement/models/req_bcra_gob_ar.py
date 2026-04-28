@@ -1,8 +1,9 @@
 import logging
 import requests
-
+import re
 from odoo import api, fields, models, _
 from odoo.exceptions import UserError
+from calendar import monthrange
 _logger = logging.getLogger(__name__)
 
 
@@ -12,123 +13,183 @@ class ReqBcraGobAr(models.Model):
 
     partner_id = fields.Many2one('res.partner', string='Cliente/Proveedor')
     currency_id = fields.Many2one('res.currency', string='Moneda', default=lambda self: self.env.company.currency_id)
-
     # CHEQUES RESUMEN
     total_rejected_checks = fields.Integer(string='Total de Cheques Rechazados')
     amount_total_rejected_checks = fields.Monetary(string='Monto Total de Cheques Rechazados', currency_field='currency_id')
     total_paid_checks = fields.Integer(string='Total de Cheques Abonados')
     amount_total_paid_checks = fields.Monetary(string='Monto Total de Cheques Abonados', currency_field='currency_id')
-    
     #LINEAS
     check_bcra_line_ids = fields.One2many('check.bcra.gob.ar.line', 'req_bcra_id', string='Detalle de Cheques')
     debtor_bcra_line_ids = fields.One2many('debtors.bcra.gob.ar.line', 'req_bcra_id', string='Detalle de Deudores')
+    
+    URL_DEUDAS_HISTORICAS = 'https://api.bcra.gob.ar/centraldedeudores/v1.0/Deudas/Historicas/%s'
+    
+    
+    def _get_partner_identification_bcra(self):
+        self.ensure_one()
+        vat = self.partner_id.vat or ''
+        identificacion = re.sub(r'\D', '', vat)
+        if not identificacion:
+            raise UserError(_("El partner no tiene CUIT/CUIL/CDI cargado."))
+        if len(identificacion) != 11:
+            raise UserError(
+                _("La identificación BCRA debe tener 11 dígitos. Valor encontrado: %s")
+                % identificacion
+            )
+        return identificacion    
+    
+    def _find_bcra_entity(self, code_entity):
+        self.ensure_one()
+        """
+        Busca entidad BCRA por código.
+        Recomendado: primero ejecutar la actualización del maestro de entidades.
+        """
+        if not code_entity:
+            return False
+        entity = self.env['entities.bcra.gob.ar'].search([('code_entity', '=', code_entity)], limit=1)
+        if entity:
+            return entity
+        else:
+            return entity  # Devuelve False si no encuentra, lo que es manejable en las relaciones Many2one
 
-class EntitiesBcraGobAr(models.Model):
-    _name = 'entities.bcra.gob.ar'
-    _description = 'Entidades de BCRA.gob.ar'
-    _rec_name = 'name'
-    _order = 'code_entity asc'
+    def _get_date_from_period(self, period):
+        """
+        Convierte período BCRA YYYYMM a último día del mes.
+        Ejemplo:
+        202403 -> 2024-03-31
+        """
+        if not period or len(period) != 6:
+            return False
 
-    name = fields.Char(string='Nombre de la Entidad', required=True)
-    code_entity = fields.Char(string='Código de la Entidad', required=True, index=True)
-    active = fields.Boolean(string='Activo', default=True)
-    GET_ENTITIES = 'https://api.bcra.gob.ar/cheques/v1.0/entidades'
+        year = int(period[:4])
+        month = int(period[4:6])
+        last_day = monthrange(year, month)[1]
 
-    _sql_constraints = [
-        (
-            'unique_code_entity_bcra',
-            'unique(code_entity)',
-            'El código de entidad BCRA ya existe.'
-        )
-    ]
+        return fields.Date.to_date('%s-%s-%s' % (year, str(month).zfill(2), last_day))
 
+    def action_fetch_debtors_bcra(self):
+        """
+        Consulta:
+        GET https://api.bcra.gob.ar/centraldedeudores/v1.0/Deudas/Historicas/{Identificacion}
 
-    def action_update_entities(self):
-        message = ""
-        for record in self:
-            _logger.warning(f"Iniciando actualización de entidades BCRA para el registro ID {record.id} - {record.name}")
-            message += record.update_entities()
-            _logger.warning(f"Finalizada actualización de entidades BCRA para el registro ID {record.id} - {record.name}")
-        
+        Carga líneas en debtors.bcra.gob.ar.line
+        """
+
+        Line = self.env['debtors.bcra.gob.ar.line']
+        total_created = 0
+        total_updated = 0
+        total_skipped = 0
+
+        for req in self:
+            identificacion = req._get_partner_identification_bcra()
+            url = req.URL_DEUDAS_HISTORICAS % identificacion
+
+            try:
+                response = requests.get(
+                    url,
+                    timeout=30,
+                    headers={
+                        'Accept': 'application/json',
+                        'User-Agent': 'Odoo15-SEBIGUS/1.0',
+                    }
+                )
+                response.raise_for_status()
+
+            except requests.exceptions.Timeout:
+                raise UserError(_("Tiempo de espera agotado consultando BCRA."))
+
+            except requests.exceptions.RequestException as e:
+                _logger.exception("Error consultando BCRA Central de Deudores Histórica")
+                raise UserError(_("Error consultando BCRA:\n%s") % str(e))
+
+            try:
+                data = response.json()
+            except ValueError:
+                raise UserError(_("La respuesta de BCRA no es un JSON válido."))
+
+            if data.get('status') != 200:
+                raise UserError(_("BCRA respondió con error:\n%s") % data)
+
+            results = data.get('results') or {}
+            periodos = results.get('periodos') or []
+
+            if not periodos:
+                total_skipped += 1
+                continue
+
+            for periodo_data in periodos:
+                period = str(periodo_data.get('periodo') or '').strip()
+                entidades = periodo_data.get('entidades') or []
+
+                if not period or not entidades:
+                    total_skipped += 1
+                    continue
+
+                date_period = req._get_date_from_period(period)
+
+                for entidad_data in entidades:
+                    entity_name = (entidad_data.get('entidad') or '').strip()
+
+                    if not entity_name:
+                        total_skipped += 1
+                        continue
+
+                    entity = req._find_bcra_entity(entity_name)
+
+                    observations_parts = []
+
+                    if entidad_data.get('enRevision'):
+                        observations_parts.append('En revisión')
+
+                    if entidad_data.get('procesoJud'):
+                        observations_parts.append('Proceso judicial')
+
+                    if not entity:
+                        observations_parts.append('Entidad no encontrada en maestro BCRA')
+    
+                    vals = {
+                        'req_bcra_id': req.id,
+                        'partner_id': req.partner_id.id,
+                        'currency_id': req.currency_id.id or self.env.company.currency_id.id,
+                        'entity_id': entity.id if entity else False,
+                        'entity_name': entity_name,
+                        'period': period,
+                        'date': date_period,
+                        'situation': str(entidad_data.get('situacion') or ''),
+                        'amount': entidad_data.get('monto') or 0.0,
+                        'day_overdue': entidad_data.get('diasAtrasoPago') or 0,
+                        'observations': ', '.join(observations_parts) if observations_parts else False,
+                        'en_revision': bool(entidad_data.get('enRevision')),
+                        'proceso_jud': bool(entidad_data.get('procesoJud')),
+                    }
+
+                    existing_line = Line.search([
+                        ('req_bcra_id', '=', req.id),
+                        ('period', '=', period),
+                        ('entity_name', '=', entity_name),
+                    ], limit=1)
+
+                    if existing_line:
+                        existing_line.write(vals)
+                        total_updated += 1
+                    else:
+                        Line.create(vals)
+                        total_created += 1
+
+        message = _(
+            "Deudas históricas BCRA actualizadas.\nCreadas: %s\nActualizadas: %s\nOmitidas: %s"
+        ) % (total_created, total_updated, total_skipped)
+
         return {
             'type': 'ir.actions.client',
             'tag': 'display_notification',
             'params': {
-                'title': _('BCRA'),
+                'title': _('BCRA Central de Deudores'),
                 'message': message,
                 'type': 'success',
                 'sticky': False,
             }
         }
-
-    def update_entities(self):
-        try:
-            response = requests.get(
-                self.GET_ENTITIES,
-                timeout=30,
-                headers={
-                    'Accept': 'application/json',
-                    'User-Agent': 'Odoo15-SEBIGUS/1.0',
-                }
-            )
-            response.raise_for_status()
-            _logger.warning(f"Respuesta de BCRA: {response.status_code} - {response.text}")
-        except requests.exceptions.Timeout:
-            raise UserError(_("Tiempo de espera agotado consultando BCRA."))
-
-        except requests.exceptions.RequestException as e:
-            _logger.exception("Error consultando entidades BCRA")
-            raise UserError(_("Error consultando entidades BCRA:\n%s") % str(e))
-
-        try:
-            data = response.json()
-            _logger.warning(f"Datos parseados de BCRA: {data}")
-        except ValueError:
-            raise UserError(_("La respuesta de BCRA no es un JSON válido."))
-
-        if data.get('status') != 200:
-            raise UserError(_("BCRA respondió con error:\n%s") % data)
-
-        results = data.get('results') or []
-
-        if not isinstance(results, list):
-            raise UserError(_("Formato inválido recibido desde BCRA. Se esperaba una lista en 'results'."))
-        _logger.warning(f"Cantidad de entidades recibidas de BCRA: {len(results)}")
-        created_count = 0
-        updated_count = 0
-        skipped_count = 0
-
-        Entity = self.env['entities.bcra.gob.ar'].sudo()
-
-        for item in results:
-            codigo = item.get('codigoEntidad')
-            denominacion = (item.get('denominacion') or '').strip()
-
-            if codigo is None or not denominacion:
-                skipped_count += 1
-                continue
-
-            # Guarda 11 como 011, 14 como 014, etc.
-            code_entity = str(codigo).strip().zfill(3)
-            existing_entity = Entity.search([('code_entity', '=', code_entity)], limit=1)
-
-            vals = {
-                'name': denominacion,
-                'code_entity': code_entity,
-                'active': True,
-            }
-
-            if existing_entity:
-                existing_entity.write({'name': denominacion, 'active': True})
-                updated_count += 1
-            else:
-                Entity.create(vals)
-                created_count += 1
-            _logger.warning(f"Procesada entidad BCRA - Código: {code_entity}, Denominación: {denominacion}, Creada: {not existing_entity}, Actualizada: {bool(existing_entity)}")
-        message = _("Entidades BCRA actualizadas. %d creadas, %d actualizadas, %d omitidas por datos incompletos.") % (created_count, updated_count, skipped_count)
-        _logger.info(message)
-        return message
-        
         
 
 class CheckBcraGobArLine(models.Model):

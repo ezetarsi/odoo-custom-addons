@@ -25,6 +25,7 @@
 
                     <notebook>
                         <page string="Cheques Rechazados/Abonados">
+                            <button name="action_fetch_checks_bcra" string="Actualizar Detalle de Cheques" type="object" class="btn-primary"/>
                             <field name="check_bcra_line_ids" context="{'default_type': 'rejected'}">
                                 <tree editable="bottom" string="Cheques Rechazados/Abonados" delete="false">
                                     <field name="req_bcra_id" invisible="1"/>
@@ -36,6 +37,7 @@
                         </page>
 
                         <page string="Detalle de Deudores">
+                            <button name="action_fetch_debtors_bcra" string="Actualizar Detalle de Deudores" type="object" class="btn-primary"/>
                             <field name="debtor_bcra_line_ids">
                                 <tree editable="bottom" string="Detalle de Deudores" delete="false">
                                     <field name="req_bcra_id" invisible="1"/>
