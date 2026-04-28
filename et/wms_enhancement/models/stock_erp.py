@@ -63,8 +63,8 @@ class StockERP(models.Model):
                     })
 
                     sale_line.write({
-                        'is_compromised': False,
-                        'is_available': False,
+                        'is_compromised': True,
+                        'is_available': True,
                     })
 
                 else:
@@ -76,8 +76,8 @@ class StockERP(models.Model):
                     })
 
                     sale_line.write({
-                        'is_compromised': cantidad_pendiente > 0,
-                        'is_available': False if cantidad_remitida else sale_line.is_available,
+                        'is_compromised': True,
+                        'is_available': True,
                     })
 
             # Recalcular comprometido real del producto.
