@@ -52,6 +52,8 @@ class SaleOrderLineInherit(models.Model):
         for record in self:
             if 'product_uom_qty' in vals and not record.order_id.preselection_id:
                 record.create_stock_move_erp()
+            
+            record.update_stock_erp()
         return response
     
 
@@ -119,6 +121,11 @@ class SaleOrderLineInherit(models.Model):
 
     @api.onchange('product_uom_qty', 'product_packaging_id', 'product_packaging_qty')
     def _onchange_product_demand(self):
+        for record in self:
+            record.update_stock_erp()
+            
+
+    def update_stock_erp(self):
         for record in self:
             if record.product_id and record.product_uom_qty > 0:
                 stock_move_erp = self.env['stock.moves.erp'].search([('sale_line_id', '=', record.id)])
