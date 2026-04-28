@@ -84,7 +84,7 @@
                     </page>
                     <page string="Preparado En">
                         <field name="move_lines_prepared" mode="tree" readonly="1">
-                            <tree editable="bottom" string="Delivered Items" decoration-danger="not is_compromised" default_order="not is_compromised asc, id asc">
+                            <tree editable="bottom" string="Delivered Items">
                                 <field name="partner_id" string="Cliente" optional="show"/>
                                 <field name="quantity" string="Cantidad" sum="Total" optional="show"/>
                                 <field name="uxb" string="UxB" optional="show"/>
