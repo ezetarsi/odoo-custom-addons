@@ -2,6 +2,8 @@ import logging
 import requests
 import re
 from odoo import api, fields, models, _
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 from odoo.exceptions import UserError
 from calendar import monthrange
 _logger = logging.getLogger(__name__)
@@ -37,6 +39,75 @@ class ReqBcraGobAr(models.Model):
                 % identificacion
             )
         return identificacion    
+
+    def _bcra_get_json(self, url):
+        session = requests.Session()
+
+        retries = Retry(
+            total=4,
+            connect=4,
+            read=4,
+            status=4,
+            backoff_factor=2,
+            status_forcelist=[429, 500, 502, 503, 504],
+            allowed_methods=["GET"],
+            raise_on_status=False,
+        )
+
+        adapter = HTTPAdapter(
+            max_retries=retries,
+            pool_connections=5,
+            pool_maxsize=5,
+        )
+
+        session.mount("https://", adapter)
+        session.mount("http://", adapter)
+
+        headers = {
+            "Accept": "application/json",
+            "User-Agent": "Odoo15-SEBIGUS/1.0",
+            "Connection": "close",
+        }
+
+        try:
+            response = session.get(
+                url,
+                headers=headers,
+                timeout=(10, 60),  # connect timeout, read timeout
+            )
+
+        except requests.exceptions.Timeout:
+            raise UserError(_("Tiempo de espera agotado consultando BCRA."))
+
+        except requests.exceptions.ConnectionError as e:
+            raise UserError(_(
+                "BCRA cerró la conexión sin responder.\n\n"
+                "Esto suele ser temporal o por control de tráfico por IP.\n"
+                "Probá nuevamente en unos minutos.\n\n"
+                "Detalle técnico:\n%s"
+            ) % str(e))
+
+        except requests.exceptions.RequestException as e:
+            raise UserError(_("Error consultando BCRA:\n%s") % str(e))
+
+        # Si BCRA devuelve error HTTP, intentar mostrar mensaje real
+        if response.status_code != 200:
+            try:
+                error_data = response.json()
+            except Exception:
+                error_data = response.text[:1000]
+
+            raise UserError(_(
+                "BCRA respondió con HTTP %s:\n%s"
+            ) % (response.status_code, error_data))
+
+        try:
+            return response.json()
+        except ValueError:
+            raise UserError(_(
+                "La respuesta de BCRA no es un JSON válido.\n\n"
+                "Respuesta recibida:\n%s"
+            ) % response.text[:1000])
     
     def _find_bcra_entity(self, entity_name):
         self.ensure_one()
@@ -84,30 +155,7 @@ class ReqBcraGobAr(models.Model):
         for req in self:
             identificacion = req._get_partner_identification_bcra()
             url = req.URL_DEUDAS_HISTORICAS % identificacion
-
-            try:
-                response = requests.get(
-                    url,
-                    timeout=30,
-                    headers={
-                        'Accept': 'application/json',
-                        'User-Agent': 'PostmanRuntime/743.4',
-                    }
-                )
-                response.raise_for_status()
-
-            except requests.exceptions.Timeout:
-                raise UserError(_("Tiempo de espera agotado consultando BCRA."))
-
-            except requests.exceptions.RequestException as e:
-                _logger.exception("Error consultando BCRA Central de Deudores Histórica")
-                raise UserError(_("Error consultando BCRA:\n%s") % str(e))
-
-            try:
-                data = response.json()
-            except ValueError:
-                raise UserError(_("La respuesta de BCRA no es un JSON válido."))
-
+            data = req._bcra_get_json(url)
             if data.get('status') != 200:
                 raise UserError(_("BCRA respondió con error:\n%s") % data)
 
