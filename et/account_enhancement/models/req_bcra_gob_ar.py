@@ -192,15 +192,12 @@ class ReqBcraGobAr(models.Model):
 
                     if entidad_data.get('procesoJud'):
                         observations_parts.append('Proceso judicial')
-
-                    if not entity:
-                        observations_parts.append('Entidad no encontrada en maestro BCRA')
     
                     vals = {
                         'req_bcra_id': req.id,
                         'partner_id': req.partner_id.id,
                         'currency_id': req.currency_id.id or self.env.company.currency_id.id,
-                        'entity_id': entity.id if entity else False,
+                        'entity_name': entity_name,  # Almacena el nombre original de la entidad
                         'period': period,
                         'date': date_period,
                         'situation': str(entidad_data.get('situacion') or ''),
@@ -210,11 +207,14 @@ class ReqBcraGobAr(models.Model):
                         'en_revision': bool(entidad_data.get('enRevision')),
                         'proceso_jud': bool(entidad_data.get('procesoJud')),
                     }
+                    
+                    if entity:
+                        vals['entity_id'] = entity.id
 
                     existing_line = Line.search([
                         ('req_bcra_id', '=', req.id),
                         ('period', '=', period),
-                        ('entity_id', '=', entity.id if entity else False),
+                        ('entity_name', '=', entity_name),  # Compara también el nombre original de la entidad
                     ], limit=1)
 
                     if existing_line:
@@ -272,6 +272,7 @@ class DebtorsBcraGobArLine(models.Model):
     partner_id = fields.Many2one('res.partner', string='Deudor')
     currency_id = fields.Many2one('res.currency', string='Moneda')
     entity_id = fields.Many2one('entities.bcra.gob.ar', string='Entidad')
+    entity_name = fields.Char(string='Nombre de Entidad')  # Campo para almacenar el nombre original de la entidad, útil si no se encuentra en el maestro
     period = fields.Char(string='Período')
     date = fields.Date(string='Fecha')
     situation = fields.Char(string='Situación')

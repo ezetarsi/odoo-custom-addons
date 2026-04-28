@@ -42,7 +42,8 @@
                                     <field name="req_bcra_id" invisible="1"/>
                                     <field name="currency_id" invisible="1"/>
                                     <field name="partner_id" optional="hide"/>
-                                    <field name="entity_id" optional="show"/>
+                                    <field name="entity_id" optional="hide"/>
+                                    <field name="entity_name" optional="show"/> <!-- Campo para mostrar el nombre original de la entidad -->
                                     <field name="period" optional="show"/>
                                     <field name="date" optional="show"/>
                                     <field name="situation" optional="show"/>
