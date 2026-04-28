@@ -183,6 +183,10 @@ class ReqBcraGobAr(models.Model):
                     if not entity_name:
                         total_skipped += 1
                         continue
+                    
+                    if not entidad_data.get('amount') or entidad_data.get('amount') <= 0:
+                        total_skipped += 1
+                        continue
 
                     entity = req._find_bcra_entity(entity_name)
 
