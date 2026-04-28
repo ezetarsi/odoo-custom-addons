@@ -91,7 +91,7 @@ class ReqBcraGobAr(models.Model):
                     timeout=30,
                     headers={
                         'Accept': 'application/json',
-                        'User-Agent': 'Odoo15-SEBIGUS/1.0',
+                        'User-Agent': 'PostmanRuntime/743.4',
                     }
                 )
                 response.raise_for_status()
