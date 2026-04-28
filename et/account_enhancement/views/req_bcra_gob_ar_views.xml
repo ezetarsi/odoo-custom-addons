@@ -46,7 +46,7 @@
                         <page string="Detalle de Deudores">
                             <button name="action_fetch_debtors_bcra" string="Actualizar Detalle de Deudores" type="object" class="btn-primary"/>
                             <field name="debtor_bcra_line_ids">
-                                <tree editable="bottom" string="Detalle de Deudores" delete="false">
+                                <tree editable="bottom" string="Detalle de Deudores" delete="false" domain="[('amount', '>', 0)]">
                                     <field name="req_bcra_id" optional="hide"/>
                                     <field name="currency_id" optional="hide"/>
                                     <field name="partner_id" optional="hide"/>
