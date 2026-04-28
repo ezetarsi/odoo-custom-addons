@@ -51,8 +51,8 @@ class SaleOrderLineInherit(models.Model):
     def write(self, vals):
         response = super().write(vals)        
         for record in self:
-            if 'product_uom_qty' in vals and not record.order_id.preselection_id:
-                record.create_stock_move_erp()
+            # if 'product_uom_qty' in vals and not record.order_id.preselection_id:
+            #     record.create_stock_move_erp()
             
             record.update_stock_erp()
         return response
