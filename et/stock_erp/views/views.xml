@@ -17,8 +17,9 @@
                 <field name="fisico_unidades" optional="show"/>
                 <field name="enelagua_unidades" optional="show"/>
                 <field name="total_unidades" optional="hide"/>
-                <field name="comprometido_unidades" optional="hide"/>
+                <field name="comprometido_unidades" optional="show"/>
                 <field name="disponible_unidades" optional="show"/>
+                <field name="oversold" optional="show"/>
                 <field name="entregable_unidades" optional="show"/>
                 <field name="salable_physical_unidades" optional="show"/> <!-- Nuevo campo para mostrar el stock físico vendible -->
                 <field name="fisico_bultos" optional="hide"/>
