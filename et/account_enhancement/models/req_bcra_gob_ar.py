@@ -25,6 +25,7 @@ class ReqBcraGobAr(models.Model):
     debtor_bcra_line_ids = fields.One2many('debtors.bcra.gob.ar.line', 'req_bcra_id', string='Detalle de Deudores')
     
     URL_DEUDAS_HISTORICAS = 'https://api.bcra.gob.ar/CentralDeDeudores/v1.0/Deudas/Historicas/%s'
+    URL_CHEQUES_RECHAZADOS = 'https://api.bcra.gob.ar/CentralDeDeudores/v1.0/Deudas/ChequesRechazados/%s'
     
     
     def _get_partner_identification_bcra(self):
@@ -242,10 +243,109 @@ class ReqBcraGobAr(models.Model):
 
     def action_fetch_checks_bcra(self):
         """
-        Método para consultar cheques rechazados y abonados desde BCRA.gob.ar.
+        Consulta cheques rechazados desde BCRA.gob.ar.
+        Estructura esperada:
+        results -> causales -> entidades -> detalle
         Carga líneas en check.bcra.gob.ar.line
         """
-        return False  # Implementación pendiente, se puede modelar similar a action_fetch_debtors_bcra pero con la estructura de datos específica de cheques.
+        Line = self.env['check.bcra.gob.ar.line']
+
+        total_created = 0
+        total_updated = 0
+        total_skipped = 0
+
+        for req in self:
+            identificacion = req._get_partner_identification_bcra()
+            url = req.URL_CHEQUES_RECHAZADOS % identificacion
+
+            data = req._bcra_get_json(url)
+
+            if data.get('status') != 200:
+                raise UserError(_("BCRA respondió con error:\n%s") % data)
+
+            results = data.get('results') or {}
+            causales = results.get('causales') or []
+
+            if not causales:
+                total_skipped += 1
+                continue
+
+            for causal_data in causales:
+                causal = (causal_data.get('causal') or '').strip()
+                entidades = causal_data.get('entidades') or []
+
+                if not causal or not entidades:
+                    total_skipped += 1
+                    continue
+
+                for entidad_data in entidades:
+                    # En esta API entidad puede venir como número
+                    entidad_bcra = entidad_data.get('entidad')
+                    entity_name = entidad_data.get('nombre')  # Almacena el nombre original de la entidad
+                    detalles = entidad_data.get('detalle') or []
+
+                    if not detalles:
+                        total_skipped += 1
+                        continue
+
+                    for detalle in detalles:
+                        nro_cheque = str(detalle.get('nroCheque') or '').strip()
+
+                        if not nro_cheque:
+                            total_skipped += 1
+                            continue
+
+                        fecha_rechazo = detalle.get('fechaRechazo')
+                        fecha_pago = detalle.get('fechaPago')
+                        fecha_pago_multa = detalle.get('fechaPagoMulta')
+
+                        vals = {
+                            'req_bcra_id': req.id,
+                            'partner_id': req.partner_id.id,
+                            'currency_id': req.currency_id.id or self.env.company.currency_id.id,
+                            'nro_check': nro_cheque,
+                            'date': fecha_rechazo or False,
+                            'date_paid': fecha_pago or False,
+                            'date_paid_multa': fecha_pago_multa or False,
+                            'amount': detalle.get('monto') or 0.0,
+                            'causal': causal,
+                            'state_multa': detalle.get('estadoMulta') or '',
+                            # Tus campos son Char, por eso guardo texto
+                            'revision': 'Sí' if detalle.get('enRevision') else 'No',
+                            'pr_jud': 'Sí' if detalle.get('procesoJud') else 'No',
+                        }
+
+                        existing_line = Line.search([
+                            ('req_bcra_id', '=', req.id),
+                            ('nro_check', '=', nro_cheque),
+                            ('date', '=', fecha_rechazo or False),
+                            ('causal', '=', causal),
+                        ], limit=1)
+
+                        if existing_line:
+                            existing_line.write(vals)
+                            total_updated += 1
+                        else:
+                            Line.create(vals)
+                            total_created += 1
+
+        message = _(
+            "Cheques rechazados BCRA actualizados.\n"
+            "Creados: %s\n"
+            "Actualizados: %s\n"
+            "Omitidos: %s"
+        ) % (total_created, total_updated, total_skipped)
+
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'title': _('BCRA Cheques Rechazados'),
+                'message': message,
+                'type': 'success',
+                'sticky': False,
+            }
+        }
 
 class CheckBcraGobArLine(models.Model):
     _name = 'check.bcra.gob.ar.line'
@@ -255,12 +355,13 @@ class CheckBcraGobArLine(models.Model):
     partner_id = fields.Many2one('res.partner', string='Cliente/Proveedor')
     currency_id = fields.Many2one('res.currency', string='Moneda')
     nro_check = fields.Char(string='Número de Cheque')
-    date = fields.Date(string='Fecha')
+    date = fields.Date(string='Fecha del rechazo')
     amount = fields.Monetary(string='Monto', currency_field='currency_id')
     causal = fields.Char(string='Causal')
-    date_paid = fields.Date(string='Fecha de Abono')
-    date_paid_multa = fields.Date(string='Fecha de Abono de Multa')
+    date_paid = fields.Date(string='Fecha de Pago del Cheque')
+    date_paid_multa = fields.Date(string='Fecha de Pago de Multa')
     revision = fields.Char(string='Revisión')
+    state_multa = fields.Char(string='Estado de Multa')
     pr_jud = fields.Char(string='Pr/Jud')
     
     
