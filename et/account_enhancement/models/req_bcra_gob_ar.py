@@ -24,7 +24,7 @@ class ReqBcraGobAr(models.Model):
     check_bcra_line_ids = fields.One2many('check.bcra.gob.ar.line', 'req_bcra_id', string='Detalle de Cheques')
     debtor_bcra_line_ids = fields.One2many('debtors.bcra.gob.ar.line', 'req_bcra_id', string='Detalle de Deudores')
     
-    URL_DEUDAS_HISTORICAS = 'https://api.bcra.gob.ar/centraldedeudores/v1.0/Deudas/Historicas/%s'
+    URL_DEUDAS_HISTORICAS = 'https://api.bcra.gob.ar/CentralDeDeudores/v1.0/Deudas/Historicas/%s'
     
     
     def _get_partner_identification_bcra(self):
