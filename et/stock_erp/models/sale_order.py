@@ -48,14 +48,18 @@ class SaleOrderLineInherit(models.Model):
         return response
 
 
-    # def write(self, vals):
-    #     response = super().write(vals)        
-    #     for record in self:
-    #         # if 'product_uom_qty' in vals and not record.order_id.preselection_id:
-    #         #     record.create_stock_move_erp()
-            
-    #         # record.update_stock_erp()
-    #     return response
+    def write(self, vals):
+
+        if 'product_uom_qty' in vals:
+            new_demand = vals.get('product_uom_qty')
+        
+        for line in self:
+            old_demand = line.product_uom_qty
+
+        if new_demand != old_demand:
+            line.update_stock_erp()
+              
+        return super().write(vals)
     
 
     def unlink(self):
