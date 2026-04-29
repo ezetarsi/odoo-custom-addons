@@ -153,10 +153,19 @@ class WMSTask(models.Model):
         for record in self:
             total_bultos = 0
             for line in record.task_line_ids:
-                line_bultos = line.quantity / line.transfer_line_id.uxb
-                total_bultos += line_bultos
-
+                if line.quantity > 0 and line.transfer_line_id and line.transfer_line_id.uxb:
+                    line_bultos = line.quantity / line.transfer_line_id.uxb
+                    total_bultos += line_bultos
             record.bultos_count = total_bultos
+            
+    def calculate_bultos_prepared(self):
+        for record in self:
+            total_bultos = 0
+            for line in record.task_line_ids:
+                if line.quantity_picked > 0 and line.transfer_line_id and line.transfer_line_id.uxb:
+                    line_bultos = line.quantity_picked / line.transfer_line_id.uxb
+                    total_bultos += line_bultos
+            record.bultos_prepared = total_bultos
 
 
     @api.depends('task_line_ids.has_pending')
