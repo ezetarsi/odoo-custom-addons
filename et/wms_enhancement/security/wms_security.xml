@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="module_category_wms_enhancement" model="ir.module.category">
+        <field name="name">WMS</field>
+        <field name="description">Permisos WMS</field>
+        <field name="sequence">30</field>
+    </record>
+
+    <record id="group_wms_user" model="res.groups">
+        <field name="name">Usuario WMS</field>
+        <field name="category_id" ref="wms_enhancement.module_category_wms_enhancement"/>
+    </record>
+
+    <record id="group_wms_admin" model="res.groups">
+        <field name="name">Administrador WMS</field>
+        <field name="category_id" ref="wms_enhancement.module_category_wms_enhancement"/>
+        <field name="implied_ids" eval="[(4, ref('wms_enhancement.group_wms_user'))]"/>
+    </record>
+
+</odoo>

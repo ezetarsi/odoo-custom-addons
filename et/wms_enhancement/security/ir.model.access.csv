@@ -8,3 +8,12 @@ access_wms_split_transfer_task_wizard,wms.split.transfer.task.wizard,model_wms_s
 access_wms_split_transfer_task_line_wizard,wms.split.transfer.task.line.wizard,model_wms_split_transfer_task_line_wizard,base.group_user,1,1,1,1
 access_wms_task_cancel_wizard,wms.task.cancel.wizard,model_wms_task_cancel_wizard,base.group_user,1,1,1,1
 access_wms_task_undo_wizard,wms.task.undo.wizard,model_wms_task_undo_wizard,base.group_user,1,1,1,1
+
+access_wms_task_user,wms.task usuario,model_wms_task,wms_enhancement.group_wms_user,1,1,1,0
+access_wms_task_admin,wms.task administrador,model_wms_task,wms_enhancement.group_wms_admin,1,1,1,1
+access_wms_transfer_user,wms.transfer usuario,model_wms_transfer,wms_enhancement.group_wms_user,1,1,1,0
+access_wms_transfer_admin,wms.transfer administrador,model_wms_transfer,wms_enhancement.group_wms_admin,1,1,1,1
+access_wms_transfer_line_user,wms.transfer.line usuario,model_wms_transfer_line,wms_enhancement.group_wms_user,1,1,1,0
+access_wms_transfer_line_admin,wms.transfer.line administrador,model_wms_transfer_line,wms_enhancement.group_wms_admin,1,1,1,1
+access_wms_task_line_user,wms.task.line usuario,model_wms_task_line,wms_enhancement.group_wms_user,1,1,1,0
+access_wms_task_line_admin,wms.task.line administrador,model_wms_task_line,wms_enhancement.group_wms_admin,1,1,1,1
