@@ -48,7 +48,7 @@ class WmsMergeTransfersTask(models.TransientModel):
             vals['partner_id'] = transfer.partner_id.id
             vals['partner_address_id'] = transfer.partner_address_id.id
             vals['company_id'] = transfer.company_id.id
-            vals['sale_type'] = transfer.sale_type
+            vals['invoicing_type'] = transfer.sale_type
             vals['type'] = 'preparation'
             vals['invoicing_type'] = transfer.sale_type
             vals['state_preparation'] = 'pending'
