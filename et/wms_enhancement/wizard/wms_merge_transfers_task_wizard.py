@@ -1,5 +1,5 @@
 from odoo import api, fields, models, _
-from odoo.exceptions import UserError
+from odoo.exceptions import UserError, ValidationError
 import base64
 import re
 import unicodedata
@@ -16,44 +16,100 @@ class WmsMergeTransfersTask(models.TransientModel):
 
     wms_transfer_ids = fields.Many2many(
         "wms.transfer",
-        string="Transferencias - Merge Task",
+        string="Merge Transferencias - Tarea",
     )
 
     def action_generate_merge_transfers_task(self):
+        self.ensure_one()
+
         vals = {}
+        product_seen = {}
+
+        if len(self.wms_transfer_ids) < 2:
+            raise ValidationError(_("Debe seleccionar al menos 2 transferencias para fusionar."))
+
+        # =========================
+        # VALIDACIONES DE CABECERA
+        # =========================
         for transfer in self.wms_transfer_ids:
-            #mismo partner_id
+
             if vals.get('partner_id') and vals['partner_id'] != transfer.partner_id.id:
-                raise UserError(_("Las transferencias seleccionadas deben tener el mismo cliente"))
-            #validar que tienen el mismo partner_address_id
+                raise ValidationError(_("Las transferencias seleccionadas deben tener el mismo cliente."))
+
             if vals.get('partner_address_id') and vals['partner_address_id'] != transfer.partner_address_id.id:
-                raise UserError(_("Las transferencias seleccionadas deben tener el mismo destino"))
-            #validar que tienen el mismo company_id
+                raise ValidationError(_("Las transferencias seleccionadas deben tener el mismo destino."))
+
             if vals.get('company_id') and vals['company_id'] != transfer.company_id.id:
-                raise UserError(_("Las transferencias seleccionadas deben pertenecer a la misma compañía"))
-            #sean el mismo sale_type
+                raise ValidationError(_("Las transferencias seleccionadas deben pertenecer a la misma compañía."))
+
             if vals.get('sale_type') and vals['sale_type'] != transfer.sale_type:
-                raise UserError(_("Las transferencias seleccionadas deben tener el mismo tipo de Facturación"))
+                raise ValidationError(_("Las transferencias seleccionadas deben tener el mismo tipo de Facturación."))
+
             vals['partner_id'] = transfer.partner_id.id
             vals['partner_address_id'] = transfer.partner_address_id.id
             vals['company_id'] = transfer.company_id.id
             vals['sale_type'] = transfer.sale_type
-            vals['transfer_ids'] = self.wms_transfer_ids.ids
             vals['type'] = 'preparation'
             vals['invoicing_type'] = transfer.sale_type
             vals['state_preparation'] = 'pending'
             vals['digip_state'] = 'no'
-            for line in transfer.line_ids:
-                if line.qty_pending > 0:
-                    vals.setdefault('task_line_ids', [])
-                    vals['task_line_ids'].append((0, 0, {
-                        'transfer_line_id': line.id,
-                        'sale_line_id': line.sale_line_id.id,
-                        'product_id': line.product_id.id,
-                        'quantity': line.qty_pending,
-                        'lot': line.lot_name,
-                    }))
+
+        # Si transfer_ids es Many2many, usar comando (6, 0, ids)
+        vals['transfer_ids'] = [(6, 0, self.wms_transfer_ids.ids)]
+
+        # =========================
+        # VALIDAR PRODUCTOS DUPLICADOS
+        # =========================
+        for transfer in self.wms_transfer_ids:
+            for line in transfer.available_line_ids:
+                product = line.product_id
+
+                if not product:
+                    continue
+
+                if product.id in product_seen:
+                    first_transfer = product_seen[product.id]
+
+                    raise ValidationError(_(
+                        "No se pueden fusionar transferencias que tengan el mismo producto.\n\n"
+                        "Producto duplicado:\n[%s] %s\n\n"
+                        "Aparece en:\n- %s\n- %s"
+                    ) % (
+                        product.default_code or '',
+                        product.display_name,
+                        first_transfer.display_name,
+                        transfer.display_name,
+                    ))
+
+                product_seen[product.id] = transfer
+
         task = self.env['wms.task'].create(vals)
+
+        # =========================
+        # CREAR LÍNEAS DE TAREA
+        # =========================
+        product_list = []
+
+        for transfer in self.wms_transfer_ids:
+            for line in transfer.available_line_ids:
+                product_info = {
+                    'task_id': task.id,
+                    'transfer_line_id': line.id,
+                    'sale_line_id': line.sale_line_id.id,
+                    'product_id': line.product_id.id,
+                    'quantity': line.qty_demand,
+                    'lot': line.lot_name,
+                }
+                product_list.append(product_info)
+
+        if product_list:
+            self.env['wms.task.line'].create(product_list)
+
+        # Recién después de crear bien las líneas, dejar pendiente en 0
+        for transfer in self.wms_transfer_ids:
+            for line in transfer.available_line_ids:
+                line.qty_pending = 0
+
         return {
             'type': 'ir.actions.act_window',
             'name': _('Tarea WMS - Merge Transferencias'),
