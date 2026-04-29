@@ -107,6 +107,7 @@ class WMSTask(models.Model):
     # transporte
     carrier_id = fields.Many2one(string="Transporte", related='partner_address_id.property_delivery_carrier_id', store=True, tracking=True)
     tms_stock_picking_id = fields.Many2one("tms.stock.picking", string="Ruteo TMS", ondelete="set null", index=True, tracking=True)
+    is_merge = fields.Boolean(string="¿Es Tarea Merge?", default=False, tracking=True)
     
     product_ids = fields.Many2many(
         comodel_name='product.product',
@@ -126,7 +127,10 @@ class WMSTask(models.Model):
             if transfer.exists():
                 vals['origin'] = transfer.origin
 
-        
+        is_merge = vals.get('is_merge')
+        if is_merge is not None:
+            vals['is_merge'] = is_merge
+
         total_bultos = 0
         task_line_ids = vals.get('task_line_ids')
         if task_line_ids:

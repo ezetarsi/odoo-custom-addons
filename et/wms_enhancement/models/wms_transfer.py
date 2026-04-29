@@ -38,6 +38,7 @@ class WMSTransfer(models.Model):
     total_bultos = fields.Float(string="Bultos", compute="_compute_total_bultos", store=True, tracking=True)
     total_bultos_prepared = fields.Float(string="Bultos Preparados", compute="_compute_total_bultos_prepared", store=True, tracking=True)
     total_available_percentage = fields.Float(string="Porcentaje Disponible", compute="_compute_total_available_percentage", store=True, tracking=True)
+    is_merge = fields.Boolean(string="¿Es Transferencia Merge?", default=False, tracking=True)
     
     # ETIQUETA
     partner_tag_ids = fields.Many2many(
@@ -590,7 +591,7 @@ class WMSTransferLine(models.Model):
 
         vals['qty_pending'] = demand
         vals['available_percent'] = available_percent
-        vals['bultos_available'] = fisico_unidades / uxb
+        vals['bultos_available'] = fisico_unidades / uxb if uxb and fisico_unidades > 0 else 0
 
 
         return super().create(vals)
@@ -643,7 +644,7 @@ class WMSTransferLine(models.Model):
         if stock_erp:
             fisico_unidades = stock_erp.fisico_unidades
         else:
-            raise UserError("No se encontró stock para el producto [{stock_erp.product_code}] {stock_erp.product_name}")
+            raise UserError(f"No se encontró stock para el producto [{record.product_id.default_code}] {record.product_id.name}")
         
         pending = record.qty_pending
         uxb = record.uxb
@@ -655,7 +656,7 @@ class WMSTransferLine(models.Model):
             available_percent = 0
 
         record.available_percent = available_percent
-        record.bultos_available = fisico_unidades / uxb
+        record.bultos_available = fisico_unidades / uxb if uxb and fisico_unidades > 0 else 0
         
     def update_qty_pending_done_invoiced(self):
         for record in self:
