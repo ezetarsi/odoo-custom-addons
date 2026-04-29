@@ -24,6 +24,7 @@
 
     # always loaded
     'data': [
+        'security/wms_security.xml',
         'security/ir.model.access.csv',
         #REPORTES
         'reports/tms_roadmap_report.xml',
