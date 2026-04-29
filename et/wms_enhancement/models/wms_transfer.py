@@ -492,7 +492,6 @@ class WMSTransfer(models.Model):
             }
         }
 
-
 class WMSTransferLine(models.Model):
     _name = 'wms.transfer.line'
 

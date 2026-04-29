@@ -1,17 +1,17 @@
 from datetime import timedelta
 from io import BytesIO
-import math
 from tkinter import Canvas
-
 from odoo import models, fields, api, _
-import requests
 from odoo.exceptions import UserError, ValidationError
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
+import requests
+import math
 
 
 class WMSTask(models.Model):
     _name = 'wms.task'
+    _inherit=['mail.thread', 'mail.activity.mixin']
 
     name = fields.Char()    
     state_preparation = fields.Selection(string="Estado", selection=[
@@ -21,7 +21,7 @@ class WMSTask(models.Model):
         ('control', 'Control'),
         ('delivery', 'Entregado'),
         ('cancel', 'Cancelado'),
-    ], default='pending')
+    ], default='pending', tracking=True)
     state_reception = fields.Selection(string="Estado", selection=[
         ('cancel', 'Cancelado'),
         ('no', 'No aplica'),
@@ -29,21 +29,21 @@ class WMSTask(models.Model):
         ('inprocess', 'En Proceso'),
         ('received', 'Ingresado'),
         ('cancel', 'Cancelado'),
-    ], default='pending')
+    ], default='pending', tracking=True)
     state_return = fields.Selection(string="Estado", selection=[
         ('no', 'No aplica'),
         ('pending', 'Pendiente'),
         ('inprocess', 'En Proceso'),
         ('control', 'Control'),
         ('cancel', 'Cancelado'),
-    ], default='pending')
+    ], default='pending', tracking=True)
     state_reception = fields.Selection(string="Estado", selection=[
         ('no', 'No aplica'),
         ('pending', 'Pendiente'),
         ('control', 'Control'),
         ('complete', 'Completado'),
         ('cancel', 'Cancelado'),
-    ], default='pending')
+    ], default='pending', tracking=True)
     type = fields.Selection(string="Tipo", selection=[
         ('reception', 'Recepción'),
         ('preparation', 'Preparación'),
@@ -52,22 +52,23 @@ class WMSTask(models.Model):
         ('fraction', 'Fraccionado'),
         ('replenish', 'Reposición'),
         ('relocate', 'Reubicación')
-    ])
-    invoicing_type = fields.Char(string="Tipo de Facturación")
+    ], tracking=True)
+    invoicing_type = fields.Char(string="Tipo de Facturación", tracking=True)
     invoice_ids = fields.One2many(string="Facturas", comodel_name="account.move", inverse_name="task_id")
     invoice_count = fields.Integer(string="Facturas", compute="_compute_invoice_count")
     invoice_state = fields.Selection(string="Estado de Facturación", selection=[
         ('no', 'No Facturado'),
         ('invoiced', 'Facturado')
-    ], default='no')
-    priority = fields.Integer(string="Prioridad")
-    assigned_user_id = fields.Many2one(string="Asignado a", comodel_name="res.users")
+    ], default='no', tracking=True)
+    priority = fields.Integer(string="Prioridad", tracking=True)
+    assigned_user_id = fields.Many2one(string="Asignado a", comodel_name="res.users", tracking=True)
     task_line_ids = fields.One2many(string="Líneas de Tarea", comodel_name="wms.task.line", inverse_name="task_id")
-    transfer_id = fields.Many2one(string="Transferencia", comodel_name="wms.transfer")
-    partner_id = fields.Many2one(string="Contacto", comodel_name="res.partner")
-    partner_address_id = fields.Many2one(string="Dirección de Entrega", comodel_name="res.partner")
-    origin = fields.Char(string="Documento")
-    company_id = fields.Many2one(string="Compañía", comodel_name="res.company")
+    transfer_id = fields.Many2one(string="Transferencia", comodel_name="wms.transfer", tracking=True)
+    transfer_ids = fields.Many2many(string="Transferencias Mergeadas", comodel_name="wms.transfer", tracking=True)
+    partner_id = fields.Many2one(string="Contacto", comodel_name="res.partner", tracking=True)
+    partner_address_id = fields.Many2one(string="Dirección de Entrega", comodel_name="res.partner", tracking=True)
+    origin = fields.Char(string="Documento", tracking=True)
+    company_id = fields.Many2one(string="Compañía", comodel_name="res.company", tracking=True)
     digip_state = fields.Selection(string="Digip", selection=[
         ('no', 'No enviado'),
         ('sent', 'Enviado'),
@@ -76,42 +77,42 @@ class WMSTask(models.Model):
         ('completed', 'Completo'),
         ('received', 'Recibido'),
         ('remitido', 'Remitido')
-    ], default='no')
+    ], default='no', tracking=True)
 
     ## recepcion
-    container = fields.Char(string="Contenedor")
-    dispatch = fields.Char(string="N° Despacho")
-    license = fields.Char(string="Licencia")
+    container = fields.Char(string="Contenedor", tracking=True)
+    dispatch = fields.Char(string="N° Despacho", tracking=True)
+    license = fields.Char(string="Licencia", tracking=True)
 
     # preparation
     pending_task_line_ids = fields.One2many(string="Pendiente", comodel_name="wms.task.line", compute="_compute_pending_task_lines")
-    declared_value = fields.Float(string="Valor Declarado", default=0)
+    declared_value = fields.Float(string="Valor Declarado", default=0, tracking=True)
     next_location_id = fields.Many2one(string="Siguiente Ubicación", comodel_name="wms.stock.location", compute="_compute_next_location")
-    stock_move_erp = fields.Many2one(comodel_name="wms.task", string="Movimiento de Stock ERP")
+    stock_move_erp = fields.Many2one(comodel_name="wms.task", string="Movimiento de Stock ERP", tracking=True)
 
     ## statistics
-    percent_complete = fields.Float(string="Completado %")
+    percent_complete = fields.Float(string="Completado %", tracking=True)
 
     # category_ids = fields.One2many()
-    bultos_count = fields.Float(string="Bultos")
-    bultos_prepared = fields.Float(string="Bultos Preparados")
-    packages_count = fields.Float(string="Paquetes")
+    bultos_count = fields.Float(string="Bultos", tracking=True)
+    bultos_prepared = fields.Float(string="Bultos Preparados", tracking=True)
+    packages_count = fields.Float(string="Paquetes", tracking=True)
 
     # scheduled_at = fields.Datetime()
-    date_start = fields.Datetime(string="Inicio")
-    date_done = fields.Datetime(string="Fin")
-    preparation_time = fields.Datetime(string="Tiempo de Preparación")
-    shared_route = fields.Selection([('no', 'No Enviado HDR'), ('si', 'Enviado HDR')], default='no', string='Ruteo HDR', copy=False)
+    date_start = fields.Datetime(string="Inicio", tracking=True)
+    date_done = fields.Datetime(string="Fin", tracking=True)
+    preparation_time = fields.Datetime(string="Tiempo de Preparación", tracking=True)
+    shared_route = fields.Selection([('no', 'No Enviado HDR'), ('si', 'Enviado HDR')], default='no', string='Ruteo HDR', copy=False, tracking=True)
     
     # transporte
-    carrier_id = fields.Many2one(string="Transporte", related='partner_address_id.property_delivery_carrier_id', store=True)
+    carrier_id = fields.Many2one(string="Transporte", related='partner_address_id.property_delivery_carrier_id', store=True, tracking=True)
     tms_stock_picking_id = fields.Many2one("tms.stock.picking", string="Ruteo TMS", ondelete="set null", index=True, tracking=True)
     
     product_ids = fields.Many2many(
         comodel_name='product.product',
         string='Productos',
         compute='_compute_product_ids',
-        store=True
+        store=True    
     )
     
     @api.model
@@ -245,9 +246,7 @@ class WMSTask(models.Model):
                     product_info['lote'] = None
                     product_info['fechaVencimiento'] = None
                     product_info['minimoDiasVencimiento'] = 0
-
                     product_list.append(product_info)
-
             return product_list
         
 
