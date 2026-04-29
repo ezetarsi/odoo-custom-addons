@@ -303,13 +303,12 @@ class ImportSaleOrderMasiveWizard(models.TransientModel):
         
 
     def _prepare_order_vals(self, row, partner, shipping, company, global_discount, condicion_m2m, payment_term, company_default=None):
-        note_parts = []
-        if row.get('plazos_pago'):
-            note_parts.append('Plazos de pago: %s' % row['plazos_pago'])
+        terminos_condiciones = ''
+        notas_internas = ''
         if row.get('terminos_condiciones'):
-            note_parts.append('Términos y condiciones: %s' % row['terminos_condiciones'])
+            terminos_condiciones = f"{row['terminos_condiciones']}".strip() #ejemplo: "Entregar en horario de 9 a 18 hs. No se aceptan devoluciones."
         if row.get('notas_internas'):
-            note_parts.append('Notas internas: %s' % row['notas_internas'])
+            notas_internas = f"{row['notas_internas']}".strip() #ejemplo: "Cliente frecuente, ofrecer descuento especial. Contactar a Juan Pérez para coordinar detalles."
 
         #SI ES PRODUCCION B
         if company.id == 1:
@@ -318,7 +317,8 @@ class ImportSaleOrderMasiveWizard(models.TransientModel):
             'partner_id': partner.id,
             'partner_shipping_id': shipping.id if shipping else partner.id,
             'company_id': company.id,
-            'note': '\n'.join(note_parts) if note_parts else False,
+            'note': terminos_condiciones,
+            'internal_notes': notas_internas,
             'condicion_m2m': condicion_m2m.id if condicion_m2m else False,
             'global_discount': global_discount if global_discount > 0 else 0.0,
             'client_order_ref': False,
