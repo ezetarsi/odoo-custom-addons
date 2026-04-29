@@ -242,6 +242,7 @@
 
                             <group string="General">
                                 <field name="transfer_id"/>
+                                <field name="transfer_ids" widget="many2many_tags"/>
                                 <field name="tms_stock_picking_id"/>
                             </group>
                             <group>

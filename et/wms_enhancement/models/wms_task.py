@@ -230,7 +230,9 @@ class WMSTask(models.Model):
         total_bultos = 0
 
         for line in self.task_line_ids:
-            total_bultos += line.quantity_picked / line.transfer_line_id.uxb
+            total_bultos = 0
+            if line.quantity_picked > 0 and line.transfer_line_id and line.transfer_line_id.uxb:
+                total_bultos += line.quantity_picked / line.transfer_line_id.uxb
         self.bultos_prepared = total_bultos
 
 

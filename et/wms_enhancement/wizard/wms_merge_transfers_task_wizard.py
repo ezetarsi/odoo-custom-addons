@@ -6,6 +6,7 @@ import unicodedata
 from io import BytesIO
 from datetime import datetime, date
 from openpyxl import load_workbook
+from odoo.tools.float_utils import float_compare
 import logging
 
 _logger = logging.getLogger(__name__)
@@ -61,7 +62,11 @@ class WmsMergeTransfersTask(models.TransientModel):
         # VALIDAR PRODUCTOS DUPLICADOS
         # =========================
         for transfer in self.wms_transfer_ids:
-            for line in transfer.available_line_ids:
+            lines = transfer.line_ids.filtered(lambda l:
+                float_compare(l.available_percent or 0.0, 100.0, precision_digits=6) == 0
+                and (l.qty_pending or 0) > 0
+            )
+            for line in lines:
                 product = line.product_id
 
                 if not product:
@@ -104,11 +109,6 @@ class WmsMergeTransfersTask(models.TransientModel):
 
         if product_list:
             self.env['wms.task.line'].create(product_list)
-
-        # Recién después de crear bien las líneas, dejar pendiente en 0
-        for transfer in self.wms_transfer_ids:
-            for line in transfer.available_line_ids:
-                line.qty_pending = 0
 
         return {
             'type': 'ir.actions.act_window',
