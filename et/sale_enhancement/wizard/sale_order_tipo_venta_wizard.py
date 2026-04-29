@@ -86,5 +86,6 @@ class SaleOrderTipoVentaWizard(models.TransientModel):
         ))
         #recompute taxes
         sale._compute_tax_id()
+        sale.update_prices()
         return {'type': 'ir.actions.act_window_close'}
     
