@@ -11,7 +11,7 @@ class SaleOrderInherit(models.Model):
     _inherit = 'sale.order'
 
     # inherited
-    note = fields.Text(string='Terminos y condiciones')
+    note = fields.Text(string='Terminos y condiciones', default=".")
     pricelist_id = fields.Many2one(
         'product.pricelist', string='Lista de Precios', check_company=True,  # Unrequired company
         required=True, readonly=True, states={'draft': [('readonly', False)], 'sent': [('readonly', False)], 'sale': [('readonly', False)],},
