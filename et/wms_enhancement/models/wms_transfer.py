@@ -492,6 +492,24 @@ class WMSTransfer(models.Model):
             }
         }
 
+    def action_open_merge_transfers_task_wizard(self):
+        if not self:
+            raise UserError(_("Debe seleccionar al menos una transferencia."))
+
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Merge Transferencias en Tarea'),
+            'res_model': 'wms.merge.transfers.task.wizard',
+            'view_mode': 'form',
+            'target': 'new',
+            'context': {
+                'default_wms_transfer_ids': [(6, 0, self.ids)],
+                'active_ids': self.ids,
+                'active_model': 'wms.transfer',
+            }   
+        }
+
+
 class WMSTransferLine(models.Model):
     _name = 'wms.transfer.line'
 
