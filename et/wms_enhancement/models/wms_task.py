@@ -127,10 +127,6 @@ class WMSTask(models.Model):
             if transfer.exists():
                 vals['origin'] = transfer.origin
 
-        is_merge = vals.get('is_merge')
-        if is_merge is not None:
-            vals['is_merge'] = is_merge
-
         total_bultos = 0
         task_line_ids = vals.get('task_line_ids')
         if task_line_ids:
