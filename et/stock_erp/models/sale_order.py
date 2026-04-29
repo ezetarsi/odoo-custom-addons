@@ -45,6 +45,7 @@ class SaleOrderLineInherit(models.Model):
         for record in response:
             if not record.order_id.preselection_id:
                 record.create_stock_move_erp()
+            record.update_disponible_unidades()
         return response
 
 
