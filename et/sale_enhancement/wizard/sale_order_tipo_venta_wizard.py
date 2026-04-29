@@ -48,25 +48,18 @@ class SaleOrderTipoVentaWizard(models.TransientModel):
         else:
             domain = {
                 'condicion_m2m_id': [('name', '!=', 'TIPO 3')],
-                'pricelist_id': [('is_default', '=', True)],
+                'pricelist_id': [('list_default_b', '!=', True)],
             }
             # si el valor actual no cumple el dominio, lo corrijo
             if self.condicion_m2m_id and self.condicion_m2m_id.name == 'TIPO 3':
                 self.condicion_m2m_id = self.env['condicion.venta'].search([('name', '!=', 'TIPO 3')], limit=1)
-                self.pricelist_id = self.env['product.pricelist'].search([('is_default', '=', True)], limit=1)
+                self.pricelist_id = self.env['product.pricelist'].search([('list_default_b', '!=', True)], limit=1)
         return {'domain': domain}        
 
     def action_confirm(self):
         self.ensure_one()
         sale = self.sale_id
-        pricelist_id = False
-        if self.company_id.id == 1:  # Producción B
-            pricelist_id = self.env['product.pricelist'].search([('list_default_b', '=', True)], limit=1)
-        else:
-            pricelist_id = self.env['product.pricelist'].search([('is_default', '=', True)], limit=1)  
-        
-        _logger.info('Asignando a pedido %s: compañía %s, condición venta %s, lista precios %s', sale.name, self.company_id.name, self.condicion_m2m_id.name, pricelist_id)
-        if not pricelist_id:
+        if not self.pricelist_id:
             raise UserError(_('No se encontró una lista de precios válida para la compañía seleccionada.'))
         #cambiar el warehouse si corresponde
         warehouse = False
@@ -80,7 +73,7 @@ class SaleOrderTipoVentaWizard(models.TransientModel):
         sale.write({
             'company_default': self.company_id.id,
             'condicion_m2m': self.condicion_m2m_id.id,
-            'pricelist_id': pricelist_id.id,
+            'pricelist_id': self.pricelist_id.id,
             'company_id': self.company_id.id,
             'warehouse_id': warehouse.id,
         })
@@ -88,7 +81,7 @@ class SaleOrderTipoVentaWizard(models.TransientModel):
         sale.message_post(body=_('Tipo de venta modificado a "%s", Compañía a "%s", Lista de Precios a "%s" por el usuario %s desde el asistente de modificación de tipo de venta.') % (
             self.condicion_m2m_id.name,
             self.company_id.name,
-            pricelist_id.name,
+            self.pricelist_id.name,
             self.env.user.name,
         ))
         #recompute taxes
