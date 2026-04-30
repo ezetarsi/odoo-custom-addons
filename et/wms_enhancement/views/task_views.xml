@@ -190,7 +190,8 @@
                         </button>
                         <!-- TMS.ROADMAP-->
                     </div>
-
+                    <widget name="web_ribbon" title="MERGE" bg_color="bg-success" 
+                        attrs="{'invisible': [('is_merge','!=', False)]}"/>
                     <div class="oe_title">
                         <h1>
                             <field name="name" placeholder="T012345..." />
@@ -250,10 +251,10 @@
                         </page>
                         <page string="Detalle">
                             <!-- RECEPCIÓN -->
-
                             <group string="General">
                                 <field name="transfer_id"/>
-                                <field name="transfer_ids" widget="many2many_tags"/>
+                                <field name="transfer_ids" widget="many2many_tags" attrs="{'invisible': [('is_merge','=', False)]}"/>
+                                <field name="is_merge" attrs="{'invisible': [('is_merge','=', False)]}"/>
                                 <field name="tms_stock_picking_id"/>
                             </group>
                             <group>

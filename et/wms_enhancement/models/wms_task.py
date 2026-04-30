@@ -869,6 +869,9 @@ class WMSTask(models.Model):
 
             invoices += self.env['account.move'].with_company(company_negra).create(vals_negro)
 
+        if not invoice_lines_blanco and not invoice_lines_negro:
+            raise UserError("No se pudieron crear las facturas. Verifique que debe tener líneas de tarea válidas.")
+        
         # Relacionar con la transferencia
         invoices.write({
             'invoice_origin': self.origin or self.name,
