@@ -253,7 +253,7 @@
                             <!-- RECEPCIÓN -->
                             <group string="General">
                                 <field name="transfer_id"/>
-                                <field name="transfer_ids" widget="many2many_tags" attrs="{'invisible': [('is_merge','=', False)]}"/>
+                                <field name="transfer_ids" widget="many2many_tags" attrs="{'invisible': [('is_merge','=', False)]}" readonly="1"/>
                                 <field name="is_merge" attrs="{'invisible': [('is_merge','=', False)]}" readonly="1"/>
                                 <field name="tms_stock_picking_id"/>
                             </group>

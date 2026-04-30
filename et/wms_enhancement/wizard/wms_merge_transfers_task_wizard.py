@@ -46,6 +46,14 @@ class WmsMergeTransfersTask(models.TransientModel):
             if vals.get('sale_type') and vals['sale_type'] != transfer.sale_type:
                 raise ValidationError(_("Las transferencias seleccionadas deben tener el mismo tipo de Facturación."))
 
+            wms_task_merge_exist = self.env['wms.task'].search([
+                ('is_merge', '=', True),
+                ('transfer_ids', 'in', self.wms_transfer_ids.ids),
+            ], limit=1)
+
+            if wms_task_merge_exist:
+                raise ValidationError(_("Ya existe una tarea generada con merge, para las transferencias seleccionadas."))
+
             vals['partner_id'] = transfer.partner_id.id
             vals['partner_address_id'] = transfer.partner_address_id.id
             vals['company_id'] = transfer.company_id.id
