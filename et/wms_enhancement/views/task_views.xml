@@ -159,14 +159,25 @@
                             </div>
                         </button>
                         <!--TRANSFERENCIA-->
+                        <field name="is_merge" invisible="1"/>
                         <field name="transfer_id" invisible="1"/>
                         <button name="action_open_wms_transfer"
                                 type="object"
                                 class="oe_stat_button"
                                 icon="fa-exchange"
-                                attrs="{'invisible': [('transfer_id', '=', False)]}">
+                                attrs="{'invisible': ['|', ('transfer_id', '=', False), ('is_merge', '=', True)]}">
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Transferencia</span>
+                            </div>
+                        </button>
+
+                        <button name="action_open_wms_transfers"
+                                type="object"
+                                class="oe_stat_button"
+                                icon="fa-exchange"
+                                attrs="{'invisible': [('is_merge', '=', False)]}">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Transferencias</span>
                             </div>
                         </button>
 

@@ -201,6 +201,20 @@ class WMSTask(models.Model):
            'res_id': self.transfer_id.id,
            'target': 'current',
         }
+
+    def action_open_wms_transfers(self):
+        self.ensure_one()
+        if not self.transfer_ids:
+           return False
+
+        return {
+           'type': 'ir.actions.act_window',
+           'name': _('Transferencias WMS'),
+           'res_model': 'wms.transfer',
+           'view_mode': 'tree,form',
+           'domain': [('id', 'in', self.transfer_ids.ids)],
+           'target': 'current',
+        }
     
     # OMITIR CODIGO durante el picking
     # def omitir_codigo(self):
