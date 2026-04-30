@@ -54,6 +54,7 @@ class WmsMergeTransfersTask(models.TransientModel):
             vals['invoicing_type'] = transfer.sale_type
             vals['state_preparation'] = 'pending'
             vals['digip_state'] = 'no'
+            vals['is_merge'] = True
 
         # Si transfer_ids es Many2many, usar comando (6, 0, ids)
         vals['transfer_ids'] = [(6, 0, self.wms_transfer_ids.ids)]

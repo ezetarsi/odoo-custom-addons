@@ -814,6 +814,10 @@ class WMSTask(models.Model):
             vals_blanco['invoice_user_id'] = invoice_user_id
             vals_blanco['partner_bank_id'] = False            
             vals_blanco['company_id'] = company_blanca.id
+            
+            if self.is_merge:
+                vals_blanco['sale_ids'] = [(6, 0, self.transfer_ids.mapped('sale_id').ids)]
+                vals_blanco['is_merge'] = True
 
             if not vals_blanco.get('journal_id'):
                 journal = self.env['account.journal'].search([
@@ -833,6 +837,9 @@ class WMSTask(models.Model):
             vals_negro['invoice_line_ids'] = invoice_lines_negro
             vals_negro['invoice_user_id'] = invoice_user_id                        
             vals_negro['company_id'] = company_negra.id
+            if self.is_merge:
+                vals_negro['sale_ids'] = [(6, 0, self.transfer_ids.mapped('sale_id').ids)]
+                vals_negro['is_merge'] = True
 
             # Asignar journal correcto
             journal = self.env['account.journal'].search([

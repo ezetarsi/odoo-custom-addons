@@ -6,6 +6,8 @@ class AccountMoveInherit(models.Model):
 
     transfer_id = fields.Many2one(string="Transferencia", comodel_name="wms.transfer")
     task_id = fields.Many2one(string="Tarea", comodel_name="wms.task")
+    sale_ids = fields.Many2many(string="Pedidos de Venta", comodel_name="sale.order")
+    is_merge = fields.Boolean(string="¿Es una factura de merge?", default=False)
 
     def action_open_wms_task(self):
        self.ensure_one()
