@@ -206,13 +206,21 @@ class WMSTask(models.Model):
 
     def action_send_task_to_digip(self):    
         for record in self:
-            
+            note = ""
+            codigo_envio = ""
+
             if record.digip_state != 'no':
-                continue
-            if record.transfer_id.sale_id.note:
-                note = record.transfer_id.sale_id.note
+                continue            
+            #IS MERGE
+            if not record.is_merge:
+                codigo_envio = record.transfer_id.sale_id.name or ""
+                if record.transfer_id.sale_id.note:
+                    note = record.transfer_id.sale_id.note
+                else:
+                    note = record.name
             else:
-                note = record.name
+                codigo_envio = record.name
+            
             #convertir a texto normal porque trae html
             note = note.replace('<p>', '').replace('</p>', '').replace('<br>', '\n')
             
@@ -223,13 +231,11 @@ class WMSTask(models.Model):
                 "estado": "Pendiente",
                 "observacion": note,
                 "servicioDeEnvioTipo": "Propio",
-                "codigoDeEnvio": record.transfer_id.sale_id.name or "",
+                "codigoDeEnvio": codigo_envio,
             }
 
             product_list = record.get_product_list()
-
             task["items"] = product_list
-
             record.post_digip(task)
             record.digip_state = 'sent'
             record.crear_tms_stock_picking(internal=True)
@@ -743,9 +749,14 @@ class WMSTask(models.Model):
     def action_create_invoice_from_picking(self):
         self.ensure_one()
 
-        sale_id = self.transfer_id.sale_id
-        if not sale_id:
-            raise UserError("La transferencia no está vinculada a ningún pedido de venta.")
+        if self.is_merge:
+            sale_ids = self.transfer_ids.mapped('sale_id') #ejemplo: transfer_ids = [transfer1, transfer2], sale_ids = [sale1, sale2]
+            invoice_user_id = sale_ids[0].user_id 
+        else:
+            sale_id = self.transfer_id.sale_id
+            invoice_user_id = sale_id.user_id
+            if not sale_id:
+                raise UserError("La transferencia no está vinculada a ningún pedido de venta.")
 
         tipo = self.invoicing_type
         proportion_blanco, proportion_negro = {
@@ -799,9 +810,8 @@ class WMSTask(models.Model):
         # Crear factura blanca
         if invoice_lines_blanco:            
             vals_blanco = self._prepare_invoice_base_vals(company_blanca)
-
             vals_blanco['invoice_line_ids'] = invoice_lines_blanco
-            vals_blanco['invoice_user_id'] = sale_id.user_id
+            vals_blanco['invoice_user_id'] = invoice_user_id
             vals_blanco['partner_bank_id'] = False            
             vals_blanco['company_id'] = company_blanca.id
 
@@ -821,8 +831,8 @@ class WMSTask(models.Model):
         if invoice_lines_negro:
             vals_negro = self._prepare_invoice_base_vals(company_negra)
             vals_negro['invoice_line_ids'] = invoice_lines_negro
-            vals_negro['invoice_user_id'] = sale_id.user_id                        
-            vals_negro['company_id'] = company_negra
+            vals_negro['invoice_user_id'] = invoice_user_id                        
+            vals_negro['company_id'] = company_negra.id
 
             # Asignar journal correcto
             journal = self.env['account.journal'].search([
@@ -927,28 +937,40 @@ class WMSTask(models.Model):
     def _prepare_invoice_base_vals(self, company):
         invoice_date_due = fields.Date.context_today(self)
 
-        sale_id = self.transfer_id.sale_id
+        #MERGE 
+        if self.is_merge:
+            sale_ids = self.transfer_ids.mapped('sale_id')
+            pricelist_id = sale_ids[0].pricelist_id
+            special_price = sale_ids[0].special_price
+            payment_term_id = sale_ids[0].payment_term_id
+            partner_invoice_id = sale_ids[0].partner_invoice_id
+        else:
+            sale_id = self.transfer_id.sale_id
+            payment_term_id = sale_id.payment_term_id
+            pricelist_id = sale_id.pricelist_id
+            special_price = sale_id.special_price
+            partner_invoice_id = sale_id.partner_invoice_id
 
-        if sale_id.payment_term_id:
-            extra_days = max(sale_id.payment_term_id.line_ids.mapped('days') or [0])
+        if payment_term_id:
+            extra_days = max(payment_term_id.line_ids.mapped('days') or [0])
             invoice_date_due = self.set_due_date_plus_x(extra_days)
         
         
         return {
             'move_type': 'out_invoice',
-            'partner_id': sale_id.partner_invoice_id,
-            'partner_shipping_id': sale_id.partner_shipping_id,
+            'partner_id': partner_invoice_id.id,
+            'partner_shipping_id': self.partner_address_id.id,
             'invoice_date': fields.Date.context_today(self),
             'invoice_date_due': invoice_date_due,
-            'company_id': sale_id.company_id.id,
-            'currency_id': sale_id.company_id.currency_id.id,
+            'company_id': self.company_id.id,
+            'currency_id': self.company_id.currency_id.id,
             'invoice_origin': self.origin or self.name,
             'payment_reference': self.name,
-            'fiscal_position_id': sale_id.partner_invoice_id.property_account_position_id.id,
-            'invoice_payment_term_id': sale_id.payment_term_id,
+            'fiscal_position_id': partner_invoice_id.property_account_position_id.id,
+            'invoice_payment_term_id': payment_term_id.id,
             'wms_code': self.name,
-            'pricelist_id': sale_id.pricelist_id.id,
-            'special_price': sale_id.special_price,
+            'pricelist_id': pricelist_id.id,
+            'special_price': special_price,
         }
     
     def set_due_date_plus_x(self, x):
@@ -975,6 +997,14 @@ class WMSTask(models.Model):
                 raise ValidationError(_("El remito %s, debe estar enviado a DIGIP, para mandar al compartido.") % record.name)
             if record.shared_route == 'si' and not envio_forzar:
                 raise ValidationError(_("El remito con la Tarea %s, ya fue enviado al compartido anteriormente.") % record.name)
+            
+            #MERGE
+            if record.is_merge:
+                origin = ", ".join(record.transfer_ids.mapped('origin'))
+                ref = ", ".join(record.transfer_ids.mapped('name'))
+            else:
+                origin = record.origin or ""
+                ref = record.transfer_id.name or ""
             direccion_entrega = ""
             cliente = ""
             if record.carrier_id:
@@ -987,10 +1017,10 @@ class WMSTask(models.Model):
             try:
                 values = [
                     "",                                                     # A
-                    record._fmt_dt_local(record.transfer_id.create_date),   # B
+                    record._fmt_dt_local(record.create_date),               # B
                     record.name or "",                                      # C
-                    record.transfer_id.origin or "",                        # D
-                    record.transfer_id.name or "",                          # E
+                    origin,                                                 # D
+                    ref,                                                    # E
                     cliente,                                                # F
                     (round(record.bultos_count, 2) or ""),                  # G
                     len(record.task_line_ids) or 0,                         # H
@@ -1005,7 +1035,7 @@ class WMSTask(models.Model):
                     record.partner_address_id.zip or "",                    # U
                     record.partner_address_id.city or "",                   # V
                     "0",                                                    # W
-                    record.transfer_id.sale_id.company_id.name if record.transfer_id.sale_id and record.transfer_id.sale_id.company_id else "",                                          # X
+                    record.company_id.name or "",                                          # X
                 ]
                 enviado = record.env["google.sheets.client"].append_row(values)
                 if enviado == 200 and record.shared_route == 'no':
@@ -1024,13 +1054,24 @@ class WMSTask(models.Model):
                         direccion_entrega = f"{record.partner_address_id.street or '-'}, {record.partner_address_id.zip or '-'}, {record.partner_address_id.city or '-' }"
                     else:
                         direccion_entrega = record.carrier_id.address
+                        
+                #MERGE
+                if record.is_merge:
+                    origin = ", ".join(record.transfer_ids.mapped('origin'))
+                    sale_id = record.transfer_ids.mapped('sale_id')
+                    sale_id = sale_id[0] if sale_id else False
+                else:
+                    origin = record.origin or ""
+                    sale_id = record.transfer_id.sale_id if record.transfer_id else False
+                            
+
                 vals = {
                     'wms_task_id': record.id,
                     #'picking_ids': [(4, self.id)], --> NO SE PONE PORQUE LA RELACION ES DESDE EL STOCK PICKING HACIA LA TASK, NO AL REVES
                     'fecha_entrega': False,
-                    'fecha_envio_wms': record.transfer_id.create_date,
+                    'fecha_envio_wms': record.create_date,
                     'codigo_wms': record.name,
-                    'doc_origen': record.origin,
+                    'doc_origen': origin,
                     'partner_id': record.partner_id.id,
                     'partner_address_id': record.partner_address_id.id,
                     'cantidad_bultos': record.bultos_count,
@@ -1041,14 +1082,14 @@ class WMSTask(models.Model):
                     'ubicacion': '',
                     'estado_digip': record.digip_state,
                     'estado_despacho': 'in_preparation',
-                    'sale_id': record.transfer_id.sale_id.id if record.transfer_id.sale_id else False,
+                    'sale_id': sale_id.id if sale_id else False,
                     'fecha_despacho': False,
                     'observacion_despacho': False,
                     'contacto_calle': record.partner_address_id.street or False,
                     'direccion_entrega': direccion_entrega,
                     'contacto_cp': record.partner_address_id.zip or False,
                     'contacto_ciudad': record.partner_address_id.city or False,
-                    'company_id': record.transfer_id.sale_id.company_id.id if record.transfer_id.sale_id and record.transfer_id.sale_id.company_id else False,
+                    'company_id': record.company_id.id if record.company_id else False,
                     'user_id': record.env.user.id,
                 }
                 tms = record.env['tms.stock.picking'].create(vals)
