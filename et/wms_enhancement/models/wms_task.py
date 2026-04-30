@@ -7,6 +7,8 @@ from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 import requests
 import math
+import logging
+_logger = logging.getLogger(__name__)
 
 
 class WMSTask(models.Model):
@@ -886,7 +888,7 @@ class WMSTask(models.Model):
         #     #quitar los rubros duplicados
         #     rube_ids_final = list(set(rubros_ids))
         #     tms_stock.write({'account_line_ids': self.invoice_ids.ids, 'amount_totals': amount_total, 'amount_nc_totals': amount_nc_total, 'items_ids': rube_ids_final})
-
+        _logger.warning(f"Facturas creadas para la tarea {self.name}: {invoices.mapped('name')}")
         if len(self.invoice_ids) == 1:
             return {
                 'name': "Factura generada",
