@@ -145,6 +145,15 @@ class ImportAfipArbaWizard(models.TransientModel):
         if not tag_agip:
             raise UserError(_("No se encontró el tag 'Ret/Perc IIBB AGIP'."))
 
+
+        #verificar que todo en ar.padron.iibb esten con arba_verified = True todos los del período, sino tirar error indicando que hay que revisar esos registros antes de continuar
+        padron_model = self.env['ar.padron.iibb'].search([
+            ('period', '=', period),
+            ('arba_verified', '=', False),
+        ])
+        if padron_model:
+            raise UserError(_("Hay %s registros en el padrón de IIBB para el período %s que no han sido verificados con ARBA. Por favor espere a que termine la verificación antes de continuar.") % (len(padron_model), period))
+
         partners = self.env['res.partner'].search([
             ('active', '=', True),
             ('vat', '!=', False),
