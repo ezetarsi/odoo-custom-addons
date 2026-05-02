@@ -240,6 +240,7 @@ class ResPartnerArbaAlicuot(models.Model):
                             batch_errors.append(
                                 "CUIT %s: ARBA respondió pero no se pudo leer contribuyente" % cuit
                             )
+                            cuits_verificados.append(cuit)  # Lo marco como verificado para no seguir intentando con este CUIT, aunque no se hayan podido leer las alícuotas. Esto es porque si ARBA respondió pero no se pudo leer, lo más probable es que el problema sea de formato del CUIT o de datos en ARBA, y seguir intentando con este CUIT en futuros runs probablemente no vaya a mejorar la situación.
                             continue
 
                         alicuota_percepcion = self._to_float_ar_sql_cron(
