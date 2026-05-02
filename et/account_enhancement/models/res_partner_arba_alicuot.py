@@ -62,6 +62,28 @@ class ResPartnerArbaAlicuot(models.Model):
         return self.env.cr.rowcount
 
     @api.model
+    def _sql_update_padron_arba_results(self, rows):
+        if not rows:
+            return 0
+
+        execute_values(
+            self.env.cr,
+            """
+            UPDATE ar_padron_iibb AS p
+            SET
+                perception_arba = data.alicuota_percepcion,
+                retention_arba = data.alicuota_retencion
+            FROM (VALUES %s) AS data(cuit, alicuota_percepcion, alicuota_retencion)
+            WHERE p.cuit = data.cuit
+            AND p.period = %s
+            """,
+            rows,
+            template=None,
+            page_size=100,
+        )
+        return self.env.cr.rowcount 
+
+    @api.model
     def _get_current_period_dates(self):
         today = fields.Date.to_date(fields.Date.context_today(self))
         desde = today.replace(day=1)
@@ -90,6 +112,7 @@ class ResPartnerArbaAlicuot(models.Model):
              ORDER BY sub.cuit
         """, (period_key, batch_size))
         return [row[0] for row in self.env.cr.fetchall()]
+    
 
     @api.model
     def cron_consultar_arba_iibb_desde_padron(self):
