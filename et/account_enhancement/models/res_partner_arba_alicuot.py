@@ -1,9 +1,12 @@
 # -*- coding: utf-8 -*-
 from odoo import api, fields, models
 import logging
+import socket
+import time
 from calendar import monthrange
 from psycopg2.extras import execute_values
 from pyafipws.iibb import IIBB
+
 _logger = logging.getLogger(__name__)
 
 
@@ -86,87 +89,91 @@ class ResPartnerArbaAlicuot(models.Model):
         return [row[0] for row in self.env.cr.fetchall()]
 
     @api.model
-    def _sql_update_padron_arba_results(self, rows):
-        """
-        rows = [(cuit, perception_arba, retention_arba), ...]
-        Actualiza ar_padron_iibb por cuit en lote.
-        """
-        if not rows:
-            return 0
-
-        cr = self.env.cr
-
-        cr.execute("DROP TABLE IF EXISTS tmp_arba_padron_result")
-        cr.execute("""
-            CREATE TEMP TABLE tmp_arba_padron_result (
-                cuit VARCHAR(11) NOT NULL,
-                perception_arba NUMERIC,
-                retention_arba NUMERIC
-            ) ON COMMIT DROP
-        """)
-
-        execute_values(
-            cr,
-            """
-            INSERT INTO tmp_arba_padron_result (
-                cuit,
-                perception_arba,
-                retention_arba
-            ) VALUES %s
-            """,
-            rows,
-            page_size=1000
-        )
-
-        cr.execute("""
-            UPDATE ar_padron_iibb p
-            SET perception_arba = t.perception_arba,
-                retention_arba = t.retention_arba,
-                arba_verified = TRUE
-            FROM tmp_arba_padron_result t
-            WHERE p.cuit = t.cuit
-            AND (
-                p.perception_arba IS DISTINCT FROM t.perception_arba
-                OR p.retention_arba IS DISTINCT FROM t.retention_arba
-            )
-        """)
-
-        return cr.rowcount
-
-    @api.model
     def cron_consultar_arba_iibb_desde_padron(self):
         """
-        Cron principal.
-        Procesa varios lotes por corrida.
-        Guarda last_cuit para reanudar.
+        Cron principal ARBA IIBB.
+
+        Mejoras:
+        - Usa advisory lock para evitar ejecuciones paralelas.
+        - Usa timeout de socket para que ARBA no deje colgado el worker.
+        - Limita la duración máxima de la corrida.
+        - Hace commit por lote.
+        - Marca como verificados solo los CUITs que ARBA respondió y se pudieron leer.
+        - Libera correctamente el advisory lock.
         """
         cr = self.env.cr
+
         cr.execute("SELECT pg_try_advisory_lock(%s)", (ARBA_LOCK_KEY,))
         locked = cr.fetchone()[0]
+
         if not locked:
-            _logger.warning("ARBA IIBB cron ya está corriendo en otro worker. Se omite esta ejecución.")
+            _logger.warning(
+                "ARBA IIBB cron ya está corriendo en otro worker. Se omite esta ejecución."
+            )
             return
+
+        old_timeout = socket.getdefaulttimeout()
+
+        total_api_ok = 0
+        total_rows_upsert = 0
+        total_cuits_leidos = 0
+        total_partners_afectados = 0
+        error_count = 0
+        period_key = False
 
         try:
             params = self._get_arba_params()
+
+            # Valores seguros por defecto.
+            socket_timeout = int(params.get("socket_timeout", 30))
+            max_seconds = int(params.get("max_seconds", 240))
+
+            socket.setdefaulttimeout(socket_timeout)
+
             desde, hasta, period_key = self._get_current_period_dates()
             url = ARBA_PROD_URL
+
+            _logger.warning(
+                "ARBA IIBB cron iniciado | período=%s | desde=%s | hasta=%s | batch_size=%s | batches_per_run=%s | socket_timeout=%s | max_seconds=%s",
+                period_key,
+                desde,
+                hasta,
+                params.get("batch_size"),
+                params.get("batches_per_run"),
+                socket_timeout,
+                max_seconds,
+            )
+
             iibb = IIBB()
             iibb.Usuario = params["user"]
             iibb.Password = params["password"]
+
+            _logger.warning("ARBA IIBB conectando al webservice...")
             iibb.Conectar(url=url)
-            total_api_ok = 0
-            total_rows_upsert = 0
-            total_cuits_leidos = 0
-            total_partners_afectados = 0
-            error_count = 0
-            rows_verificados = []
+
+            start_time = time.time()
+
             for batch_number in range(params["batches_per_run"]):
-                cuits = self._fetch_next_padron_cuits(period_key, params["batch_size"])
+
+                elapsed = time.time() - start_time
+                if elapsed >= max_seconds:
+                    _logger.warning(
+                        "ARBA IIBB cron cortado por tiempo máximo | período=%s | segundos=%s | max_seconds=%s",
+                        period_key,
+                        round(elapsed, 2),
+                        max_seconds,
+                    )
+                    break
+
+                cuits = self._fetch_next_padron_cuits(
+                    period_key,
+                    params["batch_size"]
+                )
+
                 if not cuits:
                     _logger.warning(
-                        "ARBA IIBB cron finalizó barrido completo del período %s. Reiniciando last_cuit.",
-                        period_key
+                        "ARBA IIBB cron finalizó barrido completo del período %s.",
+                        period_key,
                     )
                     cr.commit()
                     break
@@ -174,40 +181,82 @@ class ResPartnerArbaAlicuot(models.Model):
                 rows = []
                 batch_api_ok = 0
                 batch_errors = []
+                cuits_verificados = []
+
                 for cuit in cuits:
-                    rows_verificados.append(cuit)
+
+                    elapsed = time.time() - start_time
+                    if elapsed >= max_seconds:
+                        _logger.warning(
+                            "ARBA IIBB lote cortado por tiempo máximo | período=%s | segundos=%s | max_seconds=%s",
+                            period_key,
+                            round(elapsed, 2),
+                            max_seconds,
+                        )
+                        break
+
                     try:
                         ok = iibb.ConsultarContribuyentes(
                             desde.strftime("%Y%m%d"),
                             hasta.strftime("%Y%m%d"),
-                            cuit
+                            cuit,
                         )
+
+                        if not ok:
+                            batch_errors.append(
+                                "CUIT %s: ARBA respondió ok=False" % cuit
+                            )
+                            continue
+
+                        leido = iibb.LeerContribuyente()
+
+                        if not leido:
+                            batch_errors.append(
+                                "CUIT %s: ARBA respondió pero no se pudo leer contribuyente" % cuit
+                            )
+                            continue
+
+                        alicuota_percepcion = self._to_float_ar_sql_cron(
+                            iibb.AlicuotaPercepcion
+                        )
+                        alicuota_retencion = self._to_float_ar_sql_cron(
+                            iibb.AlicuotaRetencion
+                        )
+
+                        # Si ARBA respondió y se leyó bien, este CUIT ya fue verificado,
+                        # aunque las alícuotas sean 0.
+                        cuits_verificados.append(cuit)
+                        batch_api_ok += 1
+
+                        if alicuota_percepcion == 0 and alicuota_retencion == 0:
+                            continue
+
+                        rows.append((
+                            cuit,
+                            alicuota_percepcion,
+                            alicuota_retencion,
+                        ))
+
                     except Exception as e:
-                        batch_errors.append("CUIT %s: %s" % (cuit, str(e)))
-                        continue
-                    
-                    if not ok:
-                        continue
-
-                    leido = iibb.LeerContribuyente()
-                    if not leido:
+                        batch_errors.append(
+                            "CUIT %s: %s" % (cuit, str(e))
+                        )
                         continue
 
-                    alicuota_percepcion = self._to_float_ar_sql_cron(iibb.AlicuotaPercepcion)
-                    alicuota_retencion = self._to_float_ar_sql_cron(iibb.AlicuotaRetencion)
+                padron_affected = 0
+                verified_affected = 0
 
-                    if alicuota_percepcion == 0 and alicuota_retencion == 0:
-                        continue
+                if rows:
+                    padron_affected = self._sql_update_padron_arba_results(
+                        rows=rows
+                    )
 
-                    rows.append((
-                        cuit,
-                        alicuota_percepcion,
-                        alicuota_retencion,
-                    ))
-                    batch_api_ok += 1
+                if cuits_verificados:
+                    verified_affected = self._mark_padron_cuits_verified(
+                        cuits_verificados,
+                        period_key
+                    )
 
-                padron_affected = self._sql_update_padron_arba_results(rows=rows)
-                verified_affected = self._mark_padron_cuits_verified(cuits, period_key)
                 total_api_ok += batch_api_ok
                 total_rows_upsert += padron_affected
                 total_cuits_leidos += len(cuits)
@@ -223,15 +272,18 @@ class ResPartnerArbaAlicuot(models.Model):
                     )
 
                 _logger.warning(
-                    "ARBA IIBB lote %s | período=%s | cuits=%s | consultas_ok=%s | filas_con_datos=%s | update_padron=%s",
+                    "ARBA IIBB lote %s | período=%s | cuits=%s | consultas_ok=%s | filas_con_datos=%s | update_padron=%s | verificados=%s",
                     batch_number + 1,
                     period_key,
                     len(cuits),
                     batch_api_ok,
                     len(rows),
-                    padron_affected
+                    padron_affected,
+                    verified_affected,
                 )
+
                 cr.commit()
+
             _logger.warning(
                 "ARBA IIBB cron terminado | período=%s | cuits_leidos=%s | consultas_ok=%s | partners_afectados=%s | filas_upsert=%s | errores=%s",
                 period_key,
@@ -239,16 +291,24 @@ class ResPartnerArbaAlicuot(models.Model):
                 total_api_ok,
                 total_partners_afectados,
                 total_rows_upsert,
-                error_count
+                error_count,
             )
 
+        except Exception:
+            cr.rollback()
+            _logger.exception(
+                "Error general en cron ARBA IIBB | período=%s",
+                period_key,
+            )
+            raise
+
         finally:
-            try:
-                cr.rollback()  # por las dudas, para liberar cualquier lock en caso de error
-            except Exception:
-                pass
+            socket.setdefaulttimeout(old_timeout)
+
             try:
                 cr.execute("SELECT pg_advisory_unlock(%s)", (ARBA_LOCK_KEY,))
+                cr.commit()
+                _logger.warning("ARBA IIBB advisory lock liberado correctamente.")
             except Exception:
-                cr.rollback()  # por las dudas, para liberar cualquier lock en caso de error
+                cr.rollback()
                 _logger.exception("Error liberando lock de ARBA IIBB")
