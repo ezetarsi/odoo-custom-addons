@@ -232,6 +232,7 @@ class ResPartnerArbaAlicuot(models.Model):
                             batch_errors.append(
                                 "CUIT %s: ARBA respondió ok=False" % cuit
                             )
+                            cuits_verificados.append(cuit)  # Lo marco como verificado para no seguir intentando con este CUIT, aunque ARBA haya respondido ok=False. Esto es porque si ARBA respondió pero con ok=False, lo más probable es que el problema sea de datos en ARBA (contribuyente no encontrado o sin actividad en el período), y seguir intentando con este CUIT en futuros runs probablemente no vaya a mejorar la situación.
                             continue
 
                         leido = iibb.LeerContribuyente()
@@ -268,6 +269,7 @@ class ResPartnerArbaAlicuot(models.Model):
                         batch_errors.append(
                             "CUIT %s: %s" % (cuit, str(e))
                         )
+                        cuits_verificados.append(cuit)  # Lo marco como verificado para no seguir intentando con este CUIT, aunque haya ocurrido un error. Esto es porque si ARBA respondió pero ocurrió un error, lo más probable es que el problema sea de datos en ARBA o de formato del CUIT, y seguir intentando con este CUIT en futuros runs probablemente no vaya a mejorar la situación.
                         continue
 
                 padron_affected = 0
