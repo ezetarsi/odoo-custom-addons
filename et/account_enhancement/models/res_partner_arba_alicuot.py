@@ -32,16 +32,19 @@ class ResPartnerArbaAlicuot(models.Model):
 
     @api.model
     def _get_arba_params(self):
-        user = "30708077034"
-        password = "Funtoys0205"
-        batch_size = 1000
-        batches_per_run = 5
+        ICP = self.env["ir.config_parameter"].sudo()
+
+        user = ICP.get_param("account_enhancement.arba_iibb_user")
+        password = ICP.get_param("account_enhancement.arba_iibb_password")
 
         return {
             "user": user,
             "password": password,
-            "batch_size": batch_size,
-            "batches_per_run": batches_per_run,
+            "batch_size": int(50),
+            "batches_per_run": int(1), 
+            "socket_timeout": int(20),
+            "call_timeout": int(25),
+            "max_seconds": int(180),
         }
 
     @api.model
