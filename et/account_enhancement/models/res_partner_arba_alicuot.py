@@ -11,7 +11,9 @@ _logger = logging.getLogger(__name__)
 
 
 ARBA_PROD_URL = "https://dfe.arba.gov.ar/DomicilioElectronico/SeguridadCliente/dfeServicioConsulta.do"
-ARBA_LOCK_KEY = 987654321  # sirve para evitar que el cron se ejecute concurrentemente en varios workers, lo que podría causar problemas de integridad y performance al procesar los mismos CUITs simultáneamente.
+COMPANY_IDS = [2, 3, 4]
+USUARIO_ARBA = "30708077034"
+CONTRASENA_ARBA = "Funtoys0205"
 
 
 class ResPartnerArbaAlicuot(models.Model):
@@ -34,8 +36,8 @@ class ResPartnerArbaAlicuot(models.Model):
     def _get_arba_params(self):
         ICP = self.env["ir.config_parameter"].sudo()
 
-        user = ICP.get_param("account_enhancement.arba_iibb_user")
-        password = ICP.get_param("account_enhancement.arba_iibb_password")
+        user = USUARIO_ARBA
+        password = CONTRASENA_ARBA
 
         return {
             "user": user,
