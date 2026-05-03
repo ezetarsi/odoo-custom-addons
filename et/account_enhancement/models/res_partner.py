@@ -79,7 +79,7 @@ class ResPartnerInherit(models.Model):
         #if self.env['res.partner'].search([('vat', '=', self.vat), ('id', '!=', self.id), ('active', '=', True), ('parent_id', '!=', False)], limit=1):
         #    raise ValidationError(_("El CUIT %s ya existe en otro partner. Por favor, ingrese un CUIT único para el partner %s.") % (self.vat, self.name))
         #ACTUALIZAR AGIP
-        self.udpdate_iibb_agip()
+        #self.udpdate_iibb_agip()
         self.update_iibb_arba()
             
     def udpdate_iibb_agip(self):
@@ -126,13 +126,14 @@ class ResPartnerInherit(models.Model):
         ], limit=1)
 
         data = None
-        if padron_iibb:
-            data = {
-                'perception_arba': padron_iibb.perception_arba,
-                'retention_arba': padron_iibb.retention_arba,
-            }
-        else:
-            data = self.verificar_padron_iibb_arba(cuit, period_key)
+        #if padron_iibb:
+        #    data = {
+        #        'perception_arba': padron_iibb.perception_arba,
+        #        'retention_arba': padron_iibb.retention_arba,
+        #    }
+        #else:
+        data = self.verificar_padron_iibb_arba(cuit, period_key)
+        _logger.info("Datos obtenidos de ARBA para CUIT %s: %s", cuit, data)
 
         if not data:
             return
