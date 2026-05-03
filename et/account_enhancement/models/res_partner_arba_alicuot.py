@@ -351,13 +351,6 @@ class ResPartnerArbaAlicuot(models.Model):
                 
     @api.model
     def external_get_arba_pending_cuits(self, period, limit=200):
-        """
-        Devuelve CUITs pendientes para consultar ARBA.
-
-        Prioridad:
-        1) Clientes activos de Odoo con CUIT válido.
-        2) Después el resto del padrón pendiente.
-        """
         limit = int(limit or 200)
 
         self.env.cr.execute("""
@@ -368,30 +361,20 @@ class ResPartnerArbaAlicuot(models.Model):
                 WHERE rp.active IS TRUE
                 AND rp.is_company IS TRUE
                 AND COALESCE(rp.vat, '') <> ''
-            ),
-            pending AS (
-                SELECT DISTINCT
-                    p.cuit,
-                    CASE
-                        WHEN cc.cuit IS NOT NULL THEN 0
-                        ELSE 1
-                    END AS prioridad
-                FROM ar_padron_iibb p
-                LEFT JOIN customer_cuits cc
-                    ON cc.cuit = p.cuit
-                WHERE p.period = %s
-                AND p.arba_verified IS NOT TRUE
-                AND p.cuit IS NOT NULL
-                AND p.cuit ~ '^[0-9]{11}$'
             )
-            SELECT cuit
-            FROM pending
-            ORDER BY prioridad ASC, cuit ASC
+            SELECT DISTINCT p.cuit
+            FROM ar_padron_iibb p
+            JOIN customer_cuits cc
+            ON cc.cuit = p.cuit
+            WHERE p.period = %s
+            AND p.arba_verified IS NOT TRUE
+            AND p.cuit IS NOT NULL
+            AND p.cuit ~ '^[0-9]{11}$'
+            ORDER BY p.cuit ASC
             LIMIT %s
         """, (period, limit))
 
         return [row[0] for row in self.env.cr.fetchall()]
-    
     
     @api.model
     def external_register_arba_batch(self, period, rows):
