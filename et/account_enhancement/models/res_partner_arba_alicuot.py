@@ -43,11 +43,11 @@ class ResPartnerArbaAlicuot(models.Model):
         return {
             "user": user,
             "password": password,
-            "batch_size": int(800),
-            "batches_per_run": int(8), 
+            "batch_size": int(200),
+            "batches_per_run": int(5), 
             "socket_timeout": int(20),
             "call_timeout": int(25),
-            "max_seconds": int(110), # para evitar que el cron se ejecute por mucho tiempo y deje colgado el worker, aunque esto es un valor de seguridad adicional al socket_timeout y call_timeout, que deberían ser suficientes para
+            "max_seconds": int(250), # para evitar que el cron se ejecute por mucho tiempo y deje colgado el worker, aunque esto es un valor de seguridad adicional al socket_timeout y call_timeout, que deberían ser suficientes para
         }
 
     @api.model
