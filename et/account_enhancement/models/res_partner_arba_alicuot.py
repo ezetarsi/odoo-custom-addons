@@ -14,6 +14,7 @@ ARBA_PROD_URL = "https://dfe.arba.gov.ar/DomicilioElectronico/SeguridadCliente/d
 COMPANY_IDS = [2, 3, 4]
 USUARIO_ARBA = "30708077034"
 CONTRASENA_ARBA = "Funtoys0205"
+ARBA_LOCK_KEY = 123456789012345678  # Número grande y único para el advisory lock de ARBA IIBB, para evitar colisiones con otros locks que pueda usar el sistema. No es un valor secreto, solo un identificador único para este proceso.
 
 
 class ResPartnerArbaAlicuot(models.Model):
