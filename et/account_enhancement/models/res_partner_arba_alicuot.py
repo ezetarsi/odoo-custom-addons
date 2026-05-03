@@ -351,28 +351,28 @@ class ResPartnerArbaAlicuot(models.Model):
                 
     @api.model
     def external_get_arba_pending_cuits(self, period, limit=200):
+        """
+        Devuelve CUITs desde res_partner directamente.
+        No consulta ar_padron_iibb.
+
+        Trae:
+        - partners activos
+        - tipo empresa
+        - con VAT/CUIT válido de 11 dígitos
+        """
         limit = int(limit or 200)
 
         self.env.cr.execute("""
-            WITH customer_cuits AS (
-                SELECT DISTINCT
-                    regexp_replace(COALESCE(rp.vat, ''), '[^0-9]', '', 'g') AS cuit
-                FROM res_partner rp
-                WHERE rp.active IS TRUE
-                AND rp.is_company IS TRUE
-                AND COALESCE(rp.vat, '') <> ''
-            )
-            SELECT DISTINCT p.cuit
-            FROM ar_padron_iibb p
-            JOIN customer_cuits cc
-            ON cc.cuit = p.cuit
-            WHERE p.period = %s
-            AND p.arba_verified IS NOT TRUE
-            AND p.cuit IS NOT NULL
-            AND p.cuit ~ '^[0-9]{11}$'
-            ORDER BY p.cuit ASC
+            SELECT DISTINCT
+                regexp_replace(COALESCE(rp.vat, ''), '[^0-9]', '', 'g') AS cuit
+            FROM res_partner rp
+            WHERE rp.active IS TRUE
+            AND rp.is_company IS TRUE
+            AND COALESCE(rp.vat, '') <> ''
+            AND regexp_replace(COALESCE(rp.vat, ''), '[^0-9]', '', 'g') ~ '^[0-9]{11}$'
+            ORDER BY cuit ASC
             LIMIT %s
-        """, (period, limit))
+        """, (limit,))
 
         return [row[0] for row in self.env.cr.fetchall()]
     
