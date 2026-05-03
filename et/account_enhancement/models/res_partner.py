@@ -68,19 +68,20 @@ class ResPartnerInherit(models.Model):
 
     def update_iibb(self):
         """Sugerir diario y cuenta para facturas de proveedor AFIP Import según CUIT."""
-        _logger.warning("onchange_vat_iibb_agip_arba triggered for partner %s with VAT %s", self.name, self.vat)
-        if not self.vat:
-            return # Si no hay CUIT, no hacer nada
-        _logger.warning("Procesando CUIT %s para partner %s", self.vat, self.name)
-        cuit = ''.join(ch for ch in self.vat if ch.isdigit()) # Extraer solo dígitos del CUIT
-        if len(cuit) != 11:
-            raise ValidationError(_("El CUIT debe tener 11 dígitos. Por favor, ingrese un CUIT válido para el partner %s.") % self.name)
-        ##no agregar cuit duplicados en vat de contactos hijos
-        #if self.env['res.partner'].search([('vat', '=', self.vat), ('id', '!=', self.id), ('active', '=', True), ('parent_id', '!=', False)], limit=1):
-        #    raise ValidationError(_("El CUIT %s ya existe en otro partner. Por favor, ingrese un CUIT único para el partner %s.") % (self.vat, self.name))
-        #ACTUALIZAR AGIP
-        #self.udpdate_iibb_agip()
-        self.update_iibb_arba()
+        for partner in self:
+            _logger.warning("onchange_vat_iibb_agip_arba triggered for partner %s with VAT %s", partner.name, partner.vat)
+            if not partner.vat:
+                return # Si no hay CUIT, no hacer nada
+            _logger.warning("Procesando CUIT %s para partner %s", partner.vat, partner.name)
+            cuit = ''.join(ch for ch in partner.vat if ch.isdigit()) # Extraer solo dígitos del CUIT
+            if len(cuit) != 11:
+                raise ValidationError(_("El CUIT debe tener 11 dígitos. Por favor, ingrese un CUIT válido para el partner %s.") % self.name)
+            ##no agregar cuit duplicados en vat de contactos hijos
+            #if self.env['res.partner'].search([('vat', '=', self.vat), ('id', '!=', self.id), ('active', '=', True), ('parent_id', '!=', False)], limit=1):
+            #    raise ValidationError(_("El CUIT %s ya existe en otro partner. Por favor, ingrese un CUIT único para el partner %s.") % (self.vat, self.name))
+            #ACTUALIZAR AGIP
+            #self.udpdate_iibb_agip()
+            self.update_iibb_arba()
             
     def udpdate_iibb_agip(self):
         """Actualizar diario y cuenta para facturas de proveedor AFIP Import según CUIT."""
@@ -108,7 +109,6 @@ class ResPartnerInherit(models.Model):
                     self.env['res.partner.arba_alicuot'].create(vals)
                 
     def update_iibb_arba(self):
-        self.ensure_one()
         date_today = date.today()
         date_from = date(date_today.year, date_today.month, 1)
         date_to = date_from + relativedelta(months=1, days=-1)
@@ -179,8 +179,6 @@ class ResPartnerInherit(models.Model):
                     self.env['res.partner.arba_alicuot'].invalidate_cache() # Invalidar cache para que los cambios se reflejen inmediatamente en búsquedas posteriores
 
     def verificar_padron_iibb_arba(self, cuit, period_key):
-        self.ensure_one()
-
         hoy = date.today()
         desde = hoy.replace(day=1)
         hasta = hoy.replace(day=monthrange(hoy.year, hoy.month)[1])
