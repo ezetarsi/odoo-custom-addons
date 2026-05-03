@@ -176,7 +176,7 @@ class ImportAfipArbaWizard(models.TransientModel):
             ...
         }
 
-        Solo partners activos, tipo empresa, con CUIT válido.
+        Solo partners activos, empresa, con CUIT válido.
         """
         self.ensure_one()
         cr = self.env.cr
@@ -189,11 +189,8 @@ class ImportAfipArbaWizard(models.TransientModel):
                 regexp_replace(COALESCE(vat, ''), '[^0-9]', '', 'g') AS cuit
             FROM res_partner
             WHERE active IS TRUE
+            AND is_company IS TRUE
             AND COALESCE(vat, '') <> ''
-            AND (
-                    company_type = 'company'
-                    OR is_company IS TRUE
-            )
         """)
 
         partners_by_cuit = {}
