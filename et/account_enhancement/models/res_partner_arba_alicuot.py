@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
-from odoo import api, fields, models
+from odoo import api, fields, models, _
 import logging
 import socket
+from datetime import date
+from odoo.exceptions import UserError
 import time
 from calendar import monthrange
 from psycopg2.extras import execute_values
