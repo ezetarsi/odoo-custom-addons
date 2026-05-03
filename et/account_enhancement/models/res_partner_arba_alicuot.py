@@ -344,3 +344,320 @@ class ResPartnerArbaAlicuot(models.Model):
             except Exception:
                 cr.rollback()
                 _logger.exception("Error liberando lock de ARBA IIBB")
+                
+                
+                
+    @api.model
+    def external_get_arba_pending_cuits(self, period, limit=200):
+        """
+        Devuelve CUITs pendientes para consultar ARBA.
+
+        Prioridad:
+        1) Clientes activos de Odoo con CUIT válido.
+        2) Después el resto del padrón pendiente.
+        """
+        limit = int(limit or 200)
+
+        self.env.cr.execute("""
+            WITH customer_cuits AS (
+                SELECT DISTINCT
+                    regexp_replace(COALESCE(rp.vat, ''), '[^0-9]', '', 'g') AS cuit
+                FROM res_partner rp
+                WHERE rp.active IS TRUE
+                AND rp.is_company IS TRUE
+                AND COALESCE(rp.vat, '') <> ''
+            ),
+            pending AS (
+                SELECT DISTINCT
+                    p.cuit,
+                    CASE
+                        WHEN cc.cuit IS NOT NULL THEN 0
+                        ELSE 1
+                    END AS prioridad
+                FROM ar_padron_iibb p
+                LEFT JOIN customer_cuits cc
+                    ON cc.cuit = p.cuit
+                WHERE p.period = %s
+                AND p.arba_verified IS NOT TRUE
+                AND p.cuit IS NOT NULL
+                AND p.cuit ~ '^[0-9]{11}$'
+            )
+            SELECT cuit
+            FROM pending
+            ORDER BY prioridad ASC, cuit ASC
+            LIMIT %s
+        """, (period, limit))
+
+        return [row[0] for row in self.env.cr.fetchall()]
+    
+    
+    @api.model
+    def external_register_arba_batch(self, period, rows):
+        """
+        Recibe resultados ARBA desde un script externo.
+
+        rows esperado:
+        [
+            {
+                "cuit": "30708077034",
+                "perception_arba": 1.5,
+                "retention_arba": 0.0
+            },
+            ...
+        ]
+
+        Hace:
+        1) Actualiza/crea ar_padron_iibb.
+        2) Marca arba_verified = TRUE.
+        3) Crea/actualiza res.partner.arba_alicuot para COMPANY_IDS.
+        """
+        if not rows:
+            return {
+                "received": 0,
+                "padron_updated": 0,
+                "padron_created": 0,
+                "alicuotas_created": 0,
+                "alicuotas_updated": 0,
+                "zero_cuits": 0,
+                "no_partner_cuits": 0,
+            }
+
+        month, year = period.split("-")
+        month = int(month)
+        year = int(year)
+
+        desde = date(year, month, 1)
+        hasta = desde.replace(day=monthrange(year, month)[1])
+
+        tag_arba = self.env["account.account.tag"].sudo().search([
+            ("name", "=", "Ret/Perc IIBB ARBA")
+        ], limit=1)
+
+        if not tag_arba:
+            raise UserError(_("No se encontró el tag 'Ret/Perc IIBB ARBA'."))
+
+        uid = int(self.env.uid)
+
+        clean_rows = []
+        cuits = []
+
+        for item in rows:
+            cuit = str(item.get("cuit") or "").strip()
+            cuit = "".join(ch for ch in cuit if ch.isdigit())
+
+            if not cuit or len(cuit) != 11:
+                continue
+
+            perception_arba = float(item.get("perception_arba") or 0.0)
+            retention_arba = float(item.get("retention_arba") or 0.0)
+
+            clean_rows.append((
+                cuit,
+                period,
+                perception_arba,
+                retention_arba,
+                uid,
+            ))
+            cuits.append(cuit)
+
+        if not clean_rows:
+            return {
+                "received": len(rows),
+                "padron_updated": 0,
+                "padron_created": 0,
+                "alicuotas_created": 0,
+                "alicuotas_updated": 0,
+                "zero_cuits": 0,
+                "no_partner_cuits": 0,
+            }
+
+        cr = self.env.cr
+
+        # 1) Actualizar los que ya existen en ar_padron_iibb
+        updated = execute_values(
+            cr,
+            """
+            UPDATE ar_padron_iibb AS p
+            SET perception_arba = data.perception_arba,
+                retention_arba = data.retention_arba,
+                arba_verified = TRUE,
+                write_uid = data.write_uid,
+                write_date = NOW()
+            FROM (VALUES %s) AS data(
+                    cuit,
+                    period,
+                    perception_arba,
+                    retention_arba,
+                    write_uid
+            )
+            WHERE p.cuit = data.cuit
+            AND p.period = data.period
+        RETURNING p.cuit
+            """,
+            clean_rows,
+            template="(%s, %s, %s, %s, %s)",
+            page_size=500,
+            fetch=True,
+        )
+
+        updated_cuits = {row[0] for row in updated}
+
+        # 2) Crear los que no existían en ar_padron_iibb
+        missing_rows = [
+            row for row in clean_rows
+            if row[0] not in updated_cuits
+        ]
+
+        created_count = 0
+
+        if missing_rows:
+            created = execute_values(
+                cr,
+                """
+                INSERT INTO ar_padron_iibb (
+                    cuit,
+                    period,
+                    perception_arba,
+                    retention_arba,
+                    perception_agip,
+                    retention_agip,
+                    arba_verified,
+                    create_uid,
+                    create_date,
+                    write_uid,
+                    write_date
+                )
+                VALUES %s
+                RETURNING cuit
+                """,
+                [
+                    (
+                        cuit,
+                        period,
+                        perception_arba,
+                        retention_arba,
+                        0.0,
+                        0.0,
+                        True,
+                        uid,
+                        uid,
+                    )
+                    for cuit, period, perception_arba, retention_arba, uid in missing_rows
+                ],
+                template="(%s, %s, %s, %s, %s, %s, %s, %s, NOW(), %s, NOW())",
+                page_size=500,
+                fetch=True,
+            )
+
+            created_count = len(created)
+
+        # 3) Buscar partners clientes activos por CUIT
+        cr.execute("""
+            SELECT
+                rp.id,
+                regexp_replace(COALESCE(rp.vat, ''), '[^0-9]', '', 'g') AS cuit
+            FROM res_partner rp
+            WHERE rp.active IS TRUE
+            AND rp.is_company IS TRUE
+            AND rp.customer_rank > 0
+            AND regexp_replace(COALESCE(rp.vat, ''), '[^0-9]', '', 'g') = ANY(%s)
+        """, (list(set(cuits)),))
+
+        partners_by_cuit = {}
+
+        for partner_id, cuit in cr.fetchall():
+            partners_by_cuit.setdefault(cuit, [])
+            partners_by_cuit[cuit].append(partner_id)
+
+        all_partner_ids = []
+        for partner_ids in partners_by_cuit.values():
+            all_partner_ids.extend(partner_ids)
+
+        # 4) Buscar alícuotas existentes
+        existing = self.sudo().search([
+            ("partner_id", "in", all_partner_ids),
+            ("company_id", "in", COMPANY_IDS),
+            ("from_date", "=", desde),
+            ("to_date", "=", hasta),
+            ("tag_id", "=", tag_arba.id),
+        ])
+
+        existing_map = {
+            (rec.partner_id.id, rec.company_id.id, rec.tag_id.id): rec
+            for rec in existing
+        }
+
+        create_vals = []
+        alicuotas_updated = 0
+        zero_cuits = 0
+        no_partner_cuits = 0
+
+        rows_by_cuit = {
+            cuit: {
+                "perception_arba": perception_arba,
+                "retention_arba": retention_arba,
+            }
+            for cuit, period, perception_arba, retention_arba, uid in clean_rows
+        }
+
+        for cuit, vals in rows_by_cuit.items():
+            partner_ids = partners_by_cuit.get(cuit)
+
+            if not partner_ids:
+                no_partner_cuits += 1
+                continue
+
+            perception_arba = vals["perception_arba"]
+            retention_arba = vals["retention_arba"]
+
+            is_zero = perception_arba == 0 and retention_arba == 0
+
+            if is_zero:
+                zero_cuits += 1
+
+            for partner_id in partner_ids:
+                for company_id in COMPANY_IDS:
+                    key = (partner_id, company_id, tag_arba.id)
+                    existing_rec = existing_map.get(key)
+
+                    # Si ya existe, lo actualizo incluso si vino cero.
+                    if existing_rec:
+                        existing_rec.sudo().write({
+                            "alicuota_percepcion": perception_arba,
+                            "alicuota_retencion": retention_arba,
+                        })
+                        alicuotas_updated += 1
+                        continue
+
+                    # Si no existe y vino cero, no creo nada.
+                    if is_zero:
+                        continue
+
+                    create_vals.append({
+                        "partner_id": partner_id,
+                        "company_id": company_id,
+                        "tag_id": tag_arba.id,
+                        "alicuota_percepcion": perception_arba,
+                        "alicuota_retencion": retention_arba,
+                        "from_date": desde,
+                        "to_date": hasta,
+                    })
+
+        alicuotas_created = 0
+
+        if create_vals:
+            self.with_context(
+                allowed_company_ids=COMPANY_IDS
+            ).sudo().create(create_vals)
+
+            alicuotas_created = len(create_vals)
+
+        return {
+            "received": len(rows),
+            "padron_updated": len(updated_cuits),
+            "padron_created": created_count,
+            "alicuotas_created": alicuotas_created,
+            "alicuotas_updated": alicuotas_updated,
+            "zero_cuits": zero_cuits,
+            "no_partner_cuits": no_partner_cuits,
+        }
