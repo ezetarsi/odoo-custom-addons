@@ -308,7 +308,6 @@ class ImportAfipArbaWizard(models.TransientModel):
     delimiter = fields.Char(string='Separador', default=';')
     cuit_index = fields.Integer(string='Indice CUIT', default=4)
     per_ret_index = fields.Integer(string='Indice Percepcion/Retencion', default=8)
-    tag_id = fields.Integer(string='ID de Tag', default=19)
     max_download_mb = fields.Integer(string='Máx MB descarga', default=350)
     cliente_name_index = fields.Integer(string='Indice Nombre Cliente (opcional)', default=11)
     _re_digits = re.compile(r"\D+")
@@ -853,6 +852,9 @@ class ImportAfipArbaWizard(models.TransientModel):
 
         m = int(self.month)
         y = int(self.year)
+        tag_id = self.env['account.account.tag'].search([('name', '=', 'Ret/Perc IIBB ARBA')], limit=1)
+        if not tag_id:
+            return
 
         from_date = date(y, m, 1)
         to_date = date(y, m, monthrange(y, m)[1])
@@ -1054,7 +1056,7 @@ class ImportAfipArbaWizard(models.TransientModel):
             for company_id in COMPANY_IDS:
                 sql_rows.append((
                     pid,
-                    self.tag_id,
+                    tag_id.id,
                     company_id,
                     from_date,
                     to_date,
