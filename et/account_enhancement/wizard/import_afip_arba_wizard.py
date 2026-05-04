@@ -226,161 +226,26 @@ class ImportAfipArbaWizard(models.TransientModel):
 
         if not tag_arba:
             raise UserError(_("No se encontró el tag 'Ret/Perc IIBB ARBA'."))
-        
-        #verificar que todo en ar.padron.iibb esten con arba_verified = True todos los del período, sino tirar error indicando que hay que revisar esos registros antes de continuar
-        ar_padron_iibb = self.env['ar.padron.iibb'].search([
-            ('period', '=', period),
-            ('arba_verified', '=', False),
+
+        #traer todos los clientes con CUIT válido, aunque no estén en padrón, para luego comparar con el padrón y crear pendientes si faltan. Así el proceso es más rápido porque se limita a los clientes que realmente tenemos, y no a todos los CUITs que hay en ARBA.
+        partner_ids = self.env['res.partner'].search([
+            ('active', '=', True),
+            ('is_company', '=', True),
+            ('vat', '!=', ''),
         ])
-        if ar_padron_iibb:
-            raise UserError(_("Hay %s registros en el padrón de IIBB para el período %s que no han sido verificados con ARBA. Por favor espere a que termine la verificación antes de continuar.") % (len(ar_padron_iibb), period))
+        
+        for partner in partner_ids:
+            cuit = ''.join(filter(str.isdigit, partner.vat or ''))
 
-        # 1) Buscar solo empresas activas con CUIT válido
-        partners_by_cuit, all_partner_ids, invalid_partners = self._get_company_partners_by_cuit()
-
-        if not partners_by_cuit:
-            raise UserError(_("No hay empresas activas con CUIT válido."))
-
-        cuits = list(partners_by_cuit.keys())
-
-        # 2) Buscar padrón solo para esos CUITs
-        padron_map = self._get_padron_map_sql(cuits, period)
-
-        # 3) Crear pendientes si faltan en padrón
-        missing_cuits = [
-            cuit for cuit in cuits
-            if cuit not in padron_map
-        ]
-
-        created_pending = 0
-        if missing_cuits:
-            created_pending = self._create_missing_padron_pending_sql(
-                missing_cuits,
-                period
-            )
-            self.env.cr.commit()
-
-            # Refrescar mapa luego de crear pendientes
-            padron_map = self._get_padron_map_sql(cuits, period)
-
-        # 4) Detectar CUITs todavía no verificados por ARBA
-        pending_cuits = []
-
-        for cuit in cuits:
-            padron = padron_map.get(cuit)
-
-            if not padron:
-                pending_cuits.append(cuit)
+            if len(cuit) != 11:
                 continue
-
-            if not padron["arba_verified"]:
-                pending_cuits.append(cuit)
-
-        # 5) Buscar alícuotas ARBA ya existentes
-        existing_keys = self._get_existing_arba_alicuot_keys_sql(
-            all_partner_ids,
-            COMPANY_IDS,
-            desde,
-            hasta,
-            tag_arba.id,
-        )
-
-        # 6) Preparar creación solo para CUITs verificados y con alícuota distinta de cero
-        create_vals = []
-        errors = list(invalid_partners)
-
-        verified_cuits = 0
-        zero_cuits = 0
-        skipped_pending = 0
-
-        for cuit, partner_ids in partners_by_cuit.items():
-            padron = padron_map.get(cuit)
-
-            if not padron:
-                errors.append("No se encontró padrón para CUIT %s" % cuit)
-                continue
-
-            if not padron["arba_verified"]:
-                skipped_pending += 1
-                continue
-
-            verified_cuits += 1
-
-            arba_per = self._to_float_ar(padron["perception_arba"])
-            arba_ret = self._to_float_ar(padron["retention_arba"])
-
-            if arba_per == 0 and arba_ret == 0:
-                zero_cuits += 1
-                continue
-
-            for partner_id in partner_ids:
-                for company_id in COMPANY_IDS:
-                    key_arba = (partner_id, company_id, tag_arba.id)
-
-                    if key_arba in existing_keys:
-                        continue
-
-                    create_vals.append({
-                        'partner_id': partner_id,
-                        'company_id': company_id,
-                        'tag_id': tag_arba.id,
-                        'alicuota_percepcion': arba_per,
-                        'alicuota_retencion': arba_ret,
-                        'from_date': desde,
-                        'to_date': hasta,
-                    })
-
-                    existing_keys.add(key_arba)
-
-        # 7) Crear alícuotas en bloque
-        create_count = 0
-
-        if create_vals:
-            self.env['res.partner.arba_alicuot'].with_context(
-                allowed_company_ids=COMPANY_IDS
-            ).sudo().create(create_vals)
-
-            create_count = len(create_vals)
-
-        # 8) Mensaje final
-        msg = (
-            "Período: %s\n"
-            "Empresas con CUIT válido: %s\n"
-            "CUITs verificados ARBA: %s\n"
-            "CUITs pendientes ARBA: %s\n"
-            "CUITs creados como pendientes en padrón: %s\n"
-            "CUITs verificados con alícuota cero: %s\n"
-            "Alícuotas ARBA creadas: %s"
-        ) % (
-            period,
-            len(cuits),
-            verified_cuits,
-            len(pending_cuits),
-            created_pending,
-            zero_cuits,
-            create_count,
-        )
-
-        if errors:
-            msg += "\n\nErrores:\n%s" % "\n".join(errors[:50])
-
-        if pending_cuits:
-            msg += (
-                "\n\nHay CUITs pendientes de verificar con ARBA. "
-                "Dejá correr el cron y luego ejecutá nuevamente esta acción."
-            )
-
-        notification_type = "success"
-        if pending_cuits or errors:
-            notification_type = "warning"
-
+            _logger.info("Actualizando IIBB para partner %s (CUIT %s)", partner.name, cuit)
+            partner.update_iibb()
+            
         return {
-            "type": "ir.actions.client",
-            "tag": "display_notification",
-            "params": {
-                "title": _("Consulta ARBA"),
-                "message": msg,
-                "type": notification_type,
-                "sticky": True,
-            }
-        }
+            'type': 'ir.actions.act_window',
+            'name': _('Consulta ARBA IIBB'),
+            'res_model': 'res.partner',
+            'view_mode': 'tree,form',
+            'domain': [('id', 'in', partner_ids.ids)],
+        }   
