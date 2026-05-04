@@ -977,11 +977,11 @@ class ImportAfipArbaWizard(models.TransientModel):
                             now,
                         ))
 
-                    if len(batch) >= 10000:
-                        result = self._update_padron_iibb_batch(batch)
-                        padron_inserted += result["inserted"]
-                        padron_updated += result["updated"]
-                        batch = []
+                    #if len(batch) >= 10000:
+                    #    result = self._update_padron_iibb_batch(batch)
+                    #    padron_inserted += result["inserted"]
+                    #    padron_updated += result["updated"]
+                    #    batch = []
 
                     pid = partner_by_cuit.get(cuit)
                     if not pid:
@@ -1006,12 +1006,12 @@ class ImportAfipArbaWizard(models.TransientModel):
                             time.monotonic() - t0,
                         )
 
-            if batch:
-                result = self._update_padron_iibb_batch(batch)
-                padron_inserted += result["inserted"]
-                padron_updated += result["updated"]
+            #if batch:
+                #result = self._update_padron_iibb_batch(batch)
+                #padron_inserted += result["inserted"]
+                #padron_updated += result["updated"]
 
-        padron_saved = padron_inserted + padron_updated
+        #padron_saved = padron_inserted + padron_updated
 
         _logger.info(
             "AFIP IIBB ARBA: parse fin lineas=%s partners_matcheados=%s padron_inserted=%s padron_updated=%s (%.2fs)",
@@ -1184,9 +1184,9 @@ class ImportAfipArbaWizard(models.TransientModel):
                 'title': 'Importación completada',
                 'message': (
                     "Se importó el padrón ARBA de percepciones y retenciones.\n"
-                    f"Padrón creados: {padron_inserted}\n"
-                    f"Padrón actualizados: {padron_updated}\n"
-                    f"Total padrón procesado: {padron_saved}\n"
+                    #f"Padrón creados: {padron_inserted}\n"
+                    #f"Padrón actualizados: {padron_updated}\n"
+                    #f"Total padrón procesado: {padron_saved}\n"
                     f"Alícuotas creadas: {alicuotas_inserted}\n"
                     f"Alícuotas actualizadas: {alicuotas_updated}"
                 ),
