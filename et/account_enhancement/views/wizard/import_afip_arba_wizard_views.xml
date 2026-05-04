@@ -5,12 +5,13 @@
         <field name="arch" type="xml">
             <form string="Importar IIBB ARBA">
                 <group>
+                    <field name="url"/>
                     <field name="month" />
                     <field name="year" />
                 </group>
 
                 <footer>
-                    <button string="Importar" type="object" name="action_consultar_arba_iibb" class="btn-primary"/>
+                    <button string="Importar" type="object" name="import_data" class="btn-primary"/>
                     <button string="Cancelar" class="btn-secondary" special="cancel"/>
                 </footer>
             </form>
