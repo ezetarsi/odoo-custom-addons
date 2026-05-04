@@ -501,7 +501,11 @@ class ImportAfipArbaWizard(models.TransientModel):
 
         target_dir = self._get_download_dir()
         saved_path = self._download_url_to_dir((self.url or '').strip(), target_dir)
-        real_data_paths = self._extract_if_needed(saved_path, target_dir)
+        real_data_paths = {
+                "per": "/opt/odoo15/afip_iibb/PadronRGSPer052026.TXT",
+                "ret": "/opt/odoo15/afip_iibb/PadronRGSRet052026.TXT",
+        } 
+        #self._extract_if_needed(saved_path, target_dir)
 
         if not isinstance(real_data_paths, dict):
             raise UserError(_(
@@ -581,7 +585,7 @@ class ImportAfipArbaWizard(models.TransientModel):
         # ZIP
         # =========================
         if ext == ".zip" or zipfile.is_zipfile(downloaded_path):
-            base = os.path.splitext(os.path.basename(downloaded_path))[0]
+            base = os.path.splitext(os.path.basename(downloaded_path))[0] #evita .zip.zip
             extract_dir = os.path.realpath(
                 os.path.join(os.path.realpath(target_dir), f"{base}_extracted")
             )
