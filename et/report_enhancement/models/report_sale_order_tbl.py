@@ -75,6 +75,12 @@ class ReportSaleOrderTbl(models.Model):
         string='Compañía',
         readonly=True,
     )
+    
+    user_id = fields.Many2one(
+        'res.users',
+        string='Comercial',
+        readonly=True,
+    )
 
     @api.model
     def action_refresh_sql(self, *args, **kwargs):

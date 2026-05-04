@@ -8,6 +8,7 @@
                 <field name="partner" optional="show"/>
                 <field name="fecha" optional="show"/>
                 <field name="currency_id" optional="hide"/>
+                <field name="user_id" optional="show"/>
                 <field name="bultos" optional="show"/>
                 <field name="importe_pedido" optional="show"/>
                 <field name="importe_facturado" optional="show"/>
@@ -18,6 +19,28 @@
             </tree>
         </field>
     </record>   
+
+    <!-- AHORA PARA BUSCAR EN REPORT SALE ORDER TBL-->
+    <record id="view_report_sale_order_tbl_search" model="ir.ui.view">
+        <field name="name">report.sale.order.tbl.search</field>
+        <field name="model">report.sale.order.tbl</field>
+        <field name="arch" type="xml">
+            <search string="Buscar Reporte de Pedidos de Venta 2026">
+                <field name="partner_id"/>
+                <field name="order_id"/>
+                <field name="user_id"/>
+                <field name="company_id"/>
+                <separator/>
+                <group expand="0" string="Agrupar por">
+                    <filter string="Cliente" name="group_partner" context="{'group_by':'partner_id'}"/>
+                    <!-- <filter string="Estado" name="group_state" context="{'group_by':'state'}"/> -->
+                    <filter string="Compañía" name="group_company" context="{'group_by':'company_id'}"/>
+                    <filter string="Fecha" name="group_date" context="{'group_by':'fecha:month'}"/>
+                    <filter string="Comercial" name="group_user" context="{'group_by':'user_id'}"/> <!-- Nuevo filtro para agrupar por comercial -->
+                </group>
+            </search>
+        </field>
+    </record>
 
     <record id="action_report_sale_order_tbl" model="ir.actions.act_window">
         <field name="name">Reporte de Pedidos de Venta 2026</field>
