@@ -757,7 +757,7 @@ class ImportAfipArbaWizard(models.TransientModel):
                 raise UserError(_("Destino inválido."))
 
             shutil.move(tmp_path, final_path)
-            return final_path
+            return final_path 
 
         except Exception:
             if os.path.exists(tmp_path):
@@ -771,7 +771,7 @@ class ImportAfipArbaWizard(models.TransientModel):
         self.ensure_one()
         # URL
         target_dir = self._get_download_dir()
-        saved_path = self._download_url_to_dir(self.url.strip(), target_dir)
+        saved_path = '/opt/odoo15/afip_iibb/PadronRGS052026.zip'  #self._download_url_to_dir(self.url.strip(), target_dir) #ejemplo 
         real_data_path = self._extract_if_needed(saved_path, target_dir)
 
         fb = open(real_data_path, "rb")
