@@ -10,6 +10,11 @@
               parent="menu_root_informes_enhancement"
               action="action_report_composition_debt_wizard"
               sequence="1"/>
+    <menuitem id="menu_report_sale_order_tbl"
+              name="Reporte de Pedidos de Venta 2026"
+              parent="menu_root_informes_enhancement"
+              action="action_report_sale_order_tbl"
+              sequence="2" />
 
     <!--MENU PADRE -->
     <menuitem id="menu_report_report_nico"

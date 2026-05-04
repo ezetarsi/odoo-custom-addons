@@ -6,9 +6,9 @@ class SaleOrderInherit(models.Model):
     _inherit = 'sale.order'
 
 
-    transfer_id = fields.Many2one(string="Transferencia", comodel_name="wms.transfer")
-    preselection_id = fields.Many2one(string="Preselección", comodel_name="wms.preselection")
-    is_fraction = fields.Boolean(string="Es Fraccionado?", default=False, compute="_compute_is_fraction")
+    transfer_id = fields.Many2one(string="Transferencia", comodel_name="wms.transfer", copy=False)
+    preselection_id = fields.Many2one(string="Preselección", comodel_name="wms.preselection", copy=False)
+    is_fraction = fields.Boolean(string="Es Fraccionado?", default=False, compute="_compute_is_fraction", copy=False)
 
     def action_open_wms_transfer(self):
        self.ensure_one()

@@ -1,0 +1,28 @@
+<odoo>
+    <record id="view_report_sale_order_tbl_tree" model="ir.ui.view">
+        <field name="name">report.sale.order.tbl.tree</field>
+        <field name="model">report.sale.order.tbl</field>
+        <field name="arch" type="xml">
+            <tree string="Reporte de Pedidos de Venta 2026">
+                <field name="order_id" optional="show"/>
+                <field name="partner" optional="show"/>
+                <field name="fecha" optional="show"/>
+                <field name="currency_id" optional="hide"/>
+                <field name="bultos" optional="show"/>
+                <field name="importe_pedido" optional="show"/>
+                <field name="importe_facturado" optional="show"/>
+                <field name="importe_pendiente" optional="show"/>
+                <field name="bultos_entregados" optional="show"/>
+                <field name="rubros_ids" widget="many2many_tags" optional="show"/>
+                <field name="company_id" optional="show"/>
+            </tree>
+        </field>
+    </record>   
+
+    <record id="action_report_sale_order_tbl" model="ir.actions.act_window">
+        <field name="name">Reporte de Pedidos de Venta 2026</field>
+        <field name="res_model">report.sale.order.tbl</field>
+        <field name="view_mode">tree</field>
+        <field name="context">{}</field>
+    </record>
+</odoo>
