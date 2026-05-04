@@ -8,7 +8,7 @@
                 <field name="partner" optional="show"/>
                 <field name="fecha" optional="show"/>
                 <field name="currency_id" optional="hide"/>
-                <field name="user_id" optional="show"/>
+                <field name="user_id" optional="show" widget="many2one_avatar_user"/>
                 <field name="bultos" optional="show"/>
                 <field name="importe_pedido" optional="show"/>
                 <field name="importe_facturado" optional="show"/>
