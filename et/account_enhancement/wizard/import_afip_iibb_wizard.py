@@ -343,15 +343,19 @@ class ImportAfipIibbWizard(models.TransientModel):
         fb, close_fb, real_data_path, saved_path, target_dir = self._get_input_binary_stream()
 
         # 1) CUIT -> partner_id (O(1))
-        partner_rows = self.env['res.partner'].with_context(active_test=False).search_read(
-            [('vat', '!=', False), ('type', '=', 'contact')],
+        partner_rows = self.env['res.partner'].search_read(
+            [
+                ('vat', '!=', False),
+                ('active', '=', True),
+                ('type', '=', 'contact'),
+            ],
             ['id', 'vat']
         )
         partner_by_cuit = {}
         for r in partner_rows:
-            c = self._norm_cuit(r.get('vat'))
-            if c:
-                partner_by_cuit[c] = r['id']
+            cuit = self._norm_cuit(r.get('vat'))
+            if cuit:
+                partner_by_cuit.setdefault(cuit, []).append(r['id'])
 
         _logger.info("AFIP IIBB: partners con CUIT=%s (%.2fs)",
                      len(partner_by_cuit), time.monotonic() - t0)
@@ -386,25 +390,29 @@ class ImportAfipIibbWizard(models.TransientModel):
                 if not cuit:
                     continue
 
-                pid = partner_by_cuit.get(cuit)
+                partner_ids = partner_by_cuit.get(cuit)
                 # NUEVO: guardar masivo en ar.padron.iibb
+                partner_name = ''
+                if len(parts) > partner_name_i:
+                    partner_name = str(parts[partner_name_i] or '').strip()
                 padron_batch.append((
-                    str(parts[partner_name_i]) if parts[partner_name_i] else '',  # partner_name
-                    cuit,            # cuit
+                    partner_name,                   # partner_name
+                    cuit,                           # cuit
                     self._to_float(parts[perc_i]),  # perception
                     self._to_float(parts[ret_i]),   # retention
-                    period_value,    # period
+                    period_value,                   # period
                     uid, now, uid, now,
                 ))
                 if len(padron_batch) >= padron_batch_size:
                     padron_saved += self._flush_padron_iibb_batch(padron_batch)
                     padron_batch = []
 
-                if not pid:
+                if not partner_ids:
                     continue
                 
-                rates_by_partner[pid] = (self._to_float(parts[perc_i]), self._to_float(parts[ret_i]))
-                matched += 1
+                for pid in partner_ids:
+                    rates_by_partner[pid] = (self._to_float(parts[perc_i]), self._to_float(parts[ret_i]))
+                matched += len(partner_ids)
 
                 if i % log_each == 0:
                     _logger.info("AFIP IIBB: lineas=%s matches=%s partners_matcheados=%s (%.2fs)",

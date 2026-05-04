@@ -620,7 +620,11 @@ class ImportAfipArbaWizard(models.TransientModel):
 
         # 1) CUIT -> partner_id
         partner_rows = self.env['res.partner'].search_read(
-            [('vat', '!=', False), ('active', '=', True), ('parent_id', '=', False)],   
+            [
+                ('vat', '!=', False),
+                ('active', '=', True),
+                ('type', '=', 'contact'),
+            ],
             ['id', 'vat']
         )
 
@@ -629,7 +633,7 @@ class ImportAfipArbaWizard(models.TransientModel):
         for r in partner_rows:
             cuit = self._norm_cuit(r.get('vat'))
             if cuit:
-                partner_by_cuit[cuit] = r['id']
+                partner_by_cuit.setdefault(cuit, []).append(r['id'])
 
         _logger.info(
             "AFIP IIBB ARBA: partners con CUIT=%s (%.2fs)",
@@ -722,19 +726,18 @@ class ImportAfipArbaWizard(models.TransientModel):
                     #    padron_updated += result["updated"]
                     #    batch = []
 
-                    pid = partner_by_cuit.get(cuit)
-                    if not pid:
+                    partner_ids = partner_by_cuit.get(cuit)
+                    if not partner_ids:
                         continue
 
-                    old_perc, old_ret = rates_by_partner.get(pid, (0.0, 0.0))
-
-                    if kind == "per":
-                        old_perc = value
-                    else:
-                        old_ret = value
-
-                    rates_by_partner[pid] = (old_perc, old_ret)
-                    matched += 1
+                    for pid in partner_ids:
+                        old_perc, old_ret = rates_by_partner.get(pid, (0.0, 0.0))
+                        if kind == "per":
+                            old_perc = value
+                        else:
+                            old_ret = value
+                        rates_by_partner[pid] = (old_perc, old_ret)
+                    matched += len(partner_ids)
 
                     if processed % log_each == 0:
                         _logger.info(
