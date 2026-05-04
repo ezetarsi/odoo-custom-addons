@@ -514,8 +514,8 @@ class ImportAfipIibbWizard(models.TransientModel):
         inserted = cr.rowcount
         _logger.info("AFIP IIBB: alicuotas insertadas=%s (%.2fs)", inserted, time.monotonic() - t0)
         # 3) disparar cron en segundo plano
-        cron = self.env.ref('account_enhancement.ir_cron_arba_iibb_desde_padron')
-        cron._trigger()
+        #cron = self.env.ref('account_enhancement.ir_cron_arba_iibb_desde_padron')
+        #cron._trigger()
 
         return {
             'type': 'ir.actions.client',
