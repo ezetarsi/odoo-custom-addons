@@ -26,13 +26,13 @@
         <field name="model">report.sale.order.tbl</field>
         <field name="arch" type="xml">
             <search string="Buscar Reporte de Pedidos de Venta 2026">
-                <field name="partner_id"/>
+                <field name="partner"/>
                 <field name="order_id"/>
                 <field name="user_id"/>
                 <field name="company_id"/>
                 <separator/>
                 <group expand="0" string="Agrupar por">
-                    <filter string="Cliente" name="group_partner" context="{'group_by':'partner_id'}"/>
+                    <filter string="Cliente" name="group_partner" context="{'group_by':'partner'}"/>
                     <!-- <filter string="Estado" name="group_state" context="{'group_by':'state'}"/> -->
                     <filter string="Compañía" name="group_company" context="{'group_by':'company_id'}"/>
                     <filter string="Fecha" name="group_date" context="{'group_by':'fecha:month'}"/>
