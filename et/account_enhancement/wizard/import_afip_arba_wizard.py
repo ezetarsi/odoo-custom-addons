@@ -1021,14 +1021,14 @@ class ImportAfipArbaWizard(models.TransientModel):
         )
 
         # Limpieza de carpeta extraída
-        try:
-            if saved_path and target_dir and (saved_path.lower().endswith(".rar") or saved_path.lower().endswith(".zip")):
-                base = os.path.splitext(os.path.basename(saved_path))[0]
-                extract_dir = os.path.join(target_dir, f"{base}_extracted")
-                if os.path.isdir(extract_dir):
-                    shutil.rmtree(extract_dir)
-        except Exception:
-            _logger.warning("No se pudo limpiar carpeta extraída", exc_info=True)
+        #try:
+        #    if saved_path and target_dir and (saved_path.lower().endswith(".rar") or saved_path.lower().endswith(".zip")):
+        #        base = os.path.splitext(os.path.basename(saved_path))[0]
+        #        extract_dir = os.path.join(target_dir, f"{base}_extracted")
+        #        if os.path.isdir(extract_dir):
+        #            shutil.rmtree(extract_dir)
+        #except Exception:
+        #    _logger.warning("No se pudo limpiar carpeta extraída", exc_info=True)
 
         if not rates_by_partner:
             return {
