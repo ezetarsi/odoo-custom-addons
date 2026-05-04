@@ -619,11 +619,8 @@ class ImportAfipArbaWizard(models.TransientModel):
         real_data_paths, saved_path, target_dir = self._get_input_paths()
 
         # 1) CUIT -> partner_id
-        partner_rows = self.env['res.partner'].with_context(active_test=False).search_read(
-            [
-                ('vat', '!=', False),
-                ('type', '=', 'contact'),
-            ],
+        partner_rows = self.env['res.partner'].search_read(
+            [('vat', '!=', False), ('active', '=', True), ('parent_id', '=', False)],   
             ['id', 'vat']
         )
 

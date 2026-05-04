@@ -106,7 +106,7 @@ class AccountExportArba(models.Model):
         alicuot_line = tax.get_partner_alicuot(partner, date)
         if not alicuot_line:
             raise ValidationError(_(
-                'No hay alícuota configurada para el partner "%s" con el impuesto "%s".'
+                'No hay alícuota configurada para el Cliente/Proveedor "%s" con el impuesto "%s".'
             ) % (partner.display_name, tax.display_name))
 
         # percepción vs retención
@@ -238,7 +238,7 @@ class AccountExportArba(models.Model):
         alicuot_line = tax.get_partner_alicuot(partner, date)
         if not alicuot_line:
             raise ValidationError(_(
-                'No hay alícuota configurada para el partner "%s" con el impuesto "%s".'
+                'No hay alícuota configurada para el Cliente/Proveedor "%s" con el impuesto "%s".'
             ) % (partner.display_name, tax.display_name))
 
         # percepción vs retención
@@ -265,9 +265,9 @@ class AccountExportArba(models.Model):
         tax = line.tax_line_id
 
         if not partner:
-            raise ValidationError(_("La línea %s no tiene partner.") % line.display_name)
+            raise ValidationError(_("La línea %s no tiene Cliente/Proveedor.") % line.display_name)
         if not tax:
-            raise ValidationError(_("La línea %s no tiene tax_line_id.") % line.display_name)
+            raise ValidationError(_("La línea %s no tiene impuesto.") % line.display_name)
         if not move.l10n_latam_document_number:
             raise ValidationError(_("El comprobante %s no tiene número.") % move.display_name)
         cuit = self._format_cuit_arba(partner.vat)
@@ -630,7 +630,7 @@ class AccountExportArba(models.Model):
         alicuot_line = tax.get_partner_alicuot(partner, date)
         if not alicuot_line:
             raise ValidationError(_(
-                'No hay alícuota configurada para el partner "%s" con el impuesto "%s".'
+                'No hay alícuota configurada para el Cliente/Proveedor "%s" con el impuesto "%s".'
             ) % (partner.display_name, tax.display_name))
 
         # percepción vs retención
