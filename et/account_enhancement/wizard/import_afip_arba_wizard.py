@@ -268,6 +268,7 @@ import logging
 import tempfile
 import urllib.parse
 import socket
+import zipfile
 import ipaddress
 import subprocess
 import shutil
@@ -575,6 +576,51 @@ class ImportAfipArbaWizard(models.TransientModel):
     def _extract_if_needed(self, downloaded_path, target_dir):
         downloaded_path = os.path.realpath(downloaded_path)
         ext = os.path.splitext(downloaded_path)[1].lower()
+
+        # =========================
+        # ZIP
+        # =========================
+        if ext == ".zip" or zipfile.is_zipfile(downloaded_path):
+            base = os.path.splitext(os.path.basename(downloaded_path))[0]
+            extract_dir = os.path.realpath(
+                os.path.join(os.path.realpath(target_dir), f"{base}_extracted")
+            )
+            os.makedirs(extract_dir, exist_ok=True)
+
+            target_dir_real = os.path.realpath(extract_dir)
+
+            try:
+                with zipfile.ZipFile(downloaded_path, "r") as zf:
+                    for member in zf.infolist():
+                        # evitar carpetas
+                        if member.is_dir():
+                            continue
+
+                        # evitar zip-slip
+                        member_name = member.filename.replace("\\", "/")
+                        member_name = os.path.basename(member_name)
+
+                        if not member_name:
+                            continue
+
+                        dest_path = os.path.realpath(
+                            os.path.join(target_dir_real, member_name)
+                        )
+
+                        if not dest_path.startswith(target_dir_real + os.sep):
+                            raise UserError(_("ZIP inválido: contiene rutas no permitidas."))
+
+                        with zf.open(member, "r") as src, open(dest_path, "wb") as dst:
+                            shutil.copyfileobj(src, dst)
+
+                return self._pick_extracted_text_file(extract_dir)
+
+            except zipfile.BadZipFile:
+                raise UserError(_("El archivo descargado no es un ZIP válido."))
+
+        # =========================
+        # RAR
+        # =========================
         if ext != ".rar" and not self._is_rar_file(downloaded_path):
             return downloaded_path
 
@@ -585,17 +631,26 @@ class ImportAfipArbaWizard(models.TransientModel):
             raise UserError(_("No se encontró extractor RAR. Instalá: sudo apt-get install unrar"))
 
         base = os.path.splitext(os.path.basename(downloaded_path))[0]
-        extract_dir = os.path.realpath(os.path.join(os.path.realpath(target_dir), f"{base}_extracted"))
+        extract_dir = os.path.realpath(
+            os.path.join(os.path.realpath(target_dir), f"{base}_extracted")
+        )
         os.makedirs(extract_dir, exist_ok=True)
 
         def run(cmd):
-            return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            return subprocess.run(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True
+            )
 
         out_unrar = ""
+
         if unrar:
             cmd = [unrar, "x", "-o+", downloaded_path, extract_dir + os.sep]
             p = run(cmd)
             out_unrar = p.stdout or ""
+
             if p.returncode == 0:
                 return self._pick_extracted_text_file(extract_dir)
 
@@ -603,10 +658,14 @@ class ImportAfipArbaWizard(models.TransientModel):
             cmd = [sevenz, "x", "-y", f"-o{extract_dir}", downloaded_path]
             p = run(cmd)
             out_7z = p.stdout or ""
+
             if p.returncode == 0:
                 return self._pick_extracted_text_file(extract_dir)
 
-            raise UserError(_("Error extrayendo RAR.\n\nUNRAR:\n%s\n\n7Z:\n%s") % (out_unrar[-1200:], out_7z[-1200:]))
+            raise UserError(
+                _("Error extrayendo RAR.\n\nUNRAR:\n%s\n\n7Z:\n%s")
+                % (out_unrar[-1200:], out_7z[-1200:])
+            )
 
         raise UserError(_("Error extrayendo RAR con unrar:\n%s") % (out_unrar[-2000:]))
 
@@ -959,7 +1018,7 @@ class ImportAfipArbaWizard(models.TransientModel):
 
         # Limpieza de carpeta extraída
         try:
-            if saved_path and target_dir and saved_path.lower().endswith(".rar"):
+            if saved_path and target_dir and (saved_path.lower().endswith(".rar") or saved_path.lower().endswith(".zip")):
                 base = os.path.splitext(os.path.basename(saved_path))[0]
                 extract_dir = os.path.join(target_dir, f"{base}_extracted")
                 if os.path.isdir(extract_dir):
