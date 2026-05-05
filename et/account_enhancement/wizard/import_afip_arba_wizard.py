@@ -427,172 +427,6 @@ class ImportAfipArbaWizard(models.TransientModel):
         return fb, True, real_data_path, saved_path, target_dir
 
 
-    def _update_padron_iibb_batch(self, rows):
-        """
-        Actualiza/inserta ar_padron_iibb por CUIT + período.
-
-        rows:
-            (
-                partner_name,
-                cuit,
-                perception_arba,
-                retention_arba,
-                period,
-                arba_verified,
-                create_uid,
-                create_date,
-                write_uid,
-                write_date,
-            )
-        """
-        if not rows:
-            return {
-                "inserted": 0,
-                "updated": 0,
-            }
-
-        cr = self.env.cr
-
-        cr.execute("DROP TABLE IF EXISTS tmp_ar_padron_iibb_import")
-
-        cr.execute("""
-            CREATE TEMP TABLE tmp_ar_padron_iibb_import (
-                partner_name varchar,
-                cuit varchar,
-                perception_arba double precision,
-                retention_arba double precision,
-                period varchar,
-                arba_verified boolean,
-                create_uid integer,
-                create_date timestamp,
-                write_uid integer,
-                write_date timestamp
-            ) ON COMMIT DROP
-        """)
-
-        execute_values(cr, """
-            INSERT INTO tmp_ar_padron_iibb_import
-            (
-                partner_name,
-                cuit,
-                perception_arba,
-                retention_arba,
-                period,
-                arba_verified,
-                create_uid,
-                create_date,
-                write_uid,
-                write_date
-            )
-            VALUES %s
-        """, rows, page_size=10000)
-
-        cr.execute("""
-            CREATE INDEX tmp_ar_padron_iibb_import_idx
-            ON tmp_ar_padron_iibb_import (cuit, period)
-        """)
-
-        cr.execute("ANALYZE tmp_ar_padron_iibb_import")
-
-        # Evita problemas si en el archivo viene el mismo CUIT más de una vez
-        cr.execute("DROP TABLE IF EXISTS tmp_ar_padron_iibb_import_dedup")
-
-        cr.execute("""
-            CREATE TEMP TABLE tmp_ar_padron_iibb_import_dedup AS
-            SELECT
-                cuit,
-                period,
-                MAX(NULLIF(partner_name, '')) AS partner_name,
-                MAX(perception_arba) FILTER (WHERE perception_arba IS NOT NULL) AS perception_arba,
-                MAX(retention_arba) FILTER (WHERE retention_arba IS NOT NULL) AS retention_arba,
-                BOOL_OR(COALESCE(arba_verified, FALSE)) AS arba_verified,
-                MIN(create_uid) AS create_uid,
-                MIN(create_date) AS create_date,
-                MAX(write_uid) AS write_uid,
-                MAX(write_date) AS write_date
-            FROM tmp_ar_padron_iibb_import
-            WHERE cuit IS NOT NULL
-            AND cuit != ''
-            AND period IS NOT NULL
-            AND period != ''
-            GROUP BY cuit, period
-        """)
-
-        cr.execute("""
-            CREATE INDEX tmp_ar_padron_iibb_import_dedup_idx
-            ON tmp_ar_padron_iibb_import_dedup (cuit, period)
-        """)
-
-        cr.execute("ANALYZE tmp_ar_padron_iibb_import_dedup")
-
-        # 1) Actualizar los CUIT que ya existen en ar_padron_iibb
-        cr.execute("""
-            UPDATE ar_padron_iibb t
-            SET
-                partner_name = COALESCE(s.partner_name, t.partner_name),
-
-                perception_arba = CASE
-                    WHEN s.perception_arba IS NOT NULL THEN s.perception_arba
-                    ELSE t.perception_arba
-                END,
-
-                retention_arba = CASE
-                    WHEN s.retention_arba IS NOT NULL THEN s.retention_arba
-                    ELSE t.retention_arba
-                END,
-
-                arba_verified = COALESCE(s.arba_verified, t.arba_verified),
-                write_uid = s.write_uid,
-                write_date = s.write_date
-            FROM tmp_ar_padron_iibb_import_dedup s
-            WHERE t.cuit = s.cuit
-            AND t.period = s.period
-        """)
-
-        updated = cr.rowcount
-
-        # 2) Insertar los CUIT que NO existen
-        cr.execute("""
-            INSERT INTO ar_padron_iibb
-            (
-                partner_name,
-                cuit,
-                period,
-                perception_arba,
-                retention_arba,
-                arba_verified,
-                create_uid,
-                create_date,
-                write_uid,
-                write_date
-            )
-            SELECT
-                s.partner_name,
-                s.cuit,
-                s.period,
-                COALESCE(s.perception_arba, 0.0),
-                COALESCE(s.retention_arba, 0.0),
-                COALESCE(s.arba_verified, FALSE),
-                s.create_uid,
-                s.create_date,
-                s.write_uid,
-                s.write_date
-            FROM tmp_ar_padron_iibb_import_dedup s
-            WHERE NOT EXISTS (
-                SELECT 1
-                FROM ar_padron_iibb t
-                WHERE t.cuit = s.cuit
-                AND t.period = s.period
-            )
-        """)
-
-        inserted = cr.rowcount
-
-        return {
-            "inserted": inserted,
-            "updated": updated,
-        }
-
     # ----------------- IMPORT PRINCIPAL -----------------
     def import_data(self):
         self.ensure_one()
@@ -948,6 +782,7 @@ class ImportAfipArbaWizard(models.TransientModel):
 
         now = fields.Datetime.now()
         uid = self.env.uid
+        cr = self.env.cr
 
         if self.year < 2000 or self.year > 2100:
             raise UserError(_("El año ingresado no es válido."))
@@ -961,7 +796,6 @@ class ImportAfipArbaWizard(models.TransientModel):
         period_value = f"{m:02d}-{y:04d}"
         t0 = time.monotonic()
 
-        # 0) Descargar y extraer ZIP/RAR
         real_data_paths, saved_path, target_dir = self._get_input_paths()
 
         delim = self.delimiter or ';'
@@ -970,19 +804,49 @@ class ImportAfipArbaWizard(models.TransientModel):
         max_idx = max(cuit_i, per_ret_i)
 
         processed = 0
-        skipped_zero = 0
-        padron_inserted = 0
-        padron_updated = 0
+        inserted_rows_tmp = 0
+        batch_size = 50000
 
-        # Primero junto ambos archivos por CUIT.
-        # cuit -> {"per": float, "ret": float}
-        padron_by_cuit = {}
+        cr.execute("DROP TABLE IF EXISTS tmp_ar_padron_iibb_stage")
+        cr.execute("""
+            CREATE TEMP TABLE tmp_ar_padron_iibb_stage (
+                partner_name text,
+                cuit varchar,
+                period varchar,
+                perception_arba numeric(16,6),
+                retention_arba numeric(16,6)
+            ) ON COMMIT DROP
+        """)
+
+        def flush_stage(rows):
+            if not rows:
+                return 0
+
+            execute_values(cr, """
+                INSERT INTO tmp_ar_padron_iibb_stage
+                (
+                    partner_name,
+                    cuit,
+                    period,
+                    perception_arba,
+                    retention_arba
+                )
+                VALUES %s
+            """, rows, page_size=10000)
+
+            return len(rows)
 
         for kind, file_path in [
             ("per", real_data_paths["per"]),
             ("ret", real_data_paths["ret"]),
         ]:
-            _logger.warning("Procesando archivo: %s", file_path)
+            batch = []
+
+            _logger.warning(
+                "AFIP IIBB ARBA: procesando archivo %s como %s",
+                file_path,
+                "percepciones" if kind == "per" else "retenciones",
+            )
 
             with open(file_path, "r", encoding="latin-1", errors="replace", newline="") as f:
                 for line in f:
@@ -992,6 +856,7 @@ class ImportAfipArbaWizard(models.TransientModel):
                         continue
 
                     parts = line.strip().split(delim)
+
                     if len(parts) <= max_idx:
                         continue
 
@@ -1000,63 +865,144 @@ class ImportAfipArbaWizard(models.TransientModel):
                         continue
 
                     value = self._to_float(parts[per_ret_i])
-                    data = padron_by_cuit.setdefault(cuit, {
-                        "per": 0.0,
-                        "ret": 0.0,
-                    })
 
                     if kind == "per":
-                        data["per"] = value
+                        batch.append((
+                            '',
+                            cuit,
+                            period_value,
+                            value,
+                            None,
+                        ))
                     else:
-                        data["ret"] = value
+                        batch.append((
+                            '',
+                            cuit,
+                            period_value,
+                            None,
+                            value,
+                        ))
+
+                    if len(batch) >= batch_size:
+                        inserted_rows_tmp += flush_stage(batch)
+                        batch = []
 
                     if processed % 200000 == 0:
                         _logger.warning(
-                            "AFIP IIBB ARBA: líneas procesadas=%s cuits_acumulados=%s",
+                            "AFIP IIBB ARBA: líneas procesadas=%s filas_tmp=%s",
                             processed,
-                            len(padron_by_cuit),
+                            inserted_rows_tmp,
                         )
 
-        # Ahora armo batch solo con CUIT que tengan per o ret distinto de cero.
-        batch = []
+            if batch:
+                inserted_rows_tmp += flush_stage(batch)
 
-        for cuit, data in padron_by_cuit.items():
-            perception_arba = data["per"] or 0.0
-            retention_arba = data["ret"] or 0.0
+        cr.execute("""
+            CREATE INDEX tmp_ar_padron_iibb_stage_idx
+            ON tmp_ar_padron_iibb_stage (cuit, period)
+        """)
+        cr.execute("ANALYZE tmp_ar_padron_iibb_stage")
 
-            # Si ambos son 0, no registrar ni mandar al batch.
-            if not perception_arba and not retention_arba:
-                skipped_zero += 1
-                continue
+        cr.execute("DROP TABLE IF EXISTS tmp_ar_padron_iibb_final")
+        cr.execute("""
+            CREATE TEMP TABLE tmp_ar_padron_iibb_final AS
+            SELECT
+                COALESCE(NULLIF(MAX(partner_name), ''), '') AS partner_name,
+                cuit,
+                period,
+                COALESCE(MAX(perception_arba), 0.0) AS perception_arba,
+                COALESCE(MAX(retention_arba), 0.0) AS retention_arba
+            FROM tmp_ar_padron_iibb_stage
+            WHERE cuit IS NOT NULL
+            AND cuit <> ''
+            AND period IS NOT NULL
+            AND period <> ''
+            GROUP BY cuit, period
+            HAVING COALESCE(MAX(perception_arba), 0.0) <> 0.0
+                OR COALESCE(MAX(retention_arba), 0.0) <> 0.0
+        """)
 
-            batch.append((
-                '',
+        cr.execute("""
+            CREATE INDEX tmp_ar_padron_iibb_final_idx
+            ON tmp_ar_padron_iibb_final (cuit, period)
+        """)
+        cr.execute("ANALYZE tmp_ar_padron_iibb_final")
+
+        cr.execute("""
+            SELECT COUNT(*)
+            FROM tmp_ar_padron_iibb_stage
+        """)
+        total_stage = cr.fetchone()[0] or 0
+
+        cr.execute("""
+            SELECT COUNT(*)
+            FROM tmp_ar_padron_iibb_final
+        """)
+        total_final = cr.fetchone()[0] or 0
+
+        skipped_zero = total_stage - total_final
+
+        # UPDATE existentes
+        cr.execute("""
+            UPDATE ar_padron_iibb t
+            SET
+                partner_name = CASE
+                    WHEN COALESCE(s.partner_name, '') <> ''
+                    THEN s.partner_name
+                    ELSE t.partner_name
+                END,
+                perception_arba = s.perception_arba,
+                retention_arba = s.retention_arba,
+                arba_verified = TRUE,
+                write_uid = %s,
+                write_date = %s
+            FROM tmp_ar_padron_iibb_final s
+            WHERE t.cuit = s.cuit
+            AND t.period = s.period
+        """, (uid, now))
+        padron_updated = cr.rowcount
+
+        # INSERT faltantes
+        cr.execute("""
+            INSERT INTO ar_padron_iibb
+            (
+                partner_name,
                 cuit,
                 perception_arba,
                 retention_arba,
-                period_value,
-                True,
-                uid,
-                now,
-                uid,
-                now,
-            ))
-
-            if len(batch) >= 10000:
-                result = self._update_padron_iibb_batch(batch)
-                padron_inserted += result["inserted"]
-                padron_updated += result["updated"]
-                batch = []
-
-        if batch:
-            result = self._update_padron_iibb_batch(batch)
-            padron_inserted += result["inserted"]
-            padron_updated += result["updated"]
+                period,
+                arba_verified,
+                create_uid,
+                create_date,
+                write_uid,
+                write_date
+            )
+            SELECT
+                s.partner_name,
+                s.cuit,
+                s.perception_arba,
+                s.retention_arba,
+                s.period,
+                TRUE,
+                %s,
+                %s,
+                %s,
+                %s
+            FROM tmp_ar_padron_iibb_final s
+            WHERE NOT EXISTS (
+                SELECT 1
+                FROM ar_padron_iibb t
+                WHERE t.cuit = s.cuit
+                AND t.period = s.period
+            )
+        """, (uid, now, uid, now))
+        padron_inserted = cr.rowcount
 
         _logger.warning(
-            "AFIP IIBB ARBA: parse fin lineas=%s cuits=%s omitidos_0_0=%s padron_inserted=%s padron_updated=%s (%.2fs)",
+            "AFIP IIBB ARBA: fin lineas=%s stage=%s final=%s omitidos_0_0=%s inserted=%s updated=%s tiempo=%.2fs",
             processed,
-            len(padron_by_cuit),
+            total_stage,
+            total_final,
             skipped_zero,
             padron_inserted,
             padron_updated,
@@ -1080,4 +1026,3 @@ class ImportAfipArbaWizard(models.TransientModel):
                 'next': {'type': 'ir.actions.act_window_close'}
             }
         }
-                
