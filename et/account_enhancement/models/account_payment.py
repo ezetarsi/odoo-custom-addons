@@ -49,8 +49,9 @@ class AccountPaymentInherit(models.Model):
         # QUE DEJE MODIFICAR SI NO TRAE NINGUNA KEYS
         if not vals:
             return super().write(vals)
-        
-
+        _logger.warning("--------------------------------------------------------------")
+        _logger.warning("Intentando modificar pagos con vals: %s", vals)
+        _logger.warning("--------------------------------------------------------------")
         if vals.get("period_cut_locked"):
             raise ValidationError(_("No se puede modificar manualmente 'period_cut_locked'."))
         for payment in self:
