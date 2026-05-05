@@ -81,6 +81,7 @@ class SaleOrderLineInherit(models.Model):
             stock_moves_erp_res = self.env['stock.moves.erp'].search([('sale_line_id', '=', record.id)], limit=1)
             if stock_moves_erp_res:
                 stock_moves_erp_res.unreserve_stock_from_sale()
+                stock_moves_erp_res.unlink()
             return super().unlink()
 
 
