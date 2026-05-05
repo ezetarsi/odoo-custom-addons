@@ -105,9 +105,10 @@ class AccountExportArba(models.Model):
     def _get_alicuota_arba_percepciones(self, tax, partner, date):
         alicuot_line = tax.get_partner_alicuot(partner, date)
         if not alicuot_line:
-            raise ValidationError(_(
-                'No hay alícuota configurada para el Cliente/Proveedor "%s" con el impuesto "%s".'
-            ) % (partner.display_name, tax.display_name))
+            #raise ValidationError(_(
+            #    'No hay alícuota configurada para el Cliente/Proveedor "%s" con el impuesto "%s".'
+            #) % (partner.display_name, tax.display_name))
+            return False
 
         # percepción vs retención
         if tax.type_tax_use in ['sale', 'purchase']:
@@ -630,9 +631,10 @@ class AccountExportArba(models.Model):
     def _get_alicuota_arba_ancient(self, tax, partner, date):
         alicuot_line = tax.get_partner_alicuot(partner, date)
         if not alicuot_line:
-            raise ValidationError(_(
-                'No hay alícuota configurada para el Cliente/Proveedor "%s" con el impuesto "%s".'
-            ) % (partner.display_name, tax.display_name))
+            return False
+            #raise ValidationError(_(
+            #    'No hay alícuota configurada para el Cliente/Proveedor "%s" con el impuesto "%s".'
+            #) % (partner.display_name, tax.display_name))
 
         # percepción vs retención
         if tax.type_tax_use in ['sale', 'purchase']:
