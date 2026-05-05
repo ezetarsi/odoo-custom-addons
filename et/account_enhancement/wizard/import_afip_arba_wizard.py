@@ -886,14 +886,6 @@ class ImportAfipArbaWizard(models.TransientModel):
                     if len(batch) >= batch_size:
                         inserted_rows_tmp += flush_stage(batch)
                         batch = []
-
-                    if processed % 200000 == 0:
-                        _logger.warning(
-                            "AFIP IIBB ARBA: líneas procesadas=%s filas_tmp=%s",
-                            processed,
-                            inserted_rows_tmp,
-                        )
-
             if batch:
                 inserted_rows_tmp += flush_stage(batch)
 
@@ -997,18 +989,30 @@ class ImportAfipArbaWizard(models.TransientModel):
             )
         """, (uid, now, uid, now))
         padron_inserted = cr.rowcount
+        
+        #actualizar todos como TRUE
+        cr.execute("""
+            UPDATE ar_padron_iibb
+            SET
+                arba_verified = TRUE,
+                write_uid = %s,
+                write_date = %s
+            WHERE period = %s
+            AND arba_verified IS DISTINCT FROM TRUE
+        """, (uid, now, period_value))
+        padron_marked_verified = cr.rowcount
 
         _logger.warning(
-            "AFIP IIBB ARBA: fin lineas=%s stage=%s final=%s omitidos_0_0=%s inserted=%s updated=%s tiempo=%.2fs",
+            "AFIP IIBB ARBA: fin lineas=%s stage=%s final=%s omitidos_0_0=%s inserted=%s updated=%s marcado_como_verificado=%s tiempo=%.2fs",
             processed,
             total_stage,
             total_final,
             skipped_zero,
             padron_inserted,
             padron_updated,
+            padron_marked_verified,
             time.monotonic() - t0,
         )
-
         return {
             'type': 'ir.actions.client',
             'tag': 'display_notification',
@@ -1016,6 +1020,7 @@ class ImportAfipArbaWizard(models.TransientModel):
                 'title': 'Importación completada',
                 'message': (
                     "Se importó el padrón ARBA de percepciones y retenciones.\n"
+                    f"Padrón marcados como verificados: {padron_marked_verified}\n"
                     f"Padrón creados: {padron_inserted}\n"
                     f"Padrón actualizados: {padron_updated}\n"
                     f"Omitidos por percepción 0 y retención 0: {skipped_zero}\n"
