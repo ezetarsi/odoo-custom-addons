@@ -20,7 +20,12 @@ class WMSPreselection(models.Model):
         ('cancel', 'Cancelado'),
         ('closed', 'Cerrado')
     ], default='draft')
-
+    product_ids = fields.Many2many(
+        comodel_name='product.product',
+        string='Productos',
+        compute='_compute_product_ids',
+        store=True    
+    )
 
     @api.model
     def create(self, vals):
