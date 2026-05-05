@@ -110,17 +110,23 @@ class ResPartnerInherit(models.Model):
                         self.create_res_partner_alicuot(company, tag_agip_id.id, padron_iibb.perception_agip, padron_iibb.retention_agip, date_from, date_to)
                         
     def create_res_partner_alicuot(self, company_id, tag_id, perception, retention, date_from, date_to):
-        """Crear registro de alícuota de ARBA O AGIP para el partner."""
-        vals = {
-            'partner_id': self.id,
-            'company_id': company_id,
-            'tag_id': tag_id,
-            'alicuota_percepcion': perception,
-            'alicuota_retencion': retention,
-            'from_date': date_from,
-            'to_date': date_to,
-        }
-        self.env['res.partner.arba_alicuot'].create(vals)
+        """Crear registro de alícuota de ARBA O AGIP para el partner. SQL directo para evitar lógica extra de creación y validación."""
+        sql = """INSERT INTO res_partner_arba_alicuot
+            (
+                partner_id,
+                tag_id,
+                company_id,
+                from_date,
+                to_date,
+                alicuota_percepcion,
+                alicuota_retencion,
+                create_uid,
+                create_date,
+                write_uid,
+                write_date
+            )
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NOW(), %s, NOW())""" 
+        self.env.cr.execute(sql, (self.id, tag_id, company_id, date_from, date_to, perception, retention, self.env.uid, self.env.uid))
 
     def verificar_padron_iibb_arba(self, cuit, period_key):
         hoy = date.today()
