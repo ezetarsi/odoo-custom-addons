@@ -945,30 +945,44 @@ class ImportAfipArbaWizard(models.TransientModel):
         
     def import_data_padron(self):
         self.ensure_one()
+
         now = fields.Datetime.now()
         uid = self.env.uid
+
         if self.year < 2000 or self.year > 2100:
             raise UserError(_("El año ingresado no es válido."))
+
+        _logger.warning(
+            "IMPORTANDO PADRON ARBA - SOLO PRUEBAS - NO ACTUALIZA ALÍCUOTAS EN CONTACTOS"
+        )
 
         m = int(self.month)
         y = int(self.year)
         period_value = f"{m:02d}-{y:04d}"
         t0 = time.monotonic()
-        # 0) Descargar y extraer RAR
+
+        # 0) Descargar y extraer ZIP/RAR
         real_data_paths, saved_path, target_dir = self._get_input_paths()
-        # 2) Parse de ambos archivos
+
         delim = self.delimiter or ';'
         cuit_i = int(self.cuit_index)
         per_ret_i = int(self.per_ret_index)
-        rates_by_partner = {}  # partner_id -> (percepcion, retencion)
+        max_idx = max(cuit_i, per_ret_i)
+
         processed = 0
+        skipped_zero = 0
         padron_inserted = 0
         padron_updated = 0
 
-        for kind, file_path in [("per", real_data_paths["per"]), ("ret", real_data_paths["ret"])]:
-            value_i = per_ret_i
-            max_idx = max(cuit_i, value_i)
-            batch = []
+        # Primero junto ambos archivos por CUIT.
+        # cuit -> {"per": float, "ret": float}
+        padron_by_cuit = {}
+
+        for kind, file_path in [
+            ("per", real_data_paths["per"]),
+            ("ret", real_data_paths["ret"]),
+        ]:
+            _logger.warning("Procesando archivo: %s", file_path)
 
             with open(file_path, "r", encoding="latin-1", errors="replace", newline="") as f:
                 for line in f:
@@ -978,7 +992,6 @@ class ImportAfipArbaWizard(models.TransientModel):
                         continue
 
                     parts = line.strip().split(delim)
-
                     if len(parts) <= max_idx:
                         continue
 
@@ -986,49 +999,65 @@ class ImportAfipArbaWizard(models.TransientModel):
                     if not cuit:
                         continue
 
-                    value = self._to_float(parts[value_i])
+                    value = self._to_float(parts[per_ret_i])
+                    data = padron_by_cuit.setdefault(cuit, {
+                        "per": 0.0,
+                        "ret": 0.0,
+                    })
+
                     if kind == "per":
-                        batch.append((
-                            '',
-                            cuit,
-                            value,      # perception_arba
-                            None,       # retention_arba no tocar
-                            period_value,
-                            True,
-                            uid,
-                            now,
-                            uid,
-                            now,
-                        ))
+                        data["per"] = value
                     else:
-                        batch.append((
-                            '',
-                            cuit,
-                            None,       # perception_arba no tocar
-                            value,      # retention_arba
-                            period_value,
-                            True,
-                            uid,
-                            now,
-                            uid,
-                            now,
-                        ))
+                        data["ret"] = value
 
-                    if len(batch) >= 10000:
-                        result = self._update_padron_iibb_batch(batch)
-                        padron_inserted += result["inserted"]
-                        padron_updated += result["updated"]
-                        batch = []
+                    if processed % 200000 == 0:
+                        _logger.warning(
+                            "AFIP IIBB ARBA: líneas procesadas=%s cuits_acumulados=%s",
+                            processed,
+                            len(padron_by_cuit),
+                        )
 
-            if batch:
+        # Ahora armo batch solo con CUIT que tengan per o ret distinto de cero.
+        batch = []
+
+        for cuit, data in padron_by_cuit.items():
+            perception_arba = data["per"] or 0.0
+            retention_arba = data["ret"] or 0.0
+
+            # Si ambos son 0, no registrar ni mandar al batch.
+            if not perception_arba and not retention_arba:
+                skipped_zero += 1
+                continue
+
+            batch.append((
+                '',
+                cuit,
+                perception_arba,
+                retention_arba,
+                period_value,
+                True,
+                uid,
+                now,
+                uid,
+                now,
+            ))
+
+            if len(batch) >= 10000:
                 result = self._update_padron_iibb_batch(batch)
                 padron_inserted += result["inserted"]
                 padron_updated += result["updated"]
+                batch = []
 
-        _logger.info(
-            "AFIP IIBB ARBA: parse fin lineas=%s partners_matcheados=%s padron_inserted=%s padron_updated=%s (%.2fs)",
+        if batch:
+            result = self._update_padron_iibb_batch(batch)
+            padron_inserted += result["inserted"]
+            padron_updated += result["updated"]
+
+        _logger.warning(
+            "AFIP IIBB ARBA: parse fin lineas=%s cuits=%s omitidos_0_0=%s padron_inserted=%s padron_updated=%s (%.2fs)",
             processed,
-            len(rates_by_partner),
+            len(padron_by_cuit),
+            skipped_zero,
             padron_inserted,
             padron_updated,
             time.monotonic() - t0,
@@ -1043,6 +1072,7 @@ class ImportAfipArbaWizard(models.TransientModel):
                     "Se importó el padrón ARBA de percepciones y retenciones.\n"
                     f"Padrón creados: {padron_inserted}\n"
                     f"Padrón actualizados: {padron_updated}\n"
+                    f"Omitidos por percepción 0 y retención 0: {skipped_zero}\n"
                 ),
                 'type': 'success',
                 'sticky': True,
