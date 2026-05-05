@@ -79,7 +79,7 @@
                 <field name="display_name" filter_domain="['|', ('name','ilike',self), ('communication','ilike',self)]" string="OP"/>
                 <field name="payment_ids" filter_domain="[('payment_ids.check_number', '=', self)]" string="Número Cheque"/>
                 <separator/>
-                <filter string="Empresa Activa" name="active_company" domain="[('company_id', '=', allowed_company_ids[0])]"/>
+                <filter string="Empresa Activa" name="active_company" domain="[('company_id', 'in', allowed_company_ids)]"/>
                 <filter name="cancel_archived" string="Cancelados y Archivados" domain="['|', ('state','=', 'cancel'), ('archived','=',True)]"/>                
                 <separator/>
                 <separator/>

@@ -656,7 +656,11 @@ class WMSTransferLine(models.Model):
             available_percent = 0
 
         record.available_percent = available_percent
-        record.bultos_available = fisico_unidades / uxb if uxb and fisico_unidades > 0 else 0
+        record.bultos_available = (
+            fisico_unidades / uxb 
+            if uxb and fisico_unidades > 0 
+            else 0
+        )   
         
     def update_qty_pending_done_invoiced(self):
         for record in self:

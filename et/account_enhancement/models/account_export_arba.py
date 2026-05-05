@@ -237,9 +237,10 @@ class AccountExportArba(models.Model):
     def _get_alicuota_arba(self, tax, partner, date):
         alicuot_line = tax.get_partner_alicuot(partner, date)
         if not alicuot_line:
-            raise ValidationError(_(
-                'No hay alícuota configurada para el Cliente/Proveedor "%s" con el impuesto "%s".'
-            ) % (partner.display_name, tax.display_name))
+            return False
+            #raise ValidationError(_(
+            #    'No hay alícuota configurada para el Cliente/Proveedor "%s" con el impuesto "%s".'
+            #) % (partner.display_name, tax.display_name))
 
         # percepción vs retención
         if tax.type_tax_use in ['sale', 'purchase']:
@@ -426,7 +427,7 @@ class AccountExportArba(models.Model):
 
         # Importe practicado
         if line.currency_id and line.currency_id != line.company_id.currency_id:
-            importe = float_round(base_amount * alicuota / 100.0, precision_digits=2)
+            importe = float_round(base_amount * alicuota / 100.0, precision_digits=2) if alicuota else 0.0
         else:
             importe = float_round(-line.balance, precision_digits=2)
 

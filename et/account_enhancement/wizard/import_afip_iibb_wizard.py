@@ -384,7 +384,7 @@ class ImportAfipIibbWizard(models.TransientModel):
                     continue
                 parts = line.strip().split(delim) #.strip() para evitar espacios que arruinen índices
                 if len(parts) <= max_idx:
-                    continue
+                    continue 
 
                 cuit = self._norm_cuit(parts[cuit_i])
                 if not cuit:

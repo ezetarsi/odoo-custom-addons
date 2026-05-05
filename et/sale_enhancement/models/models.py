@@ -11,7 +11,7 @@ class SaleOrderInherit(models.Model):
     _inherit = 'sale.order'
 
     # inherited
-    note = fields.Text(string='Terminos y condiciones', default=".")
+    note = fields.Text(string='Terminos y condiciones', default=False)
     pricelist_id = fields.Many2one(
         'product.pricelist', string='Lista de Precios', check_company=True,  # Unrequired company
         required=True, readonly=True, states={'draft': [('readonly', False)], 'sent': [('readonly', False)], 'sale': [('readonly', False)],},
@@ -188,6 +188,35 @@ class SaleOrderInherit(models.Model):
                 continue
             else:
                 order._apply_company_from_rubros()
+                
+    @api.model
+    def default_get(self, fields_list):
+        res = super().default_get(fields_list)
+        if "note" in fields_list:
+            note = res.get("note") or ""
+            if self._note_esta_vacia(note):
+                res["note"] = False
+        return res
+
+    def _note_esta_vacia(self, note):
+        if not note:
+            return True
+        note_clean = note.strip().replace("\xa0", " ")
+        note_lower = note_clean.lower()
+        valores_vacios = {
+            "<p><br></p>",
+            "<p><br/></p>",
+            "<p><br /></p>",
+            "<p></p>",
+            "<br>",
+            "<br/>",
+            "<br />",
+            ".",
+        }
+        if note_lower in valores_vacios:
+            return True
+        texto_plano = html2plaintext(note_clean).strip()
+        return not texto_plano or texto_plano == "."
 
     def _apply_company_default(self, company):
         if not company:
