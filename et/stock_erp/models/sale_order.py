@@ -14,17 +14,24 @@ from datetime import timedelta
 class SaleOrderInherit(models.Model):
     _inherit = 'sale.order'
 
-
     # Para ver si se compromete o no en STOCK ERP
     @api.onchange('preselecion_id')
     def _onchange_preselection_id(self):
-        return
-    
+        return    
 
     def update_available(self):
         for record in self:
             record.order_line.update_available()
-            
+    
+        
+    def unreserve_stock_sale_order(self):
+        for record in self:
+            if record.order_line:
+                for line in record.order_line:
+                    stock_move_erp = self.env['stock.moves.erp'].search([('sale_line_id', '=', line.id)], limit=1)
+
+                    if stock_move_erp:
+                        stock_move_erp.unreserve_stock()
 
 
 
@@ -125,6 +132,8 @@ class SaleOrderLineInherit(models.Model):
                 stock_erp = self.env['stock.erp'].search([('product_id', '=', record.product_id.id)], limit=1)
                 if stock_erp:
                     record.disponible_unidades = stock_erp.disponible_unidades
+                    if record.disponible_unidades >= record.product_uom_qty:
+                        record.is_available = True
 
 
                 stock_move_erp = self.env['stock.moves.erp'].search([('sale_line_id', '=', record.id), ('type', '=', 'reserve')], limit=1)

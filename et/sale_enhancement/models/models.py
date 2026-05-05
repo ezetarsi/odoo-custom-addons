@@ -65,13 +65,6 @@ class SaleOrderInherit(models.Model):
             order.unreserve_stock_sale_order()
         return super().unlink()
 
-    def unreserve_stock_sale_order(self):
-        for record in self:
-            stock_moves_erp = self.env['stock.moves.erp'].search([('sale_id', '=', record.id)])
-            if stock_moves_erp:
-                for stock in stock_moves_erp:
-                    stock.unreserve_stock()
-
     def cancel_order(self):
         for record in self:
             if record.picking_ids:
