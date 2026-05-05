@@ -76,107 +76,51 @@ class ResPartnerInherit(models.Model):
             cuit = ''.join(ch for ch in partner.vat if ch.isdigit()) # Extraer solo dígitos del CUIT
             if len(cuit) != 11:
                 raise ValidationError(_("El CUIT debe tener 11 dígitos. Por favor, ingrese un CUIT válido para el partner %s.") % self.name)
-            ##no agregar cuit duplicados en vat de contactos hijos
-            #if self.env['res.partner'].search([('vat', '=', self.vat), ('id', '!=', self.id), ('active', '=', True), ('parent_id', '!=', False)], limit=1):
-            #    raise ValidationError(_("El CUIT %s ya existe en otro partner. Por favor, ingrese un CUIT único para el partner %s.") % (self.vat, self.name))
             #ACTUALIZAR AGIP
-            #self.udpdate_iibb_agip()
-            self.update_iibb_arba()
+            self.udpdate_iibb_agip_arba()
             
-    def udpdate_iibb_agip(self):
-        """Actualizar diario y cuenta para facturas de proveedor AFIP Import según CUIT."""
-        date_today = date.today()
-        date_from = date(date_today.year, date_today.month, 1)
-        date_to = date_from + relativedelta(months=1, days=-1)
-        cuit = ''.join(ch for ch in (self.vat or '') if ch.isdigit())
-        period_key = f"{date_today.month:02d}-{date_today.year}"
-        tag_id = self.env['account.account.tag'].search([('name', '=', 'Ret/Perc IIBB AGIP')], limit=1)
-        for company in COMPANY_IDS:
-            arba_alicuotas = self.env['res.partner.arba_alicuot'].search([('partner_id','=',self.id), ('company_id','=',company), 
-                                                                            ('from_date','=',date_from), ('to_date','=',date_to), ('tag_id','=',tag_id.id)], limit=1)
-            if not arba_alicuotas:
-                padron_iibb = self.env['ar.padron.iibb'].search([('cuit', '=', cuit), ('period', '=', period_key)], limit=1)
-                if padron_iibb:
-                    vals = {
-                        'partner_id': self.id,
-                        'company_id': company,
-                        'tag_id': tag_id.id, #tag de alícuota general AGIP
-                        'alicuota_percepcion': padron_iibb.perception_agip,
-                        'alicuota_retencion': padron_iibb.retention_agip,
-                        'from_date': date_from,
-                        'to_date': date_to,
-                    }
-                    self.env['res.partner.arba_alicuot'].create(vals)
-                
-    def update_iibb_arba(self):
+    def udpdate_iibb_agip_arba(self):
+        """ACTUALIZAR EL ALICUOTA DE ARBA Y AGIP SEGUN CUIT."""
+    
         date_today = date.today()
         date_from = date(date_today.year, date_today.month, 1)
         date_to = date_from + relativedelta(months=1, days=-1)
         cuit = ''.join(ch for ch in (self.vat or '') if ch.isdigit())
         period_key = f"{date_today.month:02d}-{date_today.year}"
 
-        tag_id = self.env['account.account.tag'].search([('name', '=', 'Ret/Perc IIBB ARBA')], limit=1)
-        if not tag_id:
-            return
+        tag_agip_id = self.env['account.account.tag'].search([('name', '=', 'Ret/Perc IIBB AGIP')], limit=1)
+        tag_arba_id = self.env['account.account.tag'].search([('name', '=', 'Ret/Perc IIBB ARBA')], limit=1)
+        if not tag_agip_id:
+            raise UserError(_("No se encontró el tag 'Ret/Perc IIBB AGIP'. Por favor, cree este tag antes de actualizar las alícuotas de AGIP."))
+        if not tag_arba_id:
+            raise UserError(_("No se encontró el tag 'Ret/Perc IIBB ARBA'. Por favor, cree este tag antes de actualizar las alícuotas de ARBA."))
+        padron_iibb = self.env['ar.padron.iibb'].search([('cuit', '=', cuit), ('period', '=', period_key)], limit=1)
+        if padron_iibb:
+            for company in COMPANY_IDS:
+                alicuotas_arba = self.env['res.partner.arba_alicuot'].search([('partner_id','=',self.id), ('company_id','=',company), 
+                                                                            ('from_date','=',date_from), ('to_date','=',date_to), ('tag_id','=',tag_arba_id.id)], limit=1)
 
-        padron_iibb = self.env['ar.padron.iibb'].search([
-            ('cuit', '=', cuit),
-            ('period', '=', period_key),
-            ('arba_verified', '=', True),
-        ], limit=1)
-
-        data = None
-        #if padron_iibb:
-        #    data = {
-        #        'perception_arba': padron_iibb.perception_arba,
-        #        'retention_arba': padron_iibb.retention_arba,
-        #    }
-        #else:
-        data = self.verificar_padron_iibb_arba(cuit, period_key)
-        _logger.info("Datos obtenidos de ARBA para CUIT %s: %s", cuit, data)
-
-        if not data:
-            return
-
-        #VALIDAR SI HAY ALÍCUOTAS ARBA, SI NO HAY, NO CREAR REGISTRO DE ALÍCUOTA (para evitar llenar la tabla con alícuotas 0)
-        perception = data.get('perception_arba', 0.0) or 0.0
-        retention = data.get('retention_arba', 0.0) or 0.0
-        if perception == 0 and retention == 0:
-            return
-        
-        sql = """
-            INSERT INTO res_partner_arba_alicuot
-                (partner_id, company_id, tag_id,
-                    alicuota_percepcion, alicuota_retencion,
-                    from_date, to_date,
-                    create_uid, create_date, write_uid, write_date)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NOW(), %s, NOW())
-        """
-
-        for company in COMPANY_IDS:
-            existing = self.env['res.partner.arba_alicuot'].search([
-                ('partner_id','=',self.id), 
-                ('company_id','=',company), 
-                ('from_date','=',date_from), 
-                ('to_date','=',date_to), 
-                ('tag_id','=',tag_id.id)
-            ], limit=1)
-
-            if not existing:
-                self.env.cr.execute(sql, (
-                    self.id,
-                    company,
-                    tag_id.id,
-                    perception,
-                    retention,
-                    date_from,
-                    date_to,
-                    self.env.uid,
-                    self.env.uid,
-                ))
-                create_by_sql = True
-                if create_by_sql:
-                    self.env['res.partner.arba_alicuot'].invalidate_cache() # Invalidar cache para que los cambios se reflejen inmediatamente en búsquedas posteriores
+                alicuotas_agip = self.env['res.partner.arba_alicuot'].search([('partner_id','=',self.id), ('company_id','=',company), 
+                                                                            ('from_date','=',date_from), ('to_date','=',date_to), ('tag_id','=',tag_agip_id.id)], limit=1)
+                if not alicuotas_arba:
+                    if padron_iibb.perception_arba > 0 or padron_iibb.retention_arba > 0:
+                        self.create_res_partner_alicuot(company, tag_arba_id.id, padron_iibb.perception_arba, padron_iibb.retention_arba, date_from, date_to)
+                if not alicuotas_agip:
+                    if padron_iibb.perception_agip > 0 or padron_iibb.retention_agip > 0:
+                        self.create_res_partner_alicuot(company, tag_agip_id.id, padron_iibb.perception_agip, padron_iibb.retention_agip, date_from, date_to)
+                        
+    def create_res_partner_alicuot(self, company_id, tag_id, perception, retention, date_from, date_to):
+        """Crear registro de alícuota de ARBA O AGIP para el partner."""
+        vals = {
+            'partner_id': self.id,
+            'company_id': company_id,
+            'tag_id': tag_id,
+            'alicuota_percepcion': perception,
+            'alicuota_retencion': retention,
+            'from_date': date_from,
+            'to_date': date_to,
+        }
+        self.env['res.partner.arba_alicuot'].create(vals)
 
     def verificar_padron_iibb_arba(self, cuit, period_key):
         hoy = date.today()
