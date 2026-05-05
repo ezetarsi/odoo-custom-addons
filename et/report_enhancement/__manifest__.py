@@ -46,6 +46,7 @@
     # assets are loaded in the backend
     'assets': {
         'web.assets_backend': [
+            'report_enhancement/static/src/js/action_report_xlsx.js',
             'report_enhancement/static/src/js/report_sale_order_tbl.js',
         ],
     },

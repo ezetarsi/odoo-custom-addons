@@ -939,6 +939,316 @@ class ImportAfipArbaWizard(models.TransientModel):
             }
         }
         
+    def import_data_padron(self):
+        return False
+        # self.ensure_one()
+        # now = fields.Datetime.now()
+        # uid = self.env.uid
+        # cr = self.env.cr
+
+        # if self.year < 2000 or self.year > 2100:
+        #     raise UserError(_("El año ingresado no es válido."))
+
+        # m = int(self.month)
+        # y = int(self.year)
+        # from_date = date(y, m, 1)
+        # to_date = date(y, m, monthrange(y, m)[1])
+        # period_value = f"{m:02d}-{y:04d}"
+        # t0 = time.monotonic()
+        # # 0) Descargar y extraer RAR
+        # real_data_paths, saved_path, target_dir = self._get_input_paths()
+        # # 2) Parse de ambos archivos
+        # delim = self.delimiter or ';'
+        # cuit_i = int(self.cuit_index)
+        # per_ret_i = int(self.per_ret_index)
+        # partner_name_i = int(self.cliente_name_index)
+
+        # rates_by_partner = {}  # partner_id -> (percepcion, retencion)
+
+        # processed = 0
+        # matched = 0
+        # log_each = 200000
+
+        # padron_inserted = 0
+        # padron_updated = 0
+
+        # for kind, file_path in [("per", real_data_paths["per"]), ("ret", real_data_paths["ret"])]:
+        #     value_i = per_ret_i
+        #     max_idx = max(cuit_i, value_i)
+        #     batch = []
+        #     with open(file_path, "r", encoding="latin-1", errors="replace", newline="") as f:
+        #         for line in f:
+        #             processed += 1
+
+        #             if not line:
+        #                 continue
+
+        #             parts = line.strip().split(delim)
+
+        #             if len(parts) <= max_idx:
+        #                 continue
+
+        #             cuit = self._norm_cuit(parts[cuit_i])
+        #             if not cuit:
+        #                 continue
+
+        #             value = self._to_float(parts[value_i])
+
+        #             partner_name = ''
+        #             if len(parts) > partner_name_i:
+        #                 partner_name = str(parts[partner_name_i] or '').strip()
+
+        #             if kind == "per":
+        #                 batch.append((
+        #                     partner_name,
+        #                     cuit,
+        #                     value,      # perception_arba
+        #                     None,       # retention_arba no tocar
+        #                     period_value,
+        #                     True,
+        #                     uid,
+        #                     now,
+        #                     uid,
+        #                     now,
+        #                 ))
+        #             else:
+        #                 batch.append((
+        #                     partner_name,
+        #                     cuit,
+        #                     None,       # perception_arba no tocar
+        #                     value,      # retention_arba
+        #                     period_value,
+        #                     True,
+        #                     uid,
+        #                     now,
+        #                     uid,
+        #                     now,
+        #                 ))
+
+        #             #if len(batch) >= 10000:
+        #             #    result = self._update_padron_iibb_batch(batch)
+        #             #    padron_inserted += result["inserted"]
+        #             #    padron_updated += result["updated"]
+        #             #    batch = []
+
+        #             partner_ids = partner_by_cuit.get(cuit)
+        #             if not partner_ids:
+        #                 continue
+
+        #             for pid in partner_ids:
+        #                 old_perc, old_ret = rates_by_partner.get(pid, (0.0, 0.0))
+        #                 if kind == "per":
+        #                     old_perc = value
+        #                 else:
+        #                     old_ret = value
+        #                 rates_by_partner[pid] = (old_perc, old_ret)
+        #             matched += len(partner_ids)
+
+        #             if processed % log_each == 0:
+        #                 _logger.info(
+        #                     "AFIP IIBB ARBA: lineas=%s matches=%s partners_matcheados=%s (%.2fs)",
+        #                     processed,
+        #                     matched,
+        #                     len(rates_by_partner),
+        #                     time.monotonic() - t0,
+        #                 )
+
+        #     #if batch:
+        #         #result = self._update_padron_iibb_batch(batch)
+        #         #padron_inserted += result["inserted"]
+        #         #padron_updated += result["updated"]
+
+        # #padron_saved = padron_inserted + padron_updated
+
+        # _logger.info(
+        #     "AFIP IIBB ARBA: parse fin lineas=%s partners_matcheados=%s padron_inserted=%s padron_updated=%s (%.2fs)",
+        #     processed,
+        #     len(rates_by_partner),
+        #     padron_inserted,
+        #     padron_updated,
+        #     time.monotonic() - t0,
+        # )
+
+        # # Limpieza de carpeta extraída
+        # #try:
+        # #    if saved_path and target_dir and (saved_path.lower().endswith(".rar") or saved_path.lower().endswith(".zip")):
+        # #        base = os.path.splitext(os.path.basename(saved_path))[0]
+        # #        extract_dir = os.path.join(target_dir, f"{base}_extracted")
+        # #        if os.path.isdir(extract_dir):
+        # #            shutil.rmtree(extract_dir)
+        # #except Exception:
+        # #    _logger.warning("No se pudo limpiar carpeta extraída", exc_info=True)
+
+        # if not rates_by_partner:
+        #     return {
+        #         'type': 'ir.actions.client',
+        #         'tag': 'display_notification',
+        #         'params': {
+        #             'title': 'Sin coincidencias',
+        #             'message': (
+        #                 "Se importó/actualizó el padrón ARBA, pero no se encontraron CUIT "
+        #                 "del padrón en contactos."
+        #             ),
+        #             'type': 'warning',
+        #             'sticky': True,
+        #             'timeout': 12000,
+        #             'next': {'type': 'ir.actions.act_window_close'}
+        #         }
+        #     }
+
+        # # 3) Preparar alícuotas por partner + compañía
+        # sql_rows = []
+
+        # for pid, (perc, ret) in rates_by_partner.items():
+        #     sql_rows.append((
+        #         pid,
+        #         tag_id.id,
+
+        #         from_date,
+        #         to_date,
+        #         perc,
+        #         ret,
+        #         uid,
+        #         now,
+        #         uid,
+        #         now,
+        #     ))
+        # cr.execute("DROP TABLE IF EXISTS tmp_ar_padron_iibb_arba_alicuot_extra")
+        # cr.execute("""
+        #     CREATE TEMP TABLE tmp_ar_padron_iibb_arba_alicuot_extra (
+        #         cuit integer,
+        #         period varchar,
+        #         retention_arba float,
+        #         perception_arba float,
+        #         arba_verifield boolean,
+        #         create_date timestamp,
+        #         write_uid integer,
+        #         write_date timestamp
+        #     ) ON COMMIT DROP
+        # """)
+
+        # execute_values(cr, """
+        #     INSERT INTO tmp_ar_padron_iibb_arba_alicuot_extra
+        #     (
+        #         cuit,
+        #         period,
+        #         retention_arba,
+        #         perception_arba,
+        #         arba_verifield,
+        #         create_date,
+        #         write_uid,
+        #         write_date
+        #     )
+        #     VALUES %s
+        # """, sql_rows, page_size=10000)
+        #         to_date,
+        #         alicuota_percepcion,
+        #         alicuota_retencion,
+        #         create_uid,
+        #         create_date,
+        #         write_uid,
+        #         write_date
+        #     )
+        #     VALUES %s
+        # """, sql_rows, page_size=10000)
+
+        # cr.execute("""
+        #     CREATE INDEX tmp_ar_padron_iibb_arba_alicuot_match_idx
+        #     ON tmp_ar_padron_iibb_arba_alicuot
+        #     (partner_id, tag_id, company_id, from_date, to_date)
+        # """)
+        # cr.execute("ANALYZE tmp_ar_padron_iibb_arba_alicuot")
+
+        # # 4) Actualizar alícuotas existentes
+        # cr.execute("""
+        #     UPDATE res_partner_arba_alicuot t
+        #     SET
+        #         alicuota_percepcion = s.alicuota_percepcion,
+        #         alicuota_retencion = s.alicuota_retencion,
+        #         write_uid = s.write_uid,
+        #         write_date = s.write_date
+        #     FROM tmp_ar_padron_iibb_arba_alicuot s
+        #     WHERE t.partner_id = s.partner_id
+        #     AND t.tag_id = s.tag_id
+        #     AND t.company_id = s.company_id
+        #     AND t.from_date = s.from_date
+        #     AND t.to_date = s.to_date
+        # """)
+        # alicuotas_updated = cr.rowcount
+
+        # # 5) Insertar alícuotas faltantes
+        # cr.execute("""
+        #     INSERT INTO res_partner_arba_alicuot
+        #     (
+        #         partner_id,
+        #         tag_id,
+        #         company_id,
+        #         from_date,
+        #         to_date,
+        #         alicuota_percepcion,
+        #         alicuota_retencion,
+        #         create_uid,
+        #         create_date,
+        #         write_uid,
+        #         write_date
+        #     )
+        #     SELECT
+        #         s.partner_id,
+        #         s.tag_id,
+        #         s.company_id,
+        #         s.from_date,
+        #         s.to_date,
+        #         s.alicuota_percepcion,
+        #         s.alicuota_retencion,
+        #         s.create_uid,
+        #         s.create_date,
+        #         s.write_uid,
+        #         s.write_date
+        #     FROM tmp_ar_padron_iibb_arba_alicuot s
+        #     WHERE NOT EXISTS (
+        #         SELECT 1
+        #         FROM res_partner_arba_alicuot t
+        #         WHERE t.partner_id = s.partner_id
+        #         AND t.tag_id = s.tag_id
+        #         AND t.company_id = s.company_id
+        #         AND t.from_date = s.from_date
+        #         AND t.to_date = s.to_date
+        #     )
+        # """)
+        # alicuotas_inserted = cr.rowcount
+
+        # _logger.info(
+        #     "AFIP IIBB ARBA: alicuotas_inserted=%s alicuotas_updated=%s padron_inserted=%s padron_updated=%s (%.2fs)",
+        #     alicuotas_inserted,
+        #     alicuotas_updated,
+        #     padron_inserted,
+        #     padron_updated,
+        #     time.monotonic() - t0,
+        # )
+
+        # return {
+        #     'type': 'ir.actions.client',
+        #     'tag': 'display_notification',
+        #     'params': {
+        #         'title': 'Importación completada',
+        #         'message': (
+        #             "Se importó el padrón ARBA de percepciones y retenciones.\n"
+        #             #f"Padrón creados: {padron_inserted}\n"
+        #             #f"Padrón actualizados: {padron_updated}\n"
+        #             #f"Total padrón procesado: {padron_saved}\n"
+        #             f"Alícuotas creadas: {alicuotas_inserted}\n"
+        #             f"Alícuotas actualizadas: {alicuotas_updated}"
+        #         ),
+        #         'type': 'success',
+        #         'sticky': True,
+        #         'timeout': 20000,
+        #         'next': {'type': 'ir.actions.act_window_close'}
+        #     }
+        # }
+                
+        
+        
+        
 
         
 # # -*- coding: utf-8 -*-
