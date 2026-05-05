@@ -37,6 +37,12 @@ class WMSPreselection(models.Model):
 
 
     @api.depends('line_ids.product_id')
+    def _compute_product_ids(self):
+        for record in self:
+            record.product_ids = record.line_ids.mapped('product_id')
+
+
+    @api.depends('line_ids.product_id')
     def _compute_items_ids(self):
         for record in self:
             if record.line_ids:
