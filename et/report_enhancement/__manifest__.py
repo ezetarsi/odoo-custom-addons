@@ -24,6 +24,7 @@
     'assets': {
         'web.assets_backend': [
             'report_enhancement/static/src/js/action_report_xlsx.js',
+            'report_enhancement/static/src/js/report_sale_order_tbl.js',
         ],
     },
     # always loaded
@@ -43,13 +44,6 @@
         'views/menu.xml',
         'views/templates.xml',
     ],
-    # assets are loaded in the backend
-    'assets': {
-        'web.assets_backend': [
-            'report_enhancement/static/src/js/action_report_xlsx.js',
-            'report_enhancement/static/src/js/report_sale_order_tbl.js',
-        ],
-    },
     # only loaded in demonstration mode
     'demo': [
         'demo/demo.xml',
