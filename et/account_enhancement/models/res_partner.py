@@ -75,9 +75,9 @@ class ResPartnerInherit(models.Model):
             _logger.warning("Procesando CUIT %s para partner %s", partner.vat, partner.name)
             cuit = ''.join(ch for ch in partner.vat if ch.isdigit()) # Extraer solo dígitos del CUIT
             if len(cuit) != 11:
-                raise ValidationError(_("El CUIT debe tener 11 dígitos. Por favor, ingrese un CUIT válido para el partner %s.") % self.name)
+                raise ValidationError(_("El CUIT debe tener 11 dígitos. Por favor, ingrese un CUIT válido para el partner %s.") % partner.name)
             #ACTUALIZAR AGIP
-            self.udpdate_iibb_agip_arba()
+            partner.udpdate_iibb_agip_arba()
             
     def udpdate_iibb_agip_arba(self):
         """ACTUALIZAR EL ALICUOTA DE ARBA Y AGIP SEGUN CUIT."""
