@@ -20,6 +20,7 @@ class ReqBcraGobAr(models.Model):
     amount_total_rejected_checks = fields.Monetary(string='Monto Total de Cheques Rechazados', currency_field='currency_id')
     total_paid_checks = fields.Integer(string='Total de Cheques Abonados')
     amount_total_paid_checks = fields.Monetary(string='Monto Total de Cheques Abonados', currency_field='currency_id')
+    situation_maxima = fields.Char(string='Situación máxima')
     #LINEAS
     check_bcra_line_ids = fields.One2many('check.bcra.gob.ar.line', 'req_bcra_id', string='Detalle de Cheques')
     debtor_bcra_line_ids = fields.One2many('debtors.bcra.gob.ar.line', 'req_bcra_id', string='Detalle de Deudores')
@@ -224,6 +225,13 @@ class ReqBcraGobAr(models.Model):
                     else:
                         Line.create(vals)
                         total_created += 1
+
+            # Actualizar situación máxima agarrar la situation mas alta ejemplo 1,2,3,4 y agarrar la 4
+            situations = [line.situation for line in req.debtor_bcra_line_ids if line.situation.isdigit()] #ejemplo: ['1', '2', '3', '4']
+            if situations:
+                req.situation_maxima = max(situations, key=int)
+            else:
+                req.situation_maxima = 0
 
         message = _(
             "Deudas históricas BCRA actualizadas.\nCreadas: %s\nActualizadas: %s\nOmitidas: %s"

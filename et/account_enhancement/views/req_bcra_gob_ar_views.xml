@@ -11,6 +11,7 @@
                         <group name="information_general" string="Información General">
                             <field name="partner_id"/>
                             <field name="currency_id" readonly="1"/>
+                            <field name="situation_maxima" readonly="1"/>
                         </group>
 
                         <group name="information_check" string="Información de Cheques Totales">
@@ -75,12 +76,13 @@
         <field name="model">req.bcra.gob.ar</field>
         <field name="arch" type="xml">
             <tree string="Requerimientos BCRA GOB AR">
-                <field name="partner_id"/>
-                <field name="currency_id"/>
-                <field name="total_rejected_checks"/>
-                <field name="amount_total_rejected_checks"/>
-                <field name="total_paid_checks"/>
-                <field name="amount_total_paid_checks"/>
+                <field name="partner_id" optional="show"/>
+                <field name="currency_id" optional="show"/>
+                <field name="situation_maxima" optional="show"/>
+                <field name="total_rejected_checks" optional="show"/>
+                <field name="amount_total_rejected_checks" optional="show"/>
+                <field name="total_paid_checks" optional="show"/>
+                <field name="amount_total_paid_checks" optional="show"/>
             </tree>
         </field>
     </record>
