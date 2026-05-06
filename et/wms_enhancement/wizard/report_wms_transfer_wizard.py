@@ -232,6 +232,11 @@ class ReportWmsTransferWizard(models.TransientModel):
                 else:
                     unidades_entregadas = 0.0
                     unidades_pendientes = transfer_line.qty_demand or 0.0
+                    
+                if self.type == 'delivered' and unidades_entregadas == 0.0:
+                    continue  # Si el reporte es de entregados, pero no hay entregas, no mostramos la línea
+                if self.type == 'pending' and unidades_pendientes == 0.0:
+                    continue  # Si el reporte es de pendientes, pero no hay pendientes, no mostramos la línea
                 # UxB numérico: suele estar en el packaging.qty
                 uxb = 0.0
                 if transfer_line.product_id.packaging_ids:
