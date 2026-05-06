@@ -1,0 +1,230 @@
+from odoo import models, fields, api
+from odoo.exceptions import ValidationError
+from odoo.tools import float_round
+from datetime import date
+import base64
+import io
+import xlsxwriter, logging
+from . import excel
+_logger = logging.getLogger(__name__)
+
+
+class ReportWmsTransferWizard(models.TransientModel):
+    _name = 'report.wms.transfer.wizard'
+    _description = 'Reporte de Transferencias WMS - Pendientes de Envío'
+
+    temporada = fields.Selection(string='Temporada', selection=[
+        ('t_nino_2026', 'Temporada Niño 2026'),
+        ('t_nav_2026', 'Temporada Navidad 2026'),
+    ], required=True, default='t_nino_2026', help='Seleccionar la temporada para el reporte')  
+    partner_id = fields.Many2one('res.partner', string='Cliente', help='Seleccionar un Cliente para filtrar', domain=[('is_company', '=', True)])
+    parent_ids = fields.Many2many('res.partner', string='Cliente Relacionado', help='Filtrar por empresa padre y los que pertenecen a ella',
+                                domain=[('company_type', '=', 'person'), ('parent_id', '!=', False)])
+    category_ids = fields.Many2many('product.category', string='Categorías de Producto', help='Filtrar por categorías de producto', domain=[('parent_id', '=', False)])
+    type = fields.Selection(string='Tipo de Reporte', selection=[
+        ('pending', 'Pendientes de Envío'),
+        ('delivered', 'Entregadas'),
+        ('all', 'Todas'),
+    ], required=True, default='pending', help='Seleccionar el tipo de reporte')
+
+    @api.onchange('partner_id')
+    def _onchange_partner_id(self):
+        self.parent_ids = False
+        if self.partner_id:
+            parent_ids = self.env['res.partner'].search([('parent_id', '=', self.partner_id.id)])
+            if parent_ids:
+                self.parent_ids = parent_ids
+            else:
+                self.parent_ids = False
+            return {'domain': {'parent_ids': [('parent_id', '=', self.partner_id.id)]}}
+
+    def action_generar_excel(self):
+        output = io.BytesIO()
+        workbook = xlsxwriter.Workbook(output, {'in_memory': True})
+        worksheet = workbook.add_worksheet('Inventario')
+
+        # =========================
+        # FORMATOS
+        # =========================
+        fmt_title = workbook.add_format({
+            'bold': True,
+            'font_color': '#FFFFFF',
+            'bg_color': '#000000',
+            'align': 'center',
+            'valign': 'vcenter',
+            'border': 1,
+            'border_color': '#FFFFFF',
+        })
+
+        fmt_header = workbook.add_format({
+            'bold': True,
+            'font_color': '#FFFFFF',
+            'bg_color': '#000000',
+            'align': 'center',
+            'valign': 'vcenter',
+            'border': 1,
+            'border_color': '#FFFFFF',
+        })
+        fmt_text = workbook.add_format({'border': 1, 'align': 'left', 'valign': 'vcenter'})
+        fmt_text2 = workbook.add_format({'border': 1, 'align': 'center', 'valign': 'vcenter'})
+        fmt_int = workbook.add_format({'border': 1, 'align': 'center', 'valign': 'vcenter', 'num_format': '0'})
+        fmt_dec2 = workbook.add_format({'border': 1, 'align': 'center', 'valign': 'vcenter', 'num_format': '0.00'})
+
+        # =========================
+        # COLUMNAS
+        # =========================
+        worksheet.set_column(0, 0, 15)  # FECHA
+        worksheet.set_column(1, 1, 60)  # CLIENTE
+        worksheet.set_column(2, 2, 15)  # PEDIDO VENTA
+        worksheet.set_column(3, 3, 15)  # CODIGO
+        worksheet.set_column(4, 4, 60)  # DESCRIPCION
+        worksheet.set_column(6, 6, 10)  # UxB
+        worksheet.set_column(7, 7, 12)  # BULTOS PENDIENTES A ENVIO
+        worksheet.set_column(5, 5, 12)  # UNIDADES PENDIENTES A ENVIO
+        worksheet.set_column(7, 7, 12)  # BULTOS ENTREGADOS  
+        worksheet.set_column(6, 6, 10)  # UNIDADES ENTREGADAS
+        worksheet.set_column(8, 8, 28)  # RUBRO
+        worksheet.set_column(9, 9, 20)  # ESTADO
+        worksheet.set_column(10, 10, 20)  # Nro TRANSFERENCIA
+        worksheet.set_column(11, 11, 40)  # Nro TAREAS
+        worksheet.set_column(12, 12, 20)  # COMPAÑIA
+        
+
+        # Alto de filas de título/encabezado
+        worksheet.set_row(0, 20)
+        worksheet.set_row(1, 18)
+
+        # =========================
+        # TITULO
+        # =========================
+        worksheet.merge_range(0, 0, 0, 13, (self.partner_id.name or 'TODOS LOS CLIENTES').upper(), fmt_title)
+
+        # =========================
+        # ENCABEZADOS
+        # =========================
+        headers = ['FECHA', 'CLIENTE', 'Nro PEDIDO', 'CODIGO', 'DESCRIPCION', 'BULTOS', 'UxB', 'UNIDADES PENDIENTES', 'UNIDADES ENTREGADAS', 'RUBRO', 'ESTADO', 'Nro TRANSFERENCIA', 'Nro TAREAS',  'COMPAÑIA']
+        for col, h in enumerate(headers):
+            worksheet.write(1, col, h, fmt_header)
+
+        # =========================
+        # DOMAIN
+        # =========================
+        domain = [('state', '!=', 'cancel'), ('operation_type', '=', 'incoming')]
+        clientes_ids = []
+
+        if self.temporada == 't_nino_2026':
+            domain += [('create_date', '>=', date(2026, 1, 1)), ('create_date', '<=', date(2026, 8, 31))]
+        elif self.temporada == 't_nav_2026':
+            domain += [('create_date', '>=', date(2026, 9, 1)), ('create_date', '<=', date(2027, 2, 28))]
+
+        if self.partner_id:
+            clientes_ids.append(self.partner_id.id)
+        if self.parent_ids:
+            clientes_ids += self.parent_ids.ids
+        if clientes_ids:
+            domain += [('partner_id', 'in', clientes_ids)]
+            
+        wms_transfers = self.env['wms.transfer'].search(domain)
+        if not wms_transfers:
+            raise ValidationError("No se encontraron transferencias para los criterios seleccionados.")
+
+        # =========================
+        # DATA
+        # =========================
+        row = 2  # empezamos justo debajo de headers
+        for wms_transfer in wms_transfers: 
+            domain_transfer_line = []
+            if self.category_ids:
+                domain_transfer_line += [('product_id.categ_id.parent_id', 'in', self.category_ids.ids)]
+            wms_transfer_lines = wms_transfer.line_ids.filtered_domain(domain_transfer_line)
+            
+            # Si no hay líneas que cumplan el dominio de categoría, saltamos esta transferencia
+            if not wms_transfer_lines:
+                continue
+                        
+            # Fecha de creación del albarán
+            wms_transfer_date = wms_transfer.create_date.strftime('%d/%m/%Y') if wms_transfer.create_date else ''
+            partner = wms_transfer.partner_id
+            if partner:
+                parent_name = partner.parent_id.name or ""
+                child_name = partner.name or ""
+                if partner.company_type == "person" and parent_name:
+                    partner_name = f"{parent_name} / {child_name}"
+                else:
+                    partner_name = child_name
+            else:
+                partner_name = ""
+
+            unidades_entregadas = 0.0
+            unidades_pendientes = 0.0
+            col=0
+            for transfer_line in wms_transfer_lines:
+                if not transfer_line.product_id:
+                    continue
+                domain = []
+                if self.type == 'delivered':
+                    domain += [('task_id.digip_state', 'in', ['received', 'remitido', 'completed']), ('task_id.state_preparation', '!=', 'cancel')]
+                elif self.type == 'pending':
+                    domain += [('task_id.digip_state', 'in', ['no', 'sent', 'pending', 'preparation']), ('task_id.state_preparation', '!=', 'cancel')]
+                else:
+                    domain += [('task_id.state_preparation', '!=', 'cancel')]
+                    
+                    
+                tareas_line_ids = self.env['wms.task.line'].search(domain)
+                if tareas_line_ids:
+                    unidades_entregadas = sum(tareas_line_ids.mapped('quantity_picked'))
+                    unidades_pendientes = sum(tareas_line_ids.mapped('quantity')) - unidades_entregadas
+                else:
+                    unidades_entregadas = 0.0
+                    unidades_pendientes = transfer_line.qty_demand or 0.0
+                # UxB numérico: suele estar en el packaging.qty
+                uxb = 0.0
+                if transfer_line.product_packaging_id and hasattr(transfer_line.product_packaging_id, 'qty'):
+                    uxb = transfer_line.product_packaging_id.qty or 0.0
+                # BULTOS = unidades / UxB (como tu imagen)
+                bultos_pendientes = (unidades_pendientes / uxb) if uxb else 0.0
+                bultos_entregados = (unidades_entregadas / uxb) if uxb else 0.0
+
+                worksheet.write(row, 0, wms_transfer_date, fmt_text2)
+                worksheet.write(row, 1, partner_name, fmt_text)
+                worksheet.write(row, 2, wms_transfer.sale_id.name if wms_transfer.sale_id else '', fmt_text2)
+                worksheet.write(row, 3, transfer_line.product_id.default_code or '', fmt_text2)
+                worksheet.write(row, 4, transfer_line.product_id.name or '', fmt_text)
+                worksheet.write_number(row, 5, uxb, fmt_int)
+                if self.type == 'pending' or self.type == 'all':
+                    worksheet.write_number(row, 6, bultos_pendientes, fmt_dec2)
+                    worksheet.write_number(row, 7, unidades_pendientes, fmt_int)
+                if self.type == 'delivered' or self.type == 'all':
+                    worksheet.write_number(row, 8, bultos_entregados, fmt_dec2)
+                    worksheet.write_number(row, 9, unidades_entregadas, fmt_int)
+                worksheet.write(row, 10, transfer_line.product_id.categ_id.parent_id.name or '', fmt_text)
+                worksheet.write(row, 12, wms_transfer.name, fmt_text)
+                worksheet.write(row, 13, wms_transfer.company_id.name, fmt_text2)
+                row += 1
+        workbook.close()
+        output.seek(0)
+
+        archivo_excel = base64.b64encode(output.read())
+        attachment = self.env['ir.attachment'].create({
+            'name': f'Pendientes {self.partner_id.name.lower() if self.partner_id else "todos"} - {fields.Date.today()}.xlsx',
+            'type': 'binary',
+            'datas': archivo_excel,
+            'store_fname': f'Pendientes {self.partner_id.name.lower() if self.partner_id else "todos"} - {fields.Date.today()}.xlsx',
+            'mimetype': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        })
+
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'title': 'Éxito',
+                'message': 'Excel generado correctamente.',
+                'type': 'success',
+                'sticky': False,
+                'next': {
+                    'type': 'ir.actions.act_url',
+                    'url': f'/web/content/{attachment.id}?download=true',
+                    'target': 'self',
+                }
+            }
+        }
