@@ -80,24 +80,24 @@ class ReportWmsTransferWizard(models.TransientModel):
         worksheet.set_column(4, 4, 80)  # DESCRIPCION
         worksheet.set_column(5, 5, 10)  # UxB
         if self.type == 'pending':
-            worksheet.set_column(6, 6, 12)  # BULTOS PENDIENTES A ENVIO
-            worksheet.set_column(7, 7, 12)  # UNIDADES PENDIENTES A ENVIO
+            worksheet.set_column(6, 6, 20)  # BULTOS PENDIENTES A ENVIO
+            worksheet.set_column(7, 7, 20)  # UNIDADES PENDIENTES A ENVIO
             worksheet.set_column(8, 8, 20)  # RUBRO
             worksheet.set_column(9, 9, 20)  # Nro TRANSFERENCIA
             worksheet.set_column(10, 10, 40)  # Nro TAREAS
             worksheet.set_column(11, 11, 20)  # COMPAÑIA
         elif self.type == 'delivered':
-            worksheet.set_column(6, 6, 10)  # BULTOS ENTREGADOS  
-            worksheet.set_column(7, 7, 10)  # UNIDADES ENTREGADAS
+            worksheet.set_column(6, 6, 20)  # BULTOS ENTREGADOS  
+            worksheet.set_column(7, 7, 20)  # UNIDADES ENTREGADAS
             worksheet.set_column(8, 8, 20)  # RUBRO
             worksheet.set_column(9, 9, 20)  # Nro TRANSFERENCIA
             worksheet.set_column(10, 10, 40)  # Nro TAREAS
             worksheet.set_column(11, 11, 20)  # COMPAÑIA
         else:
-            worksheet.set_column(6, 6, 10)  # BULTOS PENDIENTES A ENVIO
-            worksheet.set_column(7, 7, 10)  # UNIDADES PENDIENTES A ENVIO
-            worksheet.set_column(8, 8, 10)  # BULTOS ENTREGADOS  
-            worksheet.set_column(9, 9, 10)  # UNIDADES ENTREGADAS
+            worksheet.set_column(6, 6, 20)  # BULTOS PENDIENTES A ENVIO
+            worksheet.set_column(7, 7, 20)  # UNIDADES PENDIENTES A ENVIO
+            worksheet.set_column(8, 8, 20)  # BULTOS ENTREGADOS  
+            worksheet.set_column(9, 9, 20)  # UNIDADES ENTREGADAS
             worksheet.set_column(10, 10, 20)  # RUBRO
             worksheet.set_column(11, 11, 20)  # Nro TRANSFERENCIA
             worksheet.set_column(12, 12, 40)  # Nro TAREAS
@@ -218,7 +218,6 @@ class ReportWmsTransferWizard(models.TransientModel):
             col=0
             first_line_transfer = True
             for transfer_line in wms_transfer_lines:
-                _logger.warning(f"Procesando línea de transferencia: Producto {transfer_line.product_id.name if transfer_line.product_id else 'Sin Producto'} - Cantidad demandada: {transfer_line.qty_demand}")
                 if not transfer_line.product_id:
                     continue
                 domain = [('transfer_line_id', '=', transfer_line.id)]
