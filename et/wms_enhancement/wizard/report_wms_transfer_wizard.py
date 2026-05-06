@@ -216,7 +216,6 @@ class ReportWmsTransferWizard(models.TransientModel):
             unidades_entregadas = 0.0
             unidades_pendientes = 0.0
             col=0
-            first_line_transfer = True
             for transfer_line in wms_transfer_lines:
                 if not transfer_line.product_id:
                     continue
@@ -250,13 +249,12 @@ class ReportWmsTransferWizard(models.TransientModel):
                 bultos_entregados = (unidades_entregadas / uxb) if uxb else 0.0
                 categoria = transfer_line.product_id.categ_id.parent_id.name if transfer_line.product_id.categ_id.parent_id else transfer_line.product_id.categ_id.name if transfer_line.product_id.categ_id else ''
 
-                worksheet.write(row, 0, wms_transfer_date if first_line_transfer else '', fmt_text2)
-                worksheet.write(row, 1, partner_name if first_line_transfer else '', fmt_text)
-                worksheet.write(row, 2, wms_transfer.sale_id.name if first_line_transfer and wms_transfer.sale_id else '', fmt_text2)
+                worksheet.write(row, 0, wms_transfer_date, fmt_text2)
+                worksheet.write(row, 1, partner_name, fmt_text)
+                worksheet.write(row, 2, wms_transfer.sale_id.name if wms_transfer.sale_id else '', fmt_text2)
                 worksheet.write(row, 3, transfer_line.product_id.default_code or '', fmt_text2)
                 worksheet.write(row, 4, transfer_line.product_id.name or '', fmt_text)
                 worksheet.write_number(row, 5, uxb, fmt_int)
-                first_line_transfer = False
                 if self.type == 'pending':
                     worksheet.write_number(row, 6, bultos_pendientes, fmt_dec2)
                     worksheet.write_number(row, 7, unidades_pendientes, fmt_int)
