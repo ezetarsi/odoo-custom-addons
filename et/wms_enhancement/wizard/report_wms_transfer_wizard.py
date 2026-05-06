@@ -177,8 +177,8 @@ class ReportWmsTransferWizard(models.TransientModel):
                     unidades_pendientes = transfer_line.qty_demand or 0.0
                 # UxB numérico: suele estar en el packaging.qty
                 uxb = 0.0
-                if transfer_line.product_packaging_id and hasattr(transfer_line.product_packaging_id, 'qty'):
-                    uxb = transfer_line.product_packaging_id.qty or 0.0
+                if transfer_line.product_id.packaging_ids:
+                    uxb = transfer_line.product_id.packaging_ids[0].qty or 0.0
                 # BULTOS = unidades / UxB (como tu imagen)
                 bultos_pendientes = (unidades_pendientes / uxb) if uxb else 0.0
                 bultos_entregados = (unidades_entregadas / uxb) if uxb else 0.0
