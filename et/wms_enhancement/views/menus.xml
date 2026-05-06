@@ -54,6 +54,13 @@
               parent="wms_logo"
               sequence="40"
     />
+
+    <menuitem id="wms_menu_reportes_transfers"
+              name="Transferencias Pendientes/Entregadas"
+              parent="wms_menu_reportes"
+              sequence="5"
+              action="action_report_wms_transfer_wizard"
+    />
     <!-- ================================= -->
     <!-- Reportes Tareas -->
     <!-- ================================= -->

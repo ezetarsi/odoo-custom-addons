@@ -29,6 +29,7 @@
         #REPORTES
         'reports/tms_roadmap_report.xml',
         'data/action.xml',
+        #WIZARDS
         'views/wizard/tms_stock_picking_roadmap_wizard_views.xml',
         'views/wizard/import_container_excel_task_wizard_views.xml',
         'views/wizard/tms_roadmap_report_wizard_views.xml',
@@ -37,6 +38,8 @@
         'views/wizard/wms_task_cancel_wizard_views.xml',
         'views/wizard/wms_task_undo_wizard_views.xml',
         'views/wizard/wms_merge_transfers_task_wizard_views.xml',
+        'views/wizard/report_wms_transfer_wizard_views.xml',
+        #VIEWS
         'views/transfer_views.xml',
         'views/task_views.xml',
         'views/sale_order_views.xml',
