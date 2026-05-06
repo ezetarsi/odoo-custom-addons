@@ -164,7 +164,7 @@ class ReportWmsTransferWizard(models.TransientModel):
         # =========================
         # DOMAIN
         # =========================
-        domain = [('state', '!=', 'cancel'), ('operation_type', '=', 'incoming')]
+        domain = [('state', '!=', 'cancel'), ('operation_type', '=', 'outgoing')]
         clientes_ids = []
 
         if self.temporada == 't_nino_2026':
