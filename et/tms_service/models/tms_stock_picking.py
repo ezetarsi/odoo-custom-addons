@@ -75,7 +75,48 @@ class TmsStockPicking(models.Model):
         ('mixed', 'Mixto'),
     ], string='Estado Facturas', compute='_compute_invoice_status', store=True, tracking=True)
     tms_roadmap_line_id = fields.Many2one('tms.roadmap.line', string='Línea de Hoja de Ruta', ondelete='set null', index=True, tracking=True)
+    tms_roadmap_id = fields.Many2one(
+        'tms.roadmap',
+        string='Hoja de Ruta',
+        related='tms_roadmap_line_id.roadmap_id',
+        store=True,
+        readonly=True,
+        index=True,
+    )
+
+    tms_citation_id = fields.Many2one(
+        'tms.citation',
+        string='Citación',
+        related='tms_roadmap_line_id.roadmap_id.citation_id',
+        store=True,
+        readonly=True,
+        index=True,
+    )
     
+    
+    def action_open_roadmap(self):
+        self.ensure_one()
+        if not self.tms_roadmap_id:
+            return False
+        action = self.env.ref('tms_service.action_tms_roadmap').read()[0]
+        action.update({
+            'views': [(self.env.ref('tms_service.view_tms_roadmap_form').id, 'form')],
+            'res_id': self.tms_roadmap_id.id,
+            'domain': [('id', '=', self.tms_roadmap_id.id)],
+        })
+        return action
+
+    def action_open_citation(self):
+        self.ensure_one()
+        if not self.tms_citation_id:
+            return False
+        action = self.env.ref('tms_service.action_tms_citation').read()[0]
+        action.update({
+            'views': [(self.env.ref('tms_service.view_tms_citation_form').id, 'form')],
+            'res_id': self.tms_citation_id.id,
+            'domain': [('id', '=', self.tms_citation_id.id)],
+        })
+        return action
     
     @api.depends('account_move_ids', 'account_move_ids.state')
     def _compute_invoice_status(self):

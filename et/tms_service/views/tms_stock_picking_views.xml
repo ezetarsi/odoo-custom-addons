@@ -39,6 +39,24 @@
                                 attrs="{'invisible': [('account_move_count', '=', 0)]}">
                             <field name="account_move_count" widget="statinfo" string="Facturas"/>
                         </button>
+                        
+                        <!-- Hoja de Ruta -->
+                        <button type="object"
+                                name="action_open_roadmap"
+                                class="oe_stat_button"
+                                icon="fa-road"
+                                attrs="{'invisible': [('tms_roadmap_id', '=', False)]}">
+                            <field name="tms_roadmap_id" widget="statinfo" string="Hoja de Ruta"/>
+                        </button>
+                        
+                        <!-- Citación -->
+                        <button type="object"
+                                name="action_open_citation"
+                                class="oe_stat_button"
+                                icon="fa-calendar"
+                                attrs="{'invisible': [('tms_citation_id', '=', False)]}">
+                            <field name="tms_citation_id" widget="statinfo" string="Citación"/>
+                        </button>
                     </div>
                     <div class="oe_title">
                         <h1>
@@ -66,6 +84,9 @@
                             <field name="carrier_id"/>
                             <field name="user_id"/>
                             <field name="company_id"/>
+                            <field name="tms_roadmap_line_id" readonly="1"/>
+                            <field name="tms_roadmap_id" readonly="1"/>
+                            <field name="tms_citation_id" readonly="1"/>
                         </group>
                     </group>
                     <notebook>
