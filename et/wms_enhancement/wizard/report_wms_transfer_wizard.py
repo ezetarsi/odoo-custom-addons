@@ -79,15 +79,29 @@ class ReportWmsTransferWizard(models.TransientModel):
         worksheet.set_column(3, 3, 15)  # CODIGO
         worksheet.set_column(4, 4, 60)  # DESCRIPCION
         worksheet.set_column(6, 6, 10)  # UxB
-        worksheet.set_column(7, 7, 12)  # BULTOS PENDIENTES A ENVIO
-        worksheet.set_column(5, 5, 12)  # UNIDADES PENDIENTES A ENVIO
-        worksheet.set_column(7, 7, 12)  # BULTOS ENTREGADOS  
-        worksheet.set_column(6, 6, 10)  # UNIDADES ENTREGADAS
-        worksheet.set_column(8, 8, 28)  # RUBRO
-        worksheet.set_column(9, 9, 20)  # ESTADO
-        worksheet.set_column(10, 10, 20)  # Nro TRANSFERENCIA
-        worksheet.set_column(11, 11, 40)  # Nro TAREAS
-        worksheet.set_column(12, 12, 20)  # COMPAÑIA
+        if self.type == 'pending':
+            worksheet.set_column(7, 7, 12)  # BULTOS PENDIENTES A ENVIO
+            worksheet.set_column(8, 8, 12)  # UNIDADES PENDIENTES A ENVIO
+            worksheet.set_column(9, 9, 28)  # RUBRO
+            worksheet.set_column(10, 10, 20)  # Nro TRANSFERENCIA
+            worksheet.set_column(11, 11, 40)  # Nro TAREAS
+            worksheet.set_column(12, 12, 20)  # COMPAÑIA
+        elif self.type == 'delivered':
+            worksheet.set_column(7, 7, 12)  # BULTOS ENTREGADOS  
+            worksheet.set_column(8, 8, 10)  # UNIDADES ENTREGADAS
+            worksheet.set_column(9, 9, 28)  # RUBRO
+            worksheet.set_column(10, 10, 20)  # Nro TRANSFERENCIA
+            worksheet.set_column(11, 11, 40)  # Nro TAREAS
+            worksheet.set_column(12, 12, 20)  # COMPAÑIA
+        else:
+            worksheet.set_column(7, 7, 12)  # BULTOS PENDIENTES A ENVIO
+            worksheet.set_column(8, 8, 12)  # UNIDADES PENDIENTES A ENVIO
+            worksheet.set_column(9, 9, 12)  # BULTOS ENTREGADOS  
+            worksheet.set_column(10, 10, 12)  # UNIDADES ENTREGADAS
+            worksheet.set_column(11, 11, 28)  # RUBRO
+            worksheet.set_column(12, 12, 20)  # Nro TRANSFERENCIA
+            worksheet.set_column(13, 13, 40)  # Nro TAREAS
+            worksheet.set_column(14, 14, 20)  # COMPAÑIA
         
 
         # Alto de filas de título/encabezado
@@ -97,12 +111,53 @@ class ReportWmsTransferWizard(models.TransientModel):
         # =========================
         # TITULO
         # =========================
-        worksheet.merge_range(0, 0, 0, 13, (self.partner_id.name or 'TODOS LOS CLIENTES').upper(), fmt_title)
+        cantidad_col = 12 if self.type == 'pending' or self.type == 'delivered' else 14
+        worksheet.merge_range(0, 0, 0, cantidad_col, (self.partner_id.name or 'TODOS LOS CLIENTES').upper(), fmt_title)
 
         # =========================
         # ENCABEZADOS
         # =========================
-        headers = ['FECHA', 'CLIENTE', 'Nro PEDIDO', 'CODIGO', 'DESCRIPCION', 'BULTOS', 'UxB', 'UNIDADES PENDIENTES', 'UNIDADES ENTREGADAS', 'RUBRO', 'ESTADO', 'Nro TRANSFERENCIA', 'Nro TAREAS',  'COMPAÑIA']
+        if self.type == 'pending':
+            headers = ['FECHA', 
+                    'CLIENTE', 
+                    'Nro PEDIDO', 
+                    'CODIGO', 
+                    'DESCRIPCION', 
+                    'UxB', 
+                    'BULTOS PENDIENTES', 
+                    'UNIDADES PENDIENTES', 
+                    'RUBRO', 
+                    'Nro TRANSFERENCIA', 
+                    'Nro TAREAS',  
+                    'COMPAÑIA']
+        elif self.type == 'delivered':
+            headers = ['FECHA', 
+                    'CLIENTE', 
+                    'Nro PEDIDO', 
+                    'CODIGO', 
+                    'DESCRIPCION', 
+                    'UxB', 
+                    'BULTOS ENTREGADAS', 
+                    'UNIDADES ENTREGADAS', 
+                    'RUBRO', 
+                    'Nro TRANSFERENCIA', 
+                    'Nro TAREAS',  
+                    'COMPAÑIA']
+        else:
+            headers = ['FECHA', 
+                    'CLIENTE', 
+                    'Nro PEDIDO', 
+                    'CODIGO', 
+                    'DESCRIPCION', 
+                    'UxB', 
+                    'BULTOS PENDIENTES', 
+                    'UNIDADES PENDIENTES', 
+                    'BULTOS ENTREGADAS', 
+                    'UNIDADES ENTREGADAS', 
+                    'RUBRO', 
+                    'Nro TRANSFERENCIA', 
+                    'Nro TAREAS',  
+                    'COMPAÑIA']
         for col, h in enumerate(headers):
             worksheet.write(1, col, h, fmt_header)
 
@@ -169,7 +224,9 @@ class ReportWmsTransferWizard(models.TransientModel):
                 else:
                     domain += [('task_id.state_preparation', '!=', 'cancel')]
                 tareas_line_ids = self.env['wms.task.line'].search(domain)
+                tareas_names = ""
                 if tareas_line_ids:
+                    tareas_names = ", ".join(tareas_line_ids.mapped('task_id.name'))
                     unidades_entregadas = sum(tareas_line_ids.mapped('quantity_picked'))
                     unidades_pendientes = sum(tareas_line_ids.mapped('quantity')) - unidades_entregadas
                 else:
@@ -182,6 +239,7 @@ class ReportWmsTransferWizard(models.TransientModel):
                 # BULTOS = unidades / UxB (como tu imagen)
                 bultos_pendientes = (unidades_pendientes / uxb) if uxb else 0.0
                 bultos_entregados = (unidades_entregadas / uxb) if uxb else 0.0
+                categoria = transfer_line.product_id.categ_id.parent_id.name if transfer_line.product_id.categ_id.parent_id else transfer_line.product_id.categ_id.name if transfer_line.product_id.categ_id else ''
 
                 worksheet.write(row, 0, wms_transfer_date, fmt_text2)
                 worksheet.write(row, 1, partner_name, fmt_text)
@@ -192,13 +250,13 @@ class ReportWmsTransferWizard(models.TransientModel):
                 if self.type == 'pending':
                     worksheet.write_number(row, 6, bultos_pendientes, fmt_dec2)
                     worksheet.write_number(row, 7, unidades_pendientes, fmt_int)
-                    worksheet.write(row, 8, transfer_line.product_id.categ_id.parent_id.name or '', fmt_text)
+                    worksheet.write(row, 8, categoria, fmt_text)
                     worksheet.write(row, 9, wms_transfer.name, fmt_text)
                     worksheet.write(row, 10, wms_transfer.company_id.name, fmt_text2)
                 elif self.type == 'delivered':
                     worksheet.write_number(row, 6, bultos_entregados, fmt_dec2)
                     worksheet.write_number(row, 7, unidades_entregadas, fmt_int)
-                    worksheet.write(row, 8, transfer_line.product_id.categ_id.parent_id.name or '', fmt_text)
+                    worksheet.write(row, 8, categoria, fmt_text)
                     worksheet.write(row, 9, wms_transfer.name, fmt_text)
                     worksheet.write(row, 10, wms_transfer.company_id.name, fmt_text2)
                 else:
@@ -206,8 +264,8 @@ class ReportWmsTransferWizard(models.TransientModel):
                     worksheet.write_number(row, 7, unidades_pendientes, fmt_int)
                     worksheet.write_number(row, 8, bultos_entregados, fmt_dec2)
                     worksheet.write_number(row, 9, unidades_entregadas, fmt_int)
-                    worksheet.write(row, 10, transfer_line.product_id.categ_id.parent_id.name or '', fmt_text)
-                    worksheet.write(row, 11, wms_transfer.name, fmt_text)
+                    worksheet.write(row, 10, categoria, fmt_text)
+                    worksheet.write(row, 11, tareas_names, fmt_text)
                     worksheet.write(row, 12, wms_transfer.company_id.name, fmt_text2)
                 row += 1
         workbook.close()
