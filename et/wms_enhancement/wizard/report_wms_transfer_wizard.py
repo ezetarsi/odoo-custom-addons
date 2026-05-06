@@ -179,6 +179,8 @@ class ReportWmsTransferWizard(models.TransientModel):
         if clientes_ids:
             domain += [('partner_id', 'in', clientes_ids)]
             
+        _logger.warning(f"Domain para búsqueda de transferencias: {domain}")
+            
         wms_transfers = self.env['wms.transfer'].search(domain)
         if not wms_transfers:
             raise ValidationError("No se encontraron transferencias para los criterios seleccionados.")
@@ -188,6 +190,7 @@ class ReportWmsTransferWizard(models.TransientModel):
         # =========================
         row = 2  # empezamos justo debajo de headers
         for wms_transfer in wms_transfers: 
+            _logger.warning(f"Procesando transferencia: {wms_transfer.name} - Cliente: {wms_transfer.partner_id.name if wms_transfer.partner_id else 'Sin Cliente'}")
             domain_transfer_line = []
             if self.category_ids:
                 domain_transfer_line += [('product_id.categ_id.parent_id', 'in', self.category_ids.ids)]
@@ -213,7 +216,9 @@ class ReportWmsTransferWizard(models.TransientModel):
             unidades_entregadas = 0.0
             unidades_pendientes = 0.0
             col=0
+            first_line_transfer = True
             for transfer_line in wms_transfer_lines:
+                _logger.warning(f"Procesando línea de transferencia: Producto {transfer_line.product_id.name if transfer_line.product_id else 'Sin Producto'} - Cantidad demandada: {transfer_line.qty_demand}")
                 if not transfer_line.product_id:
                     continue
                 domain = [('transfer_line_id', '=', transfer_line.id)]
@@ -246,32 +251,36 @@ class ReportWmsTransferWizard(models.TransientModel):
                 bultos_entregados = (unidades_entregadas / uxb) if uxb else 0.0
                 categoria = transfer_line.product_id.categ_id.parent_id.name if transfer_line.product_id.categ_id.parent_id else transfer_line.product_id.categ_id.name if transfer_line.product_id.categ_id else ''
 
-                worksheet.write(row, 0, wms_transfer_date, fmt_text2)
-                worksheet.write(row, 1, partner_name, fmt_text)
-                worksheet.write(row, 2, wms_transfer.sale_id.name if wms_transfer.sale_id else '', fmt_text2)
+                worksheet.write(row, 0, wms_transfer_date if first_line_transfer else '', fmt_text2)
+                worksheet.write(row, 1, partner_name if first_line_transfer else '', fmt_text)
+                worksheet.write(row, 2, wms_transfer.sale_id.name if first_line_transfer and wms_transfer.sale_id else '', fmt_text2)
                 worksheet.write(row, 3, transfer_line.product_id.default_code or '', fmt_text2)
                 worksheet.write(row, 4, transfer_line.product_id.name or '', fmt_text)
                 worksheet.write_number(row, 5, uxb, fmt_int)
+                first_line_transfer = False
                 if self.type == 'pending':
                     worksheet.write_number(row, 6, bultos_pendientes, fmt_dec2)
                     worksheet.write_number(row, 7, unidades_pendientes, fmt_int)
                     worksheet.write(row, 8, categoria, fmt_text)
                     worksheet.write(row, 9, wms_transfer.name, fmt_text)
-                    worksheet.write(row, 10, wms_transfer.company_id.name, fmt_text2)
+                    worksheet.write(row, 10, tareas_names, fmt_text)
+                    worksheet.write(row, 11, wms_transfer.company_id.name, fmt_text2)
                 elif self.type == 'delivered':
                     worksheet.write_number(row, 6, bultos_entregados, fmt_dec2)
                     worksheet.write_number(row, 7, unidades_entregadas, fmt_int)
                     worksheet.write(row, 8, categoria, fmt_text)
                     worksheet.write(row, 9, wms_transfer.name, fmt_text)
-                    worksheet.write(row, 10, wms_transfer.company_id.name, fmt_text2)
+                    worksheet.write(row, 10, tareas_names, fmt_text)
+                    worksheet.write(row, 11, wms_transfer.company_id.name, fmt_text2)
                 else:
                     worksheet.write_number(row, 6, bultos_pendientes, fmt_dec2)
                     worksheet.write_number(row, 7, unidades_pendientes, fmt_int)
                     worksheet.write_number(row, 8, bultos_entregados, fmt_dec2)
                     worksheet.write_number(row, 9, unidades_entregadas, fmt_int)
                     worksheet.write(row, 10, categoria, fmt_text)
-                    worksheet.write(row, 11, tareas_names, fmt_text)
-                    worksheet.write(row, 12, wms_transfer.company_id.name, fmt_text2)
+                    worksheet.write(row, 11, wms_transfer.name, fmt_text)
+                    worksheet.write(row, 12, tareas_names, fmt_text)
+                    worksheet.write(row, 13, wms_transfer.company_id.name, fmt_text2)
                 row += 1
         workbook.close()
         output.seek(0)
