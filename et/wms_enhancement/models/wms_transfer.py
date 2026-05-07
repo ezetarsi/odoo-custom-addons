@@ -180,18 +180,7 @@ class WMSTransfer(models.Model):
                     line.update_availability()        
 
 
-    def update_available_lines(self):
-        for record in self:
-            lines_to_update = self.env['wms.transfer.line'].search([('transfer_id', '=', record.id), ('is_available', '=', False)])
-            if lines_to_update:
-                for line in lines_to_update:
-                    sale_line_id = line.sale_line_id
-                    if sale_line_id.is_available:
-                        line.is_available = True
-                        line.qty_demand = sale_line_id.product_uom_qty
-                        line.qty_pending = sale_line_id.product_uom_qty
-
-
+    
 
 
     # ACTIONS
