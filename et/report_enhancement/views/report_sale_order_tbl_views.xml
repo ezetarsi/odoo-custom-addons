@@ -10,10 +10,28 @@
                 <field name="currency_id" optional="hide"/>
                 <field name="user_id" optional="show" widget="many2one_avatar_user"/>
                 <field name="bultos" optional="show"/>
+                <field name="bultos_entregados" optional="show"/>
                 <field name="importe_pedido" optional="show"/>
                 <field name="importe_facturado" optional="show"/>
                 <field name="importe_pendiente" optional="show"/>
-                <field name="bultos_entregados" optional="show"/>
+                <field name="imp_juguetes_pedido" optional="show"/>
+                <field name="imp_juguetes_facturado" optional="show"/>
+                <field name="imp_maquillaje_pedido" optional="show"/>
+                <field name="imp_maquillaje_facturado" optional="show"/>
+                <field name="imp_rodados_pedido" optional="show"/>
+                <field name="imp_rodados_facturado" optional="show"/>
+                <field name="imp_pelotas_pedido" optional="show"/>
+                <field name="imp_pelotas_facturado" optional="show"/>
+                <field name="imp_inflables_pedido" optional="show"/>
+                <field name="imp_inflables_facturado" optional="show"/>
+                <field name="imp_p_agua_pedido" optional="show"/>
+                <field name="imp_p_agua_facturado" optional="show"/>
+                <field name="imp_v_bateria_pedido" optional="show"/>
+                <field name="imp_v_bateria_facturado" optional="show"/>
+                <field name="imp_r_infantiles_pedido" optional="show"/>
+                <field name="imp_r_infantiles_facturado" optional="show"/>
+                <field name="imp_c_saltarines_pedido" optional="show"/>
+                <field name="imp_c_saltarines_facturado" optional="show"/>
                 <field name="rubros_ids" widget="many2many_tags" optional="show"/>
                 <field name="company_id" optional="show"/>
             </tree>

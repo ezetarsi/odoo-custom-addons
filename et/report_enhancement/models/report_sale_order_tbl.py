@@ -38,6 +38,11 @@ class ReportSaleOrderTbl(models.Model):
         readonly=True,
     )
 
+    bultos_entregados = fields.Float(
+        string='Bultos Entregados',
+        readonly=True,
+    )
+    
     importe_pedido = fields.Monetary(
         string='Importe Pedido',
         readonly=True,
@@ -56,10 +61,114 @@ class ReportSaleOrderTbl(models.Model):
         currency_field='currency_id',
     )
 
-    bultos_entregados = fields.Float(
-        string='Bultos Entregados',
+    imp_juguetes_pedido = fields.Monetary(
+        string='Importe Juguetes Pedido',
         readonly=True,
+        currency_field='currency_id',
     )
+
+    imp_juguetes_facturado = fields.Monetary(
+        string='Importe Juguetes Facturado',
+        readonly=True,
+        currency_field='currency_id',
+    )
+    
+    imp_maquillaje_pedido = fields.Monetary(
+        string='Importe Maquillaje Pedido',
+        readonly=True,
+        currency_field='currency_id',
+    )
+    
+    imp_maquillaje_facturado = fields.Monetary(
+        string='Importe Maquillaje Facturado',
+        readonly=True,
+        currency_field='currency_id',
+    )
+    
+    imp_rodados_pedido = fields.Monetary(
+        string='Importe Rodados Pedido',
+        readonly=True,
+        currency_field='currency_id',
+    )
+    
+    imp_rodados_facturado = fields.Monetary(
+        string='Importe Rodados Facturado',
+        readonly=True,
+        currency_field='currency_id',
+    )
+    
+    imp_pelotas_pedido = fields.Monetary(
+        string='Importe Pelotas Pedido',
+        readonly=True,
+        currency_field='currency_id',
+    )
+    
+    imp_pelotas_facturado = fields.Monetary(
+        string='Importe Pelotas Facturado',
+        readonly=True,
+        currency_field='currency_id',
+    )
+    
+    imp_inflables_pedido = fields.Monetary(
+        string='Importe Inflables Pedido',
+        readonly=True,
+        currency_field='currency_id',
+    )
+    
+    imp_inflables_facturado = fields.Monetary(
+        string='Importe Inflables Facturado',
+        readonly=True,
+        currency_field='currency_id',
+    )
+
+    imp_p_agua_pedido = fields.Monetary(
+        string='Importe P. Agua Pedido',
+        readonly=True,
+        currency_field='currency_id',
+    )
+    
+    imp_p_agua_facturado = fields.Monetary(
+        string='Importe P. Agua Facturado',
+        readonly=True,
+        currency_field='currency_id',
+    )
+    
+    imp_v_bateria_pedido = fields.Monetary(
+        string='Importe V. Batería Pedido',
+        readonly=True,
+        currency_field='currency_id',
+    )
+    
+    imp_v_bateria_facturado = fields.Monetary(
+        string='Importe V. Batería Facturado',
+        readonly=True,
+        currency_field='currency_id',
+    )
+    
+    imp_r_infantiles_pedido = fields.Monetary(
+        string='Importe R. Infantiles Pedido',
+        readonly=True,
+        currency_field='currency_id',
+    )
+    
+    imp_r_infantiles_facturado = fields.Monetary(
+        string='Importe R. Infantiles Facturado',
+        readonly=True,
+        currency_field='currency_id',
+    )
+    
+    imp_c_saltarines_pedido = fields.Monetary(
+        string='Importe C. Saltarines Pedido',
+        readonly=True,
+        currency_field='currency_id',
+    )
+    
+    imp_c_saltarines_facturado = fields.Monetary(
+        string='Importe C. Saltarines Facturado',
+        readonly=True,
+        currency_field='currency_id',
+    )
+
 
     rubros_ids = fields.Many2many(
         comodel_name='product.category',
