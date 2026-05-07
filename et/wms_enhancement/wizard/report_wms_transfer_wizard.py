@@ -100,32 +100,33 @@ class ReportWmsTransferWizard(models.TransientModel):
         worksheet.set_column(3, 3, 15)  # CODIGO
         worksheet.set_column(4, 4, 80)  # DESCRIPCION
         worksheet.set_column(5, 5, 10)  # UxB
+        worksheet.set_column(6, 6, 20)  # DEMANDA INICIAL
         if self.type == 'pending':
-            worksheet.set_column(6, 6, 20)  # BULTOS PENDIENTES A ENVIO
-            worksheet.set_column(7, 7, 20)  # UNIDADES PENDIENTES A ENVIO
-            worksheet.set_column(8, 8, 20)  # RUBRO
-            worksheet.set_column(9, 9, 20)  # Nro TRANSFERENCIA
-            worksheet.set_column(10, 10, 40)  # Nro TAREAS
-            worksheet.set_column(11, 11, 20)  # ESTADO
-            worksheet.set_column(12, 12, 20)  # COMPAÑIA
+            worksheet.set_column(7, 7, 20)  # BULTOS PENDIENTES A ENVIO
+            worksheet.set_column(8, 8, 20)  # UNIDADES PENDIENTES A ENVIO
+            worksheet.set_column(9, 9, 20)  # RUBRO
+            worksheet.set_column(10, 10, 20)  # Nro TRANSFERENCIA
+            worksheet.set_column(11, 11, 40)  # Nro TAREAS
+            worksheet.set_column(12, 12, 20)  # ESTADO
+            worksheet.set_column(13, 13, 20)  # COMPAÑIA
         elif self.type == 'delivered':
-            worksheet.set_column(6, 6, 20)  # BULTOS ENTREGADOS  
-            worksheet.set_column(7, 7, 20)  # UNIDADES ENTREGADAS
-            worksheet.set_column(8, 8, 20)  # RUBRO
-            worksheet.set_column(9, 9, 20)  # Nro TRANSFERENCIA
-            worksheet.set_column(10, 10, 40)  # Nro TAREAS
-            worksheet.set_column(11, 11, 20)  # ESTADO
-            worksheet.set_column(12, 12, 20)  # COMPAÑIA
+            worksheet.set_column(7, 7, 20)  # BULTOS ENTREGADOS  
+            worksheet.set_column(8, 8, 20)  # UNIDADES ENTREGADAS
+            worksheet.set_column(9, 9, 20)  # RUBRO
+            worksheet.set_column(10, 10, 20)  # Nro TRANSFERENCIA
+            worksheet.set_column(11, 11, 40)  # Nro TAREAS
+            worksheet.set_column(12, 12, 20)  # ESTADO
+            worksheet.set_column(13, 13, 20)  # COMPAÑIA
         else:
-            worksheet.set_column(6, 6, 20)  # BULTOS PENDIENTES A ENVIO
-            worksheet.set_column(7, 7, 20)  # UNIDADES PENDIENTES A ENVIO
-            worksheet.set_column(8, 8, 20)  # BULTOS ENTREGADOS  
-            worksheet.set_column(9, 9, 20)  # UNIDADES ENTREGADAS
-            worksheet.set_column(10, 10, 20)  # RUBRO
-            worksheet.set_column(11, 11, 20)  # Nro TRANSFERENCIA
-            worksheet.set_column(12, 12, 40)  # Nro TAREAS
-            worksheet.set_column(13, 13, 20)  # ESTADO
-            worksheet.set_column(14, 14, 20)  # COMPAÑIA
+            worksheet.set_column(7, 7, 20)  # BULTOS PENDIENTES A ENVIO
+            worksheet.set_column(8, 8, 20)  # UNIDADES PENDIENTES A ENVIO
+            worksheet.set_column(9, 9, 20)  # BULTOS ENTREGADOS  
+            worksheet.set_column(10, 10, 20)  # UNIDADES ENTREGADAS
+            worksheet.set_column(11, 11, 20)  # RUBRO
+            worksheet.set_column(12, 12, 20)  # Nro TRANSFERENCIA
+            worksheet.set_column(13, 13, 40)  # Nro TAREAS
+            worksheet.set_column(14, 14, 20)  # ESTADO
+            worksheet.set_column(15, 15, 20)  # COMPAÑIA
         
 
         # Alto de filas de título/encabezado
