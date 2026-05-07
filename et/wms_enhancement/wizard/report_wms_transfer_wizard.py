@@ -23,6 +23,7 @@ class ReportWmsTransferWizard(models.TransientModel):
         'wizard_id',
         'partner_id',
         string='Clientes',
+        domain=[('is_company', '=', True)],
         help='Seleccionar uno o varios clientes. Si se deja vacío, trae todos.'
     )
     parent_ids = fields.Many2many('res.partner', string='Cliente Relacionado', help='Filtrar por empresa padre y los que pertenecen a ella',
