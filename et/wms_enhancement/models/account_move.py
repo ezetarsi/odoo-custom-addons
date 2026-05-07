@@ -5,7 +5,7 @@ class AccountMoveInherit(models.Model):
     _inherit = 'account.move'
 
     transfer_id = fields.Many2one(string="Transferencia", comodel_name="wms.transfer")
-    task_id = fields.Many2one(string="Tarea", comodel_name="wms.task")
+    task_id = fields.Many2one(string="Tarea", comodel_name="wms.task", index=True)
     sale_ids = fields.Many2many(string="Pedidos de Venta", comodel_name="sale.order")
     is_merge = fields.Boolean(string="¿Es una factura de merge?", default=False)
 
@@ -22,3 +22,14 @@ class AccountMoveInherit(models.Model):
            'res_id': self.task_id.id,
            'target': 'current',
         }
+       
+    def unlink(self):
+        tasks = self.mapped('task_id')
+        res = super().unlink()
+        for task in tasks:
+            remaining_moves_count = self.env['account.move'].search_count([
+                ('task_id', '=', task.id),
+            ])
+            if not remaining_moves_count:
+                task.invoice_state = 'no'
+        return res
