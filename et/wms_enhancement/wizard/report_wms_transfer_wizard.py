@@ -328,11 +328,12 @@ class ReportWmsTransferWizard(models.TransientModel):
         output.seek(0)
 
         archivo_excel = base64.b64encode(output.read())
+        partner_names = "_".join(self.partner_ids.mapped('name')) if self.partner_ids else "todos"
         attachment = self.env['ir.attachment'].create({
-            'name': f'Pendientes {self.partner_id.name.lower() if self.partner_id else "todos"} - {fields.Date.today()}.xlsx',
+            'name': f'Pendientes {partner_names.lower()} - {fields.Date.today()}.xlsx',
             'type': 'binary',
             'datas': archivo_excel,
-            'store_fname': f'Pendientes {self.partner_id.name.lower() if self.partner_id else "todos"} - {fields.Date.today()}.xlsx',
+            'store_fname': f'Pendientes {partner_names.lower()} - {fields.Date.today()}.xlsx',
             'mimetype': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
         })
 
