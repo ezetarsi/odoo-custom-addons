@@ -135,7 +135,7 @@ class ReportWmsTransferWizard(models.TransientModel):
         # =========================
         # TITULO
         # =========================
-        cantidad_col = 12 if self.type in ('pending', 'delivered') else 14
+        cantidad_col = 13 if self.type in ('pending', 'delivered') else 15
         if self.partner_ids:
             nombres_clientes = self.partner_ids.mapped('name')
             if len(nombres_clientes) <= 3:
@@ -297,32 +297,33 @@ class ReportWmsTransferWizard(models.TransientModel):
                 worksheet.write(row, 3, transfer_line.product_id.default_code or '', fmt_text2)
                 worksheet.write(row, 4, transfer_line.product_id.name or '', fmt_text)
                 worksheet.write_number(row, 5, uxb, fmt_int)
+                worksheet.write_number(row, 6, transfer_line.qty_demand or 0.0, fmt_dec2)  # Cantidad total demandada en la línea de transferencia
                 if self.type == 'pending':
-                    worksheet.write_number(row, 6, bultos_pendientes, fmt_dec2)
-                    worksheet.write_number(row, 7, unidades_pendientes, fmt_int)
-                    worksheet.write(row, 8, categoria, fmt_text)
-                    worksheet.write(row, 9, wms_transfer.name, fmt_text)
-                    worksheet.write(row, 10, tareas_names, fmt_text)
-                    worksheet.write(row, 11, estado, fmt_text2)
-                    worksheet.write(row, 12, wms_transfer.company_id.name, fmt_text2)
+                    worksheet.write_number(row, 7, bultos_pendientes, fmt_dec2)
+                    worksheet.write_number(row, 8, unidades_pendientes, fmt_int)
+                    worksheet.write(row, 9, categoria, fmt_text)
+                    worksheet.write(row, 10, wms_transfer.name, fmt_text)
+                    worksheet.write(row, 11, tareas_names, fmt_text)
+                    worksheet.write(row, 12, estado, fmt_text2)
+                    worksheet.write(row, 13, wms_transfer.company_id.name, fmt_text2)
                 elif self.type == 'delivered':
-                    worksheet.write_number(row, 6, bultos_entregados, fmt_dec2)
-                    worksheet.write_number(row, 7, unidades_entregadas, fmt_int)
-                    worksheet.write(row, 8, categoria, fmt_text)
-                    worksheet.write(row, 9, wms_transfer.name, fmt_text)
-                    worksheet.write(row, 10, tareas_names, fmt_text)
-                    worksheet.write(row, 11, estado, fmt_text2)
-                    worksheet.write(row, 12, wms_transfer.company_id.name, fmt_text2)
+                    worksheet.write_number(row, 7, bultos_entregados, fmt_dec2)
+                    worksheet.write_number(row, 8, unidades_entregadas, fmt_int)
+                    worksheet.write(row, 9, categoria, fmt_text)
+                    worksheet.write(row, 10, wms_transfer.name, fmt_text)
+                    worksheet.write(row, 11, tareas_names, fmt_text)
+                    worksheet.write(row, 12, estado, fmt_text2)
+                    worksheet.write(row, 13, wms_transfer.company_id.name, fmt_text2)
                 else:
-                    worksheet.write_number(row, 6, bultos_pendientes, fmt_dec2)
-                    worksheet.write_number(row, 7, unidades_pendientes, fmt_int)
-                    worksheet.write_number(row, 8, bultos_entregados, fmt_dec2)
-                    worksheet.write_number(row, 9, unidades_entregadas, fmt_int)
-                    worksheet.write(row, 10, categoria, fmt_text)
-                    worksheet.write(row, 11, wms_transfer.name, fmt_text)
-                    worksheet.write(row, 12, tareas_names, fmt_text)
-                    worksheet.write(row, 13, estado, fmt_text2)
-                    worksheet.write(row, 14, wms_transfer.company_id.name, fmt_text2)
+                    worksheet.write_number(row, 7, bultos_pendientes, fmt_dec2)
+                    worksheet.write_number(row, 8, unidades_pendientes, fmt_int)
+                    worksheet.write_number(row, 9, bultos_entregados, fmt_dec2)
+                    worksheet.write_number(row, 10, unidades_entregadas, fmt_int)
+                    worksheet.write(row, 11, categoria, fmt_text)
+                    worksheet.write(row, 12, wms_transfer.name, fmt_text)
+                    worksheet.write(row, 13, tareas_names, fmt_text)
+                    worksheet.write(row, 14, estado, fmt_text2)
+                    worksheet.write(row, 15, wms_transfer.company_id.name, fmt_text2)
                 row += 1
         workbook.close()
         output.seek(0)
