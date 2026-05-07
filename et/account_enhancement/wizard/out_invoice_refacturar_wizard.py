@@ -44,16 +44,12 @@ class OutInvoiceRefacturarWizard(models.TransientModel):
             self.descuento_porcentaje = 0.0    
     
     def _delete_impuestos_percepcion_iibb(self, move):
-        target_desc = [
-            'Percepción IIBB CABA A',
-            'Percepción IIBB AGIP A',
-            'Percepción IIBB ARBA A',
-        ]
-
         Tax = self.env['account.tax'].with_company(move.company_id)
         target_taxes = Tax.search([
             ('company_id', '=', move.company_id.id),
-            ('description', 'in', target_desc),
+            '|',
+            ('tax_group_id.name', 'ilike', 'Perc IIBB AGIP'),
+            ('tax_group_id.name', 'ilike', 'Perc IIBB ARBA'),
         ])
         target_ids = set(target_taxes.ids)
 
