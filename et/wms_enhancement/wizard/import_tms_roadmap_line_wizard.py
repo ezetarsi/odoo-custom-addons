@@ -47,7 +47,7 @@ class ImportTmsRoadmapLineWizard(models.TransientModel):
         """
         Busca la fila de encabezados.
         Espera columnas parecidas a las de la pantalla:
-        Ruteo Asociado, Tipo, Cliente, Dirección, Zona, Bultos Demandados...
+        Ind. de Ruta, Tipo, Cliente, Dirección, Zona, Bultos Demandados...
         """
         for row in range(1, ws.max_row + 1):
             values = []
@@ -60,7 +60,7 @@ class ImportTmsRoadmapLineWizard(models.TransientModel):
             if not values:
                 continue
 
-            if "RUTEO ASOCIADO" in values and "CLIENTE" in values:
+            if "IND. DE RUTA" in values and "CLIENTE" in values:
                 return row
 
         return False
@@ -117,7 +117,7 @@ class ImportTmsRoadmapLineWizard(models.TransientModel):
             raise UserError(_(
                 "No se encontró la fila de encabezados.\n\n"
                 "El Excel debe tener al menos las columnas:\n"
-                "Ruteo Asociado, Cliente, Dirección, Tipo, Ind. Vuelta-Ruta, "
+                "Ind. de Ruta, Cliente, Dirección, Tipo, Ind. Vuelta-Ruta, "
                 "Bultos Demandados y Bultos Pickeados."
             ))
 
