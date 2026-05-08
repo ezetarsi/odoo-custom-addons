@@ -164,13 +164,13 @@ class ImportTmsRoadmapLineWizard(models.TransientModel):
             if not any([pedido, ind_ruta, cliente, direccion, bulk_defendant, bulk_picking]):
                 continue
                 
-            ind_vuelta = str(ind_vuelta).replace(".0", "").strip() if ind_vuelta else ""
-            if not ind_vuelta or ind_vuelta not in ["1", "2", "3", "4", "5", "6"]:
-                ind_vuelta = "1"
+            ind_ruta = str(ind_ruta).replace(".0", "").strip() if ind_ruta else ""
+            if not ind_ruta or ind_ruta not in ["1", "2", "3", "4", "5", "6"]:
+                ind_ruta = "1"
 
             vals = {
                 "direction": direccion,
-                "in_ruta": ind_vuelta,
+                "in_ruta": ind_ruta,
                 "bulk_defendant": bulk_defendant,
                 "bulk_picking": bulk_picking,
             }            
