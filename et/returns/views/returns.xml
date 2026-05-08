@@ -25,8 +25,6 @@
     <!-- =========================
          FORM VIEW
     ========================== -->
-
-
     <record id="view_return_move_form" model="ir.ui.view">
         <field name="name">return.move.form</field>
         <field name="model">return.move</field>
@@ -77,11 +75,12 @@
                     <group>
                         <group id="header_left_group">
                             <field name="partner_id" options="{'no_create_edit': True}" required="1"/>
-                            <!-- <field name="wms_code" readonly="1" attrs="{'invisible': [('state', '=', 'draft')]}"/> -->
+                            <field name="check_invoice" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                            <field name="invoice_ids" widget="many2many_tags" domain="[('state', '=', 'posted')]" 
+                                attrs="{'readonly': [('check_invoice', '=', False), ('state', '!=', 'draft')]}"/>
                         </group>
                         <group id="header_right_group">
                             <field name="date" required="1"/>
-                            <!-- <field name="sale_id" domain="[('partner_id', '=', partner_id)]"/> -->
                         </group>
                     </group>
 
@@ -115,8 +114,8 @@
                                         <field name="price_unit" readonly="1"/>
                                         <field name="discount" readonly="1"/>
                                         <field name="price_subtotal" string="Subtotal" readonly="1"/>
-                                        <field name="invoice_id" optional="hide" readonly="1"/>
-                                        <field name="invoice_line_id" optional="hide" readonly="1"/>
+                                        <field name="invoice_ids" widget="many2many_tags" readonly="1"/>    
+                                        <field name="invoice_line_ids" widget="many2many_tags" readonly="1"/>
                                     </tree>
                                 </field>
                             </page>
