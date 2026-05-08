@@ -221,6 +221,7 @@ class TmsRoadmapLine(models.Model):
     type_roadmap = fields.Selection(string="Tipo", selection=[
         ("delivery", "Entrega"),
         ("pickup", "Retiro"),
+        ("samples", "Muestras"),
     ], required=True, default="delivery", tracking=True)
     tms_stock_picking_id = fields.Many2one(
         "tms.stock.picking",
