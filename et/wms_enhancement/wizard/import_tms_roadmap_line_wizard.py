@@ -130,16 +130,16 @@ class ImportTmsRoadmapLineWizard(models.TransientModel):
         col_bultos_pickeados = columns.get("BULTOS PICKEADOS")
 
         required_cols = {
-            "pedido": col_tarea,
             "ind_ruta": col_ind_vuelta,
             "cliente": col_cliente,
             "direccion": col_direccion,
             "bultos_demandados": col_bultos_demandados,
+            "pedido": col_tarea,
             "bultos_pickeados": col_bultos_pickeados,
         }
 
         missing_cols = [
-            name for name, col in required_cols.items()
+            name for name, col in required_cols.items() #EJEMPLO
             if not col
         ]
 
