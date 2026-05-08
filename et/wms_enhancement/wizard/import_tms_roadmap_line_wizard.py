@@ -5,6 +5,8 @@ from odoo.exceptions import UserError
 import base64
 from io import BytesIO
 from openpyxl import load_workbook
+import logging
+_logger = logging.getLogger(__name__)
 
 
 class ImportTmsRoadmapLineWizard(models.TransientModel):
@@ -197,8 +199,11 @@ class ImportTmsRoadmapLineWizard(models.TransientModel):
 
         if not vals_to_create:
             raise UserError(_("No se encontraron líneas válidas para importar."))
+        
+        _logger.info("Importando %s líneas de Hoja de Ruta para la hoja de ruta %s (ID: %s)", len(vals_to_create), roadmap.name, roadmap.id)
 
         lines = RoadmapLine.create(vals_to_create)
+        _logger.info("Se importaron %s líneas de Hoja de Ruta desde Excel para la hoja de ruta %s (ID: %s)", len(lines), roadmap.name, roadmap.id)
         roadmap.message_post(body=_(
             "Se importaron <b>%s</b> líneas de Hoja de Ruta desde Excel."
         ) % len(lines))
