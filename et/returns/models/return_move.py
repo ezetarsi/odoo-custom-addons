@@ -400,9 +400,9 @@ class ReturnMove(models.Model):
 
 
     #@api.depends('credit_notes')
-    #def _compute_credit_count(self):
-    #    for record in self:
-    #        record.credit_count = len(record.credit_notes)
+    def _compute_credit_count(self):
+        for record in self:
+            record.credit_count = 1
 
 
     @api.onchange('partner_id')
