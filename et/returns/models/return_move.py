@@ -1,7 +1,7 @@
 from odoo import models, fields, api, _
 from odoo.http import request, content_disposition
 from odoo.exceptions import UserError, ValidationError
-from odoo.tools import defaultdict
+from collections import defaultdict
 from odoo.models import BaseModel
 from odoo.exceptions import UserError
 from odoo.tools.float_utils import float_compare, float_round
@@ -621,14 +621,15 @@ class ReturnMoveLine(models.Model):
 
     def update_prices(self):
         for record in self:
-            if record.product_id:
-                record.invoice_line_id = record.get_last_invoice_line()
+            if not record.product_id or not record.return_move.partner_id:
+                continue
 
-                if record.invoice_line_id:
-                    record.invoice_id = record.invoice_line_id.move_id.id
-                    record.price_unit = record.invoice_line_id.price_unit
-                    record.discount = record.invoice_line_id.discount                
-                    record.company_id = record.invoice_line_id.company_id.id
+            invoice_line = record.return_move._get_candidate_invoice_lines(record)[:1]
+
+            if invoice_line:
+                record.price_unit = invoice_line.price_unit
+                record.discount = invoice_line.discount
+                record.company_id = invoice_line.company_id.id
 
 
     def get_last_invoice_line(self):
