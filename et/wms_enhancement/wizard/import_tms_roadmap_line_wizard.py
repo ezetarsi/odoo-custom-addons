@@ -22,10 +22,6 @@ class ImportTmsRoadmapLineWizard(models.TransientModel):
         required=True,
     )
 
-    file_name = fields.Char(
-        string="Nombre archivo",
-    )
-
     def _clean_text(self, value):
         if value in (None, ""):
             return False

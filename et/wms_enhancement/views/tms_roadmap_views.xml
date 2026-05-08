@@ -41,6 +41,12 @@
                         string="Imprimir Hoja de Ruta"
                         class="oe_highlight"
                         icon="fa-print"/>
+
+                <button name="action_open_import_roadmap_line_wizard"
+                        type="object"
+                        string="Importar líneas de hoja de ruta"
+                        class="oe_highlight"
+                        icon="fa-upload"/>
             </xpath>
         </field>
     </record>

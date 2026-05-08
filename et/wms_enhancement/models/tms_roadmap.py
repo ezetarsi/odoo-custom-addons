@@ -69,6 +69,20 @@ class TmsRoadmap(models.Model):
                 'default_tms_roadmap_id': self.id,
             },
         }
+        
+    def action_open_import_roadmap_line_wizard(self):
+        self.ensure_one()
+        return {
+            'type': 'ir.actions.act_window',
+            'name': 'Importar líneas de hoja de ruta',
+            'res_model': 'import.tms.roadmap.line.wizard',
+            'view_mode': 'form',
+            'view_id': self.env.ref('wms_enhancement.view_import_tms_roadmap_line_wizard_form').id,
+            'target': 'new',
+            'context': {
+                'default_tms_roadmap_id': self.id,
+            },
+        }
 
 class TmsRoadmapLine(models.Model):
     _inherit = 'tms.roadmap.line'
