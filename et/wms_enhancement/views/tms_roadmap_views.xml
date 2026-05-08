@@ -44,7 +44,7 @@
 
                 <button name="action_open_import_roadmap_line_wizard"
                         type="object"
-                        string="Importar líneas de hoja de ruta"
+                        string="Importar líneas de HDR"
                         class="oe_highlight"
                         icon="fa-upload"/>
             </xpath>
