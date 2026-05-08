@@ -171,6 +171,7 @@ class ImportTmsRoadmapLineWizard(models.TransientModel):
                 ind_ruta = "1"
 
             vals = {
+                "roadmap_id": roadmap.id,
                 "direction": direccion,
                 "in_ruta": ind_ruta,
                 "bulk_defendant": bulk_defendant,
