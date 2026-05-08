@@ -399,10 +399,10 @@ class ReturnMove(models.Model):
                 record.price_total = 0
 
 
-    @api.depends('credit_notes')
-    def _compute_credit_count(self):
-        for record in self:
-            record.credit_count = len(record.credit_notes)
+    #@api.depends('credit_notes')
+    #def _compute_credit_count(self):
+    #    for record in self:
+    #        record.credit_count = len(record.credit_notes)
 
 
     @api.onchange('partner_id')
