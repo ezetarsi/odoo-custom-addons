@@ -1169,6 +1169,7 @@ class WMSTask(models.Model):
                     #poner qty_demand en 0 para que no quede pendiente en la transferencia
                     line.sale_line_id.action_release_stock() #desreserva el stock en caso de que la línea ya haya sido reservada
                     line.transfer_line_id.qty_demand = 0
+                    line.transfer_line_id.qty_pending = 0
                 else:
                     sale_line_id = line.sale_line_id
                     sale_line_id.write({'product_uom_qty': sale_line_id.product_uom_qty - line.quantity})
