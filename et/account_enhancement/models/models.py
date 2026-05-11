@@ -726,10 +726,18 @@ class AccountMoveInherit(models.Model):
             # como agarro los 2 registros en uno solo, me aseguro que ambos sean del mismo tipo y estado
             if move.move_type != 'out_invoice' or move.state != 'posted':
                 raise UserError(_("Solo se pueden revertir facturas de cliente (out_invoice) que estén publicadas (posted)."))
-            
-        
-            
         return 
+    
+    def _verificar_alicuota_nc(self, periodo_actual, periodo_factura):
+        for move in self:
+            _logger.warning(f"Verificando alícuotas para NC en período actual {periodo_actual} vs período factura {periodo_factura}")
+            if periodo_actual != periodo_factura:
+                for line in move.invoice_line_ids:
+                    for tax in line.tax_ids:
+                        _logger.warning(f"Revisando tax {tax.name} con amount_type {tax.amount_type} y amount {tax.amount}")
+                        if tax.amount_type == 'percent' and tax.amount != 0:
+                            raise ValidationError(_("No se pueden revertir facturas de cliente con alícuotas distintas a 0% en un período diferente al de la factura."))
+
 
 
 
@@ -957,16 +965,14 @@ class AccountMoveReversalInherit(models.TransientModel):
         for line in move.invoice_line_ids.filtered(lambda l: not l.display_type):
             kept = line.tax_ids.filtered(lambda t: t.id not in target_ids)
             line.write({'tax_ids': [(6, 0, kept.ids)]})
- 
         
-
 #SOLO DEBERIA ESTAR ACTIVO PARA EL SERVIDOR DE TEST PARA HACER PRUEBAS CON AFIP
-#class AccountJournalInherit(models.Model):
-#    _inherit = 'account.journal'
+class AccountJournalInherit(models.Model):
+   _inherit = 'account.journal'
 
-#    @api.depends("l10n_ar_afip_pos_system")
-#    def _compute_afip_ws(self):
-#        """Depending on AFIP POS System selected set the proper AFIP WS"""
-#        type_mapping = self._get_type_mapping()
-#        for rec in self:
-#            rec.afip_ws = False
+   @api.depends("l10n_ar_afip_pos_system")
+   def _compute_afip_ws(self):
+       """Depending on AFIP POS System selected set the proper AFIP WS"""
+       type_mapping = self._get_type_mapping()
+       for rec in self:
+           rec.afip_ws = False

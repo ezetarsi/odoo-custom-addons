@@ -52,7 +52,6 @@ class OutInvoiceRefacturarWizard(models.TransientModel):
             ('tax_group_id.name', 'ilike', 'Perc IIBB ARBA'),
         ])
         target_ids = set(target_taxes.ids)
-
         for line in move.invoice_line_ids.filtered(lambda l: not l.display_type):
             kept = line.tax_ids.filtered(lambda t: t.id not in target_ids)
             line.write({'tax_ids': [(6, 0, kept.ids)]})
@@ -247,17 +246,17 @@ class OutInvoiceRefacturarWizard(models.TransientModel):
                         #Validar lineas de NC quitar IIBB
                         invoice_date = move.invoice_date
                         # rango de fecha cambiar a periodo ejemplo solo se puede quitar las percepcion_iibb si no son del mismo mes
-                        periodo_actual = today.month #5
-                        periodo_factura = invoice_date.month #6
+                        periodo_actual = today.month #ejemplo periodo actual 6
+                        periodo_factura = invoice_date.month #ejemplo periodo factura 5
                         if invoice_date and periodo_actual != periodo_factura:
                             self._delete_impuestos_percepcion_iibb(draft_credit)
-                            draft_credit.with_context(check_move_validity=False)._recompute_dynamic_lines(recompute_all_taxes=True)
                             draft_credit.update_taxes()
                             draft_credit._compute_amount()
                             # agregar en el chat de la factura la modificación realizada y quien la hizo
                             draft_credit.message_post(body=_('Se modifico las percepciones IIBB los impuestos que quedaron son: %s') % (
                                 ', '.join(draft_credit.invoice_line_ids.mapped('tax_ids.name'))
                             ))
+                        draft_credit._verificar_alicuota_nc(periodo_actual, periodo_factura)
                     draft_credits.action_post() #CONFIRMAR DESPUÉS DE LA REFACTURACIÓN
                 credit_notes |= draft_credits
                 # 2) Nueva factura en la compañía destino
