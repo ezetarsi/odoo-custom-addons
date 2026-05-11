@@ -769,8 +769,6 @@ class AccountMoveLineInherit(models.Model):
         full_reconcile_id = {'full_reconcile_id'}
         if set(vals.keys()).issubset(full_reconcile_id):
             return super().write(vals)
-
-        _logger.warning(f"Intentando escribir en account.move.line con vals: {vals}")  
         for rec in self:
             if rec.period_cut_locked:
                 raise ValidationError(_("No se pueden modificar líneas para un movimiento con 'Período de Corte Bloqueado' activo."))

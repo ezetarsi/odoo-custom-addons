@@ -4,6 +4,8 @@ from odoo.exceptions import RedirectWarning, ValidationError
 import math
 from datetime import timedelta
 import unicodedata
+import logging
+_logger = logging.getLogger(__name__)
 
 EXPO_POS = {'FEERCEL', 'FEEWS', 'FEERCELP'}
 class OutInvoiceRefacturarWizard(models.TransientModel):
@@ -175,7 +177,7 @@ class OutInvoiceRefacturarWizard(models.TransientModel):
 
     def action_create_invoice_from_out_invoice(self):
         self.ensure_one()
-
+        _logger.info(f"Ejecutando acción de refacturación para facturas: {self.account_move_ids.mapped('name')} con acción {self.accion} y descuento {self.descuento_porcentaje if self.accion_descuento else 'sin cambio'}")
         new_invoices = self.env['account.move']
         credit_notes = self.env['account.move']
         
@@ -238,6 +240,7 @@ class OutInvoiceRefacturarWizard(models.TransientModel):
                 # 2) Publicar SOLO las NC en borrador (evita "ya está publicado")
                 draft_credits = credit_notes.filtered(lambda m: m.state == 'draft')
                 if draft_credits:
+                    _logger.info(f"Publicando NC en borrador: {draft_credits.mapped('name')}")
                     for draft_credit in draft_credits:
                          # Validar que el tipo de comprobante sea Nota de Crédito
                         if draft_credit.l10n_latam_document_type_id.internal_type != 'credit_note':
@@ -248,6 +251,7 @@ class OutInvoiceRefacturarWizard(models.TransientModel):
                         # rango de fecha cambiar a periodo ejemplo solo se puede quitar las percepcion_iibb si no son del mismo mes
                         periodo_actual = today.month #ejemplo periodo actual 6
                         periodo_factura = invoice_date.month #ejemplo periodo factura 5
+                        _logger.info(f"Comparando período actual {periodo_actual} con período factura {periodo_factura} para decidir si se eliminan percepciones IIBB en NC {draft_credit.name}")
                         if invoice_date and periodo_actual != periodo_factura:
                             self._delete_impuestos_percepcion_iibb(draft_credit)
                             draft_credit.update_taxes()
@@ -256,7 +260,9 @@ class OutInvoiceRefacturarWizard(models.TransientModel):
                             draft_credit.message_post(body=_('Se modifico las percepciones IIBB los impuestos que quedaron son: %s') % (
                                 ', '.join(draft_credit.invoice_line_ids.mapped('tax_ids.name'))
                             ))
+                        _logger.info(f"Verificando alícuotas para NC en período actual {periodo_actual} vs período factura {periodo_factura}")
                         draft_credit._verificar_alicuota_nc(periodo_actual, periodo_factura)
+                    _logger.info(f"Publicando NC en borrador: {draft_credits.mapped('name')}")
                     draft_credits.action_post() #CONFIRMAR DESPUÉS DE LA REFACTURACIÓN
                 credit_notes |= draft_credits
                 # 2) Nueva factura en la compañía destino
