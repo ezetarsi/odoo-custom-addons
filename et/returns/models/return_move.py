@@ -445,7 +445,6 @@ class ReturnMoveLine(models.Model):
         for record in res:
             record.update_prices()
             record._compute_subtotal()
-            record._onchange_product_uxb()
             record._compute_bultos()
         return res
 
@@ -493,6 +492,7 @@ class ReturnMoveLine(models.Model):
     #------------------------------------------------
     def update_prices(self):
         for record in self:
+            _logger.warning("Actualizando precios para línea de devolución %s", record.id)
             # Campos informativos nuevos
             record.price_unit = 0.0
             record.discount = 0.0
@@ -509,7 +509,8 @@ class ReturnMoveLine(models.Model):
 
             if not record.product_id or not record.return_move or not record.return_move.partner_id:
                 continue
-
+            
+            _logger.warning("Calculando precios para producto %s y cliente %s", record.product_id.display_name, record.return_move.partner_id.display_name)
             qty_needed = record.quantity_total
 
             if qty_needed <= 0:
@@ -544,7 +545,8 @@ class ReturnMoveLine(models.Model):
                 record.price_unit = total_amount / total_qty
                 record.discount = 0.0
                 record.company_ids = [(6, 0, list(company_ids))]
-
+                _logger.warning("Precios actualizados: price_unit=%s, discount=%s, company_ids=%s", record.price_unit, record.discount, company_ids)
+            _logger.warning("Precios finales para línea de devolución %s: price_unit=%s, discount=%s, company_ids=%s", record.id, record.price_unit, record.discount, record.company_ids)
     def get_product_uxb(self, product_id):
         if product_id.packaging_ids:
             return product_id.packaging_ids[0].qty

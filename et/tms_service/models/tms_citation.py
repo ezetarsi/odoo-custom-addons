@@ -49,6 +49,11 @@ class TmsCitation(models.Model):
         index=True,
         tracking=True,
     )
+    
+    #horas extra
+    #cantidad de peajes
+    #importe de peajes
+    
     # amount_stock_valued = fields.Float(string="Valoración de Stock Facturado", compute="_compute_amount_stock_valued", tracking=True)
     # def _compute_amount_stock_valued(self):
     #     for rec in self:
