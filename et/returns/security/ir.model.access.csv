@@ -1,4 +1,4 @@
 id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
-access_returns_return_move,returns.return_move,model_returns_return_move,base.group_user,1,1,1,1
-access_returns_return_move_line,returns.return_move_line,model_returns_return_move_line,base.group_user,1,1,1,1
-access_returns_account_move_line_return_source,returns.account_move_line_return_source,model_returns_account_move_line_return_source,base.group_user,1,1,1,1
+access_return_move,return.move,model_return_move,base.group_user,1,1,1,1
+access_return_move_line,return.move.line,model_return_move_line,base.group_user,1,1,1,1
+access_account_move_line_return_source,account.move.line.return.source,model_account_move_line_return_source,base.group_user,1,1,1,1
