@@ -289,7 +289,10 @@ class ReturnMove(models.Model):
             'reversed_entry_id': invoice.id,
             'return_move': self.id,
         }
-
+        _logger.warning("Valores para crear nota de crédito: %s", cn_vals)
+        _logger.warning("Contexto para crear nota de crédito: %s", clean_ctx)
+        _logger.warning("Allocations para crear nota de crédito: %s", allocations)
+        _logger.warning("Document type para crear nota de crédito: %s", document_type)
         if document_type:
             cn_vals['l10n_latam_document_type_id'] = document_type.id
 
@@ -445,6 +448,8 @@ class ReturnMoveLine(models.Model):
         for record in res:
             record.update_prices()
             record._compute_subtotal()
+            #uxb
+            record.uxb = record.get_product_uxb(record.product_id)
             record._compute_bultos()
         return res
 
