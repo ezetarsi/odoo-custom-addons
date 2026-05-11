@@ -177,12 +177,13 @@ class OutInvoiceRefacturarWizard(models.TransientModel):
 
     def action_create_invoice_from_out_invoice(self):
         self.ensure_one()
-        _logger.info(f"Ejecutando acción de refacturación para facturas: {self.account_move_ids.mapped('name')} con acción {self.accion} y descuento {self.descuento_porcentaje if self.accion_descuento else 'sin cambio'}")
+        _logger.warning(f"Ejecutando acción de refacturación para facturas: {self.account_move_ids.mapped('name')} con acción {self.accion} y descuento {self.descuento_porcentaje if self.accion_descuento else 'sin cambio'}")
         new_invoices = self.env['account.move']
         credit_notes = self.env['account.move']
         
         today = fields.Date.context_today(self)
         for move in self.account_move_ids:
+            _logger.warning(f"Procesando factura {move.name} de la compañía {move.company_id.name}")
             if move.move_type != 'out_invoice':
                 raise ValidationError(_("La factura %s no es de cliente.") % move.name)
             if move.state != 'posted':
@@ -193,7 +194,7 @@ class OutInvoiceRefacturarWizard(models.TransientModel):
             
             # Valores para nueva factura       
             vals = self._new_invoice_vals(move_src=move, company=self.company_id, pricelist=self.pricelist_id)
-            
+            _logger.warning(f"Valores para nueva factura basados en {move.name}: {vals}")
             # Acción según selección   
             if self.accion == 'solo_refacturar':
                 # 2) Nueva factura en la compañía destino
@@ -204,6 +205,7 @@ class OutInvoiceRefacturarWizard(models.TransientModel):
                 new._check_balanced()
                 new_invoices |= new
             elif self.accion == 'anular_refacturar':
+                _logger.warning(f"Anulando y refacturando factura {move.name}")
                 existing_refunds = move.reversal_move_id.filtered(lambda m: m.move_type == 'out_refund' and m.state in ('draft', 'posted'))
                 if existing_refunds:
                     raise ValidationError(_(
@@ -239,8 +241,9 @@ class OutInvoiceRefacturarWizard(models.TransientModel):
                 credit_notes = move._reverse_moves(default_values_list=reversal_vals, cancel=True)
                 # 2) Publicar SOLO las NC en borrador (evita "ya está publicado")
                 draft_credits = credit_notes.filtered(lambda m: m.state == 'draft')
+                _logger.warning(f"NC en borrador para factura {move.name}: {draft_credits.mapped('name')}")
                 if draft_credits:
-                    _logger.info(f"Publicando NC en borrador: {draft_credits.mapped('name')}")
+                    _logger.warning(f"Publicando NC en borrador: {draft_credits.mapped('name')}")
                     for draft_credit in draft_credits:
                          # Validar que el tipo de comprobante sea Nota de Crédito
                         if draft_credit.l10n_latam_document_type_id.internal_type != 'credit_note':
@@ -251,7 +254,7 @@ class OutInvoiceRefacturarWizard(models.TransientModel):
                         # rango de fecha cambiar a periodo ejemplo solo se puede quitar las percepcion_iibb si no son del mismo mes
                         periodo_actual = today.month #ejemplo periodo actual 6
                         periodo_factura = invoice_date.month #ejemplo periodo factura 5
-                        _logger.info(f"Comparando período actual {periodo_actual} con período factura {periodo_factura} para decidir si se eliminan percepciones IIBB en NC {draft_credit.name}")
+                        _logger.warning(f"Verificando alícuotas para NC en período actual {periodo_actual} vs período factura {periodo_factura}")
                         if invoice_date and periodo_actual != periodo_factura:
                             self._delete_impuestos_percepcion_iibb(draft_credit)
                             draft_credit.update_taxes()
@@ -260,13 +263,16 @@ class OutInvoiceRefacturarWizard(models.TransientModel):
                             draft_credit.message_post(body=_('Se modifico las percepciones IIBB los impuestos que quedaron son: %s') % (
                                 ', '.join(draft_credit.invoice_line_ids.mapped('tax_ids.name'))
                             ))
-                        _logger.info(f"Verificando alícuotas para NC en período actual {periodo_actual} vs período factura {periodo_factura}")
+                        _logger.warning(f"Verificando alícuotas para NC en período actual {periodo_actual} vs período factura {periodo_factura}")
                         draft_credit._verificar_alicuota_nc(periodo_actual, periodo_factura)
-                    _logger.info(f"Publicando NC en borrador: {draft_credits.mapped('name')}")
+                    _logger.warning(f"Publicando NC en borrador: {draft_credits.mapped('name')}")
                     draft_credits.action_post() #CONFIRMAR DESPUÉS DE LA REFACTURACIÓN
+                    _logger.warning(f"NC publicadas: {draft_credits.mapped('name')}")
+                _logger.warning(f"NC publicadas para factura {move.name}: {draft_credits.mapped('name')}")
                 credit_notes |= draft_credits
                 # 2) Nueva factura en la compañía destino
                 new = self.env['account.move'].with_company(self.company_id).with_context(check_move_validity=False).create(vals)
+                _logger.warning(f"Creada nueva factura en compañía destino basada en {move.name}: {new.name}")
                 # Recomputar SIEMPRE: impuestos + cuenta a cobrar/pagar + términos de pago
                 new.with_context(check_move_validity=False)._recompute_dynamic_lines(recompute_all_taxes=True)
                 # Validación final (acá sí querés que explote si queda mal)
