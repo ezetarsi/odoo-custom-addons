@@ -359,8 +359,7 @@ class ReturnMove(models.Model):
                 'price_unit': price_unit_ponderado,
                 'discount': 0.0,
                 'account_id': vals['account_id'],
-                'tax_ids': [(6, 0, list(vals['tax_ids']))],
-                'return_source_invoice_line_id': False,
+                'tax_ids': [(6, 0, list(vals['tax_ids']))]
             }))
 
         if not lines_cmds:
