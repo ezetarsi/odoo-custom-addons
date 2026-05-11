@@ -256,7 +256,7 @@ class ReturnMove(models.Model):
 
         return document_type
         
-    def _create_cn_without_x2many(self, company, journal, invoice, document_type, allocations):
+    def _create_cn_without_x2many(self, company, journal, source_invoices, document_type, allocations):
         AccountMove = self.env['account.move']
 
         clean_ctx = dict(self.env.context)
@@ -272,27 +272,26 @@ class ReturnMove(models.Model):
             'tracking_disable': True,
         })
 
+        base_invoice = source_invoices[0]
+        invoice_names = ", ".join(source_invoices.mapped('name'))
+
         cn_vals = {
             'move_type': 'out_refund',
-            'company_id': invoice.company_id.id,
+            'company_id': company.id,
             'journal_id': journal.id,
-            'partner_id': invoice.partner_id.id,
-            'partner_shipping_id': invoice.partner_shipping_id.id or invoice.partner_id.id,
-            'currency_id': invoice.currency_id.id,
+            'partner_id': base_invoice.partner_id.id,
+            'partner_shipping_id': base_invoice.partner_shipping_id.id or base_invoice.partner_id.id,
+            'currency_id': base_invoice.currency_id.id,
             'invoice_date': fields.Date.context_today(self),
             'invoice_date_due': fields.Date.context_today(self),
-            'invoice_payment_term_id': invoice.invoice_payment_term_id.id or False,
-            'fiscal_position_id': invoice.fiscal_position_id.id or False,
-            'invoice_origin': invoice.invoice_origin or invoice.name,
-            'payment_reference': invoice.payment_reference or invoice.name,
-            'ref': f"Devolución {self.name} - Factura {invoice.name}",
-            'reversed_entry_id': invoice.id,
+            'invoice_payment_term_id': base_invoice.invoice_payment_term_id.id or False,
+            'fiscal_position_id': base_invoice.fiscal_position_id.id or False,
+            'invoice_origin': invoice_names,
+            'payment_reference': base_invoice.payment_reference or base_invoice.name,
+            'ref': f"Devolución {self.name} - Facturas {invoice_names}",
             'return_move': self.id,
         }
-        _logger.warning("Valores para crear nota de crédito: %s", cn_vals)
-        _logger.warning("Contexto para crear nota de crédito: %s", clean_ctx)
-        _logger.warning("Allocations para crear nota de crédito: %s", allocations)
-        _logger.warning("Document type para crear nota de crédito: %s", document_type)
+
         if document_type:
             cn_vals['l10n_latam_document_type_id'] = document_type.id
 
@@ -302,6 +301,7 @@ class ReturnMove(models.Model):
         for allocation in allocations:
             inv_line = allocation['invoice_line']
             qty = allocation['qty']
+            origin_invoice = inv_line.move_id
 
             if qty <= 0:
                 continue
@@ -310,7 +310,7 @@ class ReturnMove(models.Model):
                 'product_id': inv_line.product_id.id or False,
                 'name': "%s - Dev. factura %s" % (
                     inv_line.name or inv_line.product_id.display_name,
-                    invoice.name,
+                    origin_invoice.name,
                 ),
                 'quantity': qty,
                 'product_uom_id': inv_line.product_uom_id.id or inv_line.product_id.uom_id.id,
@@ -319,20 +319,18 @@ class ReturnMove(models.Model):
                 'account_id': inv_line.account_id.id,
                 'tax_ids': [(6, 0, inv_line.tax_ids.ids or [])],
 
-                # Este es el vínculo clave
+                # Trazabilidad línea factura origen
                 'return_source_invoice_line_id': inv_line.id,
             }))
 
         if not lines_cmds:
             raise UserError(_(
-                "No se generaron líneas para la nota de crédito de la factura %s."
-            ) % invoice.display_name)
+                "No se generaron líneas para la nota de crédito de la compañía %s."
+            ) % company.display_name)
 
         cn.write({'invoice_line_ids': lines_cmds})
-
         cn._recompute_dynamic_lines(recompute_all_taxes=True)
         cn._compute_amount()
-
         return cn
 
     def action_confirm(self):
@@ -355,7 +353,10 @@ class ReturnMove(models.Model):
             reserved_qty_by_invoice_line = defaultdict(float)
 
             for line in rm.move_lines:
-                allocations = rm._allocate_return_line(line, reserved_qty_by_invoice_line=reserved_qty_by_invoice_line)
+                allocations = rm._allocate_return_line(
+                    line,
+                    reserved_qty_by_invoice_line=reserved_qty_by_invoice_line,
+                )
 
                 for allocation in allocations:
                     invoice_line = allocation['invoice_line']
@@ -366,7 +367,11 @@ class ReturnMove(models.Model):
                             "Factura inválida. Debe ser una factura de cliente posteada: %s"
                         ) % invoice.display_name)
 
-                    key = (invoice.company_id.id, invoice.id)
+                    # ANTES:
+                    # key = (invoice.company_id.id, invoice.id)
+
+                    # AHORA: 1 NC por compañía
+                    key = invoice.company_id.id
                     groups[key].append(allocation)
 
             if not groups:
@@ -375,17 +380,40 @@ class ReturnMove(models.Model):
             created_moves = AccountMove.browse()
             created_moves_ids = []
 
-            for (company_id, invoice_id), allocations in groups.items():
-                invoice = AccountMove.browse(invoice_id)
-                company = invoice.company_id
+            for company_id, allocations in groups.items():
+                company = self.env['res.company'].browse(company_id)
+
+                source_invoices = AccountMove.browse(
+                    list(set(a['invoice_line'].move_id.id for a in allocations))
+                )
+
+                if not source_invoices:
+                    raise UserError(_("No se encontraron facturas origen para la compañía %s.") % company.display_name)
+
+                # Validaciones mínimas para no mezclar cosas incompatibles
+                if len(source_invoices.mapped('partner_id')) > 1:
+                    raise UserError(_("No se pueden mezclar clientes distintos en una misma nota de crédito."))
+
+                if len(source_invoices.mapped('currency_id')) > 1:
+                    raise UserError(_("No se pueden mezclar monedas distintas en una misma nota de crédito."))
+
+                invoice_doc_codes = set(source_invoices.mapped('l10n_latam_document_type_id.code'))
+
+                if len(invoice_doc_codes) > 1:
+                    raise UserError(_(
+                        "No se pueden mezclar facturas con distinto tipo de documento en una sola nota de crédito.\n\n"
+                        "Tipos encontrados: %s"
+                    ) % ", ".join(invoice_doc_codes))
+
+                base_invoice = source_invoices[0]
 
                 journal = rm._get_credit_note_journal(company)
-                document_type = rm._get_credit_note_document_type(invoice)
+                document_type = rm._get_credit_note_document_type(base_invoice)
 
                 cn = rm._create_cn_without_x2many(
                     company=company,
                     journal=journal,
-                    invoice=invoice,
+                    source_invoices=source_invoices,
                     document_type=document_type,
                     allocations=allocations,
                 )
@@ -395,6 +423,7 @@ class ReturnMove(models.Model):
 
             rm.credit_notes = [(6, 0, created_moves_ids)]
             rm.state = 'done'
+
             return rm._action_open_credit_notes(created_moves)
 
     def _action_open_credit_notes(self, credit_notes):
@@ -559,25 +588,6 @@ class ReturnMoveLine(models.Model):
                 record.invoice_ids = [(6, 0, list(invoice_ids))]
                 record.invoice_line_ids = [(6, 0, list(invoice_line_ids))]
                 record.company_ids = [(6, 0, list(company_ids))]
-
-                # Si salió todo de una sola empresa, llenamos también el campo viejo company_id.
-                # Si salió de varias empresas, lo dejamos vacío.
-                if len(company_ids) == 1:
-                    record.company_id = list(company_ids)[0]
-                else:
-                    record.company_id = False
-
-                # Si salió todo de una sola factura/línea, también podés llenar los campos viejos.
-                # Si salió de varias, quedan vacíos.
-                if len(invoice_ids) == 1:
-                    record.invoice_id = list(invoice_ids)[0]
-                else:
-                    record.invoice_id = False
-
-                if len(invoice_line_ids) == 1:
-                    record.invoice_line_id = list(invoice_line_ids)[0]
-                else:
-                    record.invoice_line_id = False
 
             _logger.warning(
                 "Precios finales línea %s: price_unit=%s, invoices=%s, invoice_lines=%s, companies=%s",
