@@ -47,7 +47,7 @@ class ReturnMove(models.Model):
     credit_count = fields.Integer(string="Notas de Crédito", compute="_compute_credit_count")
     
     #TITO AGREGADO+
-    invoice_ids = fields.Many2many(
+    invoice_partner_ids = fields.Many2many(
         'account.move',
         string="Facturas informadas por el cliente",
         domain="[('partner_id', '=', partner_id), ('move_type', '=', 'out_invoice'), ('state', '=', 'posted')]",
@@ -67,8 +67,8 @@ class ReturnMove(models.Model):
             else:
                 record.price_total = 0
 
-    @api.onchange('invoice_ids')
-    def _onchange_invoice_ids(self):
+    @api.onchange('invoice_partner_ids')
+    def _onchange_invoice_partner_ids(self):
         for record in self:
             if record.move_lines:
                 record.move_lines.update_prices()
@@ -83,7 +83,7 @@ class ReturnMove(models.Model):
     @api.onchange('partner_id')
     def _onchange_partner_id(self):
         for record in self:
-            record.invoice_ids = [(5, 0, 0)] # Limpiar facturas seleccionadas
+            record.invoice_partner_ids = [(5, 0, 0)] # Limpiar facturas seleccionadas
             if record.move_lines:
                 record.move_lines.update_prices()
                 record.move_lines._compute_subtotal()
@@ -106,7 +106,7 @@ class ReturnMove(models.Model):
         Busca líneas de factura disponibles para devolver.
 
         Prioridad:
-        1) Facturas seleccionadas arriba en invoice_ids.
+        1) Facturas seleccionadas arriba en invoice_partner_ids.
         2) Otras facturas antiguas del mismo cliente/producto con saldo disponible.
         """
         self.ensure_one()
@@ -128,7 +128,7 @@ class ReturnMove(models.Model):
             ('quantity', '>', 0),
         ]
 
-        selected_invoice_ids = self.invoice_ids.ids
+        selected_invoice_ids = self.invoice_partner_ids.ids
         candidate_lines = account_move_line
         # 1) Primero las facturas que informó el cliente
         if selected_invoice_ids:
@@ -493,24 +493,24 @@ class ReturnMoveLine(models.Model):
     def update_prices(self):
         for record in self:
             _logger.warning("Actualizando precios para línea de devolución %s", record.id)
-            # Campos informativos nuevos
+
+            # Campos informativos
             record.price_unit = 0.0
             record.discount = 0.0
 
-            # Campos viejos / legacy: se dejan vacíos porque ya no representan una sola factura
+            # Campos legacy / antiguos: se limpian porque una línea puede salir de varias facturas
             record.company_id = False
             record.invoice_id = False
             record.invoice_line_id = False
+
+            # Campos nuevos de trazabilidad previa
             record.invoice_ids = [(5, 0, 0)]
             record.invoice_line_ids = [(5, 0, 0)]
-
-            # Campo nuevo para mostrar empresas asociadas reales
             record.company_ids = [(5, 0, 0)]
 
             if not record.product_id or not record.return_move or not record.return_move.partner_id:
                 continue
-            
-            _logger.warning("Calculando precios para producto %s y cliente %s", record.product_id.display_name, record.return_move.partner_id.display_name)
+
             qty_needed = record.quantity_total
 
             if qty_needed <= 0:
@@ -520,6 +520,9 @@ class ReturnMoveLine(models.Model):
 
             total_qty = 0.0
             total_amount = 0.0
+
+            invoice_ids = set()
+            invoice_line_ids = set()
             company_ids = set()
 
             for inv_line in candidates:
@@ -534,6 +537,10 @@ class ReturnMoveLine(models.Model):
 
                 total_amount += qty_to_take * net_price
                 total_qty += qty_to_take
+
+                # Acá guardamos de dónde saldría esta devolución
+                invoice_ids.add(inv_line.move_id.id)
+                invoice_line_ids.add(inv_line.id)
                 company_ids.add(inv_line.company_id.id)
 
                 qty_needed -= qty_to_take
@@ -544,9 +551,39 @@ class ReturnMoveLine(models.Model):
             if total_qty:
                 record.price_unit = total_amount / total_qty
                 record.discount = 0.0
+
+                record.invoice_ids = [(6, 0, list(invoice_ids))]
+                record.invoice_line_ids = [(6, 0, list(invoice_line_ids))]
                 record.company_ids = [(6, 0, list(company_ids))]
-                _logger.warning("Precios actualizados: price_unit=%s, discount=%s, company_ids=%s", record.price_unit, record.discount, company_ids)
-            _logger.warning("Precios finales para línea de devolución %s: price_unit=%s, discount=%s, company_ids=%s", record.id, record.price_unit, record.discount, record.company_ids)
+
+                # Si salió todo de una sola empresa, llenamos también el campo viejo company_id.
+                # Si salió de varias empresas, lo dejamos vacío.
+                if len(company_ids) == 1:
+                    record.company_id = list(company_ids)[0]
+                else:
+                    record.company_id = False
+
+                # Si salió todo de una sola factura/línea, también podés llenar los campos viejos.
+                # Si salió de varias, quedan vacíos.
+                if len(invoice_ids) == 1:
+                    record.invoice_id = list(invoice_ids)[0]
+                else:
+                    record.invoice_id = False
+
+                if len(invoice_line_ids) == 1:
+                    record.invoice_line_id = list(invoice_line_ids)[0]
+                else:
+                    record.invoice_line_id = False
+
+            _logger.warning(
+                "Precios finales línea %s: price_unit=%s, invoices=%s, invoice_lines=%s, companies=%s",
+                record.id,
+                record.price_unit,
+                list(invoice_ids),
+                list(invoice_line_ids),
+                list(company_ids),
+            )
+        
     def get_product_uxb(self, product_id):
         if product_id.packaging_ids:
             return product_id.packaging_ids[0].qty
