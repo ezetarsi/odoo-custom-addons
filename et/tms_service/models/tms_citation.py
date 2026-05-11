@@ -49,10 +49,9 @@ class TmsCitation(models.Model):
         index=True,
         tracking=True,
     )
-    
-    #horas extra
-    #cantidad de peajes
-    #importe de peajes
+    extra_hours = fields.Float(string="Horas Extra", tracking=True)
+    tolls_quantity = fields.Integer(string="Cantidad de Peajes", tracking=True)
+    tolls_amount = fields.Float(string="Importe de Peajes", tracking=True)
     
     # amount_stock_valued = fields.Float(string="Valoración de Stock Facturado", compute="_compute_amount_stock_valued", tracking=True)
     # def _compute_amount_stock_valued(self):

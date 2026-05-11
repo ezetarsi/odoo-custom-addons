@@ -127,7 +127,6 @@
                         <group>
                             <field name="date" widget="date"/>
                             <field name="mes" readonly="1"/>
-
                             <!-- HORAS -->
                             <field name="hour_citation"
                                 widget="float_time"
@@ -149,7 +148,9 @@
                             <field name="total_bulk_verified" readonly="1"/>
                             <field name="percentage_verified" widget="progressbar" options="{'max_value': 100}" readonly="1"/>
                             <field name="amount_service"/>
-
+                            <field name="extra_hours"/>
+                            <field name="tolls_quantity"/>
+                            <field name="tolls_amount"/>
                         </group>
                     </group>
 
@@ -210,7 +211,6 @@
                             </field>
 
                         </page>
-
                         <page string="Observaciones" name="observations_page">
 
                             <!-- NORMAL -->

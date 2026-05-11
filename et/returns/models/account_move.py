@@ -90,8 +90,20 @@ class AccountMoveInherit(models.Model):
 
             for source_line in source_lines:
                 source_line.qty_devolucion += qty_by_source_line_id[source_line.id]
-
         return res
+
+    def action_open_return_move(self):
+        self.ensure_one()
+        return {
+            "type": "ir.actions.act_window",
+            "name": "Devolución",
+            "res_model": "return.move",
+            "view_mode": "form",
+            "res_id": self.return_move.id,
+            "target": "current",
+        }
+        
+        
 
 class AccountMoveLineInherit(models.Model):
     _inherit = "account.move.line"

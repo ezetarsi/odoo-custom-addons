@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="views_returns_account_move_form" model="ir.ui.view">
+        <field name="name">views.returns.account.move.form</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_move_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/div[@name='button_box']" position="inside">
+                <field name="return_move" invisible="1"/>
+                <button type="object"
+                        name="action_open_return_move"
+                        class="oe_stat_button"
+                        icon="fa-undo"
+                        attrs="{'invisible': [('return_move', '=', False)]}">
+                    <div class="o_stat_info">
+                        <span class="o_stat_text">Devolución</span>
+                    </div>
+                </button>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>

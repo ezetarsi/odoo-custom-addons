@@ -9,6 +9,7 @@
         #Security
         'security/ir.model.access.csv',
         'views/returns.xml',
+        'views/account_move_views.xml',
     ],
     'installable': True,
     'application': False,
