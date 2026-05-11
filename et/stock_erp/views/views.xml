@@ -72,7 +72,6 @@
                         <field name="move_lines_reserved" mode="tree" readonly="1">
                             <tree string="Return Items" decoration-danger="not is_compromised" default_order="is_compromised desc, id asc">
                                 <field name="id" invisible="1"/>
-                                <field name="origin" string="Pedido" optional="show"/>
                                 <field name="partner_id" string="Cliente" optional="show"/>
                                 <field name="quantity" string="Cantidad Comprometida" sum="Total" optional="show"/>
                                 <field name="quantity_delivered" string="Cantidad Entregada" sum="Total" optional="show"/>
