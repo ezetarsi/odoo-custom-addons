@@ -75,9 +75,8 @@
                     <group>
                         <group id="header_left_group">
                             <field name="partner_id" options="{'no_create_edit': True}" required="1"/>
-                            <field name="check_invoice" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                             <field name="invoice_ids" widget="many2many_tags" domain="[('state', '=', 'posted')]" 
-                                attrs="{'readonly': [('check_invoice', '=', False), ('state', '!=', 'draft')]}"/>
+                                attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                         </group>
                         <group id="header_right_group">
                             <field name="date" required="1"/>
