@@ -257,7 +257,7 @@ class ReturnMove(models.Model):
         return document_type
         
     def _create_cn_without_x2many(self, company, journal, source_invoices, document_type, allocations, tax_bucket):
-        AccountMove = self.env['account.move']
+        accountMove = self.env['account.move']
 
         clean_ctx = dict(self.env.context)
         for k in list(clean_ctx.keys()):
@@ -297,7 +297,7 @@ class ReturnMove(models.Model):
         if document_type:
             cn_vals['l10n_latam_document_type_id'] = document_type.id
 
-        cn = AccountMove.with_company(company).with_context(clean_ctx).create(cn_vals)
+        cn = accountMove.with_company(company).with_context(clean_ctx).create(cn_vals)
 
         lines_by_key = {}
 
@@ -332,22 +332,36 @@ class ReturnMove(models.Model):
                     'tax_ids': tax_ids,
                     'source_invoice_names': set(),
                     'source_invoice_line_ids': set(),
+                    'sources': []
                 }
 
             lines_by_key[key]['quantity'] += qty
             lines_by_key[key]['amount'] += net_amount
             lines_by_key[key]['source_invoice_names'].add(inv_line.move_id.name)
             lines_by_key[key]['source_invoice_line_ids'].add(inv_line.id)
+            lines_by_key[key]['sources'].append({
+                'source_invoice_line_id': inv_line.id,
+                'quantity': qty,
+            })
         
         lines_cmds = []
-        for vals in lines_by_key.values():
 
+        for vals in lines_by_key.values():
             qty_total = vals['quantity']
+
             if qty_total <= 0:
                 continue
 
             price_unit_ponderado = vals['amount'] / qty_total
             invoice_names = ", ".join(sorted(vals['source_invoice_names']))
+
+            source_cmds = []
+            for source in vals['sources']:
+                source_cmds.append((0, 0, {
+                    'source_invoice_line_id': source['source_invoice_line_id'],
+                    'quantity': source['quantity'],
+                }))
+
             lines_cmds.append((0, 0, {
                 'product_id': vals['product_id'],
                 'name': "%s - Dev. facturas %s" % (
@@ -359,7 +373,9 @@ class ReturnMove(models.Model):
                 'price_unit': price_unit_ponderado,
                 'discount': 0.0,
                 'account_id': vals['account_id'],
-                'tax_ids': [(6, 0, list(vals['tax_ids']))]
+                'tax_ids': [(6, 0, list(vals['tax_ids']))],
+                # Trazabilidad real de facturas/líneas origen
+                'return_source_ids': source_cmds,
             }))
 
         if not lines_cmds:
@@ -448,7 +464,7 @@ class ReturnMove(models.Model):
             record.state = 'draft'
 
     def action_create_credit_notes(self):
-        AccountMove = self.env['account.move']
+        accountMove = self.env['account.move']
 
         for rm in self:
             if not rm.move_lines:
@@ -482,13 +498,13 @@ class ReturnMove(models.Model):
             if not groups:
                 raise UserError(_("No se encontraron facturas disponibles para generar la nota de crédito."))
 
-            created_moves = AccountMove.browse()
+            created_moves = accountMove.browse()
             created_moves_ids = []
 
             for (company_id, tax_bucket), allocations in groups.items():
                 company = self.env['res.company'].browse(company_id)
 
-                source_invoices = AccountMove.browse(list(set(a['invoice_line'].move_id.id for a in allocations)))
+                source_invoices = accountMove.browse(list(set(a['invoice_line'].move_id.id for a in allocations)))
                 if not source_invoices:
                     raise UserError(_("No se encontraron facturas origen para la compañía %s.") % company.display_name)
 
