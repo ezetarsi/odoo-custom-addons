@@ -16,9 +16,7 @@ class StockMovesERP(models.Model):
     
     name = fields.Char()
     stock_erp = fields.Many2one('stock.erp')
-    origin = fields.Char(string="Pedido", compute="_compute_origin")
     sale_id = fields.Many2one('sale.order')
-    preselection_id = fields.Many2one('wms.preselection')
     sale_line_id = fields.Many2one('sale.order.line', ondelete='set null')
     partner_id = fields.Many2one('res.partner')
     # task_id = fields.One2many('wms.task', inverse_name='stock_move_erp', string="Tarea")
@@ -81,15 +79,7 @@ class StockMovesERP(models.Model):
             else:
                 record.bultos = 0
 
-    @api.depends('sale_id', 'preselection_id')
-    def _compute_origin(self):
-        for record in self:
-            if record.sale_id:
-                record.origin = record.sale_id.name
-            elif record.preselection_id:
-                record.origin = record.preselection_id.name
-            else:
-                record.origin = 'Sin origen'
+    
                 
     def eliminar_duplicados(self):
         records = self.exists().sorted('id')

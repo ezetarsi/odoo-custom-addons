@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="stock_moves_form_inherit" model="ir.ui.view">
+        <field name="name">stock.moves.erp.inherit</field>
+        <field name="model">stock.erp</field>
+        <field name="inherit_id" ref="stock_erp.view_stock_erp_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='move_lines_reserved']/tree/field[@name='partner_id']" position="before">
+
+                <field name="origin"/>
+
+            </xpath>
+        </field>
+    </record>
+
+</odoo>
