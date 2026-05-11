@@ -17,3 +17,10 @@ class StockERP(models.Model):
         
     def action_update_comprometido(self):
         return
+    
+
+
+class StockMovesERP(models.Model):
+    _inherit = 'stock.moves.erp'
+    
+    preselection_id = fields.Many2one('wms.preselection')

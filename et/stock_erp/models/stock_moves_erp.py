@@ -18,7 +18,6 @@ class StockMovesERP(models.Model):
     stock_erp = fields.Many2one('stock.erp')
     origin = fields.Char(string="Pedido", compute="_compute_origin")
     sale_id = fields.Many2one('sale.order')
-    preselection_id = fields.Many2one('wms.preselection')
     sale_line_id = fields.Many2one('sale.order.line', ondelete='set null')
     partner_id = fields.Many2one('res.partner')
     # task_id = fields.One2many('wms.task', inverse_name='stock_move_erp', string="Tarea")
