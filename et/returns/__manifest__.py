@@ -6,6 +6,8 @@
     'author': 'Ezequiel Tarsitano',
     'depends': ['base', 'account', 'stock', 'account_enhancement'],
     'data': [
+        #Security
+        'security/ir.model.access.csv',
         'views/returns.xml',
     ],
     'installable': True,

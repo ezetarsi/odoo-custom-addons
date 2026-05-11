@@ -290,7 +290,7 @@ class ReturnMove(models.Model):
             'fiscal_position_id': base_invoice.fiscal_position_id.id or False,
             'invoice_origin': invoice_names,
             'payment_reference': base_invoice.payment_reference or base_invoice.name,
-            'ref': f"Devolución {self.name} - {tax_bucket_label} - Facturas {invoice_names}",
+            'ref': f"Devolución {self.name} - Facturas {invoice_names}",
             'return_move': self.id,
         }
 
