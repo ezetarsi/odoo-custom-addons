@@ -422,21 +422,21 @@ class ReturnMoveLine(models.Model):
     product_id = fields.Many2one('product.product', string="Producto")
     quantity_healthy = fields.Integer(string="Cantidad Sana")
     quantity_broken = fields.Integer(string="Cantidad Rota")
-    quantity_total = fields.Integer(string="Total", compute="_compute_quantity_total")
-    uxb = fields.Integer(string="UxB")
-    bultos = fields.Float(string="Bultos", compute="_compute_bultos")
-    price_unit = fields.Float(string="Precio Unitario")
-    discount = fields.Float(string="Descuento")
-    price_subtotal = fields.Float(string="Precio Subtotal", compute="_compute_subtotal")
+    quantity_total = fields.Integer(string="Total", compute="_compute_quantity_total", store=True)
+    uxb = fields.Integer(string="UxB", store=True)
+    bultos = fields.Float(string="Bultos", compute="_compute_bultos", store=True)
+    price_unit = fields.Float(string="Precio Unitario", store=True)
+    discount = fields.Float(string="Descuento", store=True)
+    price_subtotal = fields.Float(string="Precio Subtotal", compute="_compute_subtotal", store=True)
     state = fields.Selection(string='State', selection=[('draft','Borrador'), ('confirmed','Confirmado'), ('done', 'Hecho')])
     company_id = fields.Many2one(string="Compañía", comodel_name="res.company")
 
     invoice_id = fields.Many2one(string="Factura Asociada", comodel_name="account.move")
     invoice_line_id = fields.Many2one(string="Línea de Factura Asociada", comodel_name="account.move.line")
     
-    invoice_ids = fields.Many2many(string="Facturas Asociadas", comodel_name="account.move")
-    invoice_line_ids = fields.Many2many(string="Líneas de Factura Asociadas", comodel_name="account.move.line")
-    company_ids = fields.Many2many(string="Compañías Asociadas", comodel_name="res.company")
+    invoice_ids = fields.Many2many(string="Facturas Asociadas", comodel_name="account.move", store=True)
+    invoice_line_ids = fields.Many2many(string="Líneas de Factura Asociadas", comodel_name="account.move.line", store=True)
+    company_ids = fields.Many2many(string="Compañías Asociadas", comodel_name="res.company", store=True)
 
     @api.model
     def create(self, vals):

@@ -108,13 +108,13 @@
                                         <field name="quantity_healthy" sum="total"/>
                                         <field name="quantity_broken" sum="total"/>
                                         <field name="quantity_total" sum="total"/>
-                                        <field name="uxb" readonly="1"/>
-                                        <field name="bultos" readonly="1"/>
-                                        <field name="price_unit" readonly="1"/>
-                                        <field name="discount" readonly="1"/>
-                                        <field name="price_subtotal" string="Subtotal" readonly="1"/>
-                                        <field name="invoice_ids" widget="many2many_tags" readonly="1"/>    
-                                        <field name="invoice_line_ids" widget="many2many_tags" readonly="1"/>
+                                        <field name="uxb" readonly="1" force_save="1"/>
+                                        <field name="bultos" readonly="1" force_save="1"/>
+                                        <field name="price_unit" readonly="1" force_save="1"/>
+                                        <field name="discount" readonly="1" force_save="1"/>
+                                        <field name="price_subtotal" string="Subtotal" readonly="1" force_save="1"/>
+                                        <field name="invoice_ids" widget="many2many_tags" readonly="1" force_save="1"/>    
+                                        <field name="invoice_line_ids" widget="many2many_tags" readonly="1" force_save="1"/>
                                     </tree>
                                 </field>
                             </page>
