@@ -84,14 +84,6 @@ class AccountMoveLineInherit(models.Model):
         copy=False,
         help="Cantidad de producto que se ha devuelto. No puede ser negativa ni exceder la cantidad facturada.")
     
-    return_source_invoice_line_id = fields.Many2one(
-        'account.move.line',
-        string='Línea de Factura Origen Devolución',
-        copy=False,
-        index=True,
-        ondelete='restrict',
-    )
-
     _sql_constraints = [
         (
             'qty_devolucion_positive', 

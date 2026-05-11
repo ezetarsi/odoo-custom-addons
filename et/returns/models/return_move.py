@@ -100,7 +100,7 @@ class ReturnMove(models.Model):
     #------------------------------------------------
     #  FUNCIONES, ACTION
     #------------------------------------------------
-    
+
     def _get_candidate_invoice_lines(self, return_line):
         """
         Busca líneas de factura disponibles para devolver.
@@ -176,7 +176,6 @@ class ReturnMove(models.Model):
 
         allocations = []
         original_qty_needed = qty_needed
-
         product = return_line.product_id
         rounding = product.uom_id.rounding or 0.01
 
@@ -188,7 +187,6 @@ class ReturnMove(models.Model):
                 continue
 
             qty_to_take = min(qty_needed, available_qty)
-
             allocations.append({
                 'return_line': return_line,
                 'invoice_line': invoice_line,
@@ -244,7 +242,6 @@ class ReturnMove(models.Model):
         }
 
         refund_doc_code = document_map.get(invoice_doc_code)
-
         if not refund_doc_code:
             return False
 
@@ -259,7 +256,7 @@ class ReturnMove(models.Model):
 
         return document_type
         
-    def _create_cn_without_x2many(self, company, journal, source_invoices, document_type, allocations):
+    def _create_cn_without_x2many(self, company, journal, source_invoices, document_type, allocations, tax_bucket):
         AccountMove = self.env['account.move']
 
         clean_ctx = dict(self.env.context)
@@ -278,6 +275,8 @@ class ReturnMove(models.Model):
         base_invoice = source_invoices[0]
         invoice_names = ", ".join(source_invoices.mapped('name'))
 
+        tax_bucket_label = self._get_tax_bucket_label(tax_bucket)
+
         cn_vals = {
             'move_type': 'out_refund',
             'company_id': company.id,
@@ -291,7 +290,7 @@ class ReturnMove(models.Model):
             'fiscal_position_id': base_invoice.fiscal_position_id.id or False,
             'invoice_origin': invoice_names,
             'payment_reference': base_invoice.payment_reference or base_invoice.name,
-            'ref': f"Devolución {self.name} - Facturas {invoice_names}",
+            'ref': f"Devolución {self.name} - {tax_bucket_label} - Facturas {invoice_names}",
             'return_move': self.id,
         }
 
@@ -309,7 +308,8 @@ class ReturnMove(models.Model):
             if qty <= 0:
                 continue
 
-            tax_ids = tuple(sorted(inv_line.tax_ids.ids))
+            return_taxes = self._get_return_tax_ids(inv_line, tax_bucket)
+            tax_ids = tuple(sorted(return_taxes.ids))
 
             key = (
                 inv_line.product_id.id or False,
@@ -373,6 +373,72 @@ class ReturnMove(models.Model):
         cn._compute_amount()
         return cn
 
+    def _is_iibb_tax(self, tax):
+        """
+        Detecta impuestos de percepción/retención IIBB, AGIP o ARBA.
+        Ajustá los textos según cómo se llamen tus impuestos reales.
+        """
+        tax_name = (tax.name or "").lower()
+        group_name = (tax.tax_group_id.name or "").lower()
+
+        text = "%s %s" % (tax_name, group_name)
+
+        return (
+            "iibb" in text
+            or "agip" in text
+            or "arba" in text
+            or "percepcion" in text
+            or "percepción" in text
+        )
+
+
+    def _get_allocation_tax_bucket(self, allocation):
+        """
+        Define en qué grupo fiscal cae la allocation.
+
+        current_iibb:
+            Facturas del mes actual que tienen AGIP/ARBA/IIBB.
+
+        iva_only:
+            Resto de los casos. En este grupo se dejan solo los impuestos que no sean IIBB.
+        """
+        inv_line = allocation['invoice_line']
+        invoice = inv_line.move_id
+
+        invoice_date = invoice.invoice_date or invoice.date
+        today = fields.Date.context_today(self)
+
+        same_month = (
+            invoice_date
+            and invoice_date.year == today.year
+            and invoice_date.month == today.month
+        )
+
+        has_iibb = any(self._is_iibb_tax(tax) for tax in inv_line.tax_ids)
+
+        if same_month and has_iibb:
+            return "current_iibb"
+
+        return "iva_only"
+
+
+    def _get_return_tax_ids(self, inv_line, tax_bucket):
+        """
+        Devuelve los impuestos que deben ir en la línea de NC según el grupo fiscal.
+        """
+        if tax_bucket == "current_iibb":
+            # Mes actual: respeta IVA + AGIP + ARBA + demás impuestos de la factura.
+            return inv_line.tax_ids
+
+        # Resto: solo IVA / impuestos que no sean IIBB, AGIP, ARBA.
+        return inv_line.tax_ids.filtered(lambda tax: not self._is_iibb_tax(tax))
+
+
+    def _get_tax_bucket_label(self, tax_bucket):
+        if tax_bucket == "current_iibb":
+            return "Mes actual con AGIP/ARBA"
+        return "Solo IVA"
+
     def action_confirm(self):
         for record in self:
             record.set_name()
@@ -410,8 +476,8 @@ class ReturnMove(models.Model):
                     # ANTES:
                     # key = (invoice.company_id.id, invoice.id)
 
-                    # AHORA: 1 NC por compañía
-                    key = invoice.company_id.id
+                    tax_bucket = rm._get_allocation_tax_bucket(allocation)
+                    key = (invoice.company_id.id, tax_bucket)
                     groups[key].append(allocation)
 
             if not groups:
@@ -420,17 +486,13 @@ class ReturnMove(models.Model):
             created_moves = AccountMove.browse()
             created_moves_ids = []
 
-            for company_id, allocations in groups.items():
+            for (company_id, tax_bucket), allocations in groups.items():
                 company = self.env['res.company'].browse(company_id)
 
-                source_invoices = AccountMove.browse(
-                    list(set(a['invoice_line'].move_id.id for a in allocations))
-                )
-
+                source_invoices = AccountMove.browse(list(set(a['invoice_line'].move_id.id for a in allocations)))
                 if not source_invoices:
                     raise UserError(_("No se encontraron facturas origen para la compañía %s.") % company.display_name)
 
-                # Validaciones mínimas para no mezclar cosas incompatibles
                 if len(source_invoices.mapped('partner_id')) > 1:
                     raise UserError(_("No se pueden mezclar clientes distintos en una misma nota de crédito."))
 
@@ -438,7 +500,6 @@ class ReturnMove(models.Model):
                     raise UserError(_("No se pueden mezclar monedas distintas en una misma nota de crédito."))
 
                 invoice_doc_codes = set(source_invoices.mapped('l10n_latam_document_type_id.code'))
-
                 if len(invoice_doc_codes) > 1:
                     raise UserError(_(
                         "No se pueden mezclar facturas con distinto tipo de documento en una sola nota de crédito.\n\n"
@@ -446,7 +507,6 @@ class ReturnMove(models.Model):
                     ) % ", ".join(invoice_doc_codes))
 
                 base_invoice = source_invoices[0]
-
                 journal = rm._get_credit_note_journal(company)
                 document_type = rm._get_credit_note_document_type(base_invoice)
 
@@ -456,6 +516,7 @@ class ReturnMove(models.Model):
                     source_invoices=source_invoices,
                     document_type=document_type,
                     allocations=allocations,
+                    tax_bucket=tax_bucket,
                 )
 
                 created_moves_ids.append(cn.id)
