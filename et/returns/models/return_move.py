@@ -47,17 +47,59 @@ class ReturnMove(models.Model):
     credit_count = fields.Integer(string="Notas de Crédito", compute="_compute_credit_count")
     
     #TITO AGREGADO+
-    check_invoice = fields.Boolean(string="¿Facturas informadas por el cliente?", default=False)
     invoice_ids = fields.Many2many(
         'account.move',
         string="Facturas informadas por el cliente",
         domain="[('partner_id', '=', partner_id), ('move_type', '=', 'out_invoice'), ('state', '=', 'posted')]",
     )    
     
+
+
+    #------------------------------------------------
+    #   ONCHANGE, DEPENDS, COMPUTE
+    #------------------------------------------------
+
+    @api.depends('move_lines.price_subtotal')
+    def _compute_price_total(self):
+        for record in self:
+            if record.move_lines:
+                record.price_total = sum(record.move_lines.mapped('price_subtotal'))
+            else:
+                record.price_total = 0
+
+    @api.onchange('invoice_ids')
+    def _onchange_invoice_ids(self):
+        for record in self:
+            if record.move_lines:
+                record.move_lines.update_prices()
+                record.move_lines._compute_subtotal()
     
-    #----------------------------------------------------
-    ##   ACCIONES
-    #----------------------------------------------------
+    @api.depends('credit_notes')
+    def _compute_credit_count(self):
+        for record in self:
+            record.credit_count = len(record.credit_notes)
+
+
+    @api.onchange('partner_id')
+    def _onchange_partner_id(self):
+        for record in self:
+            record.invoice_ids = [(5, 0, 0)] # Limpiar facturas seleccionadas
+            if record.move_lines:
+                record.move_lines.update_prices()
+                record.move_lines._compute_subtotal()
+
+    def get_document_name(self, next_number):
+        name = f'DEV-{next_number}'
+        return name
+    
+    def set_name(self):      
+        next_number = self.env['ir.sequence'].sudo().next_by_code('DEV')        
+        name = f'DEV-{next_number}'
+        self.name = name
+    
+    #------------------------------------------------
+    #  FUNCIONES, ACTION
+    #------------------------------------------------
     
     def _get_candidate_invoice_lines(self, return_line):
         """
@@ -113,21 +155,11 @@ class ReturnMove(models.Model):
             lambda l: (l.quantity - l.qty_devolucion) > 0
         )
     
-    
-    def _allocate_return_line(self, return_line):
-        """
-        Reparte la cantidad devuelta entre líneas de factura disponibles.
-
-        Devuelve una lista de dicts:
-        [
-            {
-                'return_line': return_line,
-                'invoice_line': invoice_line,
-                'qty': cantidad_a_devolver,
-            }
-        ]
-        """
+    def _allocate_return_line(self, return_line, reserved_qty_by_invoice_line=None):
         self.ensure_one()
+
+        if reserved_qty_by_invoice_line is None:
+            reserved_qty_by_invoice_line = defaultdict(float)
 
         qty_needed = return_line.quantity_total
 
@@ -145,7 +177,8 @@ class ReturnMove(models.Model):
         rounding = product.uom_id.rounding or 0.01
 
         for invoice_line in candidates:
-            available_qty = invoice_line.quantity - invoice_line.qty_devolucion
+            already_reserved = reserved_qty_by_invoice_line[invoice_line.id]
+            available_qty = invoice_line.quantity - invoice_line.qty_devolucion - already_reserved
 
             if float_compare(available_qty, 0, precision_rounding=rounding) <= 0:
                 continue
@@ -158,6 +191,7 @@ class ReturnMove(models.Model):
                 'qty': qty_to_take,
             })
 
+            reserved_qty_by_invoice_line[invoice_line.id] += qty_to_take
             qty_needed -= qty_to_take
 
             if float_compare(qty_needed, 0, precision_rounding=rounding) <= 0:
@@ -177,58 +211,7 @@ class ReturnMove(models.Model):
             })
 
         return allocations
-    
-    def action_create_credit_notes(self):
-        AccountMove = self.env['account.move']
-
-        for rm in self:
-            if not rm.move_lines:
-                raise UserError(_("La devolución no tiene líneas."))
-
-            groups = defaultdict(list)
-            for line in rm.move_lines:
-                allocations = rm._allocate_return_line(line)
-
-                for allocation in allocations:
-                    invoice_line = allocation['invoice_line']
-                    invoice = invoice_line.move_id
-
-                    if invoice.move_type != 'out_invoice' or invoice.state != 'posted':
-                        raise UserError(_(
-                            "Factura inválida. Debe ser una factura de cliente posteada: %s"
-                        ) % invoice.display_name)
-
-                    key = (invoice.company_id.id, invoice.id)
-                    groups[key].append(allocation)
-
-            if not groups:
-                raise UserError(_("No se encontraron facturas disponibles para generar la nota de crédito."))
-
-            created_moves = AccountMove.browse()
-            created_moves_ids = []
-
-            for (company_id, invoice_id), allocations in groups.items():
-                invoice = AccountMove.browse(invoice_id)
-                company = invoice.company_id
-
-                journal = rm._get_credit_note_journal(company)
-                document_type = rm._get_credit_note_document_type(invoice)
-
-                cn = rm._create_cn_without_x2many(
-                    company=company,
-                    journal=journal,
-                    invoice=invoice,
-                    document_type=document_type,
-                    allocations=allocations,
-                )
-
-                created_moves_ids.append(cn.id)
-                created_moves |= cn
-
-            rm.credit_notes = [(6, 0, created_moves_ids)]
-            rm.state = 'done'
-            return rm._action_open_credit_notes(created_moves)
-        
+                
     def _get_credit_note_journal(self, company):
         if company.id == 1:
             journal_code = 'FCX'
@@ -247,7 +230,6 @@ class ReturnMove(models.Model):
             ) % company.display_name)
 
         return journal
-
 
     def _get_credit_note_document_type(self, invoice):
         invoice_doc_code = invoice.l10n_latam_document_type_id.code
@@ -350,13 +332,6 @@ class ReturnMove(models.Model):
         cn._compute_amount()
 
         return cn
-    #------------------------------------------------
-
-
-    def set_name(self):      
-        next_number = self.env['ir.sequence'].sudo().next_by_code('DEV')        
-        name = f'DEV-{next_number}'
-        self.name = name
 
     def action_confirm(self):
         for record in self:
@@ -367,7 +342,58 @@ class ReturnMove(models.Model):
         for record in self:
             record.state = 'draft'
 
+    def action_create_credit_notes(self):
+        AccountMove = self.env['account.move']
 
+        for rm in self:
+            if not rm.move_lines:
+                raise UserError(_("La devolución no tiene líneas."))
+
+            groups = defaultdict(list)
+            reserved_qty_by_invoice_line = defaultdict(float)
+
+            for line in rm.move_lines:
+                allocations = rm._allocate_return_line(line, reserved_qty_by_invoice_line=reserved_qty_by_invoice_line)
+
+                for allocation in allocations:
+                    invoice_line = allocation['invoice_line']
+                    invoice = invoice_line.move_id
+
+                    if invoice.move_type != 'out_invoice' or invoice.state != 'posted':
+                        raise UserError(_(
+                            "Factura inválida. Debe ser una factura de cliente posteada: %s"
+                        ) % invoice.display_name)
+
+                    key = (invoice.company_id.id, invoice.id)
+                    groups[key].append(allocation)
+
+            if not groups:
+                raise UserError(_("No se encontraron facturas disponibles para generar la nota de crédito."))
+
+            created_moves = AccountMove.browse()
+            created_moves_ids = []
+
+            for (company_id, invoice_id), allocations in groups.items():
+                invoice = AccountMove.browse(invoice_id)
+                company = invoice.company_id
+
+                journal = rm._get_credit_note_journal(company)
+                document_type = rm._get_credit_note_document_type(invoice)
+
+                cn = rm._create_cn_without_x2many(
+                    company=company,
+                    journal=journal,
+                    invoice=invoice,
+                    document_type=document_type,
+                    allocations=allocations,
+                )
+
+                created_moves_ids.append(cn.id)
+                created_moves |= cn
+
+            rm.credit_notes = [(6, 0, created_moves_ids)]
+            rm.state = 'done'
+            return rm._action_open_credit_notes(created_moves)
 
     def _action_open_credit_notes(self, credit_notes):
         action = self.env.ref('account.action_move_out_refund_type').read()[0]
@@ -386,174 +412,8 @@ class ReturnMove(models.Model):
             action['res_id'] = self.credit_notes.id
         return action
     
-
-
-    ### COMPUTED ###
-
-    @api.depends('move_lines.price_subtotal')
-    def _compute_price_total(self):
-        for record in self:
-            if record.move_lines:
-                record.price_total = sum(record.move_lines.mapped('price_subtotal'))
-            else:
-                record.price_total = 0
-
-
-    #@api.depends('credit_notes')
-    def _compute_credit_count(self):
-        for record in self:
-            record.credit_count = 1
-
-
-    @api.onchange('partner_id')
-    def _onchange_partner_id(self):
-        for record in self:
-            if record.move_lines:
-                record.move_lines.update_prices()
-
-
-    def get_document_name(self, next_number):
-        
-        name = f'DEV-{next_number}'
-
-        return name
-
-
-
-    # def action_create_credit_notes(self):
-    #     AccountMove = self.env['account.move']
-
-        
-    #     for rm in self:
-    #         rm.state = 'done'
-    #         if not rm.move_lines:
-    #             raise UserError(_("La devolución no tiene líneas."))
-
-    #         groups = defaultdict(list)
-
-    #         for line in rm.move_lines:               
-    #             if not line.invoice_line_id or not line.invoice_id:
-    #                 line.update_prices()
-
-    #             if not line.invoice_line_id or not line.invoice_id:
-    #                 continue
-
-    #             if line.quantity_total == 0:
-    #                 continue
-
-    #             inv = line.invoice_id
-    #             if inv.move_type != 'out_invoice' or inv.state != 'posted':
-    #                 raise UserError(_("Factura inválida (debe ser factura cliente posteada): %s") % inv.display_name)
-
-    #             company_id = inv.company_id.id
-    #             groups[(company_id, inv.id)].append(line)
-
-    #         created_moves = AccountMove
-    #         created_moves_ids = []
-
-    #         for (company_id, invoice_id), return_lines in groups.items():
-    #             invoice = AccountMove.browse(invoice_id)
-    #             company = invoice.company_id
-
-    #             if company.id == 1:
-    #                 journal = self.env['account.journal'].search([
-    #                     ('type', '=', 'sale'),
-    #                     ('company_id', '=', company.id),
-    #                     ('code', '=', 'FCX')
-    #                 ], limit=1)
-    #             else:
-    #                 journal = self.env['account.journal'].search([
-    #                     ('type', '=', 'sale'),
-    #                     ('company_id', '=', company.id),
-    #                     ('code', '=', '00010')
-    #                 ], limit=1)
-    #             if not journal:
-    #                 raise UserError(_("No encontré un diario de Ventas para la compañía %s") % company.display_name)
-
-
-    #             if invoice.l10n_latam_document_type_id.code == '1':
-    #                 document_type = self.env['l10n_latam.document.type'].browse(3)
-    #             elif invoice.l10n_latam_document_type_id.code == '201':
-    #                 document_type = self.env['l10n_latam.document.type'].browse(111)
-    #             else:
-    #                 document_type = False
-
-    #             cn = rm._create_cn_without_x2many(company, journal, invoice, document_type, return_lines)
-    #             created_moves_ids.append(cn.id)
-    #             created_moves |= cn
-
-    #         rm.credit_notes = [(6, 0, created_moves_ids)]
-
-    #         for move in created_moves:
-    #             if move.reversed_entry_id.l10n_latam_document_type_id.code == '201':
-    #                 document_type = self.env['l10n_latam.document.type'].browse(111)
-    #                 move.afip_fce_es_anulacion = True
-    #                 move.l10n_latam_document_type_id = document_type.id
-            
-    #         return rm._action_open_credit_notes(created_moves)
-
-
-    # def _create_cn_without_x2many(self, company, journal, invoice, document_type, return_lines):
-    #     AccountMove = self.env['account.move']
-
-    #     clean_ctx = dict(self.env.context)
-    #     for k in list(clean_ctx.keys()):
-    #         if k.startswith('default_'):
-    #             clean_ctx.pop(k, None)
-
-    #     clean_ctx.update({
-    #         'default_move_type': 'out_refund',
-    #         'check_move_validity': False,
-    #         'skip_invoice_sync': True,
-    #         'mail_create_nosubscribe': True,
-    #         'tracking_disable': True,
-    #     })
-
-    #     cn_vals = {
-    #         'move_type': 'out_refund',
-    #         'company_id': invoice.company_id.id,
-    #         'journal_id': journal.id,
-    #         'partner_id': invoice.partner_id.id,
-    #         'partner_shipping_id': invoice.partner_shipping_id.id or invoice.partner_id.id,
-    #         'currency_id': invoice.currency_id.id,
-    #         'invoice_date': fields.Date.context_today(self),
-    #         'invoice_date_due': fields.Date.context_today(self),
-    #         'invoice_payment_term_id': invoice.invoice_payment_term_id.id or False,
-    #         'fiscal_position_id': invoice.fiscal_position_id.id or False,
-
-    #         'invoice_origin': invoice.invoice_origin or invoice.name,
-    #         'payment_reference': invoice.payment_reference or invoice.name,
-    #         'ref': f"Devolución {self.name} - Factura {invoice.name}",
-    #         'reversed_entry_id': invoice.id,
-    #     }
-       
-    #     cn_vals.pop('line_ids', None)
-
-    #     cn = AccountMove.with_company(company).with_context(clean_ctx).create(cn_vals)
-
-    #     lines_cmds = []
-    #     for rline in return_lines:
-    #         inv_line = rline.invoice_line_id
-    #         qty = rline.quantity_total
-    #         if not qty or qty <= 0:
-    #             continue
-
-    #         lines_cmds.append((0, 0, {
-    #             'product_id': inv_line.product_id.id or False,
-    #             'name': inv_line.name or inv_line.product_id.display_name,
-    #             'quantity': qty,
-    #             'product_uom_id': (inv_line.product_uom_id.id or inv_line.product_id.uom_id.id),
-    #             'price_unit': inv_line.price_unit or 0.0,
-    #             'discount': inv_line.discount or 0.0,
-    #             'account_id': inv_line.account_id.id,
-    #             'tax_ids': [(6, 0, inv_line.tax_ids.ids or [])],
-    #         }))
-
-    #     cn.write({'invoice_line_ids': lines_cmds})
-    #     cn._recompute_dynamic_lines(recompute_all_taxes=True)
-    #     cn._compute_amount()
-    #     return cn
-
+    
+    
 class ReturnMoveLine(models.Model):
     _name = 'return.move.line'
 
@@ -576,6 +436,7 @@ class ReturnMoveLine(models.Model):
     
     invoice_ids = fields.Many2many(string="Facturas Asociadas", comodel_name="account.move")
     invoice_line_ids = fields.Many2many(string="Líneas de Factura Asociadas", comodel_name="account.move.line")
+    company_ids = fields.Many2many(string="Compañías Asociadas", comodel_name="res.company")
 
     @api.model
     def create(self, vals):
@@ -586,71 +447,39 @@ class ReturnMoveLine(models.Model):
             record._compute_subtotal()
             record._onchange_product_uxb()
             record._compute_bultos()
-
         return res
 
+    #------------------------------------------------
+    # ONCHANGE, DEPENDS, COMPUTE
+    #------------------------------------------------
 
     @api.onchange('product_id')
     def _onchange_product_id(self):
         for record in self:
             if record.product_id:
+                record.uxb = record.get_product_uxb(record.product_id)
                 record.update_prices()                
                 record._compute_subtotal()
-                record._onchange_product_uxb()
                 record._compute_bultos()
-
-    @api.onchange('product_id')
-    def _onchange_product_uxb(self):
+                
+    @api.onchange('quantity_healthy', 'quantity_broken')
+    def _onchange_quantity_return(self):
         for record in self:
-            if record.product_id:
-                record.uxb = record.get_product_uxb(record.product_id)
-
+            record.update_prices()
+            record._compute_subtotal()
+            record._compute_bultos()
+            
+    @api.depends('price_unit', 'quantity_total', 'discount', 'product_id')
+    def _compute_subtotal(self):
+        for record in self:
+            subtotal = record.price_unit * record.quantity_total
+            record.price_subtotal = subtotal * (1 - (record.discount or 0.0) / 100.0)
 
     @api.depends('quantity_healthy', 'quantity_broken')
     def _compute_quantity_total(self):
         for record in self:
             record.quantity_total = record.quantity_healthy + record.quantity_broken
-
-    
-    @api.depends('price_unit', 'quantity_total', 'discount', 'product_id')
-    def _compute_subtotal(self):
-        for record in self:
-            subtotal = record.price_unit * record.quantity_total
-            record.price_subtotal = subtotal * (1 - (record.discount or 0.0) / 100)
-
-
-    def update_prices(self):
-        for record in self:
-            if not record.product_id or not record.return_move.partner_id:
-                continue
-
-            invoice_line = record.return_move._get_candidate_invoice_lines(record)[:1]
-
-            if invoice_line:
-                record.price_unit = invoice_line.price_unit
-                record.discount = invoice_line.discount
-                record.company_id = invoice_line.company_id.id
-
-
-    def get_last_invoice_line(self):
-        for record in self:
-            last_invoice_line = self.env['account.move.line'].search([
-                ('partner_id', '=', record.return_move.partner_id.id),
-                ('product_id', '=', record.product_id.id),
-                ('parent_state', '=', 'posted'),                
-                ('move_id.move_type', '=', 'out_invoice'),
-                ('display_type', '=', False),
-            ], order="date desc, move_id desc, id desc", limit=1)
-
-            if last_invoice_line:
-                return last_invoice_line
             
-
-    def get_product_uxb(self, product_id):
-        if product_id.packaging_ids:
-            return product_id.packaging_ids[0].qty
-        
-
     @api.depends('quantity_total')
     def _compute_bultos(self):
         for record in self:
@@ -658,3 +487,65 @@ class ReturnMoveLine(models.Model):
                 record.bultos = record.quantity_total / record.uxb
             else:
                 record.bultos = 0
+
+    #------------------------------------------------
+    # FUNCIONES
+    #------------------------------------------------
+    def update_prices(self):
+        for record in self:
+            # Campos informativos nuevos
+            record.price_unit = 0.0
+            record.discount = 0.0
+
+            # Campos viejos / legacy: se dejan vacíos porque ya no representan una sola factura
+            record.company_id = False
+            record.invoice_id = False
+            record.invoice_line_id = False
+            record.invoice_ids = [(5, 0, 0)]
+            record.invoice_line_ids = [(5, 0, 0)]
+
+            # Campo nuevo para mostrar empresas asociadas reales
+            record.company_ids = [(5, 0, 0)]
+
+            if not record.product_id or not record.return_move or not record.return_move.partner_id:
+                continue
+
+            qty_needed = record.quantity_total
+
+            if qty_needed <= 0:
+                continue
+
+            candidates = record.return_move._get_candidate_invoice_lines(record)
+
+            total_qty = 0.0
+            total_amount = 0.0
+            company_ids = set()
+
+            for inv_line in candidates:
+                available_qty = inv_line.quantity - inv_line.qty_devolucion
+
+                if available_qty <= 0:
+                    continue
+
+                qty_to_take = min(qty_needed, available_qty)
+
+                net_price = inv_line.price_unit * (1 - (inv_line.discount or 0.0) / 100.0)
+
+                total_amount += qty_to_take * net_price
+                total_qty += qty_to_take
+                company_ids.add(inv_line.company_id.id)
+
+                qty_needed -= qty_to_take
+
+                if qty_needed <= 0:
+                    break
+
+            if total_qty:
+                record.price_unit = total_amount / total_qty
+                record.discount = 0.0
+                record.company_ids = [(6, 0, list(company_ids))]
+
+    def get_product_uxb(self, product_id):
+        if product_id.packaging_ids:
+            return product_id.packaging_ids[0].qty
+        
