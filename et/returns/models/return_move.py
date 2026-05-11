@@ -169,6 +169,10 @@ class ReturnMove(models.Model):
             ) % return_line.product_id.display_name)
 
         candidates = self._get_candidate_invoice_lines(return_line)
+        if not candidates:
+            raise ValidationError(_(
+                "No encontré líneas de factura con cantidad disponible para devolver el producto %s."
+            ) % return_line.product_id.display_name)
 
         allocations = []
         original_qty_needed = qty_needed
@@ -209,7 +213,6 @@ class ReturnMove(models.Model):
                 'available': original_qty_needed - qty_needed,
                 'missing': qty_needed,
             })
-
         return allocations
                 
     def _get_credit_note_journal(self, company):
@@ -297,30 +300,67 @@ class ReturnMove(models.Model):
 
         cn = AccountMove.with_company(company).with_context(clean_ctx).create(cn_vals)
 
-        lines_cmds = []
+        lines_by_key = {}
+
         for allocation in allocations:
             inv_line = allocation['invoice_line']
             qty = allocation['qty']
-            origin_invoice = inv_line.move_id
 
             if qty <= 0:
                 continue
 
-            lines_cmds.append((0, 0, {
-                'product_id': inv_line.product_id.id or False,
-                'name': "%s - Dev. factura %s" % (
-                    inv_line.name or inv_line.product_id.display_name,
-                    origin_invoice.name,
-                ),
-                'quantity': qty,
-                'product_uom_id': inv_line.product_uom_id.id or inv_line.product_id.uom_id.id,
-                'price_unit': inv_line.price_unit or 0.0,
-                'discount': inv_line.discount or 0.0,
-                'account_id': inv_line.account_id.id,
-                'tax_ids': [(6, 0, inv_line.tax_ids.ids or [])],
+            tax_ids = tuple(sorted(inv_line.tax_ids.ids))
 
-                # Trazabilidad línea factura origen
-                'return_source_invoice_line_id': inv_line.id,
+            key = (
+                inv_line.product_id.id or False,
+                inv_line.account_id.id,
+                inv_line.product_uom_id.id or inv_line.product_id.uom_id.id,
+                tax_ids,
+            )
+
+            net_price = inv_line.price_unit * (1 - (inv_line.discount or 0.0) / 100.0)
+            net_amount = qty * net_price
+
+            if key not in lines_by_key:
+                lines_by_key[key] = {
+                    'product_id': inv_line.product_id.id or False,
+                    'name': inv_line.name or inv_line.product_id.display_name,
+                    'quantity': 0.0,
+                    'amount': 0.0,
+                    'product_uom_id': inv_line.product_uom_id.id or inv_line.product_id.uom_id.id,
+                    'account_id': inv_line.account_id.id,
+                    'tax_ids': tax_ids,
+                    'source_invoice_names': set(),
+                    'source_invoice_line_ids': set(),
+                }
+
+            lines_by_key[key]['quantity'] += qty
+            lines_by_key[key]['amount'] += net_amount
+            lines_by_key[key]['source_invoice_names'].add(inv_line.move_id.name)
+            lines_by_key[key]['source_invoice_line_ids'].add(inv_line.id)
+        
+        lines_cmds = []
+        for vals in lines_by_key.values():
+
+            qty_total = vals['quantity']
+            if qty_total <= 0:
+                continue
+
+            price_unit_ponderado = vals['amount'] / qty_total
+            invoice_names = ", ".join(sorted(vals['source_invoice_names']))
+            lines_cmds.append((0, 0, {
+                'product_id': vals['product_id'],
+                'name': "%s - Dev. facturas %s" % (
+                    vals['name'],
+                    invoice_names,
+                ),
+                'quantity': qty_total,
+                'product_uom_id': vals['product_uom_id'],
+                'price_unit': price_unit_ponderado,
+                'discount': 0.0,
+                'account_id': vals['account_id'],
+                'tax_ids': [(6, 0, list(vals['tax_ids']))],
+                'return_source_invoice_line_id': False,
             }))
 
         if not lines_cmds:
@@ -423,7 +463,6 @@ class ReturnMove(models.Model):
 
             rm.credit_notes = [(6, 0, created_moves_ids)]
             rm.state = 'done'
-
             return rm._action_open_credit_notes(created_moves)
 
     def _action_open_credit_notes(self, credit_notes):
@@ -550,6 +589,10 @@ class ReturnMoveLine(models.Model):
                 continue
 
             candidates = record.return_move._get_candidate_invoice_lines(record)
+            if not candidates:
+                raise ValidationError(_(
+                    "No encontré líneas de factura con cantidad disponible para devolver el producto %s."
+                ) % record.product_id.display_name)
 
             total_qty = 0.0
             total_amount = 0.0
@@ -560,14 +603,11 @@ class ReturnMoveLine(models.Model):
 
             for inv_line in candidates:
                 available_qty = inv_line.quantity - inv_line.qty_devolucion
-
                 if available_qty <= 0:
                     continue
 
                 qty_to_take = min(qty_needed, available_qty)
-
                 net_price = inv_line.price_unit * (1 - (inv_line.discount or 0.0) / 100.0)
-
                 total_amount += qty_to_take * net_price
                 total_qty += qty_to_take
 
@@ -577,7 +617,6 @@ class ReturnMoveLine(models.Model):
                 company_ids.add(inv_line.company_id.id)
 
                 qty_needed -= qty_to_take
-
                 if qty_needed <= 0:
                     break
 
