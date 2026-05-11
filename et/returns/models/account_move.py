@@ -11,6 +11,12 @@ _logger = logging.getLogger(__name__)
 class AccountMoveInherit(models.Model):
     _inherit = "account.move"
 
+    return_move = fields.Many2one(
+        comodel_name="return.move",
+        string="Devolución",
+        copy=False,
+        index=True,
+    )
 
     def depends_data_returns(self):
         return False

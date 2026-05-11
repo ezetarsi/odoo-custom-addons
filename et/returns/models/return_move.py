@@ -299,7 +299,6 @@ class ReturnMove(models.Model):
         cn = AccountMove.with_company(company).with_context(clean_ctx).create(cn_vals)
 
         lines_cmds = []
-
         for allocation in allocations:
             inv_line = allocation['invoice_line']
             qty = allocation['qty']
