@@ -167,7 +167,7 @@ class StockERP(models.Model):
             if stock_erp:
                 stock_digip = record['stock']['disponible'] + record['stock']['enPreparacion'] + record['stock']['bloqueados'] 
                 stock_erp.digip_unidades = stock_digip
-                stock_erp.fisico_unidades = stock_digip
+                # stock_erp.fisico_unidades = stock_digip
                 stock_erp.entregable_unidades = record['stock']['disponible']
 
     def action_update_comprometido_unidades(self):
