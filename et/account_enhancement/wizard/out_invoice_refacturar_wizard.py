@@ -256,8 +256,10 @@ class OutInvoiceRefacturarWizard(models.TransientModel):
                         # rango de fecha cambiar a periodo ejemplo solo se puede quitar las percepcion_iibb si no son del mismo mes
                         periodo_actual = today.month #ejemplo periodo actual 6
                         periodo_factura = invoice_date.month #ejemplo periodo factura 5
-                        _logger.warning(f"Verificando alícuotas para NC en período actual {periodo_actual} vs período factura {periodo_factura}")
-                        if invoice_date and periodo_actual != periodo_factura:
+                        periodo_actual_year = today.year
+                        periodo_factura_year = invoice_date.year
+                        _logger.warning(f"Verificando alícuotas para NC en período actual {periodo_actual}/{periodo_actual_year} vs período factura {periodo_factura}/{periodo_factura_year}")
+                        if invoice_date and (periodo_actual != periodo_factura or periodo_actual_year != periodo_factura_year):
                             self._delete_impuestos_percepcion_iibb(draft_credit)
                             draft_credit.update_taxes()
                             draft_credit._compute_amount()
@@ -265,8 +267,8 @@ class OutInvoiceRefacturarWizard(models.TransientModel):
                             draft_credit.message_post(body=_('Se modifico las percepciones IIBB los impuestos que quedaron son: %s') % (
                                 ', '.join(draft_credit.invoice_line_ids.mapped('tax_ids.name'))
                             ))
-                        _logger.warning(f"Verificando alícuotas para NC en período actual {periodo_actual} vs período factura {periodo_factura}")
-                        draft_credit._verificar_alicuota_nc(periodo_actual, periodo_factura)
+                        _logger.warning(f"Verificando alícuotas para NC en período actual {periodo_actual}/{periodo_actual_year} vs período factura {periodo_factura}/{periodo_factura_year}")
+                        #draft_credit._verificar_alicuota_nc(periodo_actual, periodo_factura)
                     _logger.warning(f"Publicando NC en borrador: {draft_credits.mapped('name')}")
                     draft_credits.action_post() #CONFIRMAR DESPUÉS DE LA REFACTURACIÓN
                     _logger.warning(f"NC publicadas: {draft_credits.mapped('name')}")
