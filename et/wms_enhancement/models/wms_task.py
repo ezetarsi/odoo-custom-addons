@@ -110,7 +110,8 @@ class WMSTask(models.Model):
     carrier_id = fields.Many2one(string="Transporte", related='partner_address_id.property_delivery_carrier_id', store=True, tracking=True)
     tms_stock_picking_id = fields.Many2one("tms.stock.picking", string="Ruteo TMS", ondelete="set null", index=True, tracking=True)
     is_merge = fields.Boolean(string="¿Es Tarea Merge?", default=False, tracking=True)
-    
+    stock_consumed = fields.Boolean(string="Stock Consumido", default=False, tracking=True)
+
     product_ids = fields.Many2many(
         comodel_name='product.product',
         string='Productos',
@@ -1204,6 +1205,37 @@ class WMSTask(models.Model):
             'view_mode': 'form',
             'res_id': self.id,
         }
+
+
+    def consume_stock(self):
+        for record in self:
+            if record.stock_consumed:
+                continue
+            for line in record.task_line_ids:
+                qty = line.quantity_picked or line.quantity
+                if not qty:
+                    continue
+                default_code = line.product_id.default_code
+                if not default_code:
+                    continue
+                stock_erp = self.env['stock.erp'].search([
+                    ('product_id.default_code', '=', default_code)
+                ], limit=1)
+                if stock_erp:
+                    stock_erp.decrease_fisico_unidades(qty)
+                    stock_erp.decrease_comprometido_unidades(qty)
+
+                stock_move_erp = self.env['stock.moves.erp'].search([
+                    ('product_id', '=', line.product_id.id),
+                    ('sale_line_id', '=', line.sale_line_id.id),
+                ], limit=1)
+                if stock_move_erp:
+                    stock_move_erp.quantity_delivered += qty
+                    stock_move_erp.is_compromised = False
+            record.stock_consumed = True
+
+
+
 
 
 class WMSTaskLine(models.Model):
