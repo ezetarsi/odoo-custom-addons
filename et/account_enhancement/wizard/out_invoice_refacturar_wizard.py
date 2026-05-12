@@ -238,7 +238,9 @@ class OutInvoiceRefacturarWizard(models.TransientModel):
                         raise ValidationError(_("No se encontró el tipo de comprobante Nota de Crédito (203) para refacturar la factura %s.") % move.name)  
                     reversal_vals[0].update({'l10n_latam_document_type_id': code_nc.id, 'afip_fce_es_anulacion': True})
 
-                credit_notes = move._reverse_moves(default_values_list=reversal_vals, cancel=True)
+                credit_notes = move._reverse_moves(default_values_list=reversal_vals, cancel=False) #ejemplo NC en borrador, no cancelada
+                _logger.warning(f"Creada Nota de Crédito de reverso para factura {move.name}: {credit_notes.mapped('name')}")
+                _logger.warning(f"Estado de NC creada para factura {move.name}: {credit_notes.mapped('state')}")
                 # 2) Publicar SOLO las NC en borrador (evita "ya está publicado")
                 draft_credits = credit_notes.filtered(lambda m: m.state == 'draft')
                 _logger.warning(f"NC en borrador para factura {move.name}: {draft_credits.mapped('name')}")
