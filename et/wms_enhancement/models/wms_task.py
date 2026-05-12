@@ -1212,7 +1212,7 @@ class WMSTask(models.Model):
             if record.stock_consumed:
                 continue
             for line in record.task_line_ids:
-                qty = line.quantity_picked or line.quantity
+                qty = line.quantity_picked
                 if not qty:
                     continue
                 default_code = line.product_id.default_code
