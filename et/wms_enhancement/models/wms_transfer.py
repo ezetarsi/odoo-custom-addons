@@ -1,6 +1,7 @@
 from odoo import models, fields, api, _
 from odoo.exceptions import UserError
 from odoo.tools.float_utils import float_compare
+from odoo.osv import expression
 
 
 class WMSTransfer(models.Model):
@@ -535,6 +536,55 @@ class WMSTransferLine(models.Model):
         compute='_compute_category_producto_id',
         store=True
     )
+    
+
+    def name_get(self):
+        result = []
+        for line in self:
+            product = line.product_id
+
+            name = product.display_name if product else 'Sin producto'
+
+            # Opcional: mostrar datos útiles
+            extra = []
+            if hasattr(line, 'qty_demand'):
+                extra.append('Demanda: %s' % line.qty_demand)
+            if hasattr(line, 'uxb'):
+                extra.append('UxB: %s' % line.uxb)
+
+            if extra:
+                name = '%s | %s' % (name, ' | '.join(extra))
+
+            result.append((line.id, name))
+
+        return result
+
+    @api.model
+    def name_search(self, name='', args=None, operator='ilike', limit=100):
+        args = args or []
+
+        if not name:
+            return super().name_search(
+                name=name,
+                args=args,
+                operator=operator,
+                limit=limit
+            )
+
+        search_domain = expression.OR([
+            [('product_id.name', operator, name)],
+            [('product_id.default_code', operator, name)],
+            [('product_id.barcode', operator, name)],
+        ])
+
+        domain = expression.AND([
+            args,
+            search_domain,
+        ])
+
+        records = self.search(domain, limit=limit)
+        return records.name_get()
+    
     
     def name_get(self):
         result = []
