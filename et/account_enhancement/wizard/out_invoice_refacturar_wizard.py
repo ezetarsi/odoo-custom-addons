@@ -20,6 +20,7 @@ class OutInvoiceRefacturarWizard(models.TransientModel):
         [
             ('anular_refacturar', 'Anular y Refacturar'),
             ('solo_refacturar', 'Solo Refacturar'),
+            ('fac_sobrante', 'Factura Sobrante'),
         ],
         string='Acción',
         required=True,
@@ -192,8 +193,11 @@ class OutInvoiceRefacturarWizard(models.TransientModel):
             
             # Valores para nueva factura       
             vals = self._new_invoice_vals(move_src=move, company=self.company_id, pricelist=self.pricelist_id)
+            if self.accion == 'fac_sobrante':
+                # quitar las lineas de la factura original
+                vals['invoice_line_ids'] = []
             # Acción según selección   
-            if self.accion == 'solo_refacturar':
+            if self.accion == 'solo_refacturar' or self.accion == 'fac_sobrante':
                 # 2) Nueva factura en la compañía destino
                 new = self.env['account.move'].with_company(self.company_id).with_context(check_move_validity=False).create(vals)
                 # Recomputar SIEMPRE: impuestos + cuenta a cobrar/pagar + términos de pago
