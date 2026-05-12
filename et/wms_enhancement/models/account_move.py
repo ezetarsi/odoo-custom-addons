@@ -23,6 +23,13 @@ class AccountMoveInherit(models.Model):
            'target': 'current',
         }
        
+    def action_post(self):
+        res = super().action_post()
+        for move in self:
+            if move.task_id and move.move_type == 'out_invoice':
+                move.task_id.consume_stock()
+        return res
+
     def unlink(self):
         tasks = self.mapped('task_id')
         res = super().unlink()
