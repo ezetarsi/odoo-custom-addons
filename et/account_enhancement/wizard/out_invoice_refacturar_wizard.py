@@ -127,7 +127,8 @@ class OutInvoiceRefacturarWizard(models.TransientModel):
             'invoice_date': fields.Date.context_today(self),
             'company_id': company.id,
             'currency_id': company.currency_id.id,
-            'invoice_payment_term_id': move_src.invoice_payment_term_id.id,
+            'invoice_payment_term_id': move_src.invoice_payment_term_id.id if move_src.invoice_payment_term_id else False,
+            'invoice_date_due': move_src.invoice_date_due if move_src.invoice_date_due and move_src.invoice_date_due > fields.Date.context_today(self) else False,  # ejemplo: fecha de vencimiento a 30 días de la fecha actual
             'invoice_origin': move_src.name,
             'payment_reference': move_src.payment_reference or move_src.name,
             'journal_id': journal.id,
