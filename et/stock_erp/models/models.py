@@ -326,7 +326,7 @@ class StockERP(models.Model):
     @api.depends('move_lines')
     def _compute_move_lines_delivered(self):
         for record in self:
-            record.move_lines_delivered = record.move_lines.filtered(lambda l: l.type == 'delivery')
+            record.move_lines_delivered = record.move_lines.filtered(lambda l: l.quantity > 0 and l.quantity_delivered == l.quantity)
 
 
     @api.depends('product_id')
