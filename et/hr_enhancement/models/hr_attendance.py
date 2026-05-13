@@ -167,7 +167,9 @@ class HrAttendance(models.Model):
                             over_time_base = max(0.0, (eff_check_out - max(eff_check_in, end_dt)).total_seconds())
                         #A LOS FIJOS NO SE REDONDEA
                         overtime = over_time_base / 3600.0
-                        att.worked_hours = base_hours
+                        att.worked_hours =  base_hours
+                        att.overtime = overtime
+                        att.holiday_hours = 0.0
                 #-----------------------------------------------------------------------------------
                 # NOCHE
                 #-----------------------------------------------------------------------------------
@@ -186,14 +188,17 @@ class HrAttendance(models.Model):
                     #sacar los dias
                     dow = day.weekday()
                     # ===== Lunes a Viernes (tu lógica original) =====
-                    base_hours = base_hours_raw
+                    scheduled_overlap_secs = self._overlap_seconds(
+                        eff_check_in, eff_check_out, start_dt, end_dt
+                    )
+                    base_hours_raw = scheduled_overlap_secs / 3600.0
                     over_time_base = 0.0
                     if eff_check_out > end_dt:
                         over_time_base = max(0.0, (eff_check_out - max(eff_check_in, end_dt)).total_seconds())
                     #A LOS FIJOS NO SE REDONDEA
                     overtime = over_time_base / 3600.0
                     att.overtime += overtime
-                    att.worked_hours = base_hours
+                    att.worked_hours = base_hours_raw
             else:
                 att.worked_hours = 0.0
                 att.overtime = 0.0
