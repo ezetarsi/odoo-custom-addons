@@ -30,7 +30,7 @@
                             <field name="hour_end" widget="float_time"/>
                             <field name="state"/>
                         </group>
-                        <group string="Horario Nocturno" attrs="{'invisible':[('type','!=','eventual')]}" >
+                        <group string="Horario Nocturno">
                             <field name="hour_start_night" widget="float_time"/>
                             <field name="hour_end_night" widget="float_time"/>
                         </group>
