@@ -2,8 +2,8 @@
 <odoo>
 
     <record id="view_it_catalog_tree" model="ir.ui.view">
-        <field name="name">it.enhancement.catalog.tree</field>
-        <field name="model">it.enhancement.catalog</field>
+        <field name="name">it.catalog.tree</field>
+        <field name="model">it.catalog</field>
         <field name="arch" type="xml">
             <tree string="Catálogo" decoration-muted="active == False">
                 <field name="code"/>
@@ -23,8 +23,8 @@
     </record>
 
     <record id="view_it_catalog_form" model="ir.ui.view">
-        <field name="name">it.enhancement.catalog.form</field>
-        <field name="model">it.enhancement.catalog</field>
+        <field name="name">it.catalog.form</field>
+        <field name="model">it.catalog</field>
         <field name="arch" type="xml">
             <form string="Producto / Servicio">
                 <sheet>
@@ -121,8 +121,8 @@
     </record>
 
     <record id="view_it_catalog_kanban" model="ir.ui.view">
-        <field name="name">it.enhancement.catalog.kanban</field>
-        <field name="model">it.enhancement.catalog</field>
+        <field name="name">it.catalog.kanban</field>
+        <field name="model">it.catalog</field>
         <field name="arch" type="xml">
             <kanban default_group_by="type" class="o_kanban_small_column">
                 <field name="name"/>
@@ -174,8 +174,8 @@
     </record>
 
     <record id="view_it_catalog_search" model="ir.ui.view">
-        <field name="name">it.enhancement.catalog.search</field>
-        <field name="model">it.enhancement.catalog</field>
+        <field name="name">it.catalog.search</field>
+        <field name="model">it.catalog</field>
         <field name="arch" type="xml">
             <search string="Buscar productos / servicios">
                 <field name="name"/>
@@ -205,7 +205,7 @@
 
     <record id="action_it_catalog" model="ir.actions.act_window">
         <field name="name">Catálogo</field>
-        <field name="res_model">it.enhancement.catalog</field>
+        <field name="res_model">it.catalog</field>
         <field name="view_mode">kanban,tree,form</field>
         <field name="search_view_id" ref="view_it_catalog_search"/>
         <field name="context">{'search_default_active_catalog': 1}</field>

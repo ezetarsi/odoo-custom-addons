@@ -2,62 +2,62 @@
 <odoo>
 
     <!-- Menú raíz -->
-    <menuitem id="menu_it_enhancement_root"
+    <menuitem id="menu_it_root"
               name="it"
               sequence="10"/>
 
     <!-- Tickets -->
-    <menuitem id="menu_it_enhancement_tickets_root"
+    <menuitem id="menu_it_tickets_root"
               name="Tickets"
-              parent="menu_it_enhancement_root"
+              parent="menu_it_root"
               sequence="10"/>
 
-    <menuitem id="menu_it_enhancement_tickets"
+    <menuitem id="menu_it_tickets"
               name="Tickets"
-              parent="menu_it_enhancement_tickets_root"
-              action="action_it_enhancement_ticket"
+              parent="menu_it_tickets_root"
+              action="action_it_ticket"
               sequence="10"/>
 
     <!-- Productos / Servicios -->
-    <menuitem id="menu_it_enhancement_catalog_root"
+    <menuitem id="menu_it_catalog_root"
               name="Productos / Servicios"
-              parent="menu_it_enhancement_root"
+              parent="menu_it_root"
               sequence="20"/>
 
-    <menuitem id="menu_it_enhancement_catalog"
+    <menuitem id="menu_it_catalog"
               name="Catálogo"
-              parent="menu_it_enhancement_catalog_root"
-              action="action_it_enhancement_catalog"
+              parent="menu_it_catalog_root"
+              action="action_it_catalog"
               sequence="10"/>
 
-    <menuitem id="menu_it_enhancement_assets"
+    <menuitem id="menu_it_assets"
               name="Unidades físicas"
-              parent="menu_it_enhancement_catalog_root"
-              action="action_it_enhancement_asset"
+              parent="menu_it_catalog_root"
+              action="action_it_asset"
               sequence="20"/>
 
     <!-- Asignaciones -->
-    <menuitem id="menu_it_enhancement_assignment_root"
+    <menuitem id="menu_it_assignment_root"
               name="Asignaciones"
-              parent="menu_it_enhancement_root"
+              parent="menu_it_root"
               sequence="30"/>
 
-    <menuitem id="menu_it_enhancement_assignment"
+    <menuitem id="menu_it_assignment"
               name="Asignados"
-              parent="menu_it_enhancement_assignment_root"
-              action="action_it_enhancement_assignment"
+              parent="menu_it_assignment_root"
+              action="action_it_assignment"
               sequence="10"/>
 
     <!-- Configuración -->
-    <menuitem id="menu_it_enhancement_config_root"
+    <menuitem id="menu_it_config_root"
               name="Configuración"
-              parent="menu_it_enhancement_root"
+              parent="menu_it_root"
               sequence="90"/>
 
-    <menuitem id="menu_it_enhancement_stage"
+    <menuitem id="menu_it_stage"
               name="Estados"
-              parent="menu_it_enhancement_config_root"
-              action="action_it_enhancement_stage"
+              parent="menu_it_config_root"
+              action="action_it_stage"
               sequence="10"/>
 
 </odoo>

@@ -15,7 +15,7 @@ class ItAsset(models.Model):
     )
 
     catalog_id = fields.Many2one(
-        'it.enhancement.catalog',
+        'it.catalog',
         string='Producto',
         required=True,
         tracking=True,
@@ -51,7 +51,7 @@ class ItAsset(models.Model):
     ], string='Estado', default='available', tracking=True)
 
     assignment_ids = fields.One2many(
-        'it.enhancement.assignment',
+        'it.assignment',
         'asset_id',
         string='Historial de asignaciones'
     )
@@ -70,7 +70,7 @@ class ItAsset(models.Model):
 
     def action_set_available(self):
         for record in self:
-            active_assignment = self.env['it.enhancement.assignment'].search([
+            active_assignment = self.env['it.assignment'].search([
                 ('asset_id', '=', record.id),
                 ('state', '=', 'active'),
             ], limit=1)
@@ -90,7 +90,7 @@ class ItAsset(models.Model):
 
     def action_set_retired(self):
         for record in self:
-            active_assignment = self.env['it.enhancement.assignment'].search([
+            active_assignment = self.env['it.assignment'].search([
                 ('asset_id', '=', record.id),
                 ('state', '=', 'active'),
             ], limit=1)
