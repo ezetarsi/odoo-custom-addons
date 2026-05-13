@@ -54,10 +54,4 @@
               parent="menu_it_root"
               sequence="90"/>
 
-    <menuitem id="menu_it_stage"
-              name="Estados"
-              parent="menu_it_config_root"
-              action="action_it_stage"
-              sequence="10"/>
-
 </odoo>
