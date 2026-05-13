@@ -4,7 +4,7 @@
     'summary': 'Mesa de ayuda con productos, servicios, tickets y asignaciones',
     'category': 'Helpdesk',
     'author': 'Custom',
-    'depends': ['base', 'mail', 'hr', 'helpdesk'],
+    'depends': ['base', 'mail', 'hr'],
     'data': [
         'security/ir.model.access.csv',
         'data/sequence.xml',
