@@ -167,7 +167,7 @@ class StockERP(models.Model):
             if stock_erp:
                 stock_digip = record['stock']['disponible'] + record['stock']['enPreparacion'] + record['stock']['bloqueados'] 
                 stock_erp.digip_unidades = stock_digip
-                stock_erp.fisico_unidades = stock_digip
+                # stock_erp.fisico_unidades = stock_digip
                 stock_erp.entregable_unidades = record['stock']['disponible']
 
     def action_update_comprometido_unidades(self):
@@ -314,7 +314,7 @@ class StockERP(models.Model):
     @api.depends('move_lines')
     def _compute_move_lines_reserved(self):
         for record in self:
-            record.move_lines_reserved = record.move_lines.filtered(lambda move: move.quantity > 0)
+            record.move_lines_reserved = record.move_lines.filtered(lambda move: move.quantity > 0 and move.quantity > move.quantity_delivered)
 
 
     @api.depends('move_lines')
@@ -326,7 +326,7 @@ class StockERP(models.Model):
     @api.depends('move_lines')
     def _compute_move_lines_delivered(self):
         for record in self:
-            record.move_lines_delivered = record.move_lines.filtered(lambda l: l.type == 'delivery')
+            record.move_lines_delivered = record.move_lines.filtered(lambda l: l.quantity > 0 and l.quantity_delivered >= l.quantity)
 
 
     @api.depends('product_id')
