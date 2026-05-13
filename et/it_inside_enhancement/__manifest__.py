@@ -14,7 +14,6 @@
         'views/it_category_views.xml',
         'views/it_catalog_views.xml',
         'views/it_ticket_views.xml',
-        'views/it_stage_views.xml',
         'views/hr_employee_views.xml',
         'views/menu_views.xml',
     ],
