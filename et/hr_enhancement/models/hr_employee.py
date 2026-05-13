@@ -282,3 +282,32 @@ class HrEmployee(models.Model):
                 'sticky': False,
             }
         }
+    
+    #Colocar turno Dia        
+    def action_type_shift_day(self):
+        self.ensure_one()
+        self.type_shift = 'day' # Asignar turno Día
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'title': 'Turno Asignado',
+                'message': 'Se ha asignado el turno Diurno.',
+                'type': 'success',
+                'sticky': False,
+            }
+        }
+        
+    def action_type_shift_night(self):
+        self.ensure_one()
+        self.type_shift = 'night' # Asignar turno Noche
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'title': 'Turno Asignado',
+                'message': 'Se ha asignado el turno Nocturno.',
+                'type': 'success',
+                'sticky': False,
+            }
+        }   
