@@ -1,0 +1,22 @@
+{
+    'name': 'Helpdesk Enhancement',
+    'version': '15.0.1.0.0',
+    'summary': 'Mesa de ayuda con productos, servicios, tickets y asignaciones',
+    'category': 'Helpdesk',
+    'author': 'Custom',
+    'depends': ['base', 'mail', 'hr', 'helpdesk'],
+    'data': [
+        'security/ir.model.access.csv',
+        'data/sequence.xml',
+        'data/stage_data.xml',
+        'views/helpdesk_catalog_views.xml',
+        'views/helpdesk_asset_views.xml',
+        'views/helpdesk_assignment_views.xml',
+        'views/helpdesk_ticket_views.xml',
+        'views/helpdesk_stage_views.xml',
+        'views/hr_employee_views.xml',
+        'views/menu_views.xml',
+    ],
+    'installable': True,
+    'application': True,
+}

@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_hr_employee_form_helpdesk_enhancement" model="ir.ui.view">
+        <field name="name">hr.employee.form.helpdesk.enhancement</field>
+        <field name="model">hr.employee</field>
+        <field name="inherit_id" ref="hr.view_employee_form"/>
+        <field name="arch" type="xml">
+
+            <!-- Smart button -->
+            <xpath expr="//div[@name='button_box']" position="inside">
+                <button name="action_open_helpdesk_assignments"
+                        type="object"
+                        class="oe_stat_button"
+                        icon="fa-laptop">
+                    <field name="helpdesk_assignment_count" widget="statinfo" string="Asignados"/>
+                </button>
+            </xpath>
+
+            <!-- Pestaña dentro del empleado -->
+            <xpath expr="//notebook" position="inside">
+                <page string="Helpdesk / Asignados">
+                    <group>
+                        <group>
+                            <field name="helpdesk_assignment_count" readonly="1"/>
+                        </group>
+                    </group>
+
+                    <notebook>
+                        <page string="Productos / Servicios asignados">
+                            <field name="helpdesk_assignment_ids" readonly="1"
+                                   domain="[('state', '=', 'active')]">
+                                <tree string="Asignaciones activas">
+                                    <field name="name"/>
+                                    <field name="catalog_id"/>
+                                    <field name="catalog_type"/>
+                                    <field name="asset_id"/>
+                                    <field name="ticket_id"/>
+                                    <field name="date_assign"/>
+                                    <field name="state"/>
+                                </tree>
+                            </field>
+                        </page>
+
+                        <page string="Activos físicos asignados">
+                            <field name="helpdesk_asset_ids" readonly="1">
+                                <tree string="Activos físicos">
+                                    <field name="name"/>
+                                    <field name="catalog_id"/>
+                                    <field name="serial_number"/>
+                                    <field name="state"/>
+                                </tree>
+                            </field>
+                        </page>
+                    </notebook>
+                </page>
+            </xpath>
+
+        </field>
+    </record>
+
+</odoo>

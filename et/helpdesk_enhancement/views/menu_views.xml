@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- Menú raíz -->
+    <menuitem id="menu_helpdesk_enhancement_root"
+              name="Helpdesk"
+              sequence="10"/>
+
+    <!-- Tickets -->
+    <menuitem id="menu_helpdesk_enhancement_tickets_root"
+              name="Tickets"
+              parent="menu_helpdesk_enhancement_root"
+              sequence="10"/>
+
+    <menuitem id="menu_helpdesk_enhancement_tickets"
+              name="Tickets"
+              parent="menu_helpdesk_enhancement_tickets_root"
+              action="action_helpdesk_enhancement_ticket"
+              sequence="10"/>
+
+    <!-- Productos / Servicios -->
+    <menuitem id="menu_helpdesk_enhancement_catalog_root"
+              name="Productos / Servicios"
+              parent="menu_helpdesk_enhancement_root"
+              sequence="20"/>
+
+    <menuitem id="menu_helpdesk_enhancement_catalog"
+              name="Catálogo"
+              parent="menu_helpdesk_enhancement_catalog_root"
+              action="action_helpdesk_enhancement_catalog"
+              sequence="10"/>
+
+    <menuitem id="menu_helpdesk_enhancement_assets"
+              name="Unidades físicas"
+              parent="menu_helpdesk_enhancement_catalog_root"
+              action="action_helpdesk_enhancement_asset"
+              sequence="20"/>
+
+    <!-- Asignaciones -->
+    <menuitem id="menu_helpdesk_enhancement_assignment_root"
+              name="Asignaciones"
+              parent="menu_helpdesk_enhancement_root"
+              sequence="30"/>
+
+    <menuitem id="menu_helpdesk_enhancement_assignment"
+              name="Asignados"
+              parent="menu_helpdesk_enhancement_assignment_root"
+              action="action_helpdesk_enhancement_assignment"
+              sequence="10"/>
+
+    <!-- Configuración -->
+    <menuitem id="menu_helpdesk_enhancement_config_root"
+              name="Configuración"
+              parent="menu_helpdesk_enhancement_root"
+              sequence="90"/>
+
+    <menuitem id="menu_helpdesk_enhancement_stage"
+              name="Estados"
+              parent="menu_helpdesk_enhancement_config_root"
+              action="action_helpdesk_enhancement_stage"
+              sequence="10"/>
+
+</odoo>
