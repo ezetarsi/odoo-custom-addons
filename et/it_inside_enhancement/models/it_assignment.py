@@ -2,8 +2,8 @@ from odoo import models, fields, api, _
 from odoo.exceptions import UserError
 
 
-class HelpdeskAssignment(models.Model):
-    _name = 'helpdesk.assignment'
+class ItAssignment(models.Model):
+    _name = 'it.assignment'
     _description = 'Asignación de Producto / Servicio'
     _inherit = ['mail.thread', 'mail.activity.mixin']
     _order = 'date_assign desc, id desc'
@@ -17,7 +17,7 @@ class HelpdeskAssignment(models.Model):
     )
 
     catalog_id = fields.Many2one(
-        'helpdesk.catalog',
+        'it.catalog',
         string='Producto / Servicio',
         required=True,
         tracking=True,
@@ -31,7 +31,7 @@ class HelpdeskAssignment(models.Model):
     )
 
     asset_id = fields.Many2one(
-        'helpdesk.asset',
+        'it.asset',
         string='Unidad física',
         tracking=True,
         index=True
@@ -53,7 +53,7 @@ class HelpdeskAssignment(models.Model):
     )
 
     ticket_id = fields.Many2one(
-        'helpdesk.ticket',
+        'it.ticket',
         string='Ticket origen',
         tracking=True
     )
@@ -84,7 +84,7 @@ class HelpdeskAssignment(models.Model):
     def create(self, vals):
         if vals.get('name', _('Nuevo')) == _('Nuevo'):
             vals['name'] = self.env['ir.sequence'].next_by_code(
-                'helpdesk.assignment'
+                'it.assignment'
             ) or _('Nuevo')
 
         record = super().create(vals)

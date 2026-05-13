@@ -1,9 +1,9 @@
 from odoo import models, fields
 
 
-class HelpdeskStage(models.Model):
-    _name = 'helpdesk.stage'
-    _description = 'Estado Ticket Helpdesk'
+class ItStage(models.Model):
+    _name = 'it.stage'
+    _description = 'Estado Ticket IT'
     _order = 'sequence, id'
 
     name = fields.Char(

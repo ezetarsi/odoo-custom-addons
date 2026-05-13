@@ -1,8 +1,0 @@
-id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
-access_helpdesk_enhancement_catalog,helpdesk.enhancement.catalog,model_helpdesk_enhancement_catalog,base.group_user,1,1,1,1
-access_helpdesk_enhancement_asset,helpdesk.enhancement.asset,model_helpdesk_enhancement_asset,base.group_user,1,1,1,1
-access_helpdesk_enhancement_assignment,helpdesk.enhancement.assignment,model_helpdesk_enhancement_assignment,base.group_user,1,1,1,1
-access_helpdesk_enhancement_ticket,helpdesk.enhancement.ticket,model_helpdesk_enhancement_ticket,base.group_user,1,1,1,1
-access_helpdesk_enhancement_ticket_line,helpdesk.enhancement.ticket.line,model_helpdesk_enhancement_ticket_line,base.group_user,1,1,1,1
-access_helpdesk_enhancement_stage,helpdesk.enhancement.stage,model_helpdesk_enhancement_stage,base.group_user,1,1,1,1
-access_helpdesk_enhancement_category,helpdesk.enhancement.category,model_helpdesk_enhancement_category,base.group_user,1,1,1,1

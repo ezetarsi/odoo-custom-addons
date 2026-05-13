@@ -1,9 +1,9 @@
 from odoo import models, fields
 
 
-class HelpdeskCategory(models.Model):
-    _name = 'helpdesk.category'
-    _description = 'Categoría Helpdesk'
+class ItCategory(models.Model):
+    _name = 'it.category'
+    _description = 'Categoría IT'
     _order = 'name'
 
     name = fields.Char(
@@ -12,12 +12,12 @@ class HelpdeskCategory(models.Model):
     )
 
     parent_id = fields.Many2one(
-        'helpdesk.category',
+        'it.category',
         string='Categoría padre'
     )
 
     child_ids = fields.One2many(
-        'helpdesk.category',
+        'it.category',
         'parent_id',
         string='Subcategorías'
     )

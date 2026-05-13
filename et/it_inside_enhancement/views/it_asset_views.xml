@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_it_asset_tree" model="ir.ui.view">
+        <field name="name">it.asset.tree</field>
+        <field name="model">it.asset</field>
+        <field name="arch" type="xml">
+            <tree string="Unidades físicas"
+                  decoration-success="state == 'available'"
+                  decoration-info="state == 'assigned'"
+                  decoration-warning="state == 'maintenance'"
+                  decoration-danger="state in ('lost', 'retired')">
+                <field name="name"/>
+                <field name="catalog_id"/>
+                <field name="serial_number"/>
+                <field name="employee_id"/>
+                <field name="user_id"/>
+                <field name="state"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_it_asset_form" model="ir.ui.view">
+        <field name="name">it.asset.form</field>
+        <field name="model">it.asset</field>
+        <field name="arch" type="xml">
+            <form string="Unidad física">
+                <header>
+                    <button name="action_set_available"
+                            type="object"
+                            string="Disponible"
+                            class="btn-primary"
+                            attrs="{'invisible': [('state', '=', 'available')]}"/>
+
+                    <button name="action_set_maintenance"
+                            type="object"
+                            string="Enviar a mantenimiento"
+                            class="btn-secondary"
+                            attrs="{'invisible': [('state', '=', 'maintenance')]}"/>
+
+                    <button name="action_set_retired"
+                            type="object"
+                            string="Retirar"
+                            class="btn-secondary"
+                            attrs="{'invisible': [('state', '=', 'retired')]}"/>
+
+                    <field name="state"
+                           widget="statusbar"
+                           statusbar_visible="available,assigned,maintenance,lost,retired"/>
+                </header>
+
+                <sheet>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1>
+                            <field name="name" placeholder="Ej: Notebook Lenovo Serie NB001"/>
+                        </h1>
+                    </div>
+
+                    <group>
+                        <group string="Producto">
+                            <field name="catalog_id" required="1"/>
+                            <field name="serial_number"/>
+                        </group>
+
+                        <group string="Asignación actual">
+                            <field name="employee_id" readonly="1"/>
+                            <field name="user_id" readonly="1"/>
+                        </group>
+                    </group>
+
+                    <notebook>
+                        <page string="Notas">
+                            <field name="notes"/>
+                        </page>
+
+                        <page string="Historial de asignaciones">
+                            <field name="assignment_ids" readonly="1">
+                                <tree>
+                                    <field name="name"/>
+                                    <field name="employee_id"/>
+                                    <field name="user_id"/>
+                                    <field name="ticket_id"/>
+                                    <field name="date_assign"/>
+                                    <field name="date_return"/>
+                                    <field name="state"/>
+                                </tree>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+
+                <div class="oe_chatter">
+                    <field name="message_follower_ids"/>
+                    <field name="activity_ids"/>
+                    <field name="message_ids"/>
+                </div>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_it_asset_kanban" model="ir.ui.view">
+        <field name="name">it.asset.kanban</field>
+        <field name="model">it.asset</field>
+        <field name="arch" type="xml">
+            <kanban default_group_by="state" class="o_kanban_small_column">
+                <field name="name"/>
+                <field name="catalog_id"/>
+                <field name="serial_number"/>
+                <field name="employee_id"/>
+                <field name="state"/>
+
+                <templates>
+                    <t t-name="kanban-box">
+                        <div class="oe_kanban_global_click o_kanban_record">
+                            <div class="o_kanban_record_top">
+                                <strong>
+                                    <field name="name"/>
+                                </strong>
+                            </div>
+
+                            <div>
+                                <span>Producto: </span>
+                                <field name="catalog_id"/>
+                            </div>
+
+                            <div>
+                                <span>Serie / IMEI: </span>
+                                <field name="serial_number"/>
+                            </div>
+
+                            <div>
+                                <span>Empleado: </span>
+                                <field name="employee_id"/>
+                            </div>
+                        </div>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <record id="view_it_asset_search" model="ir.ui.view">
+        <field name="name">it.asset.search</field>
+        <field name="model">it.asset</field>
+        <field name="arch" type="xml">
+            <search string="Buscar unidades físicas">
+                <field name="name"/>
+                <field name="catalog_id"/>
+                <field name="serial_number"/>
+                <field name="employee_id"/>
+                <field name="user_id"/>
+
+                <filter string="Disponibles" name="available_assets" domain="[('state', '=', 'available')]"/>
+                <filter string="Asignadas" name="assigned_assets" domain="[('state', '=', 'assigned')]"/>
+                <filter string="En mantenimiento" name="maintenance_assets" domain="[('state', '=', 'maintenance')]"/>
+                <filter string="Perdidos" name="lost_assets" domain="[('state', '=', 'lost')]"/>
+                <filter string="Retirados" name="retired_assets" domain="[('state', '=', 'retired')]"/>
+
+                <group expand="0" string="Agrupar por">
+                    <filter string="Producto" name="group_catalog" context="{'group_by': 'catalog_id'}"/>
+                    <filter string="Empleado" name="group_employee" context="{'group_by': 'employee_id'}"/>
+                    <filter string="Estado" name="group_state" context="{'group_by': 'state'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_it_asset" model="ir.actions.act_window">
+        <field name="name">Unidades físicas</field>
+        <field name="res_model">it.asset</field>
+        <field name="view_mode">kanban,tree,form</field>
+        <field name="search_view_id" ref="view_it_asset_search"/>
+    </record>
+
+</odoo>

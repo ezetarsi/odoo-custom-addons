@@ -1,0 +1,8 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_it_inside_enhancement_it_catalog,it_inside_enhancement.it_catalog,model_it_catalog,base.group_user,1,1,1,1
+access_it_inside_enhancement_it_asset,it_inside_enhancement.it_asset,model_it_asset,base.group_user,1,1,1,1
+access_it_inside_enhancement_it_assignment,it_inside_enhancement.it_assignment,model_it_assignment,base.group_user,1,1,1,1
+access_it_inside_enhancement_it_ticket,it_inside_enhancement.it_ticket,model_it_ticket,base.group_user,1,1,1,1
+access_it_inside_enhancement_it_ticket_line,it_inside_enhancement.it_ticket_line,model_it_ticket_line,base.group_user,1,1,1,1
+access_it_inside_enhancement_it_stage,it_inside_enhancement.it_stage,model_it_stage,base.group_user,1,1,1,1
+access_it_inside_enhancement_it_category,it_inside_enhancement.it_category,model_it_category,base.group_user,1,1,1,1

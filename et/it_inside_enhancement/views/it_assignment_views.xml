@@ -2,9 +2,9 @@
 <odoo>
 
     <!-- TREE: Asignaciones -->
-    <record id="view_helpdesk_assignment_tree" model="ir.ui.view">
-        <field name="name">helpdesk.assignment.tree</field>
-        <field name="model">helpdesk.assignment</field>
+    <record id="view_it_assignment_tree" model="ir.ui.view">
+        <field name="name">it.assignment.tree</field>
+        <field name="model">it.assignment</field>
         <field name="arch" type="xml">
             <tree string="Asignaciones" decoration-success="state == 'active'" decoration-muted="state != 'active'">
                 <field name="name"/>
@@ -22,9 +22,9 @@
     </record>
 
     <!-- FORM: Asignación -->
-    <record id="view_helpdesk_assignment_form" model="ir.ui.view">
-        <field name="name">helpdesk.assignment.form</field>
-        <field name="model">helpdesk.assignment</field>
+    <record id="view_it_assignment_form" model="ir.ui.view">
+        <field name="name">it.assignment.form</field>
+        <field name="model">it.assignment</field>
         <field name="arch" type="xml">
             <form string="Asignación">
                 <header>
@@ -93,9 +93,9 @@
     </record>
 
     <!-- KANBAN: Asignaciones -->
-    <record id="view_helpdesk_assignment_kanban" model="ir.ui.view">
-        <field name="name">helpdesk.assignment.kanban</field>
-        <field name="model">helpdesk.assignment</field>
+    <record id="view_it_assignment_kanban" model="ir.ui.view">
+        <field name="name">it.assignment.kanban</field>
+        <field name="model">it.assignment</field>
         <field name="arch" type="xml">
             <kanban default_group_by="state" class="o_kanban_small_column">
                 <field name="name"/>
@@ -143,9 +143,9 @@
     </record>
 
     <!-- SEARCH: Asignaciones -->
-    <record id="view_helpdesk_assignment_search" model="ir.ui.view">
-        <field name="name">helpdesk.assignment.search</field>
-        <field name="model">helpdesk.assignment</field>
+    <record id="view_it_assignment_search" model="ir.ui.view">
+        <field name="name">it.assignment.search</field>
+        <field name="model">it.assignment</field>
         <field name="arch" type="xml">
             <search string="Buscar asignaciones">
                 <field name="name"/>
@@ -180,11 +180,11 @@
     </record>
 
     <!-- ACTION: Asignaciones -->
-    <record id="action_helpdesk_assignment" model="ir.actions.act_window">
+    <record id="action_it_assignment" model="ir.actions.act_window">
         <field name="name">Asignaciones</field>
-        <field name="res_model">helpdesk.assignment</field>
+        <field name="res_model">it.assignment</field>
         <field name="view_mode">tree,kanban,form</field>
-        <field name="search_view_id" ref="view_helpdesk_assignment_search"/>
+        <field name="search_view_id" ref="view_it_assignment_search"/>
         <field name="context">{'search_default_active_assignments': 1}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">

@@ -1,0 +1,214 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_it_catalog_tree" model="ir.ui.view">
+        <field name="name">it.enhancement.catalog.tree</field>
+        <field name="model">it.enhancement.catalog</field>
+        <field name="arch" type="xml">
+            <tree string="Catálogo" decoration-muted="active == False">
+                <field name="code"/>
+                <field name="name"/>
+                <field name="type"/>
+                <field name="category_id"/>
+                <field name="brand"/>
+                <field name="model"/>
+                <field name="requires_asset"/>
+                <field name="asset_count"/>
+                <field name="available_count"/>
+                <field name="assigned_count"/>
+                <field name="assignment_count"/>
+                <field name="active"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_it_catalog_form" model="ir.ui.view">
+        <field name="name">it.enhancement.catalog.form</field>
+        <field name="model">it.enhancement.catalog</field>
+        <field name="arch" type="xml">
+            <form string="Producto / Servicio">
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="%(action_it_asset)d"
+                                type="action"
+                                class="oe_stat_button"
+                                icon="fa-laptop"
+                                context="{'search_default_group_catalog': 1, 'default_catalog_id': active_id}"
+                                domain="[('catalog_id', '=', active_id)]">
+                            <field name="asset_count" widget="statinfo" string="Unidades"/>
+                        </button>
+
+                        <button name="%(action_it_assignment)d"
+                                type="action"
+                                class="oe_stat_button"
+                                icon="fa-user"
+                                context="{'default_catalog_id': active_id}"
+                                domain="[('catalog_id', '=', active_id)]">
+                            <field name="assignment_count" widget="statinfo" string="Asignaciones"/>
+                        </button>
+                    </div>
+
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1>
+                            <field name="name" placeholder="Ej: Notebook Lenovo / VPN / Office"/>
+                        </h1>
+                    </div>
+
+                    <group>
+                        <group string="Datos principales">
+                            <field name="code"/>
+                            <field name="type"/>
+                            <field name="category_id"/>
+                            <field name="requires_asset"/>
+                            <field name="active"/>
+                        </group>
+
+                        <group string="Marca / Modelo">
+                            <field name="brand"/>
+                            <field name="model"/>
+                        </group>
+                    </group>
+
+                    <group string="Cantidades">
+                        <field name="asset_count" readonly="1"/>
+                        <field name="available_count" readonly="1"/>
+                        <field name="assigned_count" readonly="1"/>
+                        <field name="assignment_count" readonly="1"/>
+                    </group>
+
+                    <notebook>
+                        <page string="Descripción">
+                            <field name="description"/>
+                        </page>
+
+                        <page string="Unidades físicas">
+                            <field name="asset_ids" readonly="1">
+                                <tree>
+                                    <field name="name"/>
+                                    <field name="serial_number"/>
+                                    <field name="employee_id"/>
+                                    <field name="user_id"/>
+                                    <field name="state"/>
+                                </tree>
+                            </field>
+                        </page>
+
+                        <page string="Asignaciones">
+                            <field name="assignment_ids" readonly="1">
+                                <tree>
+                                    <field name="name"/>
+                                    <field name="employee_id"/>
+                                    <field name="user_id"/>
+                                    <field name="asset_id"/>
+                                    <field name="ticket_id"/>
+                                    <field name="date_assign"/>
+                                    <field name="date_return"/>
+                                    <field name="state"/>
+                                </tree>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+
+                <div class="oe_chatter">
+                    <field name="message_follower_ids"/>
+                    <field name="activity_ids"/>
+                    <field name="message_ids"/>
+                </div>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_it_catalog_kanban" model="ir.ui.view">
+        <field name="name">it.enhancement.catalog.kanban</field>
+        <field name="model">it.enhancement.catalog</field>
+        <field name="arch" type="xml">
+            <kanban default_group_by="type" class="o_kanban_small_column">
+                <field name="name"/>
+                <field name="code"/>
+                <field name="type"/>
+                <field name="category_id"/>
+                <field name="asset_count"/>
+                <field name="available_count"/>
+                <field name="assigned_count"/>
+
+                <templates>
+                    <t t-name="kanban-box">
+                        <div class="oe_kanban_global_click o_kanban_record">
+                            <div class="o_kanban_record_top">
+                                <strong>
+                                    <field name="name"/>
+                                </strong>
+                            </div>
+
+                            <div>
+                                <span>Código: </span>
+                                <field name="code"/>
+                            </div>
+
+                            <div>
+                                <span>Categoría: </span>
+                                <field name="category_id"/>
+                            </div>
+
+                            <div class="mt8">
+                                <span>Unidades: </span>
+                                <strong><field name="asset_count"/></strong>
+                            </div>
+
+                            <div>
+                                <span>Disponibles: </span>
+                                <strong><field name="available_count"/></strong>
+                            </div>
+
+                            <div>
+                                <span>Asignadas: </span>
+                                <strong><field name="assigned_count"/></strong>
+                            </div>
+                        </div>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <record id="view_it_catalog_search" model="ir.ui.view">
+        <field name="name">it.enhancement.catalog.search</field>
+        <field name="model">it.enhancement.catalog</field>
+        <field name="arch" type="xml">
+            <search string="Buscar productos / servicios">
+                <field name="name"/>
+                <field name="code"/>
+                <field name="category_id"/>
+                <field name="brand"/>
+                <field name="model"/>
+
+                <filter string="Activos" name="active_catalog" domain="[('active', '=', True)]"/>
+                <filter string="Archivados" name="inactive_catalog" domain="[('active', '=', False)]"/>
+
+                <separator/>
+
+                <filter string="Productos físicos" name="type_product" domain="[('type', '=', 'product')]"/>
+                <filter string="Servicios" name="type_service" domain="[('type', '=', 'service')]"/>
+                <filter string="Licencias" name="type_license" domain="[('type', '=', 'license')]"/>
+                <filter string="Accesos" name="type_access" domain="[('type', '=', 'access')]"/>
+
+                <group expand="0" string="Agrupar por">
+                    <filter string="Tipo" name="group_type" context="{'group_by': 'type'}"/>
+                    <filter string="Categoría" name="group_category" context="{'group_by': 'category_id'}"/>
+                    <filter string="Marca" name="group_brand" context="{'group_by': 'brand'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_it_catalog" model="ir.actions.act_window">
+        <field name="name">Catálogo</field>
+        <field name="res_model">it.enhancement.catalog</field>
+        <field name="view_mode">kanban,tree,form</field>
+        <field name="search_view_id" ref="view_it_catalog_search"/>
+        <field name="context">{'search_default_active_catalog': 1}</field>
+    </record>
+
+</odoo>

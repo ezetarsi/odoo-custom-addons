@@ -2,9 +2,9 @@ from odoo import models, fields, api, _
 from odoo.exceptions import UserError
 
 
-class HelpdeskTicket(models.Model):
-    _name = 'helpdesk.ticket'
-    _description = 'Ticket Helpdesk'
+class ItTicket(models.Model):
+    _name = 'it.ticket'
+    _description = 'Ticket IT'
     _inherit = ['mail.thread', 'mail.activity.mixin']
     _order = 'priority desc, create_date desc'
 
@@ -66,7 +66,7 @@ class HelpdeskTicket(models.Model):
     ], string='Prioridad', default='1', tracking=True)
 
     stage_id = fields.Many2one(
-        'helpdesk.stage',
+        'it.stage',
         string='Estado',
         default=lambda self: self._default_stage(),
         tracking=True,
@@ -74,31 +74,31 @@ class HelpdeskTicket(models.Model):
     )
 
     category_id = fields.Many2one(
-        'helpdesk.category',
+        'it.category',
         string='Categoría',
         tracking=True
     )
 
     asset_id = fields.Many2one(
-        'helpdesk.asset',
+        'it.asset',
         string='Equipo / activo relacionado',
         tracking=True
     )
 
     catalog_id = fields.Many2one(
-        'helpdesk.catalog',
+        'it.catalog',
         string='Producto / Servicio relacionado',
         tracking=True
     )
 
     line_ids = fields.One2many(
-        'helpdesk.ticket.line',
+        'it.ticket.line',
         'ticket_id',
         string='Productos / Servicios solicitados'
     )
 
     assignment_ids = fields.One2many(
-        'helpdesk.assignment',
+        'it.assignment',
         'ticket_id',
         string='Asignaciones generadas'
     )
@@ -125,13 +125,13 @@ class HelpdeskTicket(models.Model):
 
     @api.model
     def _default_stage(self):
-        return self.env['helpdesk.stage'].search([], order='sequence asc', limit=1)
+        return self.env['it.stage'].search([], order='sequence asc', limit=1)
 
     @api.model
     def create(self, vals):
         if vals.get('name', _('Nuevo')) == _('Nuevo'):
             vals['name'] = self.env['ir.sequence'].next_by_code(
-                'helpdesk.ticket'
+                'it.ticket'
             ) or _('Nuevo')
         return super().create(vals)
 
@@ -158,7 +158,7 @@ class HelpdeskTicket(models.Model):
             ticket.asset_id.state = 'maintenance'
 
     def action_close(self):
-        closed_stage = self.env['helpdesk.stage'].search([
+        closed_stage = self.env['it.stage'].search([
             ('is_closed', '=', True)
         ], order='sequence asc', limit=1)
 
@@ -173,7 +173,7 @@ class HelpdeskTicket(models.Model):
         return {
             'type': 'ir.actions.act_window',
             'name': _('Asignaciones'),
-            'res_model': 'helpdesk.assignment',
+            'res_model': 'it.assignment',
             'view_mode': 'tree,form',
             'domain': [('ticket_id', '=', self.id)],
             'context': {
@@ -185,12 +185,12 @@ class HelpdeskTicket(models.Model):
 
 
 
-class HelpdeskTicketLine(models.Model):
-    _name = 'helpdesk.ticket.line'
-    _description = 'Línea de Ticket Helpdesk'
+class ItTicketLine(models.Model):
+    _name = 'it.ticket.line'
+    _description = 'Línea de Ticket it'
 
     ticket_id = fields.Many2one(
-        'helpdesk.ticket',
+        'it.ticket',
         string='Ticket',
         required=True,
         ondelete='cascade',
@@ -198,7 +198,7 @@ class HelpdeskTicketLine(models.Model):
     )
 
     catalog_id = fields.Many2one(
-        'helpdesk.catalog',
+        'it.catalog',
         string='Producto / Servicio',
         required=True
     )
@@ -210,7 +210,7 @@ class HelpdeskTicketLine(models.Model):
     )
 
     asset_id = fields.Many2one(
-        'helpdesk.asset',
+        'it.asset',
         string='Unidad física'
     )
 
@@ -224,7 +224,7 @@ class HelpdeskTicketLine(models.Model):
     )
 
     assignment_id = fields.Many2one(
-        'helpdesk.assignment',
+        'it.assignment',
         string='Asignación generada',
         readonly=True
     )
@@ -254,7 +254,7 @@ class HelpdeskTicketLine(models.Model):
 
             if line.catalog_id.requires_asset:
                 if not asset:
-                    asset = self.env['helpdesk.asset'].search([
+                    asset = self.env['it.asset'].search([
                         ('catalog_id', '=', line.catalog_id.id),
                         ('state', '=', 'available'),
                     ], limit=1)
@@ -264,7 +264,7 @@ class HelpdeskTicketLine(models.Model):
                         'No hay unidades disponibles para: %s'
                     ) % line.catalog_id.name)
 
-            assignment = self.env['helpdesk.assignment'].create({
+            assignment = self.env['it.assignment'].create({
                 'catalog_id': line.catalog_id.id,
                 'asset_id': asset.id if asset else False,
                 'employee_id': ticket.requester_employee_id.id,

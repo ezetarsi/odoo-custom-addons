@@ -1,9 +1,9 @@
 from odoo import models, fields, api, _
 
 
-class HelpdeskEnhancementCatalog(models.Model):
-    _name = 'helpdesk.enhancement.catalog'
-    _description = 'Catálogo Helpdesk Producto / Servicio'
+class ItCatalog(models.Model):
+    _name = 'it.catalog'
+    _description = 'Catálogo IT Producto / Servicio'
     _inherit = ['mail.thread', 'mail.activity.mixin']
     _order = 'name'
 
@@ -27,7 +27,7 @@ class HelpdeskEnhancementCatalog(models.Model):
     ], string='Tipo', required=True, default='product', tracking=True)
 
     category_id = fields.Many2one(
-        'helpdesk.enhancement.category',
+        'it.category',
         string='Categoría',
         tracking=True
     )
@@ -56,13 +56,13 @@ class HelpdeskEnhancementCatalog(models.Model):
     )
 
     asset_ids = fields.One2many(
-        'helpdesk.enhancement.asset',
+        'it.asset',
         'catalog_id',
         string='Unidades físicas'
     )
 
     assignment_ids = fields.One2many(
-        'helpdesk.enhancement.assignment',
+        'it.assignment',
         'catalog_id',
         string='Asignaciones'
     )

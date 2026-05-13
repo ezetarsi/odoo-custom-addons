@@ -2,9 +2,9 @@ from odoo import models, fields, api, _
 from odoo.exceptions import UserError
 
 
-class HelpdeskAsset(models.Model):
-    _name = 'helpdesk.asset'
-    _description = 'Unidad Física Helpdesk'
+class ItAsset(models.Model):
+    _name = 'it.asset'
+    _description = 'Unidad Física it'
     _inherit = ['mail.thread', 'mail.activity.mixin']
     _order = 'name'
 
@@ -15,7 +15,7 @@ class HelpdeskAsset(models.Model):
     )
 
     catalog_id = fields.Many2one(
-        'helpdesk.enhancement.catalog',
+        'it.enhancement.catalog',
         string='Producto',
         required=True,
         tracking=True,
@@ -51,7 +51,7 @@ class HelpdeskAsset(models.Model):
     ], string='Estado', default='available', tracking=True)
 
     assignment_ids = fields.One2many(
-        'helpdesk.enhancement.assignment',
+        'it.enhancement.assignment',
         'asset_id',
         string='Historial de asignaciones'
     )
@@ -70,7 +70,7 @@ class HelpdeskAsset(models.Model):
 
     def action_set_available(self):
         for record in self:
-            active_assignment = self.env['helpdesk.enhancement.assignment'].search([
+            active_assignment = self.env['it.enhancement.assignment'].search([
                 ('asset_id', '=', record.id),
                 ('state', '=', 'active'),
             ], limit=1)
@@ -90,7 +90,7 @@ class HelpdeskAsset(models.Model):
 
     def action_set_retired(self):
         for record in self:
-            active_assignment = self.env['helpdesk.enhancement.assignment'].search([
+            active_assignment = self.env['it.enhancement.assignment'].search([
                 ('asset_id', '=', record.id),
                 ('state', '=', 'active'),
             ], limit=1)
