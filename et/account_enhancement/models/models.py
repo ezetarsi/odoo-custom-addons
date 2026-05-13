@@ -331,20 +331,21 @@ class AccountMoveInherit(models.Model):
         for move in self:
             move.validate_invoice_payment_term_id()
             #validar nota de credito sea de tipo comprobante nota de credito
-            if move.move_type == 'out_refund':
-                internal_type = move.l10n_latam_document_type_id.internal_type
-                if not internal_type:
-                    internal_type = 'No esta definido'
-                if move.l10n_latam_document_type_id.internal_type != 'credit_note' and move.l10n_latam_use_documents:
-                    raise ValidationError(_("Se esperaba una Nota de Crédito, pero el Tipo Comprobante es: %s.") % (
-                        internal_type,
-                    ))
+            if move.move_type == 'out_refund' and move.company_id != 1:
+                if move.l10n_latam_document_type_id and move.l10n_latam_use_documents:
+                    internal_type = move.l10n_latam_document_type_id.internal_type
+                    if not internal_type:
+                        internal_type = 'No esta definido'
+                    if move.l10n_latam_document_type_id.internal_type != 'credit_note' and move.l10n_latam_use_documents:
+                        raise ValidationError(_("Se esperaba una Nota de Crédito, pero el Tipo Comprobante es: %s.") % (
+                            internal_type,
+                        ))
                     
-                if move.invoice_line_ids:
-                    for line in move.invoice_line_ids:
-                        line_tax_ids = line.tax_ids.filtered(lambda t: 'percepción iibb' not in (t.name or '').lower())
-                        if line_tax_ids and len(line.tax_ids) != len(line_tax_ids):
-                            line.write({'tax_ids': [(6, 0, line_tax_ids.ids)]})
+                # if move.invoice_line_ids:
+                #     for line in move.invoice_line_ids:
+                #         line_tax_ids = line.tax_ids.filtered(lambda t: 'percepción iibb' not in (t.name or '').lower())
+                #         if line_tax_ids and len(line.tax_ids) != len(line_tax_ids):
+                #             line.write({'tax_ids': [(6, 0, line_tax_ids.ids)]})
         return res
     
     

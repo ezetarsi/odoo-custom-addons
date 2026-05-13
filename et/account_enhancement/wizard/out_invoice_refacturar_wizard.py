@@ -226,17 +226,18 @@ class OutInvoiceRefacturarWizard(models.TransientModel):
                 }]
 
                 # 1) Reverso (NC) en la compañía original
-                code_comprobante_factura = move.l10n_latam_document_type_id.code
-                if code_comprobante_factura == '1':
-                    code_nc = self.env['l10n_latam.document.type'].search([('code', '=', '3'), ('internal_type', '=', 'credit_note')], limit=1)
-                    if not code_nc:
-                        raise ValidationError(_("No se encontró el tipo de comprobante Nota de Crédito (3) para refacturar la factura %s.") % move.name)
-                    reversal_vals[0].update({'l10n_latam_document_type_id': code_nc.id})
+                if move.l10n_latam_document_type_id and move.company_id != 1:
+                    code_comprobante_factura = move.l10n_latam_document_type_id.code
+                    if code_comprobante_factura == '1':
+                        code_nc = self.env['l10n_latam.document.type'].search([('code', '=', '3'), ('internal_type', '=', 'credit_note')], limit=1)
+                        if not code_nc:
+                            raise ValidationError(_("No se encontró el tipo de comprobante Nota de Crédito (3) para refacturar la factura %s.") % move.name)
+                        reversal_vals[0].update({'l10n_latam_document_type_id': code_nc.id})
 
-                elif code_comprobante_factura == '201':
-                    code_nc = self.env['l10n_latam.document.type'].search([('code', '=', '203'), ('internal_type', '=', 'credit_note')], limit=1)
-                    if not code_nc:
-                        raise ValidationError(_("No se encontró el tipo de comprobante Nota de Crédito (203) para refacturar la factura %s.") % move.name)  
+                    elif code_comprobante_factura == '201':
+                        code_nc = self.env['l10n_latam.document.type'].search([('code', '=', '203'), ('internal_type', '=', 'credit_note')], limit=1)
+                        if not code_nc:
+                            raise ValidationError(_("No se encontró el tipo de comprobante Nota de Crédito (203) para refacturar la factura %s.") % move.name)  
                     reversal_vals[0].update({'l10n_latam_document_type_id': code_nc.id, 'afip_fce_es_anulacion': True})
 
                 credit_notes = move._reverse_moves(default_values_list=reversal_vals, cancel=False) #ejemplo NC en borrador, no cancelada
@@ -245,9 +246,10 @@ class OutInvoiceRefacturarWizard(models.TransientModel):
                 if draft_credits:
                     for draft_credit in draft_credits:
                          # Validar que el tipo de comprobante sea Nota de Crédito
-                        if draft_credit.l10n_latam_document_type_id.internal_type != 'credit_note':
-                            internal_type = draft_credit.l10n_latam_document_type_id.internal_type or 'No está definido'
-                            raise ValidationError(_("Se esperaba una Nota de Crédito, pero el tipo comprobante es: %s.") % internal_type)
+                        if move.l10n_latam_document_type_id and draft_credit.l10n_latam_document_type_id and move.company_id != 1:
+                            if draft_credit.l10n_latam_document_type_id.internal_type != 'credit_note':
+                                internal_type = draft_credit.l10n_latam_document_type_id.internal_type or 'No está definido'
+                                raise ValidationError(_("Se esperaba una Nota de Crédito, pero el tipo comprobante es: %s.") % internal_type)
                         #Validar lineas de NC quitar IIBB
                         invoice_date = move.invoice_date
                         # rango de fecha cambiar a periodo ejemplo solo se puede quitar las percepcion_iibb si no son del mismo mes
