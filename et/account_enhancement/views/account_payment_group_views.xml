@@ -63,7 +63,13 @@
     </record>
 
     <record id="account_payment_group.action_account_payments_group" model="ir.actions.act_window">
-        <field name="context">{'default_partner_type': 'customer', 'search_default_not_cancelled_archived': 1}</field>
+        <field name="context">
+            {
+                'default_partner_type': 'customer',
+                'search_default_not_cancelled_archived': 1,
+                'search_default_active_company': 1
+            }
+        </field>
     </record>
 
     <!-- vista del account payment group proveedor -->
