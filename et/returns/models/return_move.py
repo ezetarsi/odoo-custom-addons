@@ -604,17 +604,23 @@ class ReturnMoveLine(models.Model):
     def _onchange_product_id(self):
         for record in self:
             if record.product_id:
-                record.uxb = record.get_product_uxb(record.product_id)
-                record.update_prices()                
-                record._compute_subtotal()
-                record._compute_bultos()
+                if record.return_move and record.return_move.partner_id:
+                    record.uxb = record.get_product_uxb(record.product_id)
+                    record.update_prices()                
+                    record._compute_subtotal()
+                    record._compute_bultos()
+                else:
+                    raise UserError(_("Debe seleccionar un cliente en la devolución antes de elegir un producto."))
                 
     @api.onchange('quantity_healthy', 'quantity_broken')
     def _onchange_quantity_return(self):
         for record in self:
-            record.update_prices()
-            record._compute_subtotal()
-            record._compute_bultos()
+            if record.product_id and record.return_move and record.return_move.partner_id:
+                record.update_prices()
+                record._compute_subtotal()
+                record._compute_bultos()
+            else:
+                raise UserError(_("Debe seleccionar un cliente y un producto en la devolución antes de ingresar cantidades."))
             
     @api.depends('price_unit', 'quantity_total', 'discount', 'product_id')
     def _compute_subtotal(self):
@@ -645,12 +651,10 @@ class ReturnMoveLine(models.Model):
             # Campos informativos
             record.price_unit = 0.0
             record.discount = 0.0
-
             # Campos legacy / antiguos: se limpian porque una línea puede salir de varias facturas
             record.company_id = False
             record.invoice_id = False
             record.invoice_line_id = False
-
             # Campos nuevos de trazabilidad previa
             record.invoice_ids = [(5, 0, 0)]
             record.invoice_line_ids = [(5, 0, 0)]
@@ -660,7 +664,6 @@ class ReturnMoveLine(models.Model):
                 continue
 
             qty_needed = record.quantity_total
-
             if qty_needed <= 0:
                 continue
 
@@ -672,7 +675,6 @@ class ReturnMoveLine(models.Model):
 
             total_qty = 0.0
             total_amount = 0.0
-
             invoice_ids = set()
             invoice_line_ids = set()
             company_ids = set()
@@ -686,12 +688,10 @@ class ReturnMoveLine(models.Model):
                 net_price = inv_line.price_unit * (1 - (inv_line.discount or 0.0) / 100.0)
                 total_amount += qty_to_take * net_price
                 total_qty += qty_to_take
-
                 # Acá guardamos de dónde saldría esta devolución
                 invoice_ids.add(inv_line.move_id.id)
                 invoice_line_ids.add(inv_line.id)
                 company_ids.add(inv_line.company_id.id)
-
                 qty_needed -= qty_to_take
                 if qty_needed <= 0:
                     break
@@ -699,21 +699,12 @@ class ReturnMoveLine(models.Model):
             if total_qty:
                 record.price_unit = total_amount / total_qty
                 record.discount = 0.0
-
                 record.invoice_ids = [(6, 0, list(invoice_ids))]
                 record.invoice_line_ids = [(6, 0, list(invoice_line_ids))]
                 record.company_ids = [(6, 0, list(company_ids))]
-
-            _logger.warning(
-                "Precios finales línea %s: price_unit=%s, invoices=%s, invoice_lines=%s, companies=%s",
-                record.id,
-                record.price_unit,
-                list(invoice_ids),
-                list(invoice_line_ids),
-                list(company_ids),
-            )
         
     def get_product_uxb(self, product_id):
         if product_id.packaging_ids:
             return product_id.packaging_ids[0].qty
-        
+        else:
+            raise UserError(_("El producto %s no tiene definida una unidad de embalaje (UxB). Por favor, defínala para poder calcular los bultos.") % product_id.display_name)
