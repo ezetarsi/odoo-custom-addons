@@ -274,7 +274,8 @@ class StockERP(models.Model):
         for record in self:
             if quantity <= record.fisico_unidades:
                 record.fisico_unidades -= quantity
-            else: 
+            else:
+                record.fisico_unidades = 0
                 raise UserError(f'Para el producto: [{record.product_id.default_code}] {record.product_id.name}, tiene {record.fisico_unidades} unidades y quiere entregar {quantity} unidades. El resultado no puede ser negativo')
             
             
