@@ -293,6 +293,7 @@ class StockERP(models.Model):
             if quantity <= record.entregable_unidades:
                 record.entregable_unidades -= quantity
             else: 
+                record.entregable_unidades = 0
                 raise UserError(f'Para el producto: [{record.product_id.default_code}] {record.product_id.name}, tiene {record.entregable_unidades} unidades entregable y quiere preparar {quantity} unidades. El resultado no puede ser negativo')
 
 
