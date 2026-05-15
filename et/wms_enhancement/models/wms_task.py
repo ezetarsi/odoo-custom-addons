@@ -1252,6 +1252,7 @@ class WMSTaskLine(models.Model):
     task_id = fields.Many2one(string="Tarea", comodel_name="wms.task")
     transfer_line_id = fields.Many2one(string="Línea de Transferencia", comodel_name="wms.transfer.line")
     sale_line_id = fields.Many2one(string="Línea de Pedido de Venta", comodel_name="sale.order.line")
+    preselection_line_id = fields.Many2one(string="Línea de Preselección", comodel_name="wms.preselection.line")
     product_id = fields.Many2one(string="Producto", comodel_name="product.product")
     quantity = fields.Integer(string="Demanda")
     quantity_picked = fields.Integer(string="Cantidad pickeada")

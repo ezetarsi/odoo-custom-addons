@@ -338,6 +338,7 @@ class WMSTransfer(models.Model):
                         'task_id': task.id,
                         'transfer_line_id': line.id,
                         'sale_line_id': line.sale_line_id.id,
+                        'preselection_line_id': line.preselection_line_id.id,
                         'product_id': line.product_id.id,
                         'quantity': line.qty_demand,
                         'lot': line.lot_name,
@@ -518,6 +519,7 @@ class WMSTransferLine(models.Model):
     ], compute="_compute_invoice_state", store=True)
     product_id = fields.Many2one(string="Producto", comodel_name="product.product")
     sale_line_id = fields.Many2one(string="Línea del Pedido de Venta", comodel_name="sale.order.line")
+    preselection_line_id = fields.Many2one(string="Línea de Preselección", comodel_name="wms.preselection.line")
     lot_name = fields.Char(string="Lote")
     uxb = fields.Integer(string="UxB")
     availability = fields.Char(string="Disponibilidad")
