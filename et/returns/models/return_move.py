@@ -118,16 +118,15 @@ class ReturnMove(models.Model):
             raise UserError(_("Hay una línea de devolución sin producto."))
 
         account_move_line = self.env['account.move.line']
-
         base_domain = [
             ('move_id.partner_id', '=', self.partner_id.id),
             ('product_id', '=', return_line.product_id.id),
             ('parent_state', '=', 'posted'),
             ('move_id.move_type', '=', 'out_invoice'),
+            ('move_id.payment_state', '!=', 'reversed'),
             ('display_type', '=', False),
             ('quantity', '>', 0),
         ]
-
         selected_invoice_ids = self.invoice_partner_ids.ids
         candidate_lines = account_move_line
         # 1) Primero las facturas que informó el cliente
@@ -149,12 +148,11 @@ class ReturnMove(models.Model):
         )
 
         candidate_lines |= fallback_lines
-
         # Solo líneas con saldo real disponible
         return candidate_lines.filtered(
             lambda l: (l.quantity - l.qty_devolucion) > 0
         )
-    
+
     def _allocate_return_line(self, return_line, reserved_qty_by_invoice_line=None):
         self.ensure_one()
 
@@ -275,8 +273,6 @@ class ReturnMove(models.Model):
         base_invoice = source_invoices[0]
         invoice_names = ", ".join(source_invoices.mapped('name'))
 
-        tax_bucket_label = self._get_tax_bucket_label(tax_bucket)
-
         cn_vals = {
             'move_type': 'out_refund',
             'company_id': company.id,
@@ -289,7 +285,7 @@ class ReturnMove(models.Model):
             'invoice_payment_term_id': base_invoice.invoice_payment_term_id.id or False,
             'fiscal_position_id': base_invoice.fiscal_position_id.id or False,
             'invoice_origin': invoice_names,
-            'payment_reference': base_invoice.payment_reference or base_invoice.name,
+            'payment_reference': invoice_names,
             'ref': f"Devolución {self.name} - Facturas {invoice_names}",
             'return_move': self.id,
         }
@@ -364,10 +360,7 @@ class ReturnMove(models.Model):
 
             lines_cmds.append((0, 0, {
                 'product_id': vals['product_id'],
-                'name': "%s - Dev. facturas %s" % (
-                    vals['name'],
-                    invoice_names,
-                ),
+                'name': vals['name'],
                 'quantity': qty_total,
                 'product_uom_id': vals['product_uom_id'],
                 'price_unit': price_unit_ponderado,
