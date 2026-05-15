@@ -615,12 +615,12 @@ class ReturnMoveLine(models.Model):
     @api.onchange('quantity_healthy', 'quantity_broken')
     def _onchange_quantity_return(self):
         for record in self:
-            if record.product_id and record.return_move and record.return_move.partner_id:
+            if record.return_move and record.return_move.partner_id:
                 record.update_prices()
                 record._compute_subtotal()
                 record._compute_bultos()
             else:
-                raise UserError(_("Debe seleccionar un cliente y un producto en la devolución antes de ingresar cantidades."))
+                raise UserError(_("Debe seleccionar un cliente en la devolución antes de ingresar cantidades."))
             
     @api.depends('price_unit', 'quantity_total', 'discount', 'product_id')
     def _compute_subtotal(self):
