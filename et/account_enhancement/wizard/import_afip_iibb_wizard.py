@@ -424,12 +424,10 @@ class ImportAfipIibbWizard(models.TransientModel):
                 pass
             if close_fb:
                 fb.close()
-
-
-        _logger.info(
-            "AFIP IIBB: parse fin lineas=%s partners_matcheados=%s (%.2fs) archivo=%s",
-            processed, len(rates_by_partner), time.monotonic() - t0, saved_path or "upload"
-        )
+                
+        if padron_batch:
+            padron_saved += self._flush_padron_iibb_batch(padron_batch)
+            padron_batch = []
 
         # Limpieza de carpeta extraída (solo si vino de URL rar)
         try:

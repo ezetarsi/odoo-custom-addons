@@ -538,8 +538,6 @@ class WMSTransferLine(models.Model):
         compute='_compute_category_producto_id',
         store=True
     )
-    #PRESELECCION
-    presection_line_id = fields.Many2one(string="Línea de Preselección", comodel_name="wms.preselection.line")
 
     def name_get(self):
         result = []

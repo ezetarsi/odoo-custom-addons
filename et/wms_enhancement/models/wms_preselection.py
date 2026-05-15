@@ -105,7 +105,7 @@ class WMSPreselection(models.Model):
                if line.product_id:
                    transfer_line = {
                        'transfer_id': transfer_id.id,
-                       'presection_line_id': line.id,
+                       'preselection_line_id': line.id,
                        'product_id': line.product_id.id,
                        'state': 'pending',
                        'invoice_state': 'no',
@@ -151,7 +151,7 @@ class WMSPreselectionLine(models.Model):
 
         return {
             'transfer_id': self.preselection_id.transfer_id.id,
-            'presection_line_id': self.id,
+            'preselection_line_id': self.id,
             'product_id': self.product_id.id,
             'name': self.product_id.display_name,
             'uxb': self.uxb,
