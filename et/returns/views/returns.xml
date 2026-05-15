@@ -104,24 +104,24 @@
                                        attrs="{'readonly': [('state', '=', 'done')]}"
                                        colors="red:price_unit==0">
                                     <tree editable="bottom" string="Return Items">
-                                        <field name="product_id" readonly="0" required="1"/>
-                                        <field name="quantity_healthy" sum="total"/>
-                                        <field name="quantity_broken" sum="total"/>
-                                        <field name="quantity_total" sum="total"/>
-                                        <field name="uxb" readonly="1" force_save="1"/>
-                                        <field name="bultos" readonly="1" force_save="1"/>
-                                        <field name="price_unit" readonly="1" force_save="1"/>
-                                        <field name="discount" readonly="1" force_save="1"/>
-                                        <field name="price_subtotal" string="Subtotal" readonly="1" force_save="1"/>
-                                        <field name="invoice_ids" widget="many2many_tags" readonly="1" force_save="1"/>    
-                                        <field name="invoice_line_ids" widget="many2many_tags" readonly="1" force_save="1"/>
+                                        <field name="product_id" readonly="0" required="1" optional="show"/>
+                                        <field name="quantity_healthy" sum="total" optional="show"/>
+                                        <field name="quantity_broken" sum="total" optional="show"/>
+                                        <field name="quantity_total" sum="total" optional="show"/>
+                                        <field name="uxb" readonly="1" force_save="1" optional="show"/>
+                                        <field name="bultos" readonly="1" force_save="1" optional="show"/>
+                                        <field name="price_unit" readonly="1" force_save="1" optional="show"/>
+                                        <field name="discount" readonly="1" force_save="1" optional="show"/>
+                                        <field name="price_subtotal" string="Subtotal" readonly="1" force_save="1" optional="show"/>
+                                        <field name="invoice_ids" widget="many2many_tags" readonly="1" force_save="1" optional="show"/>    
+                                        <field name="invoice_line_ids" widget="many2many_tags" readonly="1" force_save="1" optional="show"/>
+                                        <field name="company_ids" widget="many2many_tags" readonly="1" force_save="1" optional="hide"/>
                                     </tree>
                                 </field>
                             </page>
 
                         </notebook>
                     </group>
-
                     <group class="oe_subtotal_footer oe_right">
                         <field name="price_total" readonly="1"/>
                     </group>
