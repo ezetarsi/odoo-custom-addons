@@ -88,8 +88,6 @@ class ReportWmsTaskFacturaWizard(models.TransientModel):
         headers = ['FECHA', 'DOC. ORIGEN', 'CLIENTE', 'CANT. BULTOS', 'T. FACTURADO', 'T. N. CRÉDITO', 'RUBROS', 'TRANSFERENCIA', 'FACTURAS', 'L. PEDIDOS']
         for col, h in enumerate(headers):
             worksheet.write(1, col, h, fmt_header)
-
-
         # =========================
         # TITULO
         # =========================

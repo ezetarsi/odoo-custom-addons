@@ -55,6 +55,8 @@ class ResPartnerInherit(models.Model):
         records = super().create(vals_list)
         for rec in records:
             if rec.vat:
+                if rec.verificar_cuit_duplicado(rec.vat):
+                    raise ValidationError(_("El CUIT %s ya existe en otro partner. Por favor, ingrese un CUIT único para el partner %s.") % (rec.vat, rec.name))
                 rec.update_iibb()
         return records
 
@@ -63,6 +65,8 @@ class ResPartnerInherit(models.Model):
         if 'vat' in vals:
             for rec in self:
                 if rec.vat:
+                    if rec.verificar_cuit_duplicado(rec.vat):
+                        raise ValidationError(_("El CUIT %s ya existe en otro partner. Por favor, ingrese un CUIT único para el partner %s.") % (rec.vat, rec.name))
                     rec.update_iibb()
         return res
 
@@ -201,3 +205,18 @@ class ResPartnerInherit(models.Model):
         except ValueError:
             _logger.error("No se pudo convertir el valor '%s' a float", value)
             return 0.0
+        
+    def verificar_cuit_duplicado(self, cuit):
+        """Verificar si el CUIT ya existe en otro partner."""
+        if not cuit:
+            return False
+        cuit_digits = ''.join(ch for ch in cuit if ch.isdigit()) #ejemplo: "20-12345678-9" -> "20123456789"
+        if len(cuit_digits) != 11:
+            return False
+        existing = self.env['res.partner'].search([
+            ('id', '!=', self.id),
+            ('vat', '!=', False),
+            ('is_company', '=', True),
+            ('vat', 'ilike', cuit_digits[-10:]), # Buscar por los últimos 10 dígitos para evitar problemas de formato
+        ], limit=1)
+        return bool(existing)
