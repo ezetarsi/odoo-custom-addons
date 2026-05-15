@@ -3,14 +3,15 @@
 
     <!-- Menú raíz -->
     <menuitem id="menu_it_root"
-              name="IT "
-              sequence="10"/>
+            name="IT "
+            web_icon="it_inside_enhancement,static/description/icon.png"
+            sequence="10"/>
 
     <!-- Tickets -->
     <menuitem id="menu_it_tickets_root"
-              name="Tickets"
-              parent="menu_it_root"
-              sequence="10"/>
+            name="Tickets"
+            parent="menu_it_root"
+            sequence="10"/>
 
     <menuitem id="menu_it_tickets"
               name="Tickets"
