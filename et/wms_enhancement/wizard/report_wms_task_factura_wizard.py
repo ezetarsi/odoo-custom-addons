@@ -29,7 +29,7 @@ class ReportWmsTaskFacturaWizard(models.TransientModel):
 
     def action_generar_excel(self):
         output = io.BytesIO()
-        workbook = xlsxwriter.Workbook(output, {'in_memory': True})
+        workbook = xlsxwriter.Workbook(output, {'constant_memory': True})
         worksheet = workbook.add_worksheet('REPORTE ENTREGA')
         worksheet2 = workbook.add_worksheet('BASE DE DATOS')
 
@@ -123,8 +123,6 @@ class ReportWmsTaskFacturaWizard(models.TransientModel):
         for col, h in enumerate(headers2):
             worksheet2.write(1, col, h, fmt_header)
             
-            
-            
         # =========================
         # DOMAIN
         # =========================
@@ -139,6 +137,13 @@ class ReportWmsTaskFacturaWizard(models.TransientModel):
             domain += [('transfer_id.operation_type', '=', 'incoming')]
         elif self.type_picking == 'order':
             domain += [('transfer_id.operation_type', '=', 'outgoing')]
+            
+        if self.category_ids:
+            domain += [
+                '|',
+                ('task_line_ids.product_id.categ_id.parent_id', 'in', self.category_ids.ids),
+                ('task_line_ids.product_id.categ_id', 'in', self.category_ids.ids)
+            ]
 
         wms_tasks = self.env['wms.task'].search(domain)
         if not wms_tasks:
@@ -147,75 +152,138 @@ class ReportWmsTaskFacturaWizard(models.TransientModel):
         # =========================
         # DATA
         # =========================
-        row = 2  # empezamos justo debajo de headers
-        row2 = 2  # empezamos justo debajo de headers de hoja BASE DE DATOS
-        if self.category_ids:
-            #filtrar por las category_ids seleccionadas
-            wms_tasks = wms_tasks.filtered(lambda sp: not sp.task_line_ids.filtered(lambda m: m.product_id.categ_id.parent_id not in self.category_ids or m.product_id.categ_id not in self.category_ids))
+        row = 2
+        row2 = 2
+
+        # Precargar líneas y productos
+        task_lines = wms_tasks.mapped('task_line_ids').filtered(lambda l: l.product_id)
+        products = task_lines.mapped('product_id')
+
+        # Precargar UxB
+        uxb_map = {}
+        for product in products:
+            uxb_map[product.id] = product.packaging_ids[:1].qty if product.packaging_ids else 1
+
+        # Precargar datos Disney / propiedad para productos con código 9
+        codes_without_9 = list(set([
+            p.default_code[1:]
+            for p in products
+            if p.default_code and p.default_code.startswith('9')
+        ]))
+
+        base_products = self.env['product.product'].search([
+            ('default_code', 'in', codes_without_9)
+        ]) if codes_without_9 else self.env['product.product']
+
+        base_product_by_code = {
+            p.default_code: p
+            for p in base_products
+        }
+
+        product_info_map = {}
+
+        for product in products:
+            source_product = product
+
+            if product.default_code and product.default_code.startswith('9'):
+                source_product = base_product_by_code.get(product.default_code[1:]) or product
+
+            product_info_map[product.id] = {
+                'property': source_product.x_property_id,
+                'contract': source_product.x_contract_id,
+                'subcontract': source_product.x_subcontract_id,
+                'character': source_product.x_character_id,
+            }
+
+        # Precargar líneas de venta
+        sale_orders = wms_tasks.mapped('transfer_id.sale_id')
+        sale_lines = self.env['sale.order.line'].search([
+            ('order_id', 'in', sale_orders.ids),
+            ('product_id', 'in', products.ids),
+        ]) if sale_orders and products else self.env['sale.order.line']
+
+        sale_line_map = {}
+
+        for line in sale_lines:
+            key = (line.order_id.id, line.product_id.id)
+            if key not in sale_line_map:
+                sale_line_map[key] = line
+
         for wms_task in wms_tasks:
-            date_done = wms_task.date_done.strftime('%d/%m/%Y') if wms_task.date_done else ''
-            t_facturado = 0.0
-            t_ncredito = 0.0
-            t_cant_bultos = 0.0
-            rubros = set()
-            facturas = set()
-            rubros_str = ''
-            facturas_str = ''
-            t_cant_lineas = len(wms_task.task_line_ids)
-            
-            invoice_ids = wms_task.invoice_ids.filtered(lambda inv: inv.state != 'cancel')
-            if invoice_ids:
-                for invoice in invoice_ids:
-                    if invoice.move_type == 'out_invoice':
-                        facturas.add(invoice.name)
-                        t_facturado += invoice.amount_total
-                    elif invoice.move_type == 'out_refund':
-                        facturas.add(invoice.name)
-                        t_ncredito += invoice.amount_total            
-                #t_ncredito sea negativo
-                facturas_str = '/'.join(facturas)
-                if t_ncredito > 0:
-                    t_ncredito = -abs(t_ncredito)
-            for move in wms_task.task_line_ids:
-                if not move.product_id:
-                    continue
-                property_id, x_contract_id, x_subcontract_id, x_character_id = self.product_category_info(move.product_id)
-                unidades = move.quantity_picked
-                # UxB numérico: suele estar en el packaging.qty
-                uxb = move.product_id.packaging_ids[0].qty if move.product_id.packaging_ids else 1
-                #separar rubros por JUGUETES/ROPA/OTROS
-                if move.product_id.categ_id.parent_id:
-                    rubros.add(move.product_id.categ_id.parent_id.name)
-                    rubros_str = '/'.join(rubros)   
-                # BULTOS = unidades / UxB (como tu imagen)
-                bultos = (unidades / uxb) if uxb else 0.0
-                valor_unitario = wms_task.transfer_id.sale_id.order_line.filtered(lambda l: l.product_id == move.product_id).price_unit if wms_task.transfer_id and wms_task.transfer_id.sale_id else 0.0
-                descuento = wms_task.transfer_id.sale_id.order_line.filtered(lambda l: l.product_id == move.product_id).discount if wms_task.transfer_id and wms_task.transfer_id.sale_id else 0.0
-                valor_total = (unidades * valor_unitario) * (1 - descuento / 100) if valor_unitario else 0.0
-                worksheet2.write(row2, 0, move.product_id.default_code or '', fmt_text2)
-                worksheet2.write(row2, 1, move.product_id.name or '', fmt_text)
+            date_done       = wms_task.date_done.strftime('%d/%m/%Y') if wms_task.date_done else ''
+            t_facturado     = 0.0
+            t_ncredito      = 0.0
+            t_cant_bultos   = 0.0
+            rubros          = set()
+            facturas        = set()
+            task_line_ids   = wms_task.task_line_ids.filtered(lambda l: l.product_id)
+            t_cant_lineas   = len(task_line_ids)
+            # Facturas
+            invoice_ids     = wms_task.invoice_ids.filtered(lambda inv: inv.state != 'cancel')
+
+            for invoice in invoice_ids:
+                if invoice.move_type == 'out_invoice':
+                    facturas.add(invoice.name)
+                    t_facturado += invoice.amount_total
+                elif invoice.move_type == 'out_refund':
+                    facturas.add(invoice.name)
+                    t_ncredito += invoice.amount_total
+
+            facturas_str = '/'.join(sorted(facturas))
+
+            if t_ncredito > 0:
+                t_ncredito = -abs(t_ncredito)
+
+            sale_id = wms_task.transfer_id.sale_id.id if wms_task.transfer_id and wms_task.transfer_id.sale_id else False
+
+            for move in task_line_ids:
+                
+                product             = move.product_id
+                info                = product_info_map.get(product.id, {})
+                property_id         = info.get('property')
+                x_contract_id       = info.get('contract')
+                x_subcontract_id    = info.get('subcontract')
+                x_character_id      = info.get('character')
+                unidades            = move.quantity_picked or 0.0
+                uxb                 = uxb_map.get(product.id, 1) or 1
+                bultos              = unidades / uxb if uxb else 0.0
+                t_cant_bultos       += bultos
+                category            = product.categ_id
+                parent_category     = category.parent_id if category else False
+                rubro_linea         = parent_category.name if parent_category else ''
+                categoria_linea     = category.name if category else ''
+
+                if rubro_linea:
+                    rubros.add(rubro_linea)
+
+                sale_line       = sale_line_map.get((sale_id, product.id))
+                valor_unitario  = sale_line.price_unit if sale_line else 0.0
+                descuento       = sale_line.discount if sale_line else 0.0
+                valor_total     = (unidades * valor_unitario) * (1 - descuento / 100) if valor_unitario else 0.0
+                
+                worksheet2.write(row2, 0, product.default_code or '', fmt_text2)
+                worksheet2.write(row2, 1, product.name or '', fmt_text)
                 worksheet2.write_number(row2, 2, unidades, fmt_int)
-                worksheet2.write(row2, 3, valor_unitario, fmt_moneda)
-                worksheet2.write(row2, 4, valor_total, fmt_moneda)
+                worksheet2.write_number(row2, 3, valor_unitario, fmt_moneda)
+                worksheet2.write_number(row2, 4, valor_total, fmt_moneda)
                 worksheet2.write_number(row2, 5, uxb, fmt_int)
                 worksheet2.write_number(row2, 6, bultos, fmt_dec2)
-                worksheet2.write(row2, 7, wms_task.name, fmt_text)
-                worksheet2.write(row2, 8, rubros_str or '', fmt_text2)
-                worksheet2.write(row2, 9, (move.product_id.categ_id.name or '') if move.product_id.categ_id else '', fmt_text2)
-                worksheet2.write(row2, 10, (move.product_id.product_brand_id.name or '') if move.product_id.product_brand_id else '', fmt_text2)
+                worksheet2.write(row2, 7, wms_task.name or '', fmt_text)
+                worksheet2.write(row2, 8, rubro_linea, fmt_text2)
+                worksheet2.write(row2, 9, categoria_linea, fmt_text2)
+                worksheet2.write(row2, 10, product.product_brand_id.name if product.product_brand_id else '', fmt_text2)
                 worksheet2.write(row2, 11, x_contract_id.x_name if x_contract_id else '', fmt_text2)
                 worksheet2.write(row2, 12, x_subcontract_id.x_name if x_subcontract_id else '', fmt_text2)
                 worksheet2.write(row2, 13, x_character_id.x_name if x_character_id else '', fmt_text2)
                 worksheet2.write(row2, 14, property_id.x_name if property_id else '', fmt_text2)
                 row2 += 1
-                t_cant_bultos += bultos
-            
-            t_cant_bultos = float_round(t_cant_bultos, 2)
-            #Sacar el nombre del cliente si tiene 
-            partner = wms_task.partner_id
+
+            t_cant_bultos   = float_round(t_cant_bultos, 2)
+            rubros_str      = '/'.join(sorted(rubros))
+            partner         = wms_task.partner_id
             if partner:
                 parent_name = partner.parent_id.name or ""
-                child_name = partner.name or ""
+                child_name  = partner.name or ""
                 if partner.company_type == "person" and parent_name:
                     partner_name = f"{parent_name} / {child_name}"
                 else:
@@ -223,18 +291,18 @@ class ReportWmsTaskFacturaWizard(models.TransientModel):
             else:
                 partner_name = ""
 
-            #DATOS DE LAS FILAS DE REPORTE ENTREGA
             worksheet.write(row, 0, date_done, fmt_text2)
-            worksheet.write(row, 1, wms_task.transfer_id.origin, fmt_text)
+            worksheet.write(row, 1, wms_task.transfer_id.origin or '', fmt_text)
             worksheet.write(row, 2, partner_name or '', fmt_text)
-            worksheet.write(row, 3, t_cant_bultos, fmt_text2)
-            worksheet.write(row, 4, t_facturado, fmt_moneda)
-            worksheet.write(row, 5, t_ncredito, fmt_moneda)
+            worksheet.write_number(row, 3, t_cant_bultos, fmt_dec2)
+            worksheet.write_number(row, 4, t_facturado, fmt_moneda)
+            worksheet.write_number(row, 5, t_ncredito, fmt_moneda)
             worksheet.write(row, 6, rubros_str, fmt_text2)
-            worksheet.write(row, 7, wms_task.name, fmt_text)
+            worksheet.write(row, 7, wms_task.name or '', fmt_text)
             worksheet.write(row, 8, facturas_str, fmt_text2)
-            worksheet.write(row, 9, t_cant_lineas, fmt_int)
+            worksheet.write_number(row, 9, t_cant_lineas, fmt_int)
             row += 1
+
         workbook.close()
         output.seek(0)
 
@@ -262,30 +330,3 @@ class ReportWmsTaskFacturaWizard(models.TransientModel):
                 }
             }
         }
-        
-    def product_category_info(self, product):
-        property_id = False
-        x_contract_id = False
-        x_subcontract_id = False
-        x_character_id = False
-        #buscamos si es producto con default code comienze con 9
-        if product.default_code and product.default_code.startswith('9'):
-            #buscamos en productos el mismo default code sin el 9 al inicio
-            prod_con_propiedad = self.env['product.product'].search([('default_code', '=', product.default_code[1:])], limit=1)
-            if prod_con_propiedad and prod_con_propiedad.x_property_id:
-                property_id = prod_con_propiedad.x_property_id
-                x_contract_id = prod_con_propiedad.x_contract_id
-                x_subcontract_id = prod_con_propiedad.x_subcontract_id
-                x_character_id = prod_con_propiedad.x_character_id
-            else:
-                property_id = False
-                x_contract_id = False
-                x_subcontract_id = False
-                x_character_id = False
-        else:
-            property_id = product.x_property_id if product.x_property_id else False
-            x_contract_id = product.x_contract_id if product.x_contract_id else False
-            x_subcontract_id = product.x_subcontract_id if product.x_subcontract_id else False
-            x_character_id = product.x_character_id if product.x_character_id else False
-        
-        return property_id, x_contract_id, x_subcontract_id, x_character_id
