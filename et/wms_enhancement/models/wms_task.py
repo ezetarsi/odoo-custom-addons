@@ -285,13 +285,28 @@ class WMSTask(models.Model):
     def post_digip(self, task):
         headers = {}
         url = self.env['ir.config_parameter'].sudo().get_param('digipwms-v2.url')
-        headers["x-api-key"] = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')        
-        response = requests.post(f'{url}/v2/Pedidos', headers=headers, json=task)
+        api_key = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')
+        headers = {"x-api-key": api_key}
+        
+        try:
+            response = requests.post(
+                f'{url}/v2/Pedidos',
+                headers=headers,
+                json=task,
+                timeout=30
+            )
+        except requests.exceptions.RequestException as e:
+            raise UserError(
+                'Error de conexión al enviar a Digip: %s' % str(e)
+            )
 
         if response.status_code == 201:
             return True
-        else:
-            raise UserError(f'Error al enviar a Digip la tarea. ERROR_CODE: {response.status_code} - ERROR: {response.text}')
+
+        raise UserError(
+            'Error al enviar a Digip la tarea. ERROR_CODE: %s - ERROR: %s'
+            % (response.status_code, response.text)
+        )
         
 
     # @api.depends('task_line_ids.available_percent')
@@ -492,14 +507,50 @@ class WMSTask(models.Model):
             
             task.packages_count = total_packages
 
-
     def send_and_receive_digip(self):
-        for record in self:
-            if record.digip_state == 'no':
-                record.action_send_task_to_digip()
-            elif record.digip_state == 'sent':
-                record.action_receive_task_digip()
+        ok = []
+        errores = []
 
+        for record in self:
+            try:
+                with self.env.cr.savepoint():
+                    if record.digip_state == 'no':
+                        record.action_send_task_to_digip()
+                        ok.append(record.name)
+
+                    elif record.digip_state == 'sent':
+                        record.action_receive_task_digip()
+                        ok.append(record.name)
+
+            except Exception as e:
+                error_msg = str(e)
+                errores.append("%s: %s" % (record.name, error_msg))
+
+        if errores:
+            return {
+                'type': 'ir.actions.client',
+                'tag': 'display_notification',
+                'params': {
+                    'title': 'Digip procesado con errores',
+                    'message': (
+                        'Procesados correctamente: %s. '
+                        'Con error: %s. Revisar chatter o log.'
+                    ) % (len(ok), len(errores)),
+                    'type': 'warning',
+                    'sticky': True,
+                }
+            }
+
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'title': 'Digip',
+                'message': 'Todos los registros fueron procesados correctamente.',
+                'type': 'success',
+                'sticky': True,
+            }
+        }
 
     ### REMITO 
     def action_print_remito(self):

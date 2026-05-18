@@ -35,7 +35,9 @@ class ImportAfipArbaWizard(models.TransientModel):
     _description = 'Wizard: Importar Alicuotas AFIP ARBA'
 
     # ----------------- ORIGEN -----------------
-    url = fields.Char('URL de descarga (servidor)')
+    url = fields.Char('URL de descarga (servidor)', required=True,
+        help="URL desde donde descargar el padrón de ARBA."
+    )
     month = fields.Selection(
         selection=[(str(i), date(1900, i, 1).strftime('%B')) for i in range(1, 13)],
         string='Mes',
