@@ -319,6 +319,7 @@ class ReturnMove(models.Model):
                 # Trazabilidad real hacia la factura/línea origen
                 'return_source_ids': source_cmds,
             }))
+            _logger.warning("Preparando línea para la nota de crédito: producto %s, cantidad %s, impuestos %s", inv_line.product_id.display_name, qty, return_taxes.mapped('name'))
 
         if not lines_cmds:
             raise UserError(_(
@@ -454,13 +455,8 @@ class ReturnMove(models.Model):
                 if len(source_invoices.mapped('currency_id')) > 1:
                     raise UserError(_("No se pueden mezclar monedas distintas en una misma nota de crédito."))
 
-                journal         = rm._get_credit_note_journal(company)
-                _logger.warning("Generando nota de crédito para la compañía %s con impuestos en el grupo '%s'", company.display_name, rm._get_tax_bucket_label(tax_bucket))
-                _logger.warning("Facturas origen: %s", ", ".join(source_invoices.mapped('name')))
-                _logger.warning("Cantidad de líneas a generar: %s", len(allocations))
-                _logger.warning("Total a devolver: %s", sum(a['qty'] * a['invoice_line'].price_unit for a in allocations))
-                _logger.warning("invoice_doc_code: %s", invoice_doc_code)
-                document_type   = rm._get_credit_note_document_type(invoice_doc_code)
+                journal = rm._get_credit_note_journal(company)
+                document_type = rm._get_credit_note_document_type(invoice_doc_code)
                 _logger.warning("Tipo de documento para la nota de crédito: %s", document_type.name if document_type else "No se asignará tipo de documento")
                 cn = rm._create_cn_without_x2many(
                     company=company,
@@ -470,6 +466,8 @@ class ReturnMove(models.Model):
                     allocations=allocations,
                     tax_bucket=tax_bucket
                 )
+                _logger.warning("Nota de crédito creada: %s (%s)", cn.name, cn.id)
+                _logger.warning("tipo comprobante: %s", cn.l10n_latam_document_type_id.name)
                 created_moves_ids.append(cn.id)
                 created_moves |= cn
 
