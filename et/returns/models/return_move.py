@@ -230,8 +230,7 @@ class ReturnMove(models.Model):
 
         return journal
 
-    def _get_credit_note_document_type(self, invoice):
-        invoice_doc_code = invoice.l10n_latam_document_type_id.code
+    def _get_credit_note_document_type(self, invoice_doc_code):
         # Factura A -> Nota de Crédito A
         # Factura Crédito MiPyME A -> Nota de Crédito Crédito MiPyME A
         document_map = {
@@ -460,16 +459,15 @@ class ReturnMove(models.Model):
                 if len(source_invoices.mapped('currency_id')) > 1:
                     raise UserError(_("No se pueden mezclar monedas distintas en una misma nota de crédito."))
 
-                base_invoice    = source_invoices[0]
                 journal         = rm._get_credit_note_journal(company)
-                document_type   = rm._get_credit_note_document_type(base_invoice)
+                document_type   = rm._get_credit_note_document_type(invoice_doc_code)
                 cn = rm._create_cn_without_x2many(
                     company=company,
                     journal=journal,
                     source_invoices=source_invoices,
                     document_type=document_type,
                     allocations=allocations,
-                    tax_bucket=tax_bucket,
+                    tax_bucket=tax_bucket
                 )
                 created_moves_ids.append(cn.id)
                 created_moves |= cn
