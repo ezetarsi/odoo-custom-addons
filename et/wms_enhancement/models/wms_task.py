@@ -527,19 +527,22 @@ class WMSTask(models.Model):
                 errores.append("%s: %s" % (record.name, error_msg))
 
         if errores:
-            return {
-                'type': 'ir.actions.client',
-                'tag': 'display_notification',
-                'params': {
-                    'title': 'Digip procesado con errores',
-                    'message': (
-                        'Procesados correctamente: %s. '
-                        'Con error: %s. Revisar chatter o log.'
-                    ) % (len(ok), len(errores)),
-                    'type': 'warning',
-                    'sticky': True,
-                }
+            detalle_errores = "<br/>".join(errores)
+
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'title': 'Digip procesado con errores',
+                'message': (
+                    'Procesados correctamente: %s.<br/>'
+                    'Con error: %s.<br/><br/>'
+                    '<b>Detalle:</b><br/>%s'
+                ) % (len(ok), len(errores), detalle_errores),
+                'type': 'warning',
+                'sticky': True,
             }
+        }
 
         return {
             'type': 'ir.actions.client',
