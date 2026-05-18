@@ -294,6 +294,8 @@ class ReturnMove(models.Model):
         _logger.warning("Valores para la creación de la nota de crédito (sin líneas): %s", document_type.name if document_type else "No se asignará tipo de documento")
         _logger.warning("Creando nota de crédito sin x2many con los siguientes valores: %s", cn_vals)
         cn = accountMove.with_company(company).with_context(clean_ctx).create(cn_vals)
+        _logger.warning("Nota de crédito creada con ID %s. Ahora se asignarán las líneas.", cn.id)
+        _logger.warning("nota de credito de tipo comprobante sin lineas y recien creado %s", cn.l10n_latam_document_type_id.name)
         lines_cmds = []
         for allocation in allocations:
             inv_line    = allocation['invoice_line']
