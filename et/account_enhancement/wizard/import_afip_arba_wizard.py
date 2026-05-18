@@ -999,7 +999,7 @@ class ImportAfipArbaWizard(models.TransientModel):
             'params': {
                 'title': 'Importación completada',
                 'message': (
-                    "Se importó el padrón ARBA de percepciones y retenciones.\n"
+                    "Se actualizaron las alícuotas ARBA en contactos.\n"
                     f"Padrón marcados como verificados: {padron_marked_verified}\n"
                     f"Padrón creados: {padron_inserted}\n"
                     f"Padrón actualizados: {padron_updated}\n"

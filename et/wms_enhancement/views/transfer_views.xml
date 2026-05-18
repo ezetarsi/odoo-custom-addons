@@ -171,9 +171,13 @@
                         </group>                        
                     </group>
 
-                    <group string="Origen">
-                        <group>
+                    <group>
+                        <group string="Origen">
                             <field name="origin"/>
+                        </group>
+                        <group string="Total Bultos">
+                            <field name="total_bultos"/>
+                            <field name="total_bultos_prepared"/>
                         </group>
                     </group>
 

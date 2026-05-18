@@ -294,80 +294,35 @@ class ReturnMove(models.Model):
             cn_vals['l10n_latam_document_type_id'] = document_type.id
 
         cn = accountMove.with_company(company).with_context(clean_ctx).create(cn_vals)
-
-        lines_by_key = {}
-
+        lines_cmds = []
         for allocation in allocations:
             inv_line = allocation['invoice_line']
             qty = allocation['qty']
+            origin_invoice = inv_line.move_id
 
             if qty <= 0:
                 continue
 
             return_taxes = self._get_return_tax_ids(inv_line, tax_bucket)
-            tax_ids = tuple(sorted(return_taxes.ids))
-
-            key = (
-                inv_line.product_id.id or False,
-                inv_line.account_id.id,
-                inv_line.product_uom_id.id or inv_line.product_id.uom_id.id,
-                tax_ids,
-            )
-
-            net_price = inv_line.price_unit * (1 - (inv_line.discount or 0.0) / 100.0)
-            net_amount = qty * net_price
-
-            if key not in lines_by_key:
-                lines_by_key[key] = {
-                    'product_id': inv_line.product_id.id or False,
-                    'name': inv_line.name or inv_line.product_id.display_name,
-                    'quantity': 0.0,
-                    'amount': 0.0,
-                    'product_uom_id': inv_line.product_uom_id.id or inv_line.product_id.uom_id.id,
-                    'account_id': inv_line.account_id.id,
-                    'tax_ids': tax_ids,
-                    'source_invoice_names': set(),
-                    'source_invoice_line_ids': set(),
-                    'sources': []
-                }
-
-            lines_by_key[key]['quantity'] += qty
-            lines_by_key[key]['amount'] += net_amount
-            lines_by_key[key]['source_invoice_names'].add(inv_line.move_id.name)
-            lines_by_key[key]['source_invoice_line_ids'].add(inv_line.id)
-            lines_by_key[key]['sources'].append({
+            source_cmds = [(0, 0, {
                 'source_invoice_line_id': inv_line.id,
                 'quantity': qty,
-            })
-        
-        lines_cmds = []
-
-        for vals in lines_by_key.values():
-            qty_total = vals['quantity']
-
-            if qty_total <= 0:
-                continue
-
-            price_unit_ponderado = vals['amount'] / qty_total
-            invoice_names = ", ".join(sorted(vals['source_invoice_names']))
-
-            source_cmds = []
-            for source in vals['sources']:
-                source_cmds.append((0, 0, {
-                    'source_invoice_line_id': source['source_invoice_line_id'],
-                    'quantity': source['quantity'],
-                }))
+            })]
 
             lines_cmds.append((0, 0, {
-                'product_id': vals['product_id'],
-                'name': vals['name'],
-                'quantity': qty_total,
-                'product_uom_id': vals['product_uom_id'],
-                'price_unit': price_unit_ponderado,
-                'discount': 0.0,
-                'account_id': vals['account_id'],
-                'tax_ids': [(6, 0, list(vals['tax_ids']))],
-                # Trazabilidad real de facturas/líneas origen
+                'product_id': inv_line.product_id.id or False,
+                'name': "%s - Dev. factura %s" % (
+                    inv_line.name or inv_line.product_id.display_name,
+                    origin_invoice.name,
+                ),
+                'quantity': qty,
+                'product_uom_id': inv_line.product_uom_id.id or inv_line.product_id.uom_id.id,
+                'price_unit': inv_line.price_unit or 0.0,
+                'discount': inv_line.discount or 0.0,
+                'account_id': inv_line.account_id.id,
+                'tax_ids': [(6, 0, return_taxes.ids)],
+
+                # Trazabilidad real hacia la factura/línea origen
                 'return_source_ids': source_cmds,
             }))
 
@@ -480,9 +435,6 @@ class ReturnMove(models.Model):
                         raise UserError(_(
                             "Factura inválida. Debe ser una factura de cliente posteada: %s"
                         ) % invoice.display_name)
-
-                    # ANTES:
-                    # key = (invoice.company_id.id, invoice.id)
 
                     tax_bucket = rm._get_allocation_tax_bucket(allocation)
                     key = (invoice.company_id.id, tax_bucket)
