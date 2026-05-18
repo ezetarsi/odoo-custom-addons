@@ -33,7 +33,9 @@ class ImportAfipIibbWizard(models.TransientModel):
     _description = 'Wizard: Importar Alicuotas'
 
     # ----------------- ORIGEN -----------------
-    url = fields.Char('URL de descarga (servidor)')
+    url = fields.Char('URL de descarga (servidor)', required=True,
+        help="URL desde donde descargar el padrón de AGIP."
+    )
     month = fields.Selection(
         selection=[(str(i), date(1900, i, 1).strftime('%B')) for i in range(1, 13)],
         string='Mes',
@@ -118,13 +120,13 @@ class ImportAfipIibbWizard(models.TransientModel):
         if ext != ".rar" and not self._is_rar_file(downloaded_path):
             return downloaded_path
 
-        unrar = shutil.which("unrar")
-        sevenz = shutil.which("7z") or shutil.which("7zz")
+        unrar   = shutil.which("unrar")
+        sevenz  = shutil.which("7z") or shutil.which("7zz")
 
         if not unrar and not sevenz:
             raise UserError(_("No se encontró extractor RAR. Instalá: sudo apt-get install unrar"))
 
-        base = os.path.splitext(os.path.basename(downloaded_path))[0]
+        base        = os.path.splitext(os.path.basename(downloaded_path))[0]
         extract_dir = os.path.realpath(os.path.join(os.path.realpath(target_dir), f"{base}_extracted"))
         os.makedirs(extract_dir, exist_ok=True)
 
@@ -133,21 +135,20 @@ class ImportAfipIibbWizard(models.TransientModel):
 
         out_unrar = ""
         if unrar:
-            cmd = [unrar, "x", "-o+", downloaded_path, extract_dir + os.sep]
-            p = run(cmd)
-            out_unrar = p.stdout or ""
+            cmd         = [unrar, "x", "-o+", downloaded_path, extract_dir + os.sep]
+            p           = run(cmd)
+            out_unrar   = p.stdout or ""
             if p.returncode == 0:
                 return self._pick_extracted_text_file(extract_dir)
 
         if sevenz:
-            cmd = [sevenz, "x", "-y", f"-o{extract_dir}", downloaded_path]
-            p = run(cmd)
-            out_7z = p.stdout or ""
+            cmd     = [sevenz, "x", "-y", f"-o{extract_dir}", downloaded_path]
+            p       = run(cmd)
+            out_7z  = p.stdout or ""
             if p.returncode == 0:
                 return self._pick_extracted_text_file(extract_dir)
 
             raise UserError(_("Error extrayendo RAR.\n\nUNRAR:\n%s\n\n7Z:\n%s") % (out_unrar[-1200:], out_7z[-1200:]))
-
         raise UserError(_("Error extrayendo RAR con unrar:\n%s") % (out_unrar[-2000:]))
 
     def _get_download_dir(self):
@@ -194,8 +195,8 @@ class ImportAfipIibbWizard(models.TransientModel):
 
         # Bloqueo SSRF simple: loopback/privadas/link-local
         try:
-            ip = socket.gethostbyname(host)
-            ip_obj = ipaddress.ip_address(ip)
+            ip      = socket.gethostbyname(host)
+            ip_obj  = ipaddress.ip_address(ip)
             if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local:
                 raise UserError(_("Host no permitido (privado/loopback)."))
         except UserError:
@@ -238,9 +239,9 @@ class ImportAfipIibbWizard(models.TransientModel):
         fd, tmp_path = tempfile.mkstemp(prefix="afip_iibb_", suffix=".tmp", dir=target_dir_real)
         os.close(fd)
 
-        total = 0
-        content_disp = None
-        content_type = None
+        total           = 0
+        content_disp    = None
+        content_type    = None
         try:
             with requests.get(url, stream=True, timeout=(10, 300), allow_redirects=True) as r:
                 r.raise_for_status()
@@ -263,9 +264,9 @@ class ImportAfipIibbWizard(models.TransientModel):
 
             # --- definir extensión real ---
             # 1) intentar por URL
-            path = urllib.parse.urlparse(url).path or ""
-            url_name = os.path.basename(path)
-            url_ext = os.path.splitext(url_name)[1].lower() if url_name else ""
+            path        = urllib.parse.urlparse(url).path or ""
+            url_name    = os.path.basename(path)
+            url_ext     = os.path.splitext(url_name)[1].lower() if url_name else ""
 
             # 2) intentar por Content-Disposition
             disp_ext = ""
@@ -357,9 +358,6 @@ class ImportAfipIibbWizard(models.TransientModel):
             if cuit:
                 partner_by_cuit.setdefault(cuit, []).append(r['id'])
 
-        _logger.info("AFIP IIBB: partners con CUIT=%s (%.2fs)",
-                     len(partner_by_cuit), time.monotonic() - t0)
-
         # 2) Parse streaming
         delim = (self.delimiter or ';')
         cuit_i = int(self.cuit_index)
@@ -367,9 +365,13 @@ class ImportAfipIibbWizard(models.TransientModel):
         ret_i = int(self.retencion_index)
         max_idx = max(cuit_i, perc_i, ret_i)
         partner_name_i = int(self.cliente_name_index)
+        
+        #TAG ID
+        tag_id = self.env['account.account.tag'].search([('name', '=', 'Ret/Perc IIBB AGIP')], limit=1)
+        if not tag_id:
+            raise UserError(_("No se encontró el tag 'Ret/Perc IIBB AGIP'. Por favor, crealo antes de importar."))
 
-        rates_by_partner = {}  # partner_id -> (perc, ret)
-        processed = 0
+        rates_by_partner = {}
         matched = 0
         log_each = 200000
         period_value = f"{m:02d}-{y:04d}"
@@ -382,7 +384,7 @@ class ImportAfipIibbWizard(models.TransientModel):
                 processed = i
                 if not line:
                     continue
-                parts = line.strip().split(delim) #.strip() para evitar espacios que arruinen índices
+                parts = line.rstrip('\r\n').split(delim) #.rstrip() para evitar espacios que arruinen índices
                 if len(parts) <= max_idx:
                     continue 
 
@@ -395,11 +397,17 @@ class ImportAfipIibbWizard(models.TransientModel):
                 partner_name = ''
                 if len(parts) > partner_name_i:
                     partner_name = str(parts[partner_name_i] or '').strip()
+                    
+                perception = self._to_float(parts[perc_i])
+                retention = self._to_float(parts[ret_i])
+                if perception == 0 and retention == 0:
+                    continue
+
                 padron_batch.append((
                     partner_name,                   # partner_name
                     cuit,                           # cuit
-                    self._to_float(parts[perc_i]),  # perception
-                    self._to_float(parts[ret_i]),   # retention
+                    perception,                     # perception
+                    retention,                      # retention
                     period_value,                   # period
                     uid, now, uid, now,
                 ))
@@ -411,7 +419,7 @@ class ImportAfipIibbWizard(models.TransientModel):
                     continue
                 
                 for pid in partner_ids:
-                    rates_by_partner[pid] = (self._to_float(parts[perc_i]), self._to_float(parts[ret_i]))
+                    rates_by_partner[pid] = (perception, retention)
                 matched += len(partner_ids)
 
                 if i % log_each == 0:
@@ -456,7 +464,7 @@ class ImportAfipIibbWizard(models.TransientModel):
         sql_rows = []
         for pid, (perc, ret) in rates_by_partner.items():
             for company_id in COMPANY_IDS:
-                sql_rows.append((pid, self.tag_id, company_id, from_date, to_date, perc, ret, uid, now, uid, now))
+                sql_rows.append((pid, tag_id.id, company_id, from_date, to_date, perc, ret, uid, now, uid, now))
 
         cr = self.env.cr
 
@@ -494,8 +502,6 @@ class ImportAfipIibbWizard(models.TransientModel):
         """)
         cr.execute("ANALYZE tmp_agip_iibb_alicuot")
 
-        _logger.info("AFIP IIBB: temp cargada rows=%s (%.2fs)", len(sql_rows), time.monotonic() - t0)
-
         # 6) INSERT masivo (solo faltantes)
         cr.execute("""
             INSERT INTO res_partner_arba_alicuot
@@ -518,10 +524,6 @@ class ImportAfipIibbWizard(models.TransientModel):
             )
         """)
         inserted = cr.rowcount
-        _logger.info("AFIP IIBB: alicuotas insertadas=%s (%.2fs)", inserted, time.monotonic() - t0)
-        # 3) disparar cron en segundo plano
-        #cron = self.env.ref('account_enhancement.ir_cron_arba_iibb_desde_padron')
-        #cron._trigger()
 
         return {
             'type': 'ir.actions.client',
@@ -531,8 +533,7 @@ class ImportAfipIibbWizard(models.TransientModel):
                 'message': (
                     "Se crearon las alícuotas de impuestos brutos según el padrón de AFIP.\n"
                     f"Insertados: {inserted} \n"
-                    f"Padrón IIBB guardado: {padron_saved}\n"
-                    f"Se programó la actualización de ARBA desde el padrón (puede tardar varias horas en procesar todo el padrón, dependiendo de la cantidad de CUITs nuevos)."
+                    f"Padrón IIBB guardado: {padron_saved}"
                 ),
                 'type': 'success',
                 'sticky': True,
