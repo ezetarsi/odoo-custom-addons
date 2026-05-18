@@ -282,16 +282,15 @@ class ReturnMove(models.Model):
             'invoice_date': fields.Date.context_today(self),
             'invoice_date_due': fields.Date.context_today(self),
             'invoice_payment_term_id': base_invoice.invoice_payment_term_id.id or False,
+            'l10n_latam_document_type_id': document_type.id if document_type else False,
             'fiscal_position_id': base_invoice.fiscal_position_id.id or False,
             'invoice_origin': invoice_names,
             'payment_reference': invoice_names,
             'ref': f"Devolución {self.name} - Facturas {invoice_names}",
             'return_move': self.id,
         }
-
-        if document_type:
-            cn_vals['l10n_latam_document_type_id'] = document_type.id
-
+        _logger.warning("Valores para la creación de la nota de crédito (sin líneas): %s", document_type.name if document_type else "No se asignará tipo de documento")
+        _logger.warning("Creando nota de crédito sin x2many con los siguientes valores: %s", cn_vals)
         cn = accountMove.with_company(company).with_context(clean_ctx).create(cn_vals)
         lines_cmds = []
         for allocation in allocations:
