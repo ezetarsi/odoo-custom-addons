@@ -581,9 +581,7 @@ class ReturnMoveLine(models.Model):
     # FUNCIONES
     #------------------------------------------------
     def update_prices(self):
-        for record in self:
-            _logger.warning("Actualizando precios para línea de devolución %s", record.id)
-
+        for record in self
             # Campos informativos
             record.price_unit = 0.0
             record.discount = 0.0

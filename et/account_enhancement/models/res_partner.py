@@ -217,6 +217,7 @@ class ResPartnerInherit(models.Model):
             ('id', '!=', self.id),
             ('vat', '!=', False),
             ('is_company', '=', True),
+            ('type', '=', 'contact'),
             ('vat', 'ilike', cuit_digits[-10:]), # Buscar por los últimos 10 dígitos para evitar problemas de formato
         ], limit=1)
         return bool(existing)
