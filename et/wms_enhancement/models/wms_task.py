@@ -285,9 +285,7 @@ class WMSTask(models.Model):
     def post_digip(self, task):
         headers = {}
         url = self.env['ir.config_parameter'].sudo().get_param('digipwms-v2.url')
-        api_key = self.env['ir.config_parameter'].sudo().get_param('digipwms-v2.key')
-        headers = {"x-api-key": api_key}
-        
+        headers["X-API-KEY"] = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')    
         try:
             response = requests.post(
                 f'{url}/v2/Pedidos',
