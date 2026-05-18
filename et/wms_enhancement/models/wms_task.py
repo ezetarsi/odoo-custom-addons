@@ -485,26 +485,19 @@ class WMSTask(models.Model):
 
     def get_digip_preparations(self):
         for task in self:
-            url = self.env['ir.config_parameter'].sudo().get_param('digipwms-v2.url')
-            api_key = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')
-
-            headers = {"x-api-key": api_key}
-            params = {"PedidoCodigo": task.name}
-
-            response = requests.get(f"{url}/v2/Preparaciones/ContenedoresDetalle", headers=headers, params=params, timeout=30)
+            url         = self.env['ir.config_parameter'].sudo().get_param('digipwms-v2.url')
+            api_key     = self.env['ir.config_parameter'].sudo().get_param('digipwms-v2.key')
+            headers     = {"x-api-key": api_key}
+            params      = {"PedidoCodigo": task.name}
+            response    = requests.get(f"{url}/v2/Preparaciones/ContenedoresDetalle", headers=headers, params=params, timeout=30)
             if response.status_code != 200:
                 raise UserError(_("Digip devolvió %s: %s") % (response.status_code, response.text))
 
-            data = response.json()
-
-            
-
-
-            total_packages = sum(
+            data            = response.json()
+            total_packages  = sum(
                 cont.get("cantidadBulto", 0)
                 for cont in data.get("contenedores", [])
             )
-            
             task.packages_count = total_packages
 
     def send_and_receive_digip(self):
