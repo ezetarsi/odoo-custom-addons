@@ -338,7 +338,7 @@ class WMSTask(models.Model):
         for task in self:
             url = self.env['ir.config_parameter'].sudo().get_param('digipwms-v2.url')
             api_key = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')
-            api_key = "97ca7acf-9013-45cf-b287-16cfb2edc826"
+            
             headers = {"x-api-key": api_key}
             params = {"PedidoCodigo": task.name}
 
@@ -484,7 +484,7 @@ class WMSTask(models.Model):
     def get_digip_preparations(self):
         for task in self:
             url         = self.env['ir.config_parameter'].sudo().get_param('digipwms-v2.url')
-            api_key     = self.env['ir.config_parameter'].sudo().get_param('digipwms-v2.key')
+            api_key     = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')
             headers     = {"x-api-key": api_key}
             params      = {"PedidoCodigo": task.name}
             response    = requests.get(f"{url}/v2/Preparaciones/ContenedoresDetalle", headers=headers, params=params, timeout=30)
