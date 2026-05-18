@@ -523,26 +523,26 @@ class WMSTask(models.Model):
                         ok.append(record.name)
 
             except Exception as e:
-                error_msg = str(e)
+                error_msg = e.args[0] if getattr(e, 'args', False) else str(e)
                 errores.append("%s: %s" % (record.name, error_msg))
 
         if errores:
             detalle_errores = "<br/>".join(errores)
 
-        return {
-            'type': 'ir.actions.client',
-            'tag': 'display_notification',
-            'params': {
-                'title': 'Digip procesado con errores',
-                'message': (
-                    'Procesados correctamente: %s.<br/>'
-                    'Con error: %s.<br/><br/>'
-                    '<b>Detalle:</b><br/>%s'
-                ) % (len(ok), len(errores), detalle_errores),
-                'type': 'warning',
-                'sticky': True,
+            return {
+                'type': 'ir.actions.client',
+                'tag': 'display_notification',
+                'params': {
+                    'title': 'Digip procesado con errores',
+                    'message': (
+                        'Procesados correctamente: %s.<br/>'
+                        'Con error: %s.<br/><br/>'
+                        '<b>Detalle:</b><br/>%s'
+                    ) % (len(ok), len(errores), detalle_errores),
+                    'type': 'warning',
+                    'sticky': True,
+                }
             }
-        }
 
         return {
             'type': 'ir.actions.client',
