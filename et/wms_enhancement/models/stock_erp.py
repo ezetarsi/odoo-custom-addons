@@ -36,3 +36,15 @@ class StockMovesERPInherit(models.Model):
                 record.origin = record.preselection_id.name
             else:
                 record.origin = 'Sin origen'
+                
+    def unreserve_stock(self):
+        res = super().unreserve_stock()
+        for record in self:
+            record.verify_task_digip_sent()
+        return res
+
+    def verify_task_digip_sent(self):
+        for record in self:
+            task_line = self.env['wms.task.line'].search([('sale_line_id', '=', record.sale_line_id.id)], limit=1)
+            if task_line and task_line.task_id.digip_sent != 'no' and task_line.task_id.state_preparation != 'cancelled':
+                raise UserError(_("No se puede Liberar el stock porque la tarea %s ya fue enviada a Digip") % task_line.name)

@@ -87,17 +87,21 @@ class ImportAfipArbaWizard(models.TransientModel):
     def _get_input_paths(self):
         self.ensure_one()
 
-        target_dir = self._get_download_dir()
-        saved_path = self._download_url_to_dir((self.url or '').strip(), target_dir)
-        real_data_paths = {
-                "per": "/opt/odoo15/afip_iibb/PadronRGSPer052026.TXT",
-                "ret": "/opt/odoo15/afip_iibb/PadronRGSRet052026.TXT",
-        } 
-        #self._extract_if_needed(saved_path, target_dir)
+        target_dir      = self._get_download_dir()
+        saved_path      = self._download_url_to_dir((self.url or '').strip(), target_dir)
+        real_data_paths = self._extract_if_needed(saved_path, target_dir)
+        if isinstance(real_data_paths, str):
+            kind = self._classify_padron_file(real_data_paths)
+            if not kind:
+                raise UserError(_(
+                    "El archivo descargado no pudo identificarse como padrón de "
+                    "percepciones o retenciones. Nombre esperado: %s o %s"
+                ) % (PADRON_PER_FILENAME, PADRON_RET_FILENAME))
+            real_data_paths = {kind: real_data_paths}
 
         if not isinstance(real_data_paths, dict):
             raise UserError(_(
-                "El archivo descargado no devolvió los dos padrones esperados "
+                "El archivo descargado no devolvió los padrones esperados "
                 "(PadronRGSPer y PadronRGSRet)."
             ))
 
@@ -268,12 +272,10 @@ class ImportAfipArbaWizard(models.TransientModel):
         - Si no, usa /opt/odoo15/afip_iibb
         """
         base_dir = '/opt/odoo15/afip_iibb'
-
         if not base_dir:
             raise UserError(_("No está configurada la ruta de descarga (afip_iibb.download_dir)."))
 
         base_dir = os.path.realpath(base_dir)
-
         # Intentar crear si no existe (si el usuario del servicio tiene permisos)
         if not os.path.isdir(base_dir):
             try:
@@ -281,10 +283,8 @@ class ImportAfipArbaWizard(models.TransientModel):
             except Exception:
                 raise UserError(_("La carpeta no existe y no se pudo crear: %s") % base_dir)
 
-        # Test write
         if not os.access(base_dir, os.W_OK):
             raise UserError(_("Odoo no tiene permisos de escritura en: %s") % base_dir)
-
         return base_dir
 
     def _sanitize_filename(self, name):
@@ -436,7 +436,6 @@ class ImportAfipArbaWizard(models.TransientModel):
         now = fields.Datetime.now()
         uid = self.env.uid
         cr = self.env.cr
-
         if self.year < 2000 or self.year > 2100:
             raise UserError(_("El año ingresado no es válido."))
 
@@ -444,28 +443,14 @@ class ImportAfipArbaWizard(models.TransientModel):
         y = int(self.year)
         tag_id = self.env['account.account.tag'].search([('name', '=', 'Ret/Perc IIBB ARBA')], limit=1)
         if not tag_id:
-            return
+            raise UserError(_("No se encontró el tag 'Ret/Perc IIBB ARBA'. Crealo primero en Contabilidad > Configuración > Etiquetas."))
 
-        from_date = date(y, m, 1)
-        to_date = date(y, m, monthrange(y, m)[1])
-        period_value = f"{m:02d}-{y:04d}"
-
-        t0 = time.monotonic()
-
-        existing = self.env['ar.padron.iibb'].search_count([
-            ('period', '=', period_value)
-        ])
-
-        if existing:
-            _logger.info(
-                "AFIP IIBB ARBA: ya existen %s registros para el período %s. Se actualizarán.",
-                existing,
-                period_value,
-            )
-
+        from_date       = date(y, m, 1)
+        to_date         = date(y, m, monthrange(y, m)[1])
+        period_value    = f"{m:02d}-{y:04d}"
+        t0              = time.monotonic()
         # 0) Descargar y extraer RAR
         real_data_paths, saved_path, target_dir = self._get_input_paths()
-
         # 1) CUIT -> partner_id
         partner_rows = self.env['res.partner'].search_read(
             [
@@ -477,17 +462,10 @@ class ImportAfipArbaWizard(models.TransientModel):
         )
 
         partner_by_cuit = {}
-
         for r in partner_rows:
             cuit = self._norm_cuit(r.get('vat'))
             if cuit:
                 partner_by_cuit.setdefault(cuit, []).append(r['id'])
-
-        _logger.info(
-            "AFIP IIBB ARBA: partners con CUIT=%s (%.2fs)",
-            len(partner_by_cuit),
-            time.monotonic() - t0,
-        )
 
         # 2) Parse de ambos archivos
         delim = self.delimiter or ';'
