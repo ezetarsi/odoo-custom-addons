@@ -46,5 +46,5 @@ class StockMovesERPInherit(models.Model):
     def verify_task_digip_sent(self):
         for record in self:
             task_line = self.env['wms.task.line'].search([('sale_line_id', '=', record.sale_line_id.id)], limit=1)
-            if task_line and task_line.task_id.digip_sent != 'no' and task_line.task_id.state_preparation != 'cancelled':
+            if task_line and task_line.task_id.digip_state != 'no' and task_line.task_id.state_preparation != 'cancelled':
                 raise UserError(_("No se puede Liberar el stock porque la tarea %s ya fue enviada a Digip") % task_line.name)
