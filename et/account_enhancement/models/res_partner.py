@@ -55,8 +55,8 @@ class ResPartnerInherit(models.Model):
         records = super().create(vals_list)
         for rec in records:
             if rec.vat:
-                if rec.verificar_cuit_duplicado(rec.vat):
-                    raise ValidationError(_("El CUIT %s ya existe en otro partner. Por favor, ingrese un CUIT único para el partner %s.") % (rec.vat, rec.name))
+                #if rec.verificar_cuit_duplicado(rec.vat):
+                #    raise ValidationError(_("El CUIT %s ya existe en otro partner. Por favor, ingrese un CUIT único para el partner %s.") % (rec.vat, rec.name))
                 rec.update_iibb()
         return records
 
@@ -65,8 +65,8 @@ class ResPartnerInherit(models.Model):
         if 'vat' in vals:
             for rec in self:
                 if rec.vat:
-                    if rec.verificar_cuit_duplicado(rec.vat):
-                        raise ValidationError(_("El CUIT %s ya existe en otro partner. Por favor, ingrese un CUIT único para el partner %s.") % (rec.vat, rec.name))
+                    #if rec.verificar_cuit_duplicado(rec.vat):
+                    #    raise ValidationError(_("El CUIT %s ya existe en otro partner. Por favor, ingrese un CUIT único para el partner %s.") % (rec.vat, rec.name))
                     rec.update_iibb()
         return res
 
