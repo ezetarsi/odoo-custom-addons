@@ -255,7 +255,6 @@ class ReturnMove(models.Model):
         
     def _create_cn_without_x2many(self, company, journal, source_invoices, document_type, allocations, tax_bucket):
         accountMove = self.env['account.move']
-
         clean_ctx = dict(self.env.context)
         for k in list(clean_ctx.keys()):
             if k.startswith('default_'):
@@ -271,6 +270,7 @@ class ReturnMove(models.Model):
 
         base_invoice = source_invoices[0]
         invoice_names = ", ".join(source_invoices.mapped('name'))
+        is_fce_refund = document_type and document_type.code in ('203', '208', '213')
 
         cn_vals = {
             'move_type': 'out_refund',
@@ -289,37 +289,33 @@ class ReturnMove(models.Model):
             'ref': f"Devolución {self.name} - Facturas {invoice_names}",
             'return_move': self.id,
         }
+        if is_fce_refund:
+            cn_vals['afip_fce_es_anulacion'] = True
         _logger.warning("Valores para la creación de la nota de crédito (sin líneas): %s", document_type.name if document_type else "No se asignará tipo de documento")
         _logger.warning("Creando nota de crédito sin x2many con los siguientes valores: %s", cn_vals)
         cn = accountMove.with_company(company).with_context(clean_ctx).create(cn_vals)
         lines_cmds = []
         for allocation in allocations:
-            inv_line = allocation['invoice_line']
-            qty = allocation['qty']
-            origin_invoice = inv_line.move_id
-
+            inv_line    = allocation['invoice_line']
+            qty         = allocation['qty']
             if qty <= 0:
                 continue
 
-            return_taxes = self._get_return_tax_ids(inv_line, tax_bucket)
-            source_cmds = [(0, 0, {
+            return_taxes    = self._get_return_tax_ids(inv_line, tax_bucket)
+            source_cmds     = [(0, 0, {
                 'source_invoice_line_id': inv_line.id,
                 'quantity': qty,
             })]
 
             lines_cmds.append((0, 0, {
                 'product_id': inv_line.product_id.id or False,
-                'name': "%s - Dev. factura %s" % (
-                    inv_line.name or inv_line.product_id.display_name,
-                    origin_invoice.name,
-                ),
+                'name': inv_line.name,
                 'quantity': qty,
                 'product_uom_id': inv_line.product_uom_id.id or inv_line.product_id.uom_id.id,
                 'price_unit': inv_line.price_unit or 0.0,
                 'discount': inv_line.discount or 0.0,
                 'account_id': inv_line.account_id.id,
                 'tax_ids': [(6, 0, return_taxes.ids)],
-
                 # Trazabilidad real hacia la factura/línea origen
                 'return_source_ids': source_cmds,
             }))
