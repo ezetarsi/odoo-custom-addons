@@ -460,7 +460,13 @@ class ReturnMove(models.Model):
                     raise UserError(_("No se pueden mezclar monedas distintas en una misma nota de crédito."))
 
                 journal         = rm._get_credit_note_journal(company)
+                _logger.warning("Generando nota de crédito para la compañía %s con impuestos en el grupo '%s'", company.display_name, rm._get_tax_bucket_label(tax_bucket))
+                _logger.warning("Facturas origen: %s", ", ".join(source_invoices.mapped('name')))
+                _logger.warning("Cantidad de líneas a generar: %s", len(allocations))
+                _logger.warning("Total a devolver: %s", sum(a['qty'] * a['invoice_line'].price_unit for a in allocations))
+                _logger.warning("invoice_doc_code: %s", invoice_doc_code)
                 document_type   = rm._get_credit_note_document_type(invoice_doc_code)
+                _logger.warning("Tipo de documento para la nota de crédito: %s", document_type.name if document_type else "No se asignará tipo de documento")
                 cn = rm._create_cn_without_x2many(
                     company=company,
                     journal=journal,
