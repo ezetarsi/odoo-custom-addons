@@ -84,6 +84,7 @@ class AccountExportArba(models.Model):
         return 'A'
 
     def _get_alicuota_arba_percepciones(self, tax, partner, date):
+        
         alicuot_line = tax.get_partner_alicuot(partner, date)
         if not alicuot_line:
             #raise ValidationError(_(
@@ -217,7 +218,13 @@ class AccountExportArba(models.Model):
         return txt
 
     def _get_alicuota_arba(self, tax, partner, date):
-        alicuot_line = tax.get_partner_alicuot(partner, date)
+        alicuot_line = self.env['res.partner.arba_alicuot'].search([
+            ('partner_id', '=', partner.id),
+            ('tax_id', '=', tax.id),
+            ('from_date', '<=', date), #ejemplo
+            ('to_date', '>=', date), #ejemplo si 
+        ], order='from_date desc', limit=1)
+
         if not alicuot_line:
             return False
             #raise ValidationError(_(
