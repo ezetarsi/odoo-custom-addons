@@ -416,8 +416,8 @@ class ReturnMove(models.Model):
 
             groups = defaultdict(list)
             reserved_qty_by_invoice_line = defaultdict(float)
-
-            for line in rm.move_lines:
+            #ejemplo para no procesar líneas sin disponibilidad
+            for line in rm.move_lines.filtered(lambda l: l.check_disponibility):
                 allocations = rm._allocate_return_line(
                     line,
                     reserved_qty_by_invoice_line=reserved_qty_by_invoice_line,
