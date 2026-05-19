@@ -328,7 +328,7 @@ class ReturnMove(models.Model):
                 "No se generaron líneas para la nota de crédito de la compañía %s."
             ) % company.display_name)
 
-        cn.write({'invoice_line_ids': lines_cmds})
+        cn.write({'invoice_line_ids': lines_cmds, 'l10n_latam_document_type_id': document_type.id if document_type else False})
         _logger.warning("Líneas de la nota de crédito asignadas y con tipo de comprobante %s. Ahora se recomputan impuestos y totales.", cn.l10n_latam_document_type_id.name)
         cn._recompute_dynamic_lines(recompute_all_taxes=True)
         _logger.warning("recomputar las lineas y con el tipo de comprobante %s. Ahora se recomputan impuestos y totales.", cn.l10n_latam_document_type_id.name)
