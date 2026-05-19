@@ -266,6 +266,7 @@ class WMSTask(models.Model):
 
                 if stock_move_erp:
                     stock_move_erp.digip = 'sent'
+                    stock_move_erp.task_id = record.id
 
     def calculate_bultos_prepared(self):
         total_bultos = 0
