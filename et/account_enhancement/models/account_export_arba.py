@@ -85,7 +85,12 @@ class AccountExportArba(models.Model):
 
     def _get_alicuota_arba_percepciones(self, tax, partner, date):
         
-        alicuot_line = tax.get_partner_alicuot(partner, date)
+        alicuot_line = self.env['res.partner.arba_alicuot'].search([
+            ('partner_id', '=', partner.id),
+            ('tax_id', '=', tax.id),
+            ('from_date', '<=', date), #ejemplo
+            ('to_date', '>=', date), #ejemplo si 
+        ], order='from_date desc', limit=1)
         if not alicuot_line:
             #raise ValidationError(_(
             #    'No hay alícuota configurada para el Cliente/Proveedor "%s" con el impuesto "%s".'
