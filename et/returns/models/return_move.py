@@ -84,8 +84,7 @@ class ReturnMove(models.Model):
     @api.onchange('partner_id')
     def _onchange_partner_id(self):
         for record in self:
-            if record.partner_id:
-                record.devolution_partner_id = record.partner_id.id
+            record.devolution_partner_id = record.partner_id.id if record.partner_id else False
             record.invoice_partner_ids = [(5, 0, 0)] # Limpiar facturas seleccionadas
             if record.move_lines:
                 record.move_lines.update_prices()
