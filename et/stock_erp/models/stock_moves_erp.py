@@ -30,10 +30,10 @@ class StockMovesERP(models.Model):
     type = fields.Selection(selection=[('reserve', 'Reserva'), ('delivery', 'Entrega'), ('preparation', 'Preparación')])
     is_compromised = fields.Boolean(string="Comprometido", default=False)
 
-    digip = fields.Selection(string="Digip", selection=[(
+    digip = fields.Selection(string="Digip", selection=[
         ('sent', 'Enviado'),
         ('no', 'No Enviado'),
-    )])
+    ])
     
     @api.model
     def create(self, vals):
