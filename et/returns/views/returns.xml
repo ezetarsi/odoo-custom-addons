@@ -91,7 +91,7 @@
                                     editable="bottom"
                                     attrs="{'readonly': [('state', '=', 'done')]}"
                                     colors="red:price_unit==0">
-                                <tree editable="bottom" string="Return Items" decoration-danger="not check_disponibility">
+                                <tree editable="bottom" string="Return Items" decoration-danger="not check_disponibility" default_order="check_disponibility desc, id asc">
                                     <field name="product_id" readonly="0" required="1" optional="show"/>
                                     <field name="quantity_healthy" sum="total" optional="show"/>
                                     <field name="quantity_broken" sum="total" optional="show"/>
