@@ -84,10 +84,12 @@ class AccountExportArba(models.Model):
         return 'A'
 
     def _get_alicuota_arba_percepciones(self, tax, partner, date):
-        
+        tag_id = self.env['account.account.tag'].search([('name', '=', 'Ret/Perc IIBB ARBA')], limit=1)
+        if not tag_id:
+            raise UserError(_("No se encontró el tag 'Ret/Perc IIBB ARBA'. Crealo primero en Contabilidad > Configuración > Etiquetas."))
         alicuot_line = self.env['res.partner.arba_alicuot'].search([
             ('partner_id', '=', partner.id),
-            ('tax_id', '=', tax.id),
+            ('tag_id', '=', tag_id.id),
             ('from_date', '<=', date), #ejemplo
             ('to_date', '>=', date), #ejemplo si 
         ], order='from_date desc', limit=1)
@@ -223,9 +225,12 @@ class AccountExportArba(models.Model):
         return txt
 
     def _get_alicuota_arba(self, tax, partner, date):
+        tag_id = self.env['account.account.tag'].search([('name', '=', 'Ret/Perc IIBB ARBA')], limit=1)
+        if not tag_id:
+            raise UserError(_("No se encontró el tag 'Ret/Perc IIBB ARBA'. Crealo primero en Contabilidad > Configuración > Etiquetas."))
         alicuot_line = self.env['res.partner.arba_alicuot'].search([
             ('partner_id', '=', partner.id),
-            ('tax_id', '=', tax.id),
+            ('tag_id', '=', tag_id.id),
             ('from_date', '<=', date), #ejemplo
             ('to_date', '>=', date), #ejemplo si 
         ], order='from_date desc', limit=1)
