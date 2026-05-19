@@ -103,6 +103,7 @@
                                     <field name="invoice_ids" widget="many2many_tags" readonly="1" force_save="1" optional="show"/>    
                                     <field name="invoice_line_ids" widget="many2many_tags" readonly="1" force_save="1" optional="show"/>
                                     <field name="company_ids" widget="many2many_tags" readonly="1" force_save="1" optional="hide"/>
+                                    <field name="check_disponibility" readonly="1" force_save="1" optional="hide"/>
                                 </tree>
                             </field>
                         </page>

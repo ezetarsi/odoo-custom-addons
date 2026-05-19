@@ -20,7 +20,8 @@ class ReturnMove(models.Model):
     _name = 'return.move'
 
     name = fields.Char(string="Nombre", required=True, default="/")
-    partner_id = fields.Many2one('res.partner', string="Cliente")
+    partner_id = fields.Many2one('res.partner', string="Cliente que devuelve", domain=[('customer_rank', '>', 0)])
+    devolution_partner_id = fields.Many2one('res.partner', string="Destinatario de la NC", domain=[('customer_rank', '>', 0)])
     sale_id = fields.Many2one('sale.order', string="Pedido de Venta")
     cause = fields.Selection(string="Motivo", default=False, selection=[
         ('error', 'Producto Erróneo'),
@@ -160,54 +161,55 @@ class ReturnMove(models.Model):
             reserved_qty_by_invoice_line = defaultdict(float)
 
         qty_needed = return_line.quantity_total
-
+        allocations = []
         if qty_needed <= 0:
             raise UserError(_(
                 "La cantidad a devolver del producto %s debe ser mayor a cero."
             ) % return_line.product_id.display_name)
 
         candidates = self._get_candidate_invoice_lines(return_line)
-        if not candidates:
-            raise ValidationError(_(
-                "No encontré líneas de factura con cantidad disponible para devolver el producto %s."
-            ) % return_line.product_id.display_name)
+        if candidates:
+            original_qty_needed = qty_needed
+            product = return_line.product_id
+            rounding = product.uom_id.rounding or 0.01
 
-        allocations = []
-        original_qty_needed = qty_needed
-        product = return_line.product_id
-        rounding = product.uom_id.rounding or 0.01
+            for invoice_line in candidates:
+                already_reserved = reserved_qty_by_invoice_line[invoice_line.id]
+                available_qty = invoice_line.quantity - invoice_line.qty_devolucion - already_reserved
 
-        for invoice_line in candidates:
-            already_reserved = reserved_qty_by_invoice_line[invoice_line.id]
-            available_qty = invoice_line.quantity - invoice_line.qty_devolucion - already_reserved
+                if float_compare(available_qty, 0, precision_rounding=rounding) <= 0:
+                    continue
 
-            if float_compare(available_qty, 0, precision_rounding=rounding) <= 0:
-                continue
+                qty_to_take = min(qty_needed, available_qty)
+                allocations.append({
+                    'return_line': return_line,
+                    'invoice_line': invoice_line,
+                    'qty': qty_to_take,
+                })
 
-            qty_to_take = min(qty_needed, available_qty)
+                reserved_qty_by_invoice_line[invoice_line.id] += qty_to_take
+                qty_needed -= qty_to_take
+
+                if float_compare(qty_needed, 0, precision_rounding=rounding) <= 0:
+                    break
+
+            if float_compare(qty_needed, 0, precision_rounding=rounding) > 0:
+                raise UserError(_(
+                    "No hay cantidad suficiente para devolver el producto %(product)s.\n\n"
+                    "Cantidad solicitada: %(requested)s\n"
+                    "Cantidad disponible para devolución: %(available)s\n"
+                    "Cantidad faltante: %(missing)s"
+                ) % {
+                    'product': product.display_name,
+                    'requested': original_qty_needed,
+                    'available': original_qty_needed - qty_needed,
+                    'missing': qty_needed,
+                })
+        else:
             allocations.append({
-                'return_line': return_line,
-                'invoice_line': invoice_line,
-                'qty': qty_to_take,
-            })
-
-            reserved_qty_by_invoice_line[invoice_line.id] += qty_to_take
-            qty_needed -= qty_to_take
-
-            if float_compare(qty_needed, 0, precision_rounding=rounding) <= 0:
-                break
-
-        if float_compare(qty_needed, 0, precision_rounding=rounding) > 0:
-            raise UserError(_(
-                "No hay cantidad suficiente para devolver el producto %(product)s.\n\n"
-                "Cantidad solicitada: %(requested)s\n"
-                "Cantidad disponible para devolución: %(available)s\n"
-                "Cantidad faltante: %(missing)s"
-            ) % {
-                'product': product.display_name,
-                'requested': original_qty_needed,
-                'available': original_qty_needed - qty_needed,
-                'missing': qty_needed,
+                'return_line': False,
+                'invoice_line': False,
+                'qty': 0,
             })
         return allocations
                 
@@ -512,6 +514,7 @@ class ReturnMoveLine(models.Model):
     invoice_ids = fields.Many2many(string="Facturas Asociadas", comodel_name="account.move", store=True)
     invoice_line_ids = fields.Many2many(string="Líneas de Factura Asociadas", comodel_name="account.move.line", store=True)
     company_ids = fields.Many2many(string="Compañías Asociadas", comodel_name="res.company", store=True)
+    check_disponibility = fields.Boolean(string="Check Disponibilidad", default=True, store=True)
 
     @api.model
     def create(self, vals):
@@ -596,9 +599,13 @@ class ReturnMoveLine(models.Model):
 
             candidates = record.return_move._get_candidate_invoice_lines(record)
             if not candidates:
-                raise ValidationError(_(
-                    "No encontré líneas de factura con cantidad disponible para devolver el producto %s."
-                ) % record.product_id.display_name)
+                record.price_unit = 0.0
+                record.discount = 0.0
+                record.invoice_ids = [(5, 0, 0)]
+                record.invoice_line_ids = [(5, 0, 0)]
+                record.company_ids = [(5, 0, 0)]
+                record.check_disponibility = False
+                continue
 
             total_qty = 0.0
             total_amount = 0.0
@@ -629,7 +636,8 @@ class ReturnMoveLine(models.Model):
                 record.invoice_ids = [(6, 0, list(invoice_ids))]
                 record.invoice_line_ids = [(6, 0, list(invoice_line_ids))]
                 record.company_ids = [(6, 0, list(company_ids))]
-        
+                record.check_disponibility = True
+
     def get_product_uxb(self, product_id):
         if product_id.packaging_ids:
             return product_id.packaging_ids[0].qty
