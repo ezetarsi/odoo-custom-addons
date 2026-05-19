@@ -291,11 +291,8 @@ class ReturnMove(models.Model):
         }
         if is_fce_refund:
             cn_vals['afip_fce_es_anulacion'] = True
-        _logger.warning("Valores para la creación de la nota de crédito (sin líneas): %s", document_type.name if document_type else "No se asignará tipo de documento")
-        _logger.warning("Creando nota de crédito sin x2many con los siguientes valores: %s", cn_vals)
+
         cn = accountMove.with_company(company).with_context(clean_ctx).create(cn_vals)
-        _logger.warning("Nota de crédito creada con ID %s. Ahora se asignarán las líneas.", cn.id)
-        _logger.warning("nota de credito de tipo comprobante sin lineas y recien creado %s", cn.l10n_latam_document_type_id.name)
         lines_cmds = []
         for allocation in allocations:
             inv_line    = allocation['invoice_line']
@@ -321,7 +318,6 @@ class ReturnMove(models.Model):
                 # Trazabilidad real hacia la factura/línea origen
                 'return_source_ids': source_cmds,
             }))
-            _logger.warning("Preparando línea para la nota de crédito: producto %s, cantidad %s, impuestos %s", inv_line.product_id.display_name, qty, return_taxes.mapped('name'))
 
         if not lines_cmds:
             raise UserError(_(
@@ -329,13 +325,8 @@ class ReturnMove(models.Model):
             ) % company.display_name)
 
         cn.write({'invoice_line_ids': lines_cmds, 'l10n_latam_document_type_id': document_type.id if document_type else False})
-        _logger.warning("Líneas de la nota de crédito asignadas y con tipo de comprobante %s. Ahora se recomputan impuestos y totales.", cn.l10n_latam_document_type_id.name)
         cn._recompute_dynamic_lines(recompute_all_taxes=True)
-        _logger.warning("recomputar las lineas y con el tipo de comprobante %s. Ahora se recomputan impuestos y totales.", cn.l10n_latam_document_type_id.name)
         cn._compute_amount()
-        _logger.warning("recomputado el amount y con el tipo de comprobante %s. La nota de crédito ya tiene totales correctos.", cn.l10n_latam_document_type_id.name)
-        _logger.warning("---------------------------------------------------------------")
-        _logger.warning("---------------------------------------------------------------")
         return cn
 
     def _is_iibb_tax(self, tax):
@@ -464,7 +455,6 @@ class ReturnMove(models.Model):
 
                 journal = rm._get_credit_note_journal(company)
                 document_type = rm._get_credit_note_document_type(invoice_doc_code)
-                _logger.warning("Tipo de documento para la nota de crédito: %s", document_type.name if document_type else "No se asignará tipo de documento")
                 cn = rm._create_cn_without_x2many(
                     company=company,
                     journal=journal,
@@ -473,8 +463,6 @@ class ReturnMove(models.Model):
                     allocations=allocations,
                     tax_bucket=tax_bucket
                 )
-                _logger.warning("Nota de crédito creada: %s (%s)", cn.name, cn.id)
-                _logger.warning("tipo comprobante: %s", cn.l10n_latam_document_type_id.name)
                 created_moves_ids.append(cn.id)
                 created_moves |= cn
 
