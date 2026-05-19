@@ -77,7 +77,6 @@ class HrEmployee(models.Model):
     _sql_constraints = [
         ('unique_dni', 'UNIQUE(dni)', 'El DNI debe ser único por empleado.'),
         ('unique_cuil', 'UNIQUE(cuil)', 'El CUIL debe ser único por empleado.'),
-        ('unique_celular', 'UNIQUE(celular)', 'El Celular debe ser único por empleado.'),
         ('unique_cbu', 'UNIQUE(cbu)', 'El CBU debe ser único por empleado.'),
         ('unique_alias', 'UNIQUE(alias)', 'El Alias debe ser único por empleado.'),
         ('unique_account', 'UNIQUE(nro_account)', 'El Número de Cuenta debe ser único por empleado.'),

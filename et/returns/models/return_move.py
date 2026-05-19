@@ -329,8 +329,13 @@ class ReturnMove(models.Model):
             ) % company.display_name)
 
         cn.write({'invoice_line_ids': lines_cmds})
+        _logger.warning("Líneas de la nota de crédito asignadas y con tipo de comprobante %s. Ahora se recomputan impuestos y totales.", cn.l10n_latam_document_type_id.name)
         cn._recompute_dynamic_lines(recompute_all_taxes=True)
+        _logger.warning("recomputar las lineas y con el tipo de comprobante %s. Ahora se recomputan impuestos y totales.", cn.l10n_latam_document_type_id.name)
         cn._compute_amount()
+        _logger.warning("recomputado el amount y con el tipo de comprobante %s. La nota de crédito ya tiene totales correctos.", cn.l10n_latam_document_type_id.name)
+        _logger.warning("---------------------------------------------------------------")
+        _logger.warning("---------------------------------------------------------------")
         return cn
 
     def _is_iibb_tax(self, tax):
