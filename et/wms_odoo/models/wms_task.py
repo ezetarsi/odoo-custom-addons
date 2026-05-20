@@ -1,0 +1,1354 @@
+from datetime import timedelta
+from io import BytesIO
+from tkinter import Canvas
+from odoo import models, fields, api, _
+from odoo.exceptions import UserError, ValidationError
+from reportlab.lib.pagesizes import A4
+from reportlab.pdfgen import canvas
+import requests
+import math
+import logging
+_logger = logging.getLogger(__name__)
+
+
+class WMSTask(models.Model):
+    _name = 'wms.task'
+    _inherit=['mail.thread', 'mail.activity.mixin']
+
+    name = fields.Char()    
+    state_preparation = fields.Selection(string="Estado", selection=[
+        ('no', 'No aplica'),
+        ('pending', 'Pendiente'),
+        ('preparation', 'En Preparación'),
+        ('control', 'Control'),
+        ('delivery', 'Entregado'),
+        ('cancel', 'Cancelado'),
+    ], default='pending', tracking=True)
+    state_reception = fields.Selection(string="Estado", selection=[
+        ('cancel', 'Cancelado'),
+        ('no', 'No aplica'),
+        ('pending', 'Pendiente'),
+        ('inprocess', 'En Proceso'),
+        ('received', 'Ingresado'),
+        ('cancel', 'Cancelado'),
+    ], default='pending', tracking=True)
+    state_return = fields.Selection(string="Estado", selection=[
+        ('no', 'No aplica'),
+        ('pending', 'Pendiente'),
+        ('inprocess', 'En Proceso'),
+        ('control', 'Control'),
+        ('cancel', 'Cancelado'),
+    ], default='pending', tracking=True)
+    state_reception = fields.Selection(string="Estado", selection=[
+        ('no', 'No aplica'),
+        ('pending', 'Pendiente'),
+        ('control', 'Control'),
+        ('complete', 'Completado'),
+        ('cancel', 'Cancelado'),
+    ], default='pending', tracking=True)
+    type = fields.Selection(string="Tipo", selection=[
+        ('reception', 'Recepción'),
+        ('preparation', 'Preparación'),
+        ('return', 'Devolución'),
+        ('undo', 'Desarmar'),
+        ('fraction', 'Fraccionado'),
+        ('replenish', 'Reposición'),
+        ('relocate', 'Reubicación')
+    ], tracking=True)
+    invoicing_type = fields.Char(string="Tipo de Facturación", tracking=True)
+    invoice_ids = fields.One2many(string="Facturas", comodel_name="account.move", inverse_name="task_id")
+    invoice_count = fields.Integer(string="Facturas", compute="_compute_invoice_count")
+    invoice_state = fields.Selection(string="Estado de Facturación", selection=[
+        ('no', 'No Facturado'),
+        ('invoiced', 'Facturado')
+    ], default='no', tracking=True)
+    priority = fields.Integer(string="Prioridad", tracking=True)
+    assigned_user_id = fields.Many2one(string="Asignado a", comodel_name="res.users", tracking=True)
+    task_line_ids = fields.One2many(string="Líneas de Tarea", comodel_name="wms.task.line", inverse_name="task_id")
+    transfer_id = fields.Many2one(string="Transferencia", comodel_name="wms.transfer", tracking=True)
+    transfer_ids = fields.Many2many(string="Transferencias Mergeadas", comodel_name="wms.transfer", tracking=True)
+    partner_id = fields.Many2one(string="Contacto", comodel_name="res.partner", tracking=True)
+    partner_address_id = fields.Many2one(string="Dirección de Entrega", comodel_name="res.partner", tracking=True)
+    origin = fields.Char(string="Documento", tracking=True)
+    company_id = fields.Many2one(string="Compañía", comodel_name="res.company", tracking=True)
+    digip_state = fields.Selection(string="Digip", selection=[
+        ('no', 'No enviado'),
+        ('sent', 'Enviado'),
+        ('pending', 'Pendiente'),
+        ('preparation', 'En Preparación'),
+        ('completed', 'Completo'),
+        ('received', 'Recibido'),
+        ('remitido', 'Remitido')
+    ], default='no', tracking=True)
+
+    ## recepcion
+    container = fields.Char(string="Contenedor", tracking=True)
+    dispatch = fields.Char(string="N° Despacho", tracking=True)
+    license = fields.Char(string="Licencia", tracking=True)
+
+    # preparation
+    pending_task_line_ids = fields.One2many(string="Pendiente", comodel_name="wms.task.line", compute="_compute_pending_task_lines")
+    declared_value = fields.Float(string="Valor Declarado", default=0, tracking=True)
+    next_location_id = fields.Many2one(string="Siguiente Ubicación", comodel_name="wms.stock.location", compute="_compute_next_location")
+    stock_move_erp = fields.Many2one(comodel_name="wms.task", string="Movimiento de Stock ERP", tracking=True)
+
+    ## statistics
+    percent_complete = fields.Float(string="Completado %", tracking=True)
+
+    # category_ids = fields.One2many()
+    bultos_count = fields.Float(string="Bultos", tracking=True)
+    bultos_prepared = fields.Float(string="Bultos Preparados", tracking=True)
+    packages_count = fields.Float(string="Paquetes", tracking=True)
+
+    # scheduled_at = fields.Datetime()
+    date_start = fields.Datetime(string="Inicio", tracking=True)
+    date_done = fields.Datetime(string="Fin", tracking=True)
+    preparation_time = fields.Datetime(string="Tiempo de Preparación", tracking=True)
+    shared_route = fields.Selection([('no', 'No Enviado HDR'), ('si', 'Enviado HDR')], default='no', string='Ruteo HDR', copy=False, tracking=True)
+    
+    # transporte
+    carrier_id = fields.Many2one(string="Transporte", related='partner_address_id.property_delivery_carrier_id', store=True, tracking=True)
+    tms_stock_picking_id = fields.Many2one("tms.stock.picking", string="Ruteo TMS", ondelete="set null", index=True, tracking=True)
+    is_merge = fields.Boolean(string="¿Es Tarea Merge?", default=False, tracking=True)
+    stock_consumed = fields.Boolean(string="Stock Consumido", default=False, tracking=True)
+
+    product_ids = fields.Many2many(
+        comodel_name='product.product',
+        string='Productos',
+        compute='_compute_product_ids',
+        store=True    
+    )
+    
+    @api.model
+    def create(self, vals):
+        if vals.get('name', 'New') in (False, 'New', '/'):
+            vals['name'] = self.env['ir.sequence'].next_by_code('wms.task') or 'New'
+
+        transfer_id = vals.get('transfer_id')
+        if transfer_id and 'origin' in self._fields and not vals.get('origin'):
+            transfer = self.env['wms.transfer'].browse(transfer_id)
+            if transfer.exists():
+                vals['origin'] = transfer.origin
+
+        total_bultos = 0
+        task_line_ids = vals.get('task_line_ids')
+        if task_line_ids:
+            for line in task_line_ids:
+                line_bultos = line.quantity / line.transfer_line_id.uxb
+                total_bultos += line_bultos
+
+        vals['bultos_count'] = total_bultos
+
+        return super().create(vals)
+
+
+    def assing_next_name(self):
+        for record in self:
+            record.name = self.env['ir.sequence'].next_by_code('wms.task')
+    
+    @api.depends('invoice_ids')
+    def _compute_invoice_count(self):
+        for rec in self:
+            rec.invoice_count = len(rec.invoice_ids)
+    
+
+    def calculate_bultos_demand(self):
+        for record in self:
+            total_bultos = 0
+            for line in record.task_line_ids:
+                if line.quantity > 0 and line.transfer_line_id and line.transfer_line_id.uxb:
+                    line_bultos = line.quantity / line.transfer_line_id.uxb
+                    total_bultos += line_bultos
+            record.bultos_count = total_bultos
+            
+    def calculate_bultos_prepared(self):
+        for record in self:
+            total_bultos = 0
+            for line in record.task_line_ids:
+                if line.quantity_picked > 0 and line.transfer_line_id and line.transfer_line_id.uxb:
+                    line_bultos = line.quantity_picked / line.transfer_line_id.uxb
+                    total_bultos += line_bultos
+            record.bultos_prepared = total_bultos
+
+
+    @api.depends('task_line_ids.has_pending')
+    def _compute_pending_task_lines(self):
+        for record in self:            
+            record.pending_task_line_ids = self.env['wms.task.line'].search([
+                ('task_id', '=', record.id),
+                ('has_pending', '=', True)
+            ])
+
+    @api.depends('task_line_ids.product_id')
+    def _compute_product_ids(self):
+        for task in self:
+            task.product_ids = task.task_line_ids.mapped('product_id')
+            
+    # @api.depends('pending_task_lines')
+    # def _compute_next_location(self):
+    #     for record in self:
+            
+
+    def action_open_wms_transfer(self):
+        self.ensure_one()
+        if not self.transfer_id:
+           return False
+
+        return {
+           'type': 'ir.actions.act_window',
+           'name': _('Transferencia WMS'),
+           'res_model': 'wms.transfer',
+           'view_mode': 'form',
+           'res_id': self.transfer_id.id,
+           'target': 'current',
+        }
+
+    def action_open_wms_transfers(self):
+        self.ensure_one()
+        if not self.transfer_ids:
+           return False
+
+        return {
+           'type': 'ir.actions.act_window',
+           'name': _('Transferencias WMS'),
+           'res_model': 'wms.transfer',
+           'view_mode': 'tree,form',
+           'domain': [('id', 'in', self.transfer_ids.ids)],
+           'target': 'current',
+        }
+    
+    # OMITIR CODIGO durante el picking
+    # def omitir_codigo(self):
+    # def lanzar_pedido(self):
+
+    def action_send_task_to_digip(self):    
+        for record in self:
+            note = ""
+            codigo_envio = ""
+
+            if record.digip_state != 'no':
+                continue            
+            #IS MERGE
+            if not record.is_merge:
+                codigo_envio = record.transfer_id.sale_id.name or ""
+                if record.transfer_id.sale_id.note:
+                    note = record.transfer_id.sale_id.note
+                else:
+                    note = record.name
+            else:
+                codigo_envio = record.name
+            
+            #convertir a texto normal porque trae html
+            note = note.replace('<p>', '').replace('</p>', '').replace('<br>', '\n')
+            
+            task = {
+                "codigo": record.name,
+                "clienteUbicacionCodigo": "u"+str(record.partner_address_id.id),
+                "fecha": str(fields.Date.context_today(self)),
+                "estado": "Pendiente",
+                "observacion": note,
+                "servicioDeEnvioTipo": "Propio",
+                "codigoDeEnvio": codigo_envio,
+            }
+
+            product_list = record.get_product_list()
+            task["items"] = product_list
+            record.post_digip(task)
+            record.digip_state = 'sent'
+            record.update_stock_move_erp_digip()
+            record.crear_tms_stock_picking(internal=True)
+
+
+    def update_stock_move_erp_digip(self):
+        for record in self:
+            for line in record.task_line_ids:
+                stock_move_erp = self.env['stock.moves.erp'].search([('sale_line_id', '=', line.sale_line_id.id)], limit=1)
+
+                if stock_move_erp:
+                    stock_move_erp.digip = 'sent'
+                    stock_move_erp.task_id = record.id
+
+    def calculate_bultos_prepared(self):
+        total_bultos = 0
+        for line in self.task_line_ids:
+            if line.quantity_picked > 0 and line.transfer_line_id and line.transfer_line_id.uxb:
+                total_bultos += line.quantity_picked / line.transfer_line_id.uxb
+        self.bultos_prepared = total_bultos
+
+
+    def get_product_list(self):
+        for record in self:
+            product_list = []
+            if record.task_line_ids:
+                for line in record.task_line_ids:
+                    product_info = {}
+                    product_info['articuloCodigo'] = str(line.product_id.default_code)
+                    product_info['unidades'] = line.quantity
+                    product_info['linea'] = ""
+                    product_info['lote'] = None
+                    product_info['fechaVencimiento'] = None
+                    product_info['minimoDiasVencimiento'] = 0
+                    product_list.append(product_info)
+            return product_list
+        
+
+    def post_digip(self, task):
+        headers = {}
+        url = self.env['ir.config_parameter'].sudo().get_param('digipwms-v2.url') 
+        headers["x-api-key"] = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')    
+        try:
+            response = requests.post(
+                f'{url}/v2/Pedidos',
+                headers=headers,
+                json=task,
+                timeout=30
+            )
+        except requests.exceptions.RequestException as e:
+            raise UserError(
+                'Error de conexión al enviar a Digip: %s' % str(e)
+            )
+
+        if response.status_code == 201:
+            return True
+
+        raise UserError(
+            'Error al enviar a Digip la tarea. ERROR_CODE: %s - ERROR: %s'
+            % (response.status_code, response.text)
+        )
+        
+
+    # @api.depends('task_line_ids.available_percent')
+    # def _compute_total_available_percentage(self):
+    #     for record in self:
+    #         if record.available_line_ids:
+    #             total = sum(record.available_line_ids.mapped('available_percent'))
+    #             record.total_available_percentage = total / len(record.available_line_ids)
+    #         else:
+    #             record.total_available_percentage = 0
+
+    def update_tasks_state(self):
+        sent_tasks = self.env['wms.task'].search([('digip_state', 'in', ('sent', 'pending', 'preparation'))])
+
+        if sent_tasks:
+            for task in sent_tasks:
+                task.get_digip_state()
+    
+
+    def action_receive_task_digip(self):
+        for task in self:
+            if task.digip_state not in ('sent','pending', 'preparation'):
+                continue
+            task.get_digip()
+            task.get_digip_preparations()
+            task.calculate_bultos_prepared()
+            task.actualizar_tms_ruteo_hdr()
+        return True
+
+    def get_digip(self):
+        for task in self:
+            url = self.env['ir.config_parameter'].sudo().get_param('digipwms-v2.url')
+            api_key = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')
+            
+            headers = {"x-api-key": api_key}
+            params = {"PedidoCodigo": task.name}
+
+            response = requests.get(f"{url}/v2/Pedidos", headers=headers, params=params, timeout=30)
+            if response.status_code != 200:
+                raise UserError(_("Digip devolvió %s: %s") % (response.status_code, response.text))
+
+            data = response.json()
+
+            if not data:
+                raise UserError(_("Digip no devolvió resultados para PedidoCodigo=%s") % task.name)
+
+            pedido = data[0]
+            if pedido.get("estado") not in ("RemitidoExterno", "Completo"):
+                raise UserError(_("El pedido todavía no fue preparado (estado: %s).") % (pedido.get("estado"),))
+
+            items = pedido.get("items") or []
+            if not items:
+                raise UserError(_("El pedido en Digip no tiene items."))
+
+            picked_by_code = {}
+            for item in items:
+                code = ((item.get("articulo") or {}).get("codigo") or "").strip()
+                qty_picked = int(item.get("unidadesSatisfecha") or 0)
+                if not code:
+                    continue
+                picked_by_code[code] = picked_by_code.get(code, 0) + qty_picked
+
+            line_by_code = {}
+            for line in task.task_line_ids:
+                code = (line.product_id.default_code or "").strip()
+                if code:
+                    line_by_code[code] = line
+
+            updated = 0
+            for code, qty_picked in picked_by_code.items():
+                line = line_by_code.get(code)
+                if line:
+                    line.write({"quantity_picked": qty_picked})
+                    line.write({"quantity_controlled": qty_picked})
+                    updated += 1
+
+            Product = self.env["product.product"]
+            TaskLine = self.env["wms.task.line"]
+            created = 0
+            for code, qty_picked in picked_by_code.items():
+                if code in line_by_code:
+                    continue
+                product = Product.search([("default_code", "=", code)], limit=1)
+                if product:
+                    TaskLine.create({
+                        "task_id": task.id,
+                        "product_id": product.id,
+                        "quantity": 0,
+                        "quantity_picked": qty_picked,
+                        "quantity_controlled": qty_picked,
+                    })
+                    created += 1
+            task.digip_state = "received"
+            task.date_done = fields.Date.context_today(self)
+        return True   
+
+
+    def get_digip_state(self):
+        url = self.env['ir.config_parameter'].sudo().get_param('digipwms-v2.url')
+        api_key = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')
+
+        headers = {"x-api-key": api_key}
+        params = {"PedidoCodigo": self.name}
+
+        response = requests.get(f"{url}/v2/Pedidos", headers=headers, params=params, timeout=30)
+        if response.status_code != 200:
+            raise UserError(_("Digip devolvió %s: %s") % (response.status_code, response.text))
+
+        data = response.json()
+
+
+        pedido = data[0]
+        digip_state = pedido.get("estado")
+
+        if digip_state == 'Pendiente':
+            self.digip_state = 'pending'
+        elif digip_state == 'EnPreparacion':
+            self.digip_state = 'preparation'
+        elif digip_state == 'Completo':
+            self.get_digip()
+            self.get_digip_preparations()
+            self.calculate_bultos_prepared()
+
+    def get_digip_state2(self):
+        url = self.env['ir.config_parameter'].sudo().get_param('digipwms-v2.url')
+        api_key = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')
+
+        headers = {"x-api-key": api_key}
+        params = {"PedidoCodigo": self.name}
+
+        response = requests.get(f"{url}/v2/Pedidos", headers=headers, params=params, timeout=30)
+        if response.status_code != 200:
+            raise UserError(_("Digip devolvió %s: %s") % (response.status_code, response.text))
+
+        data = response.json()
+
+        if not data:
+            raise UserError(_("Digip no devolvió resultados para PedidoCodigo=%s") % self.name)
+
+        pedido = data[0]
+        digip_state = pedido.get("estado")
+
+        if digip_state == 'Pendiente':
+            self.digip_state = 'pending'
+        elif digip_state == 'Preparacion':
+            self.digip_state = 'preparation'
+        elif digip_state == 'Completo':
+            self.get_digip()
+            self.get_digip_preparations()
+            self.calculate_bultos_prepared()
+        elif digip_state == 'RemitidoExterno':
+            self.digip_state = 'remitido'
+
+
+    def send_remitido(self):
+        headers = {}
+        payload = {
+            'codigo': self.name
+        }
+        url = self.env['ir.config_parameter'].sudo().get_param('digipwms-v2.url')
+        headers["x-api-key"] = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')        
+        response = requests.post(f'{url}/v2/Pedidos/Remitido', headers=headers, json=payload)
+
+        if response.status_code == 200:
+            self.digip_state = 'remitido'
+        
+
+    def actualizar_tms_ruteo_hdr(self):
+        #Actualiza los bultos pickeados de la tarea en la hoja de ruta para que se refleje en el módulo de transporte
+        tms_stock_picking = self.env['tms.stock.picking'].search([('wms_task_id', '=', self.id)], limit=1)
+        if tms_stock_picking:
+            tms_stock_picking.write({'bulk_picking': self.bultos_prepared})
+        tms_roadmap_line = self.env['tms.roadmap.line'].search([('wms_task_id', '=', self.id), ('is_canceled', '=', False)], limit=1)
+        if tms_roadmap_line:
+            tms_roadmap_line.write({'bulk_picking': self.bultos_prepared})
+
+    def get_digip_preparations(self):
+        for task in self:
+            url         = self.env['ir.config_parameter'].sudo().get_param('digipwms-v2.url')
+            api_key     = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')
+            headers     = {"x-api-key": api_key}
+            params      = {"PedidoCodigo": task.name}
+            response    = requests.get(f"{url}/v2/Preparaciones/ContenedoresDetalle", headers=headers, params=params, timeout=30)
+            if response.status_code != 200:
+                raise UserError(_("Digip devolvió %s: %s") % (response.status_code, response.text))
+
+            data            = response.json()
+            total_packages  = sum(
+                cont.get("cantidadBulto", 0)
+                for cont in data.get("contenedores", [])
+            )
+            task.packages_count = total_packages
+
+    def send_and_receive_digip(self):
+        ok = []
+        errores = []
+
+        for record in self:
+            try:
+                with self.env.cr.savepoint():
+                    if record.digip_state == 'no':
+                        record.action_send_task_to_digip()
+                        ok.append(record.name)
+
+                    elif record.digip_state == 'sent':
+                        record.action_receive_task_digip()
+                        ok.append(record.name)
+
+            except Exception as e:
+                error_msg = e.args[0] if getattr(e, 'args', False) else str(e)
+                errores.append("%s: %s" % (record.name, error_msg))
+
+        if errores:
+            detalle_errores = "<br/>".join(errores)
+
+            return {
+                'type': 'ir.actions.client',
+                'tag': 'display_notification',
+                'params': {
+                    'title': 'Digip procesado con errores',
+                    'message': (
+                        'Procesados correctamente: %s.<br/>'
+                        'Con error: %s.<br/><br/>'
+                        '<b>Detalle:</b><br/>%s'
+                    ) % (len(ok), len(errores), detalle_errores),
+                    'type': 'warning',
+                    'sticky': True,
+                }
+            }
+
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'title': 'Digip',
+                'message': 'Todos los registros fueron procesados correctamente.',
+                'type': 'success',
+                'sticky': True,
+            }
+        }
+
+    ### REMITO 
+    def action_print_remito(self):
+        self.ensure_one()
+        #validar la tarea que tenga date_done, task_line_ids.lot y invoicing_type para generar el remito
+        if not self.date_done:
+            raise UserError(_("La tarea debe tener una fecha de finalización para generar el remito."))
+        #if not self.task_line_ids.filtered(lambda l: l.lot):
+        #    raise UserError(_("Todas las líneas de la tarea deben tener lote para generar el remito."))
+        if not self.invoicing_type:
+            raise UserError(_("La tarea debe tener un tipo de facturación para generar el remito."))
+        if self.digip_state == 'received':
+            self.send_remitido()
+            
+        return {
+            'type': 'ir.actions.act_url',
+            'url': f'/nremito/auto/{self.id}',
+            'target': 'new',
+        }
+
+    def _build_remito_pdf(self, task, proportion, company_id, type):
+        remito = self._prepare_remito_data(task, proportion, company_id, type)
+        rcoords = self.get_new_remito_coords()
+        config_param = self.env['ir.config_parameter']
+        left = int(config_param.sudo().get_param('remito_margen_left'))
+        right = int(config_param.sudo().get_param('remito_margen_right'))
+        top = int(config_param.sudo().get_param('remito_margen_top'))
+        bottom = int(config_param.sudo().get_param('remito_margen_bottom'))
+
+        buffer = BytesIO()
+        c = canvas.Canvas(buffer, pagesize=A4)
+
+        # ----------- FUNCIONES PARA HEADER Y TABLA -----------
+        def draw_header():
+            c.setLineWidth(1)
+            container_x = int(config_param.sudo().get_param('container_x'))
+            container_y = int(config_param.sudo().get_param('container_y'))
+            container_width = right - left
+            container_height = int(config_param.sudo().get_param('container_h'))
+            c.roundRect(container_x, container_y, container_width, container_height, radius=10)
+
+            c.setFont("Helvetica-Bold", 13)
+            c.drawString(rcoords['fecha_x'], rcoords['fecha_y'], "FECHA: " + (remito.get('date', "")))
+            c.setFont("Helvetica", 10)
+            c.drawString(rcoords['cliente_x'], rcoords['cliente_y'], f"Cliente: {remito['client']['name']}")
+            c.drawString(rcoords['direccion_x'], rcoords['direccion_y'], f"Dirección: {remito['client']['address']}")
+            c.drawString(rcoords['localidad_x'], rcoords['localidad_y'], f"Localidad: {remito['client']['location']}")
+            c.drawString(rcoords['iva_x'], rcoords['iva_y'], f"IVA: {remito['client']['iva']}")
+            c.drawString(rcoords['cuit_x'], rcoords['cuit_y'], f"CUIT: {remito['client']['cuit']}")
+            c.drawString(rcoords['transporte_x'], rcoords['transporte_y'], f"Transporte: {remito['destination']['name']}")
+            c.drawString(rcoords['transporte2_x'], rcoords['transporte2_y'], f"{remito['destination']['address']}")
+            c.drawString(rcoords['pedido_x'], rcoords['pedido_y'], f"Pedido: {remito['origin']}")
+            c.drawString(rcoords['transferencia_x'], rcoords['transferencia_y'], f"Tarea: {remito['task_name']}")
+
+        def draw_table_headers():
+            tabla_top = top
+            tabla_left = left
+            tabla_right = right
+            tabla_bottom = bottom
+            col_bultos = left + 10
+            col_codigo = left + 55
+            col_producto = left + 100
+            col_lote = left + 380
+            col_unidades = right - 50
+
+            c.setLineWidth(1)
+            c.roundRect(tabla_left, tabla_bottom, tabla_right - tabla_left, tabla_top - tabla_bottom, radius=10)
+            c.line(col_codigo-10, tabla_top, col_codigo-10, tabla_bottom)
+            c.line(col_producto-9, tabla_top, col_producto-10, tabla_bottom)
+            c.line(col_lote, tabla_top, col_lote, tabla_bottom)        
+            c.line(col_unidades, tabla_top, col_unidades, tabla_bottom)
+
+            c.setFont("Helvetica-Bold", 9)
+            c.drawString(col_bultos -1, tabla_top - 15, "Bultos")
+            c.drawString(col_codigo-1, tabla_top - 15, "Código")
+            c.drawString(col_producto, tabla_top - 15, "Descripción")
+            c.drawString(col_lote +10, tabla_top - 15, "Despacho")
+            c.drawString(col_unidades+5, tabla_top - 15, "Unidades")
+            c.line(tabla_left, tabla_top - 20, tabla_right, tabla_top - 20)
+            return tabla_top, tabla_left, tabla_right, tabla_bottom, col_bultos, col_codigo, col_producto, col_lote, col_unidades
+
+        def draw_footer():
+            c.setFont("Helvetica-Bold", 10)
+            c.drawString(left, bottom - 20, f"Cantidad de Bultos: {remito.get('total_bultos', 0):.2f}")
+            c.drawString(left + 200, bottom - 20, f"Cantidad UXB: {remito.get('total_units', 0):.2f}")
+            if remito.get('total_value'):
+                c.drawString(right - 120, bottom - 20, f"Total: $ {remito['total_value']:,.2f}")
+
+        # ----------- MAIN LOOP: MULTI-PÁGINA -----------
+        max_rows_per_page = 32
+        row_height = 13
+
+        line_lines = remito['line_lines']
+        num_lines = len(line_lines)
+        line_idx = 0
+
+        while line_idx < num_lines:
+            draw_header()
+            tabla_top, tabla_left, tabla_right, tabla_bottom, col_bultos, col_codigo, col_producto, col_lote, col_unidades = draw_table_headers()
+            y = tabla_top - 35
+
+            for row in range(max_rows_per_page):
+                if line_idx >= num_lines or y < tabla_bottom + row_height:
+                    break
+                linea = line_lines[line_idx]
+                c.setFont("Helvetica", 8)
+                c.drawString(col_bultos+1, y, f"{linea['bultos']:.2f}")
+                c.drawString(col_codigo, y, linea['code'])
+                c.drawString(col_producto, y, linea['description'])
+                c.drawString(col_lote +10, y, linea['lote'] or '')
+                c.drawRightString(col_unidades + 35, y, f"{int(linea['unidades'])}")
+                y -= row_height
+                line_idx += 1
+
+            # FOOTER (al pie de cada página)
+            draw_footer()
+            if line_idx < num_lines:
+                c.showPage()
+
+        c.save()
+        pdf = buffer.getvalue()
+        buffer.close()
+        return pdf
+
+
+    def _prepare_remito_data(self, task, proportion, company_id, type):
+        partner = task.partner_id
+        partner_shipping = task.partner_address_id
+
+
+        lines = []
+        total_bultos = 0
+        total_unidades = 0
+        date = task.date_done
+        date = date.strftime('%d-%m-%Y')
+
+        if partner.type == 'contact':            
+            partner_name = f"{partner.name}"
+        else:            
+            partner_name = f"{partner.parent_id.name}"
+        
+
+        partner_name = partner_name[:45]
+
+        if type == 'b':
+            partner_name = f"{partner_name}*"
+            
+        
+
+        for line in task.task_line_ids:
+            qty = line.quantity_picked * proportion
+
+            # redeondeo unidades con decimal según blanco/negro el remito
+            if qty % 1 != 0:
+                if type == 'a':
+                    qty = math.floor(qty) # redondeo para abajo
+                if type == 'b':
+                    qty = math.ceil(qty) # redondeo para arriba
+
+
+            if qty > 0:
+                uxb = line.transfer_line_id.uxb
+                bultos = qty / uxb if uxb else 1
+                lote = line.lot or ''
+                product_code = line.product_id.default_code
+                product_description = f"{line.product_id.name}"
+                product_description = product_description[:55]
+                product_name = f"[{line.product_id.default_code}] {line.product_id.name}"
+                product_name = product_name[:60]
+                
+                lines.append({
+                    'bultos': bultos,
+                    'code': product_code,
+                    'description': product_description,
+                    'nombre': product_name,
+                    'lote': lote,
+                    'unidades': qty,
+                })
+
+                total_bultos += bultos
+                total_unidades += qty
+        
+        # total_value = task.declared_value
+        # if total_value == 0:
+        #     total_value = False
+        
+        client_location = f"{partner_shipping.city}, {partner_shipping.state_id.name}"
+
+        remito = {
+            'date': date,
+            'client': {
+                'name': partner_name,
+                'address': partner_shipping.street[:54] or '',
+                'location': client_location[:54] or '',
+                'cuit': partner.vat,
+                'iva': partner.l10n_ar_afip_responsibility_type_id.name if partner.l10n_ar_afip_responsibility_type_id else '',
+            },
+            'origin': task.origin or '',
+            'task_name': task.name[:20] or '',
+            'destination': {
+                'name': f"{partner_shipping.property_delivery_carrier_id.name or ''}",
+                'address': f"{partner_shipping.property_delivery_carrier_id.address or ''}",
+            },
+            'line_lines': lines,
+            'total_bultos': task.packages_count,
+            'total_units': task.bultos_prepared,
+            'total_value': task.declared_value,
+            'company_name': company_id.name,
+        }
+
+        return remito
+
+
+    def get_new_remito_coords(self):
+        remito_coords = self.env['remito.coords'].search([], limit=1)
+
+        if remito_coords:
+
+            return {            
+                'fecha_x': remito_coords.fecha_x,
+                'fecha_y': remito_coords.fecha_y,
+                'cliente_x': remito_coords.cliente_x,
+                'cliente_y': remito_coords.cliente_y,                
+                'direccion_x': remito_coords.direccion_x,
+                'direccion_y': remito_coords.direccion_y,                
+                'localidad_x': remito_coords.localidad_x,
+                'localidad_y': remito_coords.localidad_y,                
+                'iva_x': remito_coords.iva_x,
+                'iva_y': remito_coords.iva_y,                
+                'cuit_x': remito_coords.cuit_x,
+                'cuit_y': remito_coords.cuit_y,                
+                'tel_x': remito_coords.tel_x,
+                'tel_y': remito_coords.tel_y,                
+                'transporte_x': remito_coords.transporte_x,
+                'transporte_y': remito_coords.transporte_y,            
+                'transporte2_x': remito_coords.transporte2_x,
+                'transporte2_y': remito_coords.transporte2_y,               
+                'pedido_x': remito_coords.pedido_x,
+                'pedido_y': remito_coords.pedido_y,
+                'transferencia_x': remito_coords.transferencia_x,
+                'transferencia_y': remito_coords.transferencia_y,
+                'wms_x': remito_coords.wms_x,
+                'wms_y': remito_coords.wms_y,
+                'bultos_x': remito_coords.bultos_x,
+                'bultos_y': remito_coords.bultos_y,
+                'cod_x': remito_coords.cod_x,
+                'cod_y': remito_coords.cod_y,
+                'descripcion_x': remito_coords.descripcion_x,
+                'descripcion_y': remito_coords.descripcion_y,
+                'despacho_x': remito_coords.despacho_x,
+                'despacho_y': remito_coords.despacho_y,
+                'unidades_x': remito_coords.unidades_x,
+                'unidades_y': remito_coords.unidades_y,
+                'cantidad_bultos_x': remito_coords.cantidad_bultos_x,
+                'cantidad_bultos_y': remito_coords.cantidad_bultos_y,
+                'cantidad_paquetes_x': remito_coords.cantidad_paquetes_x,
+                'cantidad_paquetes_y': remito_coords.cantidad_paquetes_y,
+                'valor_declarado_x': remito_coords.valor_declarado_x,
+                'valor_declarado_y': remito_coords.valor_declarado_y,
+            }
+
+    # INVOICE
+
+    def action_create_invoice_from_picking(self):
+        self.ensure_one()
+
+        if self.is_merge:
+            sale_ids = self.transfer_ids.mapped('sale_id') #ejemplo: transfer_ids = [transfer1, transfer2], sale_ids = [sale1, sale2]
+            invoice_user_id = sale_ids[0].user_id 
+        else:
+            sale_id = self.transfer_id.sale_id
+            invoice_user_id = sale_id.user_id
+            if not sale_id:
+                raise UserError("La transferencia no está vinculada a ningún pedido de venta.")
+
+        tipo = self.invoicing_type
+        proportion_blanco, proportion_negro = {
+            'TIPO 1': (1.0, 0.0),
+            'TIPO 2': (0.5, 0.5),
+            'TIPO 3': (0.0, 1.0),
+            'TIPO 4': (0.25, 0.75),
+        }.get(tipo, (1.0, 0.0))
+
+        company_blanca = self.company_id
+        company_negra = self.env['res.company'].browse(1)
+
+        invoice_lines_blanco = []
+        invoice_lines_negro = []
+        sequence = 1
+
+        for line in self.task_line_ids:
+            if line.quantity == 0 or line.quantity_picked == 0:
+                continue
+            
+            base_vals = line.sale_line_id._prepare_invoice_line(sequence=sequence)
+
+            qty_total = line.quantity_picked
+            qty_blanco = math.floor(qty_total * proportion_blanco)
+            qty_negro = qty_total - qty_blanco
+
+            if proportion_blanco > 0:
+                blanco_vals = base_vals.copy()
+                blanco_vals['quantity'] = qty_blanco
+                blanco_vals['company_id'] = company_blanca.id
+                taxes = line.sale_line_id.tax_id
+                blanco_vals['tax_ids'] = [(6, 0, taxes.ids)] if taxes else False
+                invoice_lines_blanco.append((0, 0, blanco_vals))
+
+            if proportion_negro > 0:
+                negro_vals = base_vals.copy()
+                negro_vals['quantity'] = qty_negro
+                negro_vals['company_id'] = company_negra.id
+                if tipo == 'TIPO 3':
+                    negro_vals['price_unit'] *= 1
+                else:
+                    negro_vals['price_unit'] *= 1.21
+                
+                negro_vals['tax_ids'] = False
+                invoice_lines_negro.append((0, 0, negro_vals))
+
+            sequence += 1
+
+        invoices = self.env['account.move']
+
+        # Crear factura blanca
+        if invoice_lines_blanco:            
+            vals_blanco = self._prepare_invoice_base_vals(company_blanca)
+            vals_blanco['invoice_line_ids'] = invoice_lines_blanco
+            vals_blanco['invoice_user_id'] = invoice_user_id
+            vals_blanco['partner_bank_id'] = False            
+            vals_blanco['company_id'] = company_blanca.id
+            
+            if self.is_merge:
+                vals_blanco['sale_ids'] = [(6, 0, self.transfer_ids.mapped('sale_id').ids)]
+                vals_blanco['is_merge'] = True
+
+            if not vals_blanco.get('journal_id'):
+                journal = self.env['account.journal'].search([
+                    ('type', '=', 'sale'),
+                    ('company_id', '=', company_blanca.id),                    
+                    ('code', '=', '00010')
+                ], limit=1)
+                if not journal:
+                    raise UserError(f"No se encontr\u00f3 un diario de ventas para la compa\u00f1\u00eda {self.company_id.name}.")
+                vals_blanco['journal_id'] = journal.id
+
+            invoices += self.env['account.move'].with_company(company_blanca).create(vals_blanco)
+
+        # Crear factura negra
+        if invoice_lines_negro:
+            vals_negro = self._prepare_invoice_base_vals(company_negra)
+            vals_negro['invoice_line_ids'] = invoice_lines_negro
+            vals_negro['invoice_user_id'] = invoice_user_id                        
+            vals_negro['company_id'] = company_negra.id
+            if self.is_merge:
+                vals_negro['sale_ids'] = [(6, 0, self.transfer_ids.mapped('sale_id').ids)]
+                vals_negro['is_merge'] = True
+
+            # Asignar journal correcto
+            journal = self.env['account.journal'].search([
+                ('type', '=', 'sale'),
+                ('company_id', '=', company_negra.id)
+            ], limit=1)
+            if not journal:
+                raise UserError("No se encontró un diario de ventas para Producción B.")
+            vals_negro['journal_id'] = journal.id
+            vals_negro['partner_bank_id'] = False
+
+            invoices += self.env['account.move'].with_company(company_negra).create(vals_negro)
+
+        if not invoice_lines_blanco and not invoice_lines_negro:
+            raise UserError("No se pudieron crear las facturas. Verifique que debe tener líneas de tarea válidas.")
+        
+        # Relacionar con la transferencia
+        invoices.write({
+            'invoice_origin': self.origin or self.name,
+        })
+
+        self.invoice_ids = [(6, 0, invoices.ids)]
+        self.invoice_state = 'invoiced'
+
+        for line in self.task_line_ids.filtered(lambda m: m.sale_line_id):
+            line.sale_line_id.qty_invoiced += line.quantity_picked
+            line.transfer_line_id.qty_invoiced += line.quantity_picked
+            
+        #sacar todas las facturas
+        #Enviar el invoice_id al tms_stock_picking
+        # tms_stock = self.env['tms.stock.picking'].search([('codigo_wms', '=', self.codigo_wms)], limit=1)
+        # if tms_stock:
+        #     invoices = self.env['account.move'].browse(self.invoice_ids.ids)
+        #     rubros_ids = []
+        #     amount_total = 0
+        #     amount_nc_total = 0
+        #     for invoice in invoices:
+        #         #separar facturas de cliente y notas de credito
+        #         if invoice.line_type == 'out_refund' and invoice.state != 'cancel':
+        #             amount_nc_total += invoice.amount_total
+        #         elif invoice.line_type == 'out_invoice' and invoice.state != 'cancel':
+        #             amount_total += invoice.amount_total
+        #         items = invoice.invoice_line_ids.mapped('product_id.categ_id.parent_id')
+        #         items = items.filtered(lambda c: c and c.id).ids
+        #         rubros_ids = list(set(rubros_ids + items))
+            
+        #     #quitar los rubros duplicados
+        #     rube_ids_final = list(set(rubros_ids))
+        #     tms_stock.write({'account_line_ids': self.invoice_ids.ids, 'amount_totals': amount_total, 'amount_nc_totals': amount_nc_total, 'items_ids': rube_ids_final})
+        _logger.warning(f"Facturas creadas para la tarea {self.name}: {invoices.mapped('name')}")
+        if len(self.invoice_ids) == 1:
+            return {
+                'name': "Factura generada",
+                'type': 'ir.actions.act_window',
+                'res_model': 'account.move',
+                'view_mode': 'form',
+                'res_id': self.invoice_ids[0].id,
+            }
+        else:
+            return {
+                'name': "Facturas generadas",
+                'type': 'ir.actions.act_window',
+                'res_model': 'account.move',
+                'view_mode': 'tree,form',
+                'domain': [('id', 'in', self.invoice_ids.ids)],
+            }
+    
+    def action_open_tms_roadmap_modal(self):
+        self.ensure_one()
+
+        Roadmap = self.env["tms.roadmap"]
+        roadmap = Roadmap.search([("wms_task_id", "=", self.id)], limit=1)
+
+        ctx = dict(self.env.context or {})
+        bultos_verificados = sum(self.task_line_ids.mapped('quantity_picked')) / self.task_line_ids[0].transfer_line_id.uxb if self.task_line_ids else 0
+        bultos_demandados = sum(self.task_line_ids.mapped('quantity')) / self.task_line_ids[0].transfer_line_id.uxb if self.task_line_ids else 0
+        ctx.update({
+            # defaults para crear (si no existe)
+            "default_wms_task_id": self.id,
+            "default_partner_id": self.partner_id.id if self.partner_id else False,
+            "default_date": fields.Date.context_today(self),
+            "default_direction": self.carrier_id.address if getattr(self, "carrier_id", False) else False,
+            "default_in_ruta": True,
+            "default_bulto_count": bultos_demandados,
+            "default_bulto_count_verified": bultos_verificados,
+        })
+
+        action = {
+            "name": _("Hoja de Ruta"),
+            "type": "ir.actions.act_window",
+            "res_model": "tms.roadmap",
+            "view_mode": "form",
+            "target": "new",
+            "context": ctx,
+        }
+
+        if roadmap:
+            action["res_id"] = roadmap.id
+        else:
+            view = self.env.ref("tms_service.view_tms_roadmap_form_modal", raise_if_not_found=False)
+            if view:
+                action["views"] = [(view.id, "form")]
+        return action
+
+    def _prepare_invoice_base_vals(self, company):
+        invoice_date_due = fields.Date.context_today(self)
+
+        #MERGE 
+        if self.is_merge:
+            sale_ids = self.transfer_ids.mapped('sale_id')
+            pricelist_id = sale_ids[0].pricelist_id
+            special_price = sale_ids[0].special_price
+            payment_term_id = sale_ids[0].payment_term_id
+            partner_invoice_id = sale_ids[0].partner_invoice_id
+        else:
+            sale_id = self.transfer_id.sale_id
+            payment_term_id = sale_id.payment_term_id
+            pricelist_id = sale_id.pricelist_id
+            special_price = sale_id.special_price
+            partner_invoice_id = sale_id.partner_invoice_id
+
+        if payment_term_id:
+            extra_days = max(payment_term_id.line_ids.mapped('days') or [0])
+            invoice_date_due = self.set_due_date_plus_x(extra_days)
+        
+        
+        return {
+            'move_type': 'out_invoice',
+            'partner_id': partner_invoice_id.id,
+            'partner_shipping_id': self.partner_address_id.id,
+            'invoice_date': fields.Date.context_today(self),
+            'invoice_date_due': invoice_date_due,
+            'company_id': self.company_id.id,
+            'currency_id': self.company_id.currency_id.id,
+            'invoice_origin': self.origin or self.name,
+            'payment_reference': self.name,
+            'fiscal_position_id': partner_invoice_id.property_account_position_id.id,
+            'invoice_payment_term_id': payment_term_id.id,
+            'wms_code': self.name,
+            'pricelist_id': pricelist_id.id,
+            'special_price': special_price,
+        }
+    
+    def set_due_date_plus_x(self, x):
+        today = fields.Date.context_today(self)
+        new_date = today + timedelta(days=x)
+        return new_date
+
+
+    ### TITO CODIGO COMPARTIDO ###
+    def _fmt_dt_local(self, dt):
+        """datetime -> string en zona del usuario."""
+        if not dt:
+            return ""
+        dt_local = fields.Datetime.context_timestamp(self, dt)  # tz del usuario
+        return dt_local.strftime('%d/%m/%Y')
+
+    def action_forzar_envio_compartido(self):
+        for record in self:
+            record.action_enviar_compartido(envio_forzar=True)
+    
+    def action_enviar_compartido(self, envio_forzar=False):
+        for record in self:
+            if record.digip_state == 'no' and not envio_forzar:
+                raise ValidationError(_("El remito %s, debe estar enviado a DIGIP, para mandar al compartido.") % record.name)
+            if record.shared_route == 'si' and not envio_forzar:
+                raise ValidationError(_("El remito con la Tarea %s, ya fue enviado al compartido anteriormente.") % record.name)
+            
+            #MERGE
+            if record.is_merge:
+                origin = ", ".join(record.transfer_ids.mapped('origin'))
+                ref = ", ".join(record.transfer_ids.mapped('name'))
+            else:
+                origin = record.origin or ""
+                ref = record.transfer_id.name or ""
+            direccion_entrega = ""
+            cliente = ""
+            if record.carrier_id:
+                if record.carrier_id.name == 'Reparto Propio':
+                    direccion_entrega = f"{record.partner_address_id.street or '-'}, {record.partner_address_id.zip or '-'}, {record.partner_address_id.city or '-' }"
+                else:
+                    direccion_entrega = record.carrier_id.address
+            if record.partner_address_id:
+                cliente = record.partner_address_id.display_name
+            try:
+                values = [
+                    "",                                                     # A
+                    record._fmt_dt_local(record.create_date),               # B
+                    record.name or "",                                      # C
+                    origin,                                                 # D
+                    ref,                                                    # E
+                    cliente,                                                # F
+                    (round(record.bultos_count, 2) or ""),                  # G
+                    len(record.task_line_ids) or 0,                         # H
+                    "",                                                     # I
+                    "",                                                     # J
+                    "", "", "", "",                                         # K L M N
+                    "", "",                                                 # O P
+                    record.partner_address_id.industry_id.name or "",       # Q
+                    record.carrier_id.name or "",                           # R
+                    direccion_entrega,                                      # S
+                    record.partner_address_id.street or "",                 # T
+                    record.partner_address_id.zip or "",                    # U
+                    record.partner_address_id.city or "",                   # V
+                    "0",                                                    # W
+                    record.company_id.name or "",                                          # X
+                ]
+                enviado = record.env["google.sheets.client"].append_row(values)
+                if enviado == 200 and record.shared_route == 'no':
+                    record.write({'shared_route': 'si'})
+            except Exception as e:
+                raise ValidationError(_("Fallo enviando a Google Sheets para picking %s: %s") % (record.name, e))
+
+    def crear_tms_stock_picking(self, internal=False):
+        tms_ids= []
+        for record in self:
+            tms = record.env['tms.stock.picking'].search([('wms_task_id', '=', record.id)], limit=1)
+            if not tms:
+                direccion_entrega = ""
+                if record.carrier_id:
+                    if record.carrier_id.name == 'Reparto Propio':
+                        direccion_entrega = f"{record.partner_address_id.street or '-'}, {record.partner_address_id.zip or '-'}, {record.partner_address_id.city or '-' }"
+                    else:
+                        direccion_entrega = record.carrier_id.address
+                        
+                #MERGE
+                if record.is_merge:
+                    origin = ", ".join(record.transfer_ids.mapped('origin'))
+                    sale_id = record.transfer_ids.mapped('sale_id')
+                    sale_id = sale_id[0] if sale_id else False
+                else:
+                    origin = record.origin or ""
+                    sale_id = record.transfer_id.sale_id if record.transfer_id else False
+                            
+
+                vals = {
+                    'wms_task_id': record.id,
+                    #'picking_ids': [(4, self.id)], --> NO SE PONE PORQUE LA RELACION ES DESDE EL STOCK PICKING HACIA LA TASK, NO AL REVES
+                    'fecha_entrega': False,
+                    'fecha_envio_wms': record.create_date,
+                    'codigo_wms': record.name,
+                    'doc_origen': origin,
+                    'partner_id': record.partner_id.id,
+                    'partner_address_id': record.partner_address_id.id,
+                    'cantidad_bultos': record.bultos_count,
+                    'cantidad_lineas': len(record.task_line_ids) or 0,
+                    'carrier_id': record.carrier_id.id,
+                    'observaciones': '',
+                    'industry_id': record.partner_address_id.industry_id.id,
+                    'ubicacion': '',
+                    'estado_digip': record.digip_state,
+                    'estado_despacho': 'in_preparation',
+                    'sale_id': sale_id.id if sale_id else False,
+                    'fecha_despacho': False,
+                    'observacion_despacho': False,
+                    'contacto_calle': record.partner_address_id.street or False,
+                    'direccion_entrega': direccion_entrega,
+                    'contacto_cp': record.partner_address_id.zip or False,
+                    'contacto_ciudad': record.partner_address_id.city or False,
+                    'company_id': record.company_id.id if record.company_id else False,
+                    'user_id': record.env.user.id,
+                }
+                tms = record.env['tms.stock.picking'].create(vals)
+            if tms:
+                record.write({'tms_stock_picking_id': tms.id})
+            else:
+                raise UserError(_("No se pudo crear el ruteo de inventario para la tarea %s") % record.name)
+        if not internal:
+            if len(tms_ids) == 1:
+                return {
+                    'name': "Ruteo de Inventario",
+                    'type': 'ir.actions.act_window',
+                    'res_model': 'tms.stock.picking',
+                    'view_mode': 'form',
+                    'res_id': tms_ids[0],
+                }
+            else:
+                return {
+                    'name': "Ruteos de Inventario",
+                    'type': 'ir.actions.act_window',
+                    'res_model': 'tms.stock.picking',
+                    'view_mode': 'tree,form',
+                    'domain': [('id', 'in', tms_ids)],
+                }
+                
+    # ACTION PARA ABRIR EL RUTEO TMS 
+    def action_open_tms_stock_picking(self):
+        self.ensure_one()
+        if not self.tms_stock_picking_id:
+            raise UserError(_("No hay un ruteo de inventario asociado a esta tarea."))
+        return {
+            'name': "Ruteo de Inventario",
+            'type': 'ir.actions.act_window',
+            'res_model': 'tms.stock.picking',
+            'view_mode': 'form',
+            'res_id': self.tms_stock_picking_id.id,
+        }
+        
+    #ACTUALIZAR EL LOTE DE LAS LINEAS DE TAREA
+    def action_update_task_lot(self):
+        for record in self:
+            for line in record.task_line_ids:
+                line.get_lote_name()
+                
+    #ACTION PARA CANCELAR LA TAREA
+    def action_cancel_task(self):
+        for record in self:
+            #Primero verifica las lineas
+            for line in record.task_line_ids:
+                if line.quantity == line.transfer_line_id.qty_demand:
+                    #poner qty_demand en 0 para que no quede pendiente en la transferencia
+                    line.sale_line_id.action_release_stock() #desreserva el stock en caso de que la línea ya haya sido reservada
+                    line.transfer_line_id.qty_demand = 0
+                    line.transfer_line_id.qty_pending = 0
+                else:
+                    sale_line_id = line.sale_line_id
+                    sale_line_id.write({'product_uom_qty': sale_line_id.product_uom_qty - line.quantity})
+                
+
+            # PRIMERO QUITAMOS LAS LINEAS DE STOCK_MOVE_ERP PARA QUE NO QUEDEN MOVIMIENTOS DE STOCK PENDIENTES CON REFERENCIA A ESTA TAREA
+            record.write({'state_preparation': 'cancel', 'digip_state': 'no'})
+            #cancelar el ruteo de inventario asociado
+            if record.tms_stock_picking_id:
+                record.tms_stock_picking_id.write({'estado_despacho': 'void'})
+
+        return {
+            'name': "Tarea cancelada", 
+            'type': 'ir.actions.act_window',
+            'res_model': 'wms.task',
+            'view_mode': 'form',
+            'res_id': self.id,
+        }       
+
+    def action_undo_task(self):
+        for record in self:
+            record.write({'state_preparation': 'cancel', 'digip_state': 'no'})
+            if record.tms_stock_picking_id:
+                record.tms_stock_picking_id.write({'estado_despacho': 'void'})
+            for line in record.task_line_ids:
+                #ejecutar la linea de transfer update_qty_pending_done_invoiced
+                line.transfer_line_id.update_qty_pending_done_invoiced()
+        return {
+            'name': "Tarea descartada", 
+            'type': 'ir.actions.act_window',
+            'res_model': 'wms.task',
+            'view_mode': 'form',
+            'res_id': self.id,
+        }
+
+
+    def consume_stock(self):
+        for record in self:
+            is_split_billing = record.invoicing_type in ('TIPO 2', 'TIPO 4')
+
+            if record.stock_consumed and not is_split_billing:
+                continue
+
+            for line in record.task_line_ids:
+                qty = line.quantity_picked
+                if not qty:
+                    continue
+                default_code = line.product_id.default_code
+                if not default_code:
+                    continue
+
+                if not record.stock_consumed:
+                    stock_erp = self.env['stock.erp'].search([
+                        ('product_id.default_code', '=', default_code)
+                    ], limit=1)
+                    if stock_erp:
+                        stock_erp.decrease_fisico_unidades(qty)
+                        stock_erp.decrease_comprometido_unidades(qty)
+
+                stock_move_erp = self.env['stock.moves.erp'].search([
+                    ('product_id', '=', line.product_id.id),
+                    ('sale_line_id', '=', line.sale_line_id.id),
+                ], limit=1)
+                if stock_move_erp:
+                    delivered_qty = qty // 2 if is_split_billing else qty
+                    stock_move_erp.quantity_delivered += delivered_qty
+                    stock_move_erp.is_compromised = False
+
+            record.stock_consumed = True
+
+
+
+
+
+class WMSTaskLine(models.Model):
+    _name = 'wms.task.line'
+
+    name = fields.Char()
+    task_id = fields.Many2one(string="Tarea", comodel_name="wms.task")
+    transfer_line_id = fields.Many2one(string="Línea de Transferencia", comodel_name="wms.transfer.line")
+    sale_line_id = fields.Many2one(string="Línea de Pedido de Venta", comodel_name="sale.order.line")
+    preselection_line_id = fields.Many2one(string="Línea de Preselección", comodel_name="wms.preselection.line")
+    product_id = fields.Many2one(string="Producto", comodel_name="product.product")
+    quantity = fields.Integer(string="Demanda")
+    quantity_picked = fields.Integer(string="Cantidad pickeada")
+    quantity_controlled = fields.Integer(string="Cantidad Controlada")
+    lot = fields.Char(string="Lote")
+
+    is_broken = fields.Boolean(string="¿Está roto?")
+    has_pending = fields.Boolean(string="Tiene pendiente", compute="_compute_has_pending", store=True, default=False)
+    location_id = fields.Many2one(string="Ubicación de Picking")
+
+
+    @api.depends('quantity_picked')
+    def _compute_has_pending(self):
+        for record in self:
+            if record.quantity_picked < record.quantity:
+                record.has_pending = True
+            else:
+                record.has_pending = False
+                
+    #agregar el lote que corresponde a la linea de tarea
+    @api.depends('product_id')
+    def get_lote_name(self):
+        for record in self:
+            if record.product_id:
+                lot = self.env['wms.product.lot'].search([('product_id', '=', record.product_id.id)], order='date desc', limit=1)
+                if lot:
+                    record.lot = lot.lot_name
+                else:
+                    lot = self.env['stock.move.line'].search([('product_id', '=', record.product_id.id), ('lot_id', '!=', False)], order='date desc', limit=1)
+                    if lot:
+                        record.lot = lot.lot_id.name
+                    else:
+                        #buscar por default_code pporque hay codigos repetidos pero estan ejemplo 123 a 123-1, 123-2, entonces busca el que tenga el default_code igual al product_id.default_code
+                        default_code = record.product_id.default_code.split('-')[0]
+                        lot = self.env['wms.product.lot'].search([('product_id.default_code', '=', default_code)], order='date desc', limit=1)
+                        if lot:
+                            record.lot = lot.lot_name
+                    
+    def write(self, vals):
+        res = super().write(vals)
+        for record in self:
+            if 'product_id' in vals:
+                record.get_lote_name()
+        return res
