@@ -1,0 +1,718 @@
+from odoo import models, fields, api, _
+from odoo.exceptions import UserError
+from odoo.tools.float_utils import float_compare
+from odoo.osv import expression
+
+
+class WMSTransfer(models.Model):
+    _name = 'wms.transfer'
+    _inherit=['mail.thread', 'mail.activity.mixin']
+
+    name = fields.Char()
+    partner_id = fields.Many2one(string="Cliente", comodel_name="res.partner", tracking=True)
+    partner_address_id = fields.Many2one(string="Dirección de Entrega", comodel_name="res.partner", tracking=True)
+    operation_type = fields.Selection(string="Tipo de Operación", selection=[
+        ('incoming', 'Ingreso'),
+        ('return', 'Devolución'),
+        ('internal', 'Interno'),
+        ('outgoing', 'Entrega'),
+    ], tracking=True)
+    state = fields.Selection(string="Estado", selection=[
+        ('cancel', 'Cancelado'),
+        ('no', 'No aplica'),
+        ('pending', 'Pendiente'),
+        ('process', 'En Proceso'),
+        ('finished', 'Finalizada')
+    ], default='no', tracking=True)
+    sale_type = fields.Char(string="TIPO", tracking=True)
+    preselection_id = fields.Many2one(string="Preselección", comodel_name="wms.preselection", tracking=True)
+    sale_id = fields.Many2one(string="Pedido de Venta", comodel_name="sale.order", tracking=True)
+    purchase_id = fields.Many2one(string="Pedido de Compra", comodel_name="purchase.order", tracking=True)
+    invoice_ids = fields.One2many(string="Facturas", comodel_name="account.move", inverse_name="transfer_id")
+    line_ids = fields.One2many(string="Líneas de  Transferencia", comodel_name="wms.transfer.line", inverse_name="transfer_id")
+    available_line_ids = fields.One2many(string="Líneas de  Transferencia", comodel_name="wms.transfer.line", compute="_compute_available_line_ids")
+    task_ids = fields.One2many(string="Tareas", comodel_name="wms.task", inverse_name="transfer_id")
+    task_count = fields.Integer(string="Tareas", compute="_compute_task_count")
+    lines_count = fields.Integer(string="Cantidad de Líneas", compute="_compute_lines_count")
+    origin = fields.Char(string="Documento", tracking=True)
+    company_id = fields.Many2one(string="Compañía", comodel_name="res.company", tracking=True)
+    total_bultos = fields.Float(string="Bultos", compute="_compute_total_bultos", store=True, tracking=True)
+    total_bultos_prepared = fields.Float(string="Bultos Preparados", compute="_compute_total_bultos_prepared", store=True, tracking=True)
+    total_available_percentage = fields.Float(string="Porcentaje Disponible", compute="_compute_total_available_percentage", store=True, tracking=True)
+    is_merge = fields.Boolean(string="¿Es Transferencia Merge?", default=False, tracking=True)
+    
+    # ETIQUETA
+    partner_tag_ids = fields.Many2many(
+        comodel_name="res.partner.category",
+        string="Etiquetas",
+        related="partner_id.category_id",
+        relation="wms_transfer_partner_category_rel",
+        column1="transfer_id",
+        column2="category_id",
+        store=True,
+        readonly=True,
+    )
+    
+    category_producto_ids = fields.Many2many(
+        'product.category',
+        string='Categorías Productos',
+        compute='_compute_category_producto_ids',
+        store=True
+    )
+
+
+    product_ids = fields.Many2many(
+        comodel_name='product.product',
+        string='Productos',
+        compute='_compute_product_ids',
+        store=True
+    )
+
+    @api.depends('line_ids.product_id')
+    def _compute_product_ids(self):
+        for record in self:
+            record.product_ids = record.line_ids.mapped('product_id')
+
+
+    @api.depends('line_ids.category_producto_id')
+    def _compute_category_producto_ids(self):
+        for record in self:
+            record.category_producto_ids = record.line_ids.mapped('category_producto_id')
+
+    @api.model
+    def create(self, vals):
+        if vals.get('name', 'New') in (False, 'New', '/'):
+            vals['name'] = self.env['ir.sequence'].next_by_code('wms.transfer') or 'New'
+
+        sale_id = vals.get('sale_id')
+        if sale_id and 'origin' in self._fields and not vals.get('origin'):
+            sale = self.env['sale.order'].browse(sale_id)
+            if sale.exists():
+                vals['origin'] = sale.name
+
+        purchase_id = vals.get('purchase_id')
+        if purchase_id and 'origin' in self._fields and not vals.get('origin'):
+            purchase = self.env['purchase.order'].browse(purchase_id)
+            if purchase.exists():
+                vals['origin'] = purchase.name
+
+
+        preselection_id = vals.get('preselection_id')
+        if preselection_id and 'origin' in self._fields and not vals.get('origin'):
+            preselection = self.env['wms.preselection'].browse(preselection_id)
+            if preselection.exists():
+                vals['origin'] = preselection.name
+
+
+        return super().create(vals)
+
+
+    @api.onchange('task_count')
+    def _onchange_state(self):
+        for record in self:
+            if record.task_count > 0 and record.state == 'pending':
+                record.state = 'process'                
+
+
+    @api.depends('task_ids')
+    def _compute_task_count(self):
+        for rec in self:
+            rec.task_count = len(rec.task_ids)
+
+
+    @api.depends('available_line_ids')
+    def _compute_lines_count(self):
+        for rec in self:
+            rec.lines_count = len(rec.available_line_ids)
+
+
+    @api.depends('line_ids.is_available')
+    def _compute_available_line_ids(self):
+        for transfer in self:
+            transfer.available_line_ids = self.env['wms.transfer.line'].search([
+                ('transfer_id', '=', transfer.id),
+                ('is_available', '=', True)
+            ])
+
+    
+    @api.depends('available_line_ids.bultos')
+    def _compute_total_bultos(self):
+        for record in self:
+            if record.available_line_ids:
+                record.total_bultos = sum(record.available_line_ids.mapped('bultos'))
+            else:
+                record.total_bultos = 0
+
+    
+    @api.depends('available_line_ids.qty_done')
+    def _compute_total_bultos_prepared(self):
+        for record in self:
+            if record.available_line_ids:
+                total_bultos_prepared = 0
+                for line in record.available_line_ids:
+                    bultos_prepared = line.qty_done / line.uxb
+                    total_bultos_prepared += bultos_prepared                
+                record.total_bultos_prepared = total_bultos_prepared
+            else:
+                record.total_bultos_prepared = 0
+
+
+    @api.depends('available_line_ids.available_percent')
+    def _compute_total_available_percentage(self):
+        for record in self:
+            if record.available_line_ids:
+                total = sum(record.available_line_ids.mapped('available_percent'))
+                record.total_available_percentage = total / len(record.available_line_ids)
+            else:
+                record.total_available_percentage = 0
+
+
+    @api.onchange('line_ids.bultos')
+    def _onchange_bultos(self):
+        for record in self:
+            if record.line_ids:
+                record.total_bultos = 0 # ESTABA
+
+
+    def update_availability(self):
+        for record in self:
+            if record.available_line_ids:
+                for line in record.available_line_ids:
+                    line.update_availability()        
+
+
+    
+
+
+    # ACTIONS
+    def action_split_into_tasks(self, max_lines=30, max_bultos=30):
+        """
+        Crea tareas consumiendo qty_pending de las líneas disponibles (available_percent == 100).
+        Soporta partir una misma wms.transfer.line entre múltiples tareas.
+        """
+        total_created_tasks = self.env['wms.task']
+
+        for record in self:
+            if record.state in ['finished', 'cancel']:
+                raise UserError('No se pueden crear tareas para una transferencia finalizada o cancelada.')
+            lines = record.line_ids.filtered(lambda l:
+                float_compare(l.available_percent or 0.0, 100.0, precision_digits=6) == 0
+                and (l.qty_pending or 0) > 0
+            )
+
+            if not lines:
+                raise UserError(_("No hay disponibilidad de stock físico para generar tareas o las mismas ya fueron creadas."))
+
+            created_tasks = self.env['wms.task']
+
+            # Bucket (lo que va a ir a UNA tarea)
+            bucket = []  # lista de dicts: {'line': wtl, 'qty': unidades, 'bultos': bultos}
+            bucket_bultos = 0.0
+            bucket_distinct_lines = set()  # ids de wms.transfer.line usados en esta tarea
+
+            def close_bucket():
+                nonlocal bucket, bucket_bultos, bucket_distinct_lines, created_tasks, total_created_tasks
+                if not bucket:
+                    return
+                task = record._wms_create_task_from_bucket(bucket)
+                created_tasks |= task
+                total_created_tasks |= task
+                bucket = []
+                bucket_bultos = 0.0
+                bucket_distinct_lines = set()
+
+            for wtl in lines:
+                while (wtl.qty_pending or 0) > 0:
+                    if not wtl.uxb or wtl.uxb <= 0:
+                        raise UserError(_(
+                            "La línea %s (%s) no tiene UxB válido (uxb=%s)."
+                        ) % (wtl.id, wtl.product_id.display_name, wtl.uxb))
+
+                    if len(bucket_distinct_lines) >= max_lines and (wtl.id not in bucket_distinct_lines):
+                        close_bucket()
+
+                    remaining_bucket_bultos = max_bultos - bucket_bultos
+                    if float_compare(remaining_bucket_bultos, 0.0, precision_digits=6) <= 0:
+                        close_bucket()
+                        remaining_bucket_bultos = max_bultos
+
+                    wtl_pending_bultos = (wtl.qty_pending / float(wtl.uxb))
+
+                    take_bultos = min(wtl_pending_bultos, remaining_bucket_bultos)
+
+                    take_units = take_bultos * wtl.uxb
+
+                    take_units = min(take_units, int(wtl.qty_pending))
+
+                    if take_units <= 0:
+                            close_bucket()
+                            continue
+
+                    bucket.append({
+                        'line': wtl,
+                        'qty': take_units,
+                        'bultos': take_bultos,
+                    })
+                    bucket_bultos += take_bultos
+                    bucket_distinct_lines.add(wtl.id)
+
+                    wtl.qty_pending -= take_units
+
+                    reached_bultos = float_compare(bucket_bultos, max_bultos, precision_digits=6) >= 0
+                    reached_lines = len(bucket_distinct_lines) >= max_lines
+                    if reached_bultos or reached_lines:
+                        close_bucket()
+
+            close_bucket()
+
+            record.update_availability()
+
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Tareas WMS'),
+            'res_model': 'wms.task',
+            'view_mode': 'tree,form',
+            'domain': [('id', 'in', total_created_tasks.ids)],
+            'target': 'current',
+        }
+
+    def _wms_create_task_from_bucket(self, bucket):
+        """
+        bucket: lista de dicts {'line': wtl, 'qty': unidades, 'bultos': bultos}
+        Crea wms.task + wms.task.line.
+        Ajustá los campos a tu modelo real.
+        """
+        self.ensure_one()
+
+        task = self.env['wms.task'].create({
+            'transfer_id': self.id,
+            'type': 'preparation',
+            'invoicing_type': self.sale_type,
+            'state_preparation': 'pending',
+            'digip_state': 'no',
+            'partner_id': self.partner_id.id,
+            'partner_address_id': self.partner_address_id.id,
+            'company_id': self.company_id.id,
+        })
+
+        grouped = {}
+        for chunk in bucket:
+            wtl = chunk['line']
+            grouped.setdefault(wtl.id, {'line': wtl, 'qty': 0})
+            grouped[wtl.id]['qty'] += int(chunk['qty'])
+
+        vals_list = []
+        for data in grouped.values():
+            wtl = data['line']
+            qty = data['qty']
+            vals_list.append({
+                'task_id': task.id,
+                'transfer_line_id': wtl.id,
+                'sale_line_id': wtl.sale_line_id.id,
+                'product_id': wtl.product_id.id,
+                'quantity': qty,
+                'lot': wtl.lot_name,
+            })
+
+        self.env['wms.task.line'].create(vals_list)
+        task.calculate_bultos_demand()
+        return task
+    
+
+    def action_create_task(self):
+        for record in self:
+            if record.available_line_ids:
+                task = self.env['wms.task'].create({
+                        'transfer_id': self.id,
+                        'type': 'preparation',
+                        'invoicing_type': self.sale_type,
+                        'state_preparation': 'pending',
+                        'digip_state': 'no',
+                        'partner_id': self.partner_id.id,
+                        'partner_address_id': self.partner_address_id.id,
+                        'company_id': self.company_id.id,
+                    })
+                product_list = []
+                for line in record.available_line_ids:
+                    product_info = {                        
+                        'task_id': task.id,
+                        'transfer_line_id': line.id,
+                        'sale_line_id': line.sale_line_id.id,
+                        'preselection_line_id': line.preselection_line_id.id,
+                        'product_id': line.product_id.id,
+                        'quantity': line.qty_demand,
+                        'lot': line.lot_name,
+                    }
+                    product_list.append(product_info)
+                    line.qty_pending = 0
+
+                task_lines = self.env['wms.task.line'].create(product_list)
+                record.update_availability()
+            else:
+                raise UserError('No hay líneas disponibles para crear una tarea')
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Tarea WMS'),
+            'res_model': 'wms.task',
+            'view_mode': 'form',
+            'res_id': task.id,
+            'target': 'current',
+        }
+        
+    #ACTION PARA DIVIDIR LAS LINEAS DE TAREGAS QUE QUIERO GENERAR EN BASE A LA CANTIDAD DE BULTOS O LA CANTIDAD DE LÍNEAS DISTINTAS
+    def action_wizard_split_tasks(self):
+        for record in self:
+            if record.state in ['finished', 'cancel']:
+                raise UserError('No se pueden crear tareas para una transferencia finalizada o cancelada.')
+            lines = record.line_ids.filtered(lambda l:
+                float_compare(l.available_percent or 0.0, 100.0, precision_digits=6) == 0
+                and (l.qty_pending or 0) > 0
+            )
+
+            if not lines:
+                raise UserError(_("No hay disponibilidad de stock físico para generar tareas o las mismas ya fueron creadas."))
+
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Configurar División de Tareas'),
+            'res_model': 'split.tasks.wizard',
+            'view_mode': 'form',
+            'target': 'new',
+            'context': {
+                'default_transfer_id': self.id,
+            }
+        }
+
+  
+    def action_update_wms_transfer_lines(self):
+        for record in self:
+            if record.sale_id:
+                for line in record.line_ids:
+                    corresponding_sale_line = record.sale_id.order_line.filtered(lambda l: l.id == line.sale_line_id.id)
+                    if corresponding_sale_line:
+                        line.write({
+                            'bultos': corresponding_sale_line.product_packaging_qty,
+                            'uxb': corresponding_sale_line.product_packaging_id.qty or False,
+                            'qty_demand': corresponding_sale_line.product_uom_qty,
+                        })
+                        #actualizar qty_pending, qty_done e invoiced
+                        line.update_qty_pending_done_invoiced()
+
+    def action_close_transfer(self):
+        return
+    
+
+    def action_open_purchase(self):
+        self.ensure_one()
+        if not self.purchase_id:
+            return False
+
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Pedido de Compra'),
+            'res_model': 'purchase.order',
+            'view_mode': 'form',
+            'res_id': self.purchase_id.id,
+            'target': 'current',
+        }
+
+    def action_open_preselection(self):
+        self.ensure_one()
+        if not self.preselection_id:
+            return False
+
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Pedido de Preselección'),
+            'res_model': 'wms.preselection',
+            'view_mode': 'form',
+            'res_id': self.preselection_id.id,
+            'target': 'current',
+        }
+    
+    def action_open_sale(self):
+        self.ensure_one()
+        if not self.sale_id:
+            return False
+
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Pedido de Venta'),
+            'res_model': 'sale.order',
+            'view_mode': 'form',
+            'res_id': self.sale_id.id,
+            'target': 'current',
+        }
+
+
+    def action_open_import_container_excel_task_wizard(self):
+        self.ensure_one()
+        if not self.id:
+            raise UserError(_("La transferencia debe estar guardada para importar contenedores desde Excel."))
+
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Importar Contenedores desde Excel'),
+            'res_model': 'import.container.excel.task.wizard',
+            'view_mode': 'form',
+            'target': 'new',
+            'context': {
+                'default_wms_transfer_id': self.id,
+            }
+        }
+        
+    def action_cancel(self):
+        for record in self:
+            if record.state == 'finished':
+                raise UserError('No se puede cancelar una transferencia finalizada.')
+            if record.task_ids and record.task_ids.filtered(lambda t: t.digip_state != 'no'):
+                raise UserError('No se puede cancelar la transferencia, tiene tareas asociadas que fueron enviadas a DIGIP.')
+            #cancelamos las tareas asociadas que no fueron enviadas a DIGIP
+            record.task_ids.filtered(lambda t: t.digip_state == 'no').write({'state': 'cancel'})
+            record.state = 'cancel'
+            
+    def action_open_split_transfer_task_wizard(self):
+        self.ensure_one()
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Dividir Tarea de Transferencia'),
+            'res_model': 'wms.split.transfer.task.wizard',
+            'view_mode': 'form',
+            'target': 'new',
+            'context': {
+                'default_wms_transfer_id': self.id,
+            }
+        }
+
+    def action_open_merge_transfers_task_wizard(self):
+        if not self:
+            raise UserError(_("Debe seleccionar al menos una transferencia."))
+
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Merge Transferencias en Tarea'),
+            'res_model': 'wms.merge.transfers.task.wizard',
+            'view_mode': 'form',
+            'target': 'new',
+            'context': {
+                'default_wms_transfer_ids': [(6, 0, self.ids)],
+                'active_ids': self.ids,
+                'active_model': 'wms.transfer',
+            }   
+        }
+
+
+class WMSTransferLine(models.Model):
+    _name = 'wms.transfer.line'
+
+    name = fields.Char()
+    transfer_id = fields.Many2one(string="Transferencia", comodel_name="wms.transfer")
+    state = fields.Selection(string="Estado", selection=[
+        ('pending', 'Pendiente'),
+        ('preparation', 'En Preparación'),
+        ('done', 'Hecho'),
+    ], compute="_compute_invoice_state", store=True)
+    invoice_state = fields.Selection(string="Estado de Facturación", selection=[
+        ('no', 'No Facturado'),
+        ('partial', 'Parcial'),
+        ('total', 'Facturado'),
+    ], compute="_compute_invoice_state", store=True)
+    product_id = fields.Many2one(string="Producto", comodel_name="product.product")
+    sale_line_id = fields.Many2one(string="Línea del Pedido de Venta", comodel_name="sale.order.line")
+    preselection_line_id = fields.Many2one(string="Línea de Preselección", comodel_name="wms.preselection.line")
+    lot_name = fields.Char(string="Lote")
+    uxb = fields.Integer(string="UxB")
+    availability = fields.Char(string="Disponibilidad")
+    qty_demand = fields.Integer(string="Demanda Inicial")
+    qty_pending = fields.Integer(string="Pendiente")
+    qty_done = fields.Integer(string="Preparado")
+    qty_invoiced = fields.Integer(string="Facturado")
+    available_percent = fields.Float(string="Disponible Preparación")
+    is_available = fields.Boolean(string="Disponible Comercial", compute="_compute_is_available", store=True)
+
+    bultos = fields.Float(string="Bultos", compute="_compute_bultos", store=True)
+    bultos_available = fields.Float(string="Bultos Disponible")
+    category_producto_id = fields.Many2one(
+        'product.category',
+        string='Categoría Padre',
+        compute='_compute_category_producto_id',
+        store=True
+    )
+
+    def name_get(self):
+        result = []
+        for line in self:
+            product = line.product_id
+
+            name = product.display_name if product else 'Sin producto'
+
+            # Opcional: mostrar datos útiles
+            extra = []
+            if hasattr(line, 'qty_demand'):
+                extra.append('Demanda: %s' % line.qty_demand)
+            if hasattr(line, 'uxb'):
+                extra.append('UxB: %s' % line.uxb)
+
+            if extra:
+                name = '%s | %s' % (name, ' | '.join(extra))
+
+            result.append((line.id, name))
+
+        return result
+
+    @api.model
+    def name_search(self, name='', args=None, operator='ilike', limit=100):
+        args = args or []
+
+        if not name:
+            return super().name_search(
+                name=name,
+                args=args,
+                operator=operator,
+                limit=limit
+            )
+
+        search_domain = expression.OR([
+            [('product_id.name', operator, name)],
+            [('product_id.default_code', operator, name)],
+            [('product_id.barcode', operator, name)],
+        ])
+
+        domain = expression.AND([
+            args,
+            search_domain,
+        ])
+
+        records = self.search(domain, limit=limit)
+        return records.name_get()
+    
+    
+    def name_get(self):
+        result = []
+        for rec in self:
+            product = rec.product_id.display_name or 'Sin producto'
+            qty = rec.qty_demand or 0
+            uxb = rec.uxb or 0
+            name = "%s | Demanda: %s | UxB: %s" % (product, qty, uxb)
+            result.append((rec.id, name))
+        return result    
+
+    @api.depends('product_id', 'product_id.categ_id', 'product_id.categ_id.parent_id')
+    def _compute_category_producto_id(self):
+        for rec in self:
+            categ = rec.product_id.categ_id
+            while categ and categ.parent_id:
+                categ = categ.parent_id
+            rec.category_producto_id = categ.id or False
+
+    @api.model
+    def create(self, vals):
+        
+        product_id = vals.get('product_id')
+        product = self.env['product.product'].browse(product_id)
+        stock_erp = self.env['stock.erp'].search([
+            ('product_id', '=', product.id)
+        ], limit=1)
+
+        if stock_erp:
+            fisico_unidades = stock_erp.fisico_unidades
+        else:
+
+            raise UserError(f"No se encontró stock para el producto [{product.default_code}] {product.name}")
+        
+        demand = vals.get('qty_demand')
+        uxb = stock_erp.uxb
+
+        if demand > 0:
+            ratio = fisico_unidades / demand
+            available_percent = min(ratio * 100, 100)
+        else:
+            available_percent = 0
+
+        vals['qty_pending'] = demand
+        vals['available_percent'] = available_percent
+        vals['bultos_available'] = fisico_unidades / uxb if uxb and fisico_unidades > 0 else 0
+
+
+        return super().create(vals)
+
+
+    @api.depends('qty_demand')
+    def _compute_is_available(self):
+        for record in self:
+            if record.qty_demand == 0:
+                record.is_available = False
+            else:
+                record.is_available = True
+
+
+    @api.depends('qty_demand', 'uxb', 'product_id')
+    def _compute_bultos(self):
+        for record in self:
+            if record.qty_demand > 0 and record.uxb > 0 and record.product_id:
+                record.bultos = record.qty_demand / record.uxb
+            else:
+                record.bultos = 0
+
+
+    @api.depends('qty_invoiced')
+    def _compute_invoice_state(self):
+        for record in self:
+            if record.qty_invoiced > 0 and record.qty_invoiced < record.qty_demand:
+                record.invoice_state = 'partial'
+            elif record.qty_invoiced == record.qty_demand:
+                record.invoice_state = 'total'
+            else:
+                record.invoice_state = 'no'
+
+    @api.depends('qty_pending')
+    def _compute_state(self):
+        for record in self:
+            if record.qty_pending < record.qty_demand:
+                record.state = 'preparation'
+            elif record.qty_pending == record.qty_demand:
+                record.state = 'done'
+            else:
+                record.state = 'pending'
+
+    def update_availability(self):
+        for record in self:
+            stock_erp = self.env['stock.erp'].search([
+            ('product_id', '=', record.product_id.id)
+        ], limit=1)
+
+        if stock_erp:
+            fisico_unidades = stock_erp.fisico_unidades
+        else:
+            raise UserError(f"No se encontró stock para el producto [{record.product_id.default_code}] {record.product_id.name}")
+        
+        pending = record.qty_pending
+        uxb = record.uxb
+    
+        if pending > 0:
+            ratio = fisico_unidades / pending
+            available_percent = min(ratio * 100, 100)
+        else:
+            available_percent = 0
+
+        record.available_percent = available_percent
+        record.bultos_available = (
+            fisico_unidades / uxb 
+            if uxb and fisico_unidades > 0 
+            else 0
+        )   
+        
+    def update_qty_pending_done_invoiced(self):
+        for record in self:
+            task_lines_ids = self.env['wms.task.line'].search([('transfer_line_id', '=', record.id)])
+            if task_lines_ids:
+                qty_invoiced = sum(task_lines_ids.filtered(lambda tl: tl.task_id.invoice_ids and tl.task_id.invoice_ids.mapped('state') == 'posted' and tl.task_id.state_preparation != 'cancel').mapped('quantity_picked'))
+                qty_pending = sum(task_lines_ids.filtered(lambda tl: tl.task_id.digip_state in ['remitido', 'received', 'completed'] and tl.task_id.state_preparation != 'cancel').mapped('quantity'))
+                record.qty_pending = record.qty_demand - qty_pending
+                record.qty_done = sum(task_lines_ids.filtered(lambda tl: tl.task_id.digip_state in ['remitido', 'received', 'completed'] and tl.task_id.state_preparation != 'cancel').mapped('quantity_picked'))
+                record.qty_invoiced = qty_invoiced
+            else:
+                record.qty_pending = record.qty_demand
+                record.qty_done = 0
+                record.qty_invoiced = 0
+                
