@@ -1,5 +1,5 @@
 from odoo import api, fields, models, _
-from odoo.exceptions import UserError
+from odoo.exceptions import UserError, ValidationError
 import base64
 import re
 import unicodedata
@@ -72,7 +72,7 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
                     # crear nueva línea del wizard
                     new_lines.append((0, 0, {
                         'wms_transfer_line_id': transfer_line.id,
-                        'qty_slip': transfer_line.qty_demand,  # por defecto se propone dividir toda la demanda
+                        'qty_slip': transfer_line.qty_pending,  # por defecto se propone dividir del pendiente
                     }))
 
             wizard.wms_slip_line_ids = [(5, 0, 0)] + new_lines
@@ -191,12 +191,12 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
                 if line.qty_slip <= 0:
                     raise UserError(_(
                         "Debe ingresar una cantidad mayor a cero para el producto %s."
-                    ) % line.product_id.display_name)
+                    ) % line.product_id.default_code)
 
                 if line.qty_slip > line.qty_demand:
                     raise UserError(_(
                         "La cantidad a dividir no puede ser mayor que la demanda inicial para el producto %s."
-                    ) % line.product_id.display_name)
+                    ) % line.product_id.default_code)
 
             vals = {
                 'transfer_id': self.wms_transfer_id.id,
@@ -266,9 +266,9 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
 
                 transfer_line = transfer_lines[0]
 
-                if qty_slip > transfer_line.qty_demand:
+                if qty_slip > transfer_line.qty_pending:
                     raise UserError(_(
-                        "La cantidad a dividir no puede ser mayor que la demanda inicial para el producto %s (fila %s)."
+                        "La cantidad a dividir no puede ser mayor que la cantidad pendiente para el producto %s (fila %s)."
                     ) % (default_code, line_no))
 
                 self.env['wms.task.line'].create({
@@ -318,6 +318,12 @@ class WmsSplitTransferTaskLineWizard(models.TransientModel):
         related="wms_transfer_line_id.qty_demand",
         store=True
     )
+    
+    qty_pending = fields.Integer(
+        string="Pendiente",
+        related="wms_transfer_line_id.qty_pending",
+        store=True
+    )
 
     uxb = fields.Integer(
         string="UxB Original",
@@ -334,3 +340,12 @@ class WmsSplitTransferTaskLineWizard(models.TransientModel):
     qty_slip = fields.Integer(
         string="Demanda a dividir",
     )
+    
+    @api.onchange('qty_slip')
+    def _onchange_qty_slip(self):
+        for line in self:
+            if line.qty_slip < 0:
+                raise ValidationError(_("La cantidad a dividir no puede ser negativa para el producto %s.") % line.product_id.default_code)
+            elif line.qty_slip > line.qty_pending:
+                raise ValidationError(_("La cantidad a dividir no puede ser mayor que la cantidad pendiente para el producto %s.") % line.product_id.default_code)
+                
