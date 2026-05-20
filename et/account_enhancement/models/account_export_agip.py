@@ -1,17 +1,12 @@
-# -*- coding: tf-8 -*-
-# License AGPL-3.0 or later (https://www.gnu.org/licenses/agpl.html).
-
 from odoo import api, fields, models, _
 from odoo.exceptions import UserError, ValidationError
 from datetime import datetime,date,timedelta
 from dateutil import relativedelta
 from io import StringIO
 import base64
-import csv
 import logging
 import re
 from odoo.tools.float_utils import float_round
-
 _logger = logging.getLogger(__name__)
 
 
