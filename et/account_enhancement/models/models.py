@@ -629,10 +629,8 @@ class AccountMoveInherit(models.Model):
     @api.onchange('partner_id')
     def _onchange_journal_gc(self):
         for record in self:
-            _logger.warning(f"Onchange partner_id triggered for move {record.id} with partner {record.partner_id.name if record.partner_id else 'None'}")
             if record.partner_id:
                 #actualizar los impuestos
-                _logger.warning(f"Actualizando impuestos para la factura {record.name} debido al cambio de partner a {record.partner_id.name}")
                 record.update_taxes()
 
             if record.move_type == 'out_invoice' and record.partner_id:
