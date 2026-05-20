@@ -33,8 +33,9 @@ class StockMovesERP(models.Model):
     digip = fields.Selection(string="Digip", selection=[
         ('sent', 'Enviado'),
         ('no', 'No Enviado'),
-    ])
-    
+    ], default="no")
+    task_id = fields.Many2one(string="Tarea", comodel_name="wms.task")
+
     @api.model
     def create(self, vals):
         

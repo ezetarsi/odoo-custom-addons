@@ -255,8 +255,18 @@ class WMSTask(models.Model):
             task["items"] = product_list
             record.post_digip(task)
             record.digip_state = 'sent'
+            record.update_stock_move_erp_digip()
             record.crear_tms_stock_picking(internal=True)
 
+
+    def update_stock_move_erp_digip(self):
+        for record in self:
+            for line in record.task_line_ids:
+                stock_move_erp = self.env['stock.moves.erp'].search([('sale_line_id', '=', line.sale_line_id.id)], limit=1)
+
+                if stock_move_erp:
+                    stock_move_erp.digip = 'sent'
+                    stock_move_erp.task_id = record.id
 
     def calculate_bultos_prepared(self):
         total_bultos = 0
