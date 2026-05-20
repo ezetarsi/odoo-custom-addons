@@ -261,6 +261,7 @@
                 <field name="availability" optional="hide"/>
                 <field name="available_percent" optional="hide"/>
                 <field name="qty_demand" optional="show" sum="total"/>
+                <field name="qty_pending" optional="show" sum="total"/>
                 <field name="qty_done" optional="show" sum="total"/>
                 <field name="qty_invoiced" optional="show" sum="total"/>
                 <field name="sale_line_id" optional="hide"/>
