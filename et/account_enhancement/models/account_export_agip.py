@@ -411,7 +411,7 @@ class AccountExportAgip(models.Model):
         alicuot_line = alicuot_obj.search([
             ('tag_id', '=', tag_id.id),
             ('partner_id', '=', partner.id),
-            ('date_from', '<=', date),
-            ('date_to', '>=', date)
+            ('from_date', '<=', date),
+            ('to_date', '>=', date)
         ], limit=1)
         return alicuot_line
