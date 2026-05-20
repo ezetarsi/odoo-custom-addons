@@ -12,7 +12,7 @@
                         <field name="type"/>
                         <field name="archive" attrs="{'invisible': [('type', '!=', 'automatic')]}"/>
                         <field name="selected_transfer_line_ids"
-                            domain="[('transfer_id', '=', wms_transfer_id), ('qty_demand', '>', 0)]"
+                            domain="[('transfer_id', '=', wms_transfer_id), ('qty_pending', '>', 0)]"
                             widget="many2many_tags"
                             attrs="{'invisible': [('type', '!=', 'manual')]}"/>
                     </group>
@@ -26,6 +26,7 @@
                                 <field name="bultos" readonly="1"/>
                                 <field name="uxb" readonly="1"/>
                                 <field name="qty_demand" readonly="1"/>
+                                <field name="qty_pending" readonly="1"/>
                                 <field name="qty_slip"/>
                             </tree>
                         </field>
