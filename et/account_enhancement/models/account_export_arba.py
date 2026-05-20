@@ -383,7 +383,6 @@ class AccountExportArba(models.Model):
         
 
     def set_done(self):
-        self.create_table_ret()
         self.state = 'done'
 
     def set_draft(self):

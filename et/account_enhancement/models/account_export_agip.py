@@ -38,10 +38,10 @@ class AccountExportAgip(models.Model):
     state = fields.Selection([('draft','Borrador'),('done','Hecho'),],string='Estado',default='draft',copy=False,readonly=False)
     move_lines_ids_txt = fields.Text('move_ids')
     move_lines_ids = fields.One2many('account.move.line','id','Movimientos',_compute="list_move_lines")
-    export_agip_filename = fields.Char('Archivo_AGIP',compute='_compute_files')
-    export_agip_file = fields.Binary('Archivo_AGIP',readonly=True)
-    export_agip_filename_credito = fields.Char('Archivo_AGIP_Credito',compute='_compute_files')
-    export_agip_file_credito = fields.Binary('Archivo_AGIP_Credito',readonly=True)
+    export_agip_filename = fields.Char('Archivo AGIP',compute='_compute_files')
+    export_agip_file = fields.Binary('Archivo AGIP',readonly=True)
+    export_agip_filename_credito = fields.Char('Archivo AGIP Credito',compute='_compute_files')
+    export_agip_file_credito = fields.Binary('Archivo AGIP Credito',readonly=True)
 
     def line_move_lines(self):
         return self.env['account.move.line'].search([('id','in',eval(self.move_lines_ids_txt))])
@@ -149,11 +149,9 @@ class AccountExportAgip(models.Model):
                 # 2 - Nro. Nota de crédito
                 content += '%012d' % int(
                     re.sub('[^0-9]', '', move.l10n_latam_document_number or ''))
-
                 # 3 - Fecha Nota de crédito
                 content += fields.Date.from_string(
                     line.date).strftime('%d/%m/%Y')
-
                 # 4 - Monto nota de crédito
                 # TODO implementar devoluciones de pagos
                 # content += format_amount(
@@ -168,7 +166,6 @@ class AccountExportAgip(models.Model):
                 # 5 - Nro. certificado propio
                 # opcional y el que nos pasaron no tenia
                 content += '                '
-
                 # segun interpretamos de los datos que nos pasaron 6, 7, 8 y 11
                 # son del comprobante original
                 #or_inv = line.move_id._found_related_invoice()
@@ -186,30 +183,24 @@ class AccountExportAgip(models.Model):
                 # 6 - Tipo de comprobante origen de la retención
                 # por ahora solo tenemos facturas implementadas
                 content += '01'
-
                 # 7 - Letra del Comprobante
                 if payment:
                     content += ' '
                 else:
                     content += or_inv.l10n_latam_document_type_id.l10n_ar_letter
-
                 # 8 - Nro de comprobante (original)
                 content += '%016d' % int(
                     re.sub('[^0-9]', '', or_inv.l10n_latam_document_number or ''))
-
                 # 9 - Nro de documento del Retenido
                 content += str(partner._get_id_number_sanitize())
-
                 # 10 - Código de norma
                 # por ahora solo padron regimenes generales
                 content += '029'
-
                 # 11 - Fecha de retención/percepción
                 content += fields.Date.from_string(
                     or_inv.invoice_date).strftime('%d/%m/%Y')
 
                 # 12 - Ret/percep a deducir
-
                 # si la línea tiene moneda diferente de la moneda de la compañía queremos que la ret/perc
                 # se calcule aplicando la alícuota sobre la base imponible en la moneda de la compañía
                 if line.currency_id and line.currency_id != line.company_id.currency_id:
@@ -218,19 +209,15 @@ class AccountExportAgip(models.Model):
                     else:
                         ret_perc_applied = 0.0
                 content += format_amount((line.balance if not ret_perc_applied else ret_perc_applied), 16, 2, ',')
-
                 # 13 - Alícuota
                 content += format_amount(alicuot, 5, 2, ',')
-
                 content += '\r\n'
-
                 credito += content
                 continue
 
             # 2 - Código de Norma
             # por ahora solo padron regimenes generales
             content += '029'
-
             # 3 - Fecha de retención/percepción
             content += fields.Date.from_string(line.date).strftime('%d/%m/%Y')
 
@@ -252,11 +239,9 @@ class AccountExportAgip(models.Model):
                 content += ' '
             else:
                 content += line.l10n_latam_document_type_id.l10n_ar_letter
-
             # 6 - Nro de comprobante
             content += '%016d' % int(
                 re.sub('[^0-9]', '', move.l10n_latam_document_number or ''))
-
             # 7 - Fecha del comprobante
             content += fields.Date.from_string(move.date).strftime('%d/%m/%Y')
 
@@ -298,7 +283,6 @@ class AccountExportAgip(models.Model):
 
             # 8 - Monto del comprobante
             content += format_amount(total_amount, 16, 2, ',')
-
             # 9 - Nro de certificado propio
             content += (payment.withholding_number or '').rjust(16, ' ')
 
@@ -313,7 +297,6 @@ class AccountExportAgip(models.Model):
 
             # 11 - Nro de documento del Retenido
             content += str(partner._get_id_number_sanitize())
-
             # 12 - Situación IB del Retenido
             # 1: Local 2: Convenio Multilateral
             # 4: No inscripto 5: Reg.Simplificado
@@ -324,10 +307,8 @@ class AccountExportAgip(models.Model):
                 partner.l10n_ar_gross_income_type = 'multilateral'
 
             # ahora se reportaria para cualquier inscripto el numero de cuit
-            gross_income_mapping = {
-                'local': '5', 'multilateral': '2', 'exempt': '4'}
+            gross_income_mapping = {'local': '5', 'multilateral': '2', 'exempt': '4'}
             content += gross_income_mapping[partner.l10n_ar_gross_income_type]
-
             # 13 - Nro Inscripción IB del Retenido
             if partner.l10n_ar_gross_income_type == 'exempt':
                 content += '00000000000'
@@ -355,21 +336,15 @@ class AccountExportAgip(models.Model):
 
             # 15 - Razón Social del Retenido
             content += '{:30.30}'.format(partner.name)
-
             # 16 - Importe otros conceptos
             content += format_amount(other_taxes_amount, 16, 2, ',')
-
             # 17 - Importe IVA
             content += format_amount(vat_amount, 16, 2, ',')
-
             # 18 - Monto Sujeto a Retención/ Percepción
             content += format_amount(taxable_amount, 16, 2, ',')
-
             # 19 - Alícuota
             content += format_amount(alicuot, 5, 2, ',')
-
             # 20 - Retención/Percepción Practicada
-
             # si la línea tiene moneda diferente de la moneda de la compañía queremos que la ret/perc
             # se calcule aplicando la alícuota sobre la base imponible en la moneda de la compañía
             if line.currency_id and line.currency_id != line.company_id.currency_id:
@@ -380,14 +355,12 @@ class AccountExportAgip(models.Model):
             content += format_amount((-line.balance if not ret_perc_applied else ret_perc_applied), 16, 2, ',')
 
             # 21 - Monto Total Retenido/Percibido
-            content += format_amount((-line.balance if not ret_perc_applied else ret_perc_applied), 16, 2, ',')
+            content     += format_amount((-line.balance if not ret_perc_applied else ret_perc_applied), 16, 2, ',')
+            content     += '\r\n'
+            ret_perc    += content
 
-            content += '\r\n'
-
-            ret_perc += content
-
-        _logger.info(move_lines.ids)
         self.write({'export_agip_data':ret_perc,'export_agip_data_credito':credito,'move_lines_ids_txt' : move_lines.ids})
+
         return [{
                 'txt_filename': 'Perc/Ret IIBB AGIP Aplicadas.txt',
                 'txt_content': ret_perc,
@@ -397,7 +370,6 @@ class AccountExportAgip(models.Model):
                 }]
 
     def set_done(self):
-        self.create_table_ret()
         self.state = 'done'
 
     def set_draft(self):
