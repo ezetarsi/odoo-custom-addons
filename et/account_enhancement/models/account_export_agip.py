@@ -407,7 +407,7 @@ class AccountExportAgip(models.Model):
         tag_id = self.env['account.account.tag'].search([('name', '=', 'Ret/Perc IIBB AGIP')], limit=1)
         if not tag_id:
             raise UserError(_("No se encontró el tag 'Ret/Perc IIBB AGIP'. Crealo primero en Contabilidad > Configuración > Etiquetas."))
-        alicuot_obj = self.env['res.partner.alicuot']
+        alicuot_obj = self.env['res.partner.arba_alicuot']
         alicuot_line = alicuot_obj.search([
             ('tag_id', '=', tag_id.id),
             ('partner_id', '=', partner.id),
