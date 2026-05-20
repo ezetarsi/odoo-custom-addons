@@ -327,7 +327,11 @@ class AccountMoveInherit(models.Model):
         self.env.cr.execute(sql, (self.id,))
     
     def action_post(self):
-        res = super().action_post()
+        #VALIDAR IMPUESTOS
+        for move in self:
+            move.update_taxes()
+            
+        #VALIDAR
         for move in self:
             move.validate_invoice_payment_term_id()
             #validar nota de credito sea de tipo comprobante nota de credito
@@ -340,12 +344,8 @@ class AccountMoveInherit(models.Model):
                         raise ValidationError(_("Se esperaba una Nota de Crédito, pero el Tipo Comprobante es: %s.") % (
                             internal_type,
                         ))
-                    
-                # if move.invoice_line_ids:
-                #     for line in move.invoice_line_ids:
-                #         line_tax_ids = line.tax_ids.filtered(lambda t: 'percepción iibb' not in (t.name or '').lower())
-                #         if line_tax_ids and len(line.tax_ids) != len(line_tax_ids):
-                #             line.write({'tax_ids': [(6, 0, line_tax_ids.ids)]})
+        
+        res = super().action_post()
         return res
     
     
@@ -635,6 +635,10 @@ class AccountMoveInherit(models.Model):
     @api.onchange('partner_id')
     def _onchange_journal_gc(self):
         for record in self:
+            if record.partner_id:
+                #actualizar los impuestos
+                record.update_taxes()
+
             if record.move_type == 'out_invoice' and record.partner_id:
                 if record.partner_id.category_id and record.partner_id.category_id.filtered(lambda c: c.name == 'GC'):
                     journal_id = self.env['account.journal'].search([
