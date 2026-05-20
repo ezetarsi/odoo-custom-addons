@@ -13,6 +13,17 @@
         action="action_report_factura_proveedor"
         sequence="50"/>
 
+    <!-- INFORMES ARGENTINOS -->
+    <menuitem id="menu_account_export_agip"
+        action="action_account_export_agip"
+        parent="l10n_ar.account_reports_ar_statements_menu"
+        sequence="7"/>
+
+    <menuitem id="menu_account_export_arba"
+        action="action_account_export_arba"
+        parent="l10n_ar.account_reports_ar_statements_menu"
+        sequence="8"/>
+
     <!-- Submenu de Importar AFIP Facturas Proveedores -->
     <menuitem id="menu_account_import_afip_facprov_wizard"
         name="Importar AFIP Facturas Proveedores"

@@ -93,6 +93,7 @@
         'views/report_factura_proveedor_views.xml',
         'views/account_fiscal_period_config_views.xml',
         'views/account_export_arba_views.xml',
+        'views/account_export_agip_views.xml',
         'views/account_blocked_views.xml',
         'views/res_partner_arba_alicuot_views.xml',
         'views/entities_bcra_gob_ar_views.xml',

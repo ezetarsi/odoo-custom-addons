@@ -90,8 +90,8 @@ class AccountExportArba(models.Model):
         alicuot_line = self.env['res.partner.arba_alicuot'].search([
             ('partner_id', '=', partner.id),
             ('tag_id', '=', tag_id.id),
-            ('from_date', '<=', date), #ejemplo
-            ('to_date', '>=', date), #ejemplo si 
+            ('from_date', '<=', date),
+            ('to_date', '>=', date),
         ], order='from_date desc', limit=1)
         if not alicuot_line:
             #raise ValidationError(_(
@@ -387,7 +387,6 @@ class AccountExportArba(models.Model):
         self.state = 'done'
 
     def set_draft(self):
-        self.env['account.export.tax'].sudo().search([('export_id','=',self.id)]).unlink()
         self.state = 'draft'
 
 
