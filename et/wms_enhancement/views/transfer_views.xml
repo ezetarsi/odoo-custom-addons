@@ -231,7 +231,55 @@
                                 </form>
                             </field>
                         </page>
-                        
+                        <page string="Líneas de Transferencia Pendientes">
+                            <field name="available_line_ids" domain="[('qty_pending', '>', 0)]">
+                                <tree editable="bottom" string="Líneas de Transferencia Pendientes" default_order="bultos_available desc, available_percent desc">
+                                    <field name="state" widget="badge" decoration-success="state == 'done'" decoration-warning="state == 'pending'" decoration-info="state == 'preparation'"/>
+                                    <field name="invoice_state" widget="badge" decoration-success="state == 'total'" decoration-warning="state == 'partial'" decoration-danger="state == 'no'"/>
+                                    <field name="product_id"/>
+                                    <field name="lot_name"/>
+                                    <field name="bultos"/>
+                                    <field name="uxb"/>
+                                    <field name="qty_demand"/>
+                                    <field name="qty_pending"/>
+                                    <field name="qty_done"/>
+                                    <field name="qty_invoiced"/>
+                                    <field name="bultos_available"/>                     
+                                    <field name="available_percent"/>                   
+                                    <field name="availability"/>
+                                    <field name="sale_line_id" optional="hide"/>
+                                    <field name="category_producto_id" optional="hide"/>
+                                </tree>
+
+                                <form string="Línea de Transferencia">
+                                    <group>
+                                        <group>
+                                            <field name="transfer_id" readonly="1"/>
+                                            <field name="state"/>
+                                            <field name="invoice_state"/>
+                                            <field name="product_id"/>
+                                            <field name="sale_line_id"/>
+                                        </group>
+                                        <group>
+                                            <field name="lot_name"/>
+                                            <field name="uxb"/>
+                                            <field name="availability"/>
+                                            <field name="available_percent"/>
+                                        </group>
+                                    </group>
+
+                                    <group string="Cantidades">
+                                        <group>
+                                            <field name="qty_demand"/>
+                                            <field name="qty_done"/>
+                                        </group>
+                                        <group>
+                                            <field name="qty_invoiced"/>
+                                        </group>
+                                    </group>
+                                </form>
+                            </field>
+                        </page>
                     </notebook>
 
                 </sheet>
