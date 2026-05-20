@@ -67,6 +67,19 @@ class WMSTransfer(models.Model):
         compute='_compute_product_ids',
         store=True
     )
+    
+    available_pending_line_ids = fields.Many2many(
+        'wms.transfer.line',
+        string='Líneas de Transferencia Pendientes',
+        compute='_compute_available_pending_line_ids',
+    )
+
+    @api.depends('available_line_ids', 'available_line_ids.qty_pending')
+    def _compute_available_pending_line_ids(self):
+        for record in self:
+            record.available_pending_line_ids = record.available_line_ids.filtered(
+                lambda line: line.qty_pending > 0
+            )
 
     @api.depends('line_ids.product_id')
     def _compute_product_ids(self):
