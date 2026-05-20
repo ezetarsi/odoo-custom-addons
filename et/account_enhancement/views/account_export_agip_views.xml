@@ -58,29 +58,25 @@
         </field>
         </record>
 
-    <record id="view_account_export_agip" model="ir.ui.view">
-         <field name="name">account.export.agip.tree</field>
-         <field name="model">account.export.agip</field>
-         <field name="arch" type="xml">
-            <tree>
-                <field name="name" />
-                <field name="date_from" />
-                <field name="date_to" />
-                <field name="company_id"/>
-                <field name="state" />
-            </tree>
-         </field>
-    </record>
+        <record id="view_account_export_agip" model="ir.ui.view">
+            <field name="name">account.export.agip.tree</field>
+            <field name="model">account.export.agip</field>
+            <field name="arch" type="xml">
+                <tree>
+                    <field name="name" />
+                    <field name="date_from" />
+                    <field name="date_to" />
+                    <field name="company_id"/>
+                    <field name="state" />
+                </tree>
+            </field>
+        </record>
 
-    <record id="action_account_export_agip" model="ir.actions.act_window">
-        <field name="name">Exportaciones de AGIP</field>
-        <field name="res_model">account.export.agip</field>
-        <field name="view_mode">tree,form</field>
-    </record>
-
-    <menuitem id="menu_account_export_agip"
-        action="action_account_export_agip"
-        parent="l10n_ar.account_reports_ar_statements_menu"
-        sequence="7"/>
+        <record id="action_account_export_agip" model="ir.actions.act_window">
+            <field name="name">Exportaciones de AGIP</field>
+            <field name="res_model">account.export.agip</field>
+            <field name="view_mode">tree,form</field>
+        </record>
+    </data>
 </odoo>
 

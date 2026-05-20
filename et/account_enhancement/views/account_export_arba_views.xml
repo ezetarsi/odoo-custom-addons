@@ -83,11 +83,6 @@
             <!--<field name="view_type">form</field>-->
             <field name="view_mode">tree,form</field>
         </record>
-
-        <menuitem id="menu_account_export_arba"
-            action="action_account_export_arba"
-            parent="l10n_ar.account_reports_ar_statements_menu"
-            sequence="8"/>
     </data>
 </odoo>
 
