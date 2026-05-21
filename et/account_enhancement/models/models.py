@@ -797,12 +797,12 @@ class AccountMoveInherit(models.Model):
             tax_name = tax_line.tax_line_id.name or "Percepción"
             lines.append({
                 "codigo": tax_name[:30],
-                "umed": "97",
+                "umed": "97", #ejemplo de unidad de medida "Otros" (no afecta el cálculo, es solo para cumplir con la estructura requerida por AFIP)
                 "ds": tax_name,
-                "qty": 1,
-                "precio": amount,
+                "qty": 0,
+                "precio": 0.0,
                 "importe": amount,
-                "bonif": None,
+                "bonif": 0.0,
                 "iva_id": None,
                 "imp_iva": 0.0,
             })
