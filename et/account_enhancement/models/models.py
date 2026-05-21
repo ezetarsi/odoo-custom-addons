@@ -249,6 +249,9 @@ class AccountMoveInherit(models.Model):
                     date_value=rec.date,
                     company_id=rec.company_id.id,
                 )
+            # Agregar el comercial correspondiente al cliente, si no viene en vals
+            if rec.partner_id and 'invoice_user_id' not in vals:
+                vals['invoice_user_id'] = rec.partner_id.executive_id.id
         return super().create(vals_list)
     
     def write(self, vals):
@@ -331,7 +334,9 @@ class AccountMoveInherit(models.Model):
     def action_post(self):
         #VALIDAR IMPUESTOS
         for move in self:
-            move.update_taxes()
+            #solo para NC y facturas de clientes
+            if move.move_type in ['out_invoice', 'out_refund'] and move.partner_id:
+                move.update_taxes()
             
         #VALIDAR
         for move in self:
@@ -632,8 +637,10 @@ class AccountMoveInherit(models.Model):
     def _onchange_journal_gc(self):
         for record in self:
             if record.partner_id:
-                #actualizar los impuestos
-                record.update_taxes()
+                #solo para NC y facturas de clientes
+                if record.move_type in ['out_invoice', 'out_refund'] and record.partner_id:
+                    #actualizar los impuestos
+                    record.update_taxes()
 
             if record.move_type == 'out_invoice' and record.partner_id:
                 if record.partner_id.category_id and record.partner_id.category_id.filtered(lambda c: c.name == 'GC'):
