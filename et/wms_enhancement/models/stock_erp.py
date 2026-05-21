@@ -40,8 +40,8 @@ class StockMovesERPInherit(models.Model):
                 
     def unreserve_stock(self):
         res = super().unreserve_stock()
-        for record in self:
-            record.verify_task_digip_sent()
+        #for record in self:
+        #    record.verify_task_digip_sent()
         return res
 
     def verify_task_digip_sent(self):
