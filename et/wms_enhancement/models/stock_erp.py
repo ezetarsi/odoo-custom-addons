@@ -40,14 +40,15 @@ class StockMovesERPInherit(models.Model):
                 
     def unreserve_stock(self):
         res = super().unreserve_stock()
-        #for record in self:
-        #    record.verify_task_digip_sent()
+        for record in self:
+            record.verify_task_digip_sent()
         return res
 
     def verify_task_digip_sent(self):
         for record in self:
-            task_line = self.env['wms.task.line'].search([('sale_line_id', '=', record.sale_line_id.id), 
-                                                          ('task_id.digip_state', '!=', 'no'), 
-                                                          ('task_id.state_preparation', '!=', 'cancelled')], limit=1)
-            if task_line:
-                raise UserError(_("No se puede Liberar el stock porque este producto pertenece a la tarea %s que ya fue enviada a Digip") % task_line.task_id.name)
+            if record.sale_line_id:
+                task_line = self.env['wms.task.line'].search([('sale_line_id', '=', record.sale_line_id.id), 
+                                                            ('task_id.digip_state', '!=', 'no'), 
+                                                            ('task_id.state_preparation', '!=', 'cancelled')], limit=1)
+                if task_line:
+                    raise UserError(_("No se puede Liberar el stock porque este producto pertenece a la tarea %s que ya fue enviada a Digip") % task_line.task_id.name)
