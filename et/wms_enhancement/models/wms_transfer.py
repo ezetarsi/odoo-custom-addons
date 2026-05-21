@@ -1,5 +1,5 @@
 from odoo import models, fields, api, _
-from odoo.exceptions import UserError
+from odoo.exceptions import UserError, ValidationError
 from odoo.tools.float_utils import float_compare
 from odoo.osv import expression
 
@@ -744,3 +744,20 @@ class WMSTransferLine(models.Model):
                 record.qty_done = 0
                 record.qty_invoiced = 0
                 
+                
+    def update_qty_pending(self):
+        for record in self:
+            if record.qty_pending < 0:
+                raise ValidationError(
+                    "La cantidad pendiente no puede ser negativa para el producto %s. Pendiente actual: %s"
+                    % (
+                        record.product_id.default_code or record.product_id.display_name,
+                        record.qty_pending,
+                    )
+                )
+
+    def write(self, vals):
+        res = super().write(vals)
+        if 'qty_pending' in vals:
+            self.update_qty_pending()
+        return res
