@@ -13,6 +13,7 @@
                         <field name="archive" attrs="{'invisible': [('type', '!=', 'automatic')]}"/>
                         <field name="selected_transfer_line_ids"
                             domain="[('transfer_id', '=', wms_transfer_id), ('qty_pending', '>', 0)]"
+                            options="{'no_create': True, 'no_open': True, 'no_create_edit': True}"
                             widget="many2many_tags"
                             attrs="{'invisible': [('type', '!=', 'manual')]}"/>
                     </group>
