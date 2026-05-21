@@ -23,9 +23,10 @@ class StockERP(models.Model):
 class StockMovesERPInherit(models.Model):
     _inherit = 'stock.moves.erp'
     
-    origin = fields.Char(string="Pedido", compute="_compute_origin")
+    origin = fields.Char(string="Pedido", compute="_compute_origin", store=True)
     preselection_id = fields.Many2one('wms.preselection')
 
+    task_id = fields.Many2one(string="Tarea", comodel_name="wms.task")
 
     @api.depends('sale_id', 'preselection_id')
     def _compute_origin(self):
