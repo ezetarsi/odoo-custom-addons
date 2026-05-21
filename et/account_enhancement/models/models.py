@@ -8,6 +8,8 @@ from datetime import date, datetime
 from odoo.tools.misc import format_date, format_amount
 from odoo.tools.float_utils import float_round, float_is_zero
 import base64
+import unicodedata
+
 _logger = logging.getLogger(__name__)
 
 class AccountMoveInherit(models.Model):
@@ -736,6 +738,77 @@ class AccountMoveInherit(models.Model):
                         _logger.warning(f"Revisando tax {tax.name} con amount_type {tax.amount_type} y amount {tax.amount}")
                         if tax.amount_type == 'percent' and tax.amount != 0:
                             raise ValidationError(_("No se pueden revertir facturas de cliente con alícuotas distintas a 0% en un período diferente al de la factura."))
+
+    #---------------------------
+    # AFIP METODOS HEREDADOS
+    #---------------------------
+    def _normalize_text(self, value):
+        value = value or ""
+        value = unicodedata.normalize("NFKD", value)
+        value = "".join(c for c in value if not unicodedata.combining(c))
+        return value.lower()
+
+    def _is_arba_agip_perception(self, tax):
+        name = self._normalize_text(tax.name)
+        group = self._normalize_text(tax.tax_group_id.name)
+        full_name = "%s %s" % (name, group)
+
+        return any(x in full_name for x in [
+            "arba",
+            "agip",
+            "iibb",
+            "percep",
+            "percepcion",
+        ])
+
+    def _get_tax_line_amount_invoice_currency(self, tax_line):
+        self.ensure_one()
+        if tax_line.currency_id == self.currency_id and tax_line.amount_currency:
+            amount = abs(tax_line.amount_currency)
+        else:
+            amount = abs(tax_line.balance)
+        return float_round(amount, precision_digits=2)
+
+    def invoice_map_info_lines_fex(self):
+        self.ensure_one()
+
+        lines = super().invoice_map_info_lines_fex()
+        # Solo aplicar fix para Factura de Exportación E tipo 19
+        if str(self.l10n_latam_document_type_id.code) != "19":
+            return lines
+
+        perception_tax_lines = self.line_ids.filtered(
+            lambda l: l.tax_line_id and self._is_arba_agip_perception(l.tax_line_id)
+        )
+
+        for tax_line in perception_tax_lines:
+            amount = self._get_tax_line_amount_invoice_currency(tax_line)
+
+            if not amount:
+                continue
+
+            tax_name = tax_line.tax_line_id.name or "Percepción"
+            lines.append({
+                "codigo": tax_name[:30],
+                "umed": "97",
+                "ds": tax_name,
+                "qty": 1,
+                "precio": amount,
+                "importe": amount,
+                "bonif": None,
+                "iva_id": None,
+                "imp_iva": 0.0,
+            })
+
+            _logger.info(
+                "WSFEX tipo 19: percepción agregada como item. Factura %s - %s - %.2f",
+                self.name,
+                tax_name,
+                amount,
+            )
+
+        return lines
+    
 
 
 
