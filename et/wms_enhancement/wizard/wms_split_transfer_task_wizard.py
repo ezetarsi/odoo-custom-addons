@@ -193,7 +193,7 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
                         "Debe ingresar una cantidad mayor a cero para el producto %s."
                     ) % line.product_id.default_code)
 
-                if line.qty_slip > line.qty_demand:
+                if line.qty_slip > line.qty_pending:
                     raise UserError(_(
                         "La cantidad a dividir no puede ser mayor que la demanda inicial para el producto %s."
                     ) % line.product_id.default_code)
@@ -265,6 +265,12 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
                     ) % (default_code, line_no))
 
                 transfer_line = transfer_lines[0]
+
+
+                if line.qty_slip <= 0:
+                    raise UserError(_(
+                        "Debe ingresar una cantidad mayor a cero para el producto %s."
+                    ) % line.product_id.default_code)
 
                 if qty_slip > transfer_line.qty_pending:
                     raise UserError(_(

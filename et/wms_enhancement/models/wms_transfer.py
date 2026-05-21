@@ -720,8 +720,9 @@ class WMSTransferLine(models.Model):
             task_lines_ids = self.env['wms.task.line'].search([('transfer_line_id', '=', record.id)])
             if task_lines_ids:
                 qty_invoiced = sum(task_lines_ids.filtered(lambda tl: tl.task_id.invoice_ids and tl.task_id.invoice_ids and tl.task_id.state_preparation != 'cancel').mapped('quantity_picked'))
-                qty_pending = sum(task_lines_ids.filtered(lambda tl: tl.task_id.state_preparation != 'cancel').mapped('quantity'))
-                record.qty_pending = record.qty_demand - qty_pending
+                qty_assigned = sum(task_lines_ids.filtered(lambda tl: tl.task_id.state_preparation != 'cancel').mapped('quantity'))
+                qty_pending = record.qty_demand - qty_assigned
+                record.qty_pending = qty_pending
                 record.qty_done = sum(task_lines_ids.filtered(lambda tl: tl.task_id.digip_state in ['remitido', 'received', 'completed'] and tl.task_id.state_preparation != 'cancel').mapped('quantity_picked'))
                 record.qty_invoiced = qty_invoiced
             else:
