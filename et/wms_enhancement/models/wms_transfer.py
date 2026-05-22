@@ -389,7 +389,7 @@ class WMSTransfer(models.Model):
         for record in self:
             if record.state in ['finished', 'cancel']:
                 raise UserError('No se pueden crear tareas para una transferencia finalizada o cancelada.')
-            lines = record.line_ids.filtered(lambda l:
+            lines = record.available_line_ids.filtered(lambda l:
                 float_compare(l.available_percent or 0.0, 100.0, precision_digits=6) == 0
                 and (l.qty_pending or 0) > 0
             )
@@ -411,17 +411,23 @@ class WMSTransfer(models.Model):
   
     def action_update_wms_transfer_lines(self):
         for record in self:
-            if record.sale_id:
-                for line in record.line_ids:
-                    corresponding_sale_line = record.sale_id.order_line.filtered(lambda l: l.id == line.sale_line_id.id)
-                    if corresponding_sale_line:
-                        line.write({
-                            'bultos': corresponding_sale_line.product_packaging_qty,
-                            'uxb': corresponding_sale_line.product_packaging_id.qty or False,
-                            'qty_demand': corresponding_sale_line.product_uom_qty,
-                        })
+            if record.available_line_ids:
+                if record.sale_id:
+                    record.update_demand_from_sale()
+                for line in record.available_line_ids:
                     #actualizar qty_pending, qty_done e invoiced
                     line.update_qty_pending_done_invoiced()
+                
+    def update_demand_from_sale(self):
+        for record in self:
+            for line in record.available_line_ids:
+                corresponding_sale_line = record.sale_id.order_line.filtered(lambda l: l.id == line.sale_line_id.id)
+                if corresponding_sale_line:
+                    line.write({
+                        'bultos': corresponding_sale_line.product_packaging_qty,
+                        'uxb': corresponding_sale_line.product_packaging_id.qty or False,
+                        'qty_demand': corresponding_sale_line.product_uom_qty,
+                    })
 
     def action_close_transfer(self):
         return
