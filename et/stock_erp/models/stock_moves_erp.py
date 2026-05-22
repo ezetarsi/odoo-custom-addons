@@ -48,7 +48,7 @@ class StockMovesERP(models.Model):
 
     def update_compromised(self, quantity):
         for record in self:
-            record.stock_erp.increase_comprometido_unidades(quantity)
+            record.stock_erp.comprometido_unidades += quantity
             record.is_compromised = True
             record.sale_line_id.is_compromised = True
             record.sale_line_id.is_available = True
