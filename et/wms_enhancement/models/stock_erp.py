@@ -41,39 +41,52 @@ class StockMovesERPInherit(models.Model):
     def unreserve_stock(self):
         res = super().unreserve_stock()
         for record in self:
-            record.verify_task_digip_sent()
-            record.update_transfer_line_id(is_available=False)
+            domain = []
+            if record.sale_line_id:
+                domain = [('sale_line_id', '=', record.sale_line_id.id)]
+            elif record.preselection_line_id:
+                domain = [('preselection_line_id', '=', record.preselection_line_id.id)]
+
+            if not domain:
+                continue
+            
+            transfer_line = self.env['wms.transfer.line'].search(domain, limit=1)
+            if transfer_line:
+                record.verify_task_digip_sent(transfer_line)
+                record.update_transfer_line_id(is_available=False, transfer_line=transfer_line)
         return res
     
     def compromised_stock(self):
         res = super().compromised_stock()
         for record in self:
-            record.update_transfer_line_id(is_available=True)
-        return res
-
-    def verify_task_digip_sent(self):
-        for record in self:
+            domain = []
             if record.sale_line_id:
-                task_line = self.env['wms.task.line'].search([('sale_line_id', '=', record.sale_line_id.id), 
-                                                            ('task_id.state_preparation', '!=', 'cancelled')], limit=1)
-                if task_line:
-                    raise UserError(_("No se puede Liberar el stock porque este producto pertenece a la tarea %s que ya fue enviada a Digip") % task_line.task_id.name)
+                domain = [('sale_line_id', '=', record.sale_line_id.id)]
+            elif record.preselection_line_id:
+                domain = [('preselection_line_id', '=', record.preselection_line_id.id)]
 
-    def update_transfer_line_id(self, is_available):
-        domain = []
-        if self.sale_line_id:
-            domain = [('sale_line_id', '=', self.sale_line_id.id)]
-        elif self.preselection_line_id:
-            domain = [('preselection_line_id', '=', self.preselection_line_id.id)]
-        transfer_line = self.env['wms.transfer.line'].search(domain, limit=1)
-        if transfer_line:
-            if is_available:
-                if transfer_line.sale_line_id:
-                    transfer_line.qty_demand = transfer_line.sale_line_id.product_uom_qty
-                elif transfer_line.preselection_line_id:
-                    transfer_line.qty_demand = transfer_line.preselection_line_id.quantity
+            if not domain:
+                continue
 
-                transfer_line.is_available = True
-            else:
-                transfer_line.qty_demand = 0
-                transfer_line.is_available = False
+            transfer_line = self.env['wms.transfer.line'].search(domain, limit=1)
+            if transfer_line:
+                record.update_transfer_line_id(is_available=True, transfer_line=transfer_line)
+        return res
+    
+    def verify_task_digip_sent(self, transfer_line):
+        task_line = self.env['wms.task.line'].search([('transfer_line_id', '=', transfer_line.id), 
+                                                    ('task_id.state_preparation', '!=', 'cancelled')], limit=1)
+        if task_line:
+            raise UserError(_("No se puede Liberar el stock porque este producto pertenece a la tarea %s que ya fue enviada a Digip") % task_line.task_id.name)
+
+    def update_transfer_line_id(self, is_available, transfer_line):
+        if is_available:
+            if transfer_line.sale_line_id:
+                transfer_line.qty_demand = transfer_line.sale_line_id.product_uom_qty
+            elif transfer_line.preselection_line_id:
+                transfer_line.qty_demand = transfer_line.preselection_line_id.quantity
+
+            transfer_line.is_available = True
+        else:
+            transfer_line.qty_demand = 0
+            transfer_line.is_available = False
