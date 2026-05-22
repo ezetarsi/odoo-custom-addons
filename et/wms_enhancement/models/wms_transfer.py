@@ -420,8 +420,8 @@ class WMSTransfer(models.Model):
                             'uxb': corresponding_sale_line.product_packaging_id.qty or False,
                             'qty_demand': corresponding_sale_line.product_uom_qty,
                         })
-                        #actualizar qty_pending, qty_done e invoiced
-                        line.update_qty_pending_done_invoiced()
+                    #actualizar qty_pending, qty_done e invoiced
+                    line.update_qty_pending_done_invoiced()
 
     def action_close_transfer(self):
         return
