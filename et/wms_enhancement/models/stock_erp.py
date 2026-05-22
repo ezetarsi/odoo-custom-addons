@@ -60,18 +60,17 @@ class StockMovesERPInherit(models.Model):
                     raise UserError(_("No se puede Liberar el stock porque este producto pertenece a la tarea %s que ya fue enviada a Digip") % task_line.task_id.name)
 
     def update_transfer_line_id(self, is_available):
-        #TODO: QUE  COLOQUE LA qty_demand EN CERO y  is_available False
-        if self.transfer_line_id:
+        transfer_line = self.env['wms.transfer.line'].search(['|', ('sale_line_id', '=', self.sale_line_id.id),
+                                                            ('preselection_line_id', '=', self.preselection_line_id.id)], limit=1)
+        if transfer_line:
             if is_available:
-                    if self.transfer_line_id.sale_line_id:
-                        self.transfer_line_id.qty_demand = self.transfer_line_id.sale_line_id.product_uom_qty
-                    elif self.transfer_line_id.preselection_line_id:
-                        self.transfer_line_id.qty_demand = self.transfer_line_id.preselection_line_id.quantity
+                    if transfer_line.sale_line_id:
+                        transfer_line.qty_demand = transfer_line.sale_line_id.product_uom_qty
+                    elif transfer_line.preselection_line_id:
+                        transfer_line.qty_demand = transfer_line.preselection_line_id.quantity
                     # Colocar is_available en True solo si qty_demand es mayor a cero  
-                    if self.transfer_line_id.qty_demand > 0:
-                        self.transfer_line_id.is_available = True
+                    if transfer_line.qty_demand > 0:
+                        transfer_line.is_available = True
             else:
-                #TODO: QUE  COLOQUE LA qty_demand EN CERO y  is_available False
-                if self.transfer_line_id:
-                    self.transfer_line_id.qty_demand = 0
-                    self.transfer_line_id.is_available = False
+                transfer_line.qty_demand = 0
+                transfer_line.is_available = False
