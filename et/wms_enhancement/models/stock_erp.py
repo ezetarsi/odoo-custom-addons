@@ -64,13 +64,12 @@ class StockMovesERPInherit(models.Model):
                                                             ('preselection_line_id', '=', self.preselection_line_id.id)], limit=1)
         if transfer_line:
             if is_available:
-                    if transfer_line.sale_line_id:
-                        transfer_line.qty_demand = transfer_line.sale_line_id.product_uom_qty
-                    elif transfer_line.preselection_line_id:
-                        transfer_line.qty_demand = transfer_line.preselection_line_id.quantity
-                    # Colocar is_available en True solo si qty_demand es mayor a cero  
-                    if transfer_line.qty_demand > 0:
-                        transfer_line.is_available = True
+                if transfer_line.sale_line_id:
+                    transfer_line.qty_demand = transfer_line.sale_line_id.product_uom_qty
+                elif transfer_line.preselection_line_id:
+                    transfer_line.qty_demand = transfer_line.preselection_line_id.quantity
+
+                transfer_line.is_available = True
             else:
                 transfer_line.qty_demand = 0
                 transfer_line.is_available = False
