@@ -220,6 +220,7 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
                 })
 
             task_id.calculate_bultos_demand()
+            self.wms_transfer_id.update_availability()
             self.wms_transfer_id.action_update_wms_transfer_lines()
 
             return {
@@ -295,6 +296,9 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
                 'view_mode': 'form',
                 'res_id': task_id.id,
             }
+            
+            
+
 class WmsSplitTransferTaskLineWizard(models.TransientModel):
     _name = "wms.split.transfer.task.line.wizard"
     _description = "Líneas del wizard para dividir tareas de transferencia"

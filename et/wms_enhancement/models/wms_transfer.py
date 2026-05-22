@@ -412,8 +412,6 @@ class WMSTransfer(models.Model):
     def action_update_wms_transfer_lines(self):
         for record in self:
             if record.available_line_ids:
-                if record.sale_id:
-                    record.update_demand_from_sale()
                 for line in record.available_line_ids:
                     #actualizar qty_pending, qty_done e invoiced
                     line.update_qty_pending_done_invoiced()
@@ -556,6 +554,7 @@ class WMSTransferLine(models.Model):
     availability = fields.Char(string="Disponibilidad")
     qty_demand = fields.Integer(string="Demanda Inicial")
     qty_pending = fields.Integer(string="Pendiente")
+    qty_in_preparation = fields.Integer(string="En Preparación")
     qty_done = fields.Integer(string="Preparado")
     qty_invoiced = fields.Integer(string="Facturado")
     available_percent = fields.Float(string="Disponible Preparación")
@@ -755,10 +754,12 @@ class WMSTransferLine(models.Model):
                 ).mapped('quantity_picked'))
 
                 record.qty_pending = record.qty_demand - qty_assigned
+                #record.qty_in_preparation = qty_assigned - qty_done
                 record.qty_done = qty_done
                 record.qty_invoiced = qty_invoiced
             else:
                 record.qty_pending = record.qty_demand
+                #record.qty_in_preparation = 0
                 record.qty_done = 0
                 record.qty_invoiced = 0
                 
