@@ -267,10 +267,10 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
                 transfer_line = transfer_lines[0]
 
 
-                if line.qty_slip <= 0:
+                if transfer_line.qty_slip <= 0:
                     raise UserError(_(
                         "Debe ingresar una cantidad mayor a cero para el producto %s."
-                    ) % line.product_id.default_code)
+                    ) % transfer_line.product_id.default_code)
 
                 if qty_slip > transfer_line.qty_pending:
                     raise UserError(_(
