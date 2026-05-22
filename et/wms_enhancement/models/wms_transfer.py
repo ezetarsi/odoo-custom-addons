@@ -38,6 +38,7 @@ class WMSTransfer(models.Model):
     company_id = fields.Many2one(string="Compañía", comodel_name="res.company", tracking=True)
     total_bultos = fields.Float(string="Bultos", compute="_compute_total_bultos", store=True, tracking=True)
     total_bultos_prepared = fields.Float(string="Bultos Preparados", compute="_compute_total_bultos_prepared", store=True, tracking=True)
+    total_bultos_invoiced = fields.Float(string="Bultos Facturados", compute="_compute_total_bultos_invoiced", store=True, tracking=True)
     total_available_percentage = fields.Float(string="Porcentaje Disponible", compute="_compute_total_available_percentage", store=True, tracking=True)
     is_merge = fields.Boolean(string="¿Es Transferencia Merge?", default=False, tracking=True)
     
@@ -169,6 +170,17 @@ class WMSTransfer(models.Model):
             else:
                 record.total_bultos_prepared = 0
 
+    @api.depends('available_line_ids.qty_invoiced')
+    def _compute_total_bultos_invoiced(self):
+        for record in self:
+            if record.available_line_ids:
+                total_bultos_invoiced = 0
+                for line in record.available_line_ids:
+                    bultos_invoiced = line.qty_invoiced / line.uxb
+                    total_bultos_invoiced += bultos_invoiced                
+                record.total_bultos_invoiced = total_bultos_invoiced
+            else:
+                record.total_bultos_invoiced = 0
 
     @api.depends('available_line_ids.available_percent')
     def _compute_total_available_percentage(self):

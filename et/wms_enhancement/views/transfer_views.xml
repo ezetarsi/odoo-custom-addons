@@ -178,6 +178,7 @@
                         <group string="Total Bultos">
                             <field name="total_bultos"/>
                             <field name="total_bultos_prepared"/>
+                            <field name="total_bultos_invoiced"/>
                         </group>
                     </group>
 
