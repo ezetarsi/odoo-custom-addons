@@ -60,8 +60,12 @@ class StockMovesERPInherit(models.Model):
                     raise UserError(_("No se puede Liberar el stock porque este producto pertenece a la tarea %s que ya fue enviada a Digip") % task_line.task_id.name)
 
     def update_transfer_line_id(self, is_available):
-        transfer_line = self.env['wms.transfer.line'].search(['|', ('sale_line_id', '=', self.sale_line_id.id),
-                                                            ('preselection_line_id', '=', self.preselection_line_id.id)], limit=1)
+        domain = []
+        if self.sale_line_id:
+            domain = [('sale_line_id', '=', self.sale_line_id.id)]
+        elif self.preselection_line_id:
+            domain = [('preselection_line_id', '=', self.preselection_line_id.id)]
+        transfer_line = self.env['wms.transfer.line'].search(domain, limit=1)
         if transfer_line:
             if is_available:
                 if transfer_line.sale_line_id:
