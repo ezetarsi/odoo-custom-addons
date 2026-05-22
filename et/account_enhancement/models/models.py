@@ -251,7 +251,7 @@ class AccountMoveInherit(models.Model):
                 )
             # Agregar el comercial correspondiente al cliente, si no viene en vals
             if rec.partner_id and 'invoice_user_id' not in vals:
-                vals['invoice_user_id'] = rec.partner_id.executive_id.id
+                vals['invoice_user_id'] = rec.partner_id.user_id.id
         return super().create(vals_list)
     
     def write(self, vals):
