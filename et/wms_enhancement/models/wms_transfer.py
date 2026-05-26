@@ -2,6 +2,8 @@ from odoo import models, fields, api, _
 from odoo.exceptions import UserError, ValidationError
 from odoo.tools.float_utils import float_compare
 from odoo.osv import expression
+import logging
+_logger = logging.getLogger(__name__)
 
 
 class WMSTransfer(models.Model):
@@ -744,6 +746,8 @@ class WMSTransferLine(models.Model):
 
             if active_task_lines:
                 qty_assigned = sum(active_task_lines.mapped('quantity'))
+                _logger.warning(f"Transfer Line {record.id} - Qty Assigned: {qty_assigned}")
+                _logger.warning(f"Active Task Lines: {active_task_lines.ids}")
 
                 qty_done = sum(active_task_lines.filtered(
                     lambda tl: tl.task_id.digip_state in ['remitido', 'received', 'completed']
@@ -752,6 +756,9 @@ class WMSTransferLine(models.Model):
                 qty_invoiced = sum(active_task_lines.filtered(
                     lambda tl: tl.task_id.invoice_ids
                 ).mapped('quantity_picked'))
+                
+                _logger.warning(f"Transfer Line {record.id} - Qty Done: {qty_done}")
+                _logger.warning(f"Transfer Line {record.id} - Qty Invoiced: {qty_invoiced}")
 
                 record.qty_pending = record.qty_demand - qty_assigned
                 #record.qty_in_preparation = qty_assigned - qty_done
