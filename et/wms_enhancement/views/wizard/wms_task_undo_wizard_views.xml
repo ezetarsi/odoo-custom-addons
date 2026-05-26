@@ -7,9 +7,10 @@
             <form string="Confirmar deshacer tarea">
                 <group>
                     <div class="o_form_label">
-                        ¿Está seguro de deshacer esta tarea?
+                        ¿Está seguro de deshacer estas tareas?
                     </div>
-                    <field name="wms_task_id" invisible="1"/>
+                    <field name="wms_task_id" attrs="{'invisible': [('wms_task_id', '=', False)]}" readonly="1"/>
+                    <field name="wms_task_ids" attrs="{'invisible': [('wms_task_ids', '=', False)]}" widget="many2many_tags" readonly="1"/>
                 </group>
                 <footer>
                     <button name="action_confirm_undo"
