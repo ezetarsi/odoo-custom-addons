@@ -1248,12 +1248,20 @@ class WMSTask(models.Model):
 
     def action_undo_task(self):
         for record in self:
-            record.write({'state_preparation': 'cancel', 'digip_state': 'no'})
+            if record.digip_state != 'no':
+                raise ValidationError(_("Esta Tarea %s no se puede deshacer porque ya fue enviada a DIGIP. Debe anular en DIGIP primero.") % record.name)
+            
+            if record.state_preparation == 'cancel':
+                raise ValidationError(_("Esta Tarea %s ya está cancelada.") % record.name)
+            
+            record.write({'state_preparation': 'cancel'})
             if record.tms_stock_picking_id:
                 record.tms_stock_picking_id.write({'estado_despacho': 'void'})
             for line in record.task_line_ids:
                 #ejecutar la linea de transfer update_qty_pending_done_invoiced
                 line.transfer_line_id.update_qty_pending_done_invoiced()
+
+
         return {
             'name': "Tarea descartada", 
             'type': 'ir.actions.act_window',
