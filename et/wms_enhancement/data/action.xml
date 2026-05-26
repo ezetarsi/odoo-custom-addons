@@ -100,17 +100,21 @@ action = {
         <field name="binding_view_types">list,form</field>
         <field name="state">code</field>
         <field name="code">
+ctx = {
+    'active_ids': records.ids,
+    'active_id': record.id if record else False,
+}
+
+if len(records) == 1:
+    ctx['default_wms_task_id'] = records.id
+
 action = {
     'type': 'ir.actions.act_window',
     'name': 'Confirmar Deshacer Tarea',
     'res_model': 'wms.task.undo.wizard',
     'view_mode': 'form',
     'target': 'new',
-    'context': {
-        'default_wms_task_id': record.id if record else False,
-        'active_id': record.id if record else False,
-        'active_ids': records.ids if records else [],
-    }
+    'context': ctx,
 }
         </field>
     </record>
