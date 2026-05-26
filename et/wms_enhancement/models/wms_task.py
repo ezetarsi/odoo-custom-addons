@@ -204,13 +204,13 @@ class WMSTask(models.Model):
     @api.depends('task_line_ids.category_producto_id')
     def _compute_category_producto_ids(self):
         for record in self:
-            record.category_producto_ids = record.line_ids.mapped('category_producto_id')
+            record.category_producto_ids = record.task_line_ids.mapped('category_producto_id')
 
     @api.depends('task_line_ids.product_id')
     def _compute_product_ids(self):
         for task in self:
             task.product_ids = task.task_line_ids.mapped('product_id')
-            task.category_producto_ids = task.line_ids.mapped('category_producto_id')
+            task.category_producto_ids = task.task_line_ids.mapped('category_producto_id')
             
     # @api.depends('pending_task_lines')
     # def _compute_next_location(self):
