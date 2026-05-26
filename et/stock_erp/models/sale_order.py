@@ -14,10 +14,23 @@ from datetime import timedelta
 class SaleOrderInherit(models.Model):
     _inherit = 'sale.order'
 
+    is_preselection_sale = fields.Boolean(string="Es un pedido de preselección?", compute="_compute_is_pre_sale", store=True)
+
+    @api.depends('partner_id')
+    def _compute_is_pre_sale(self):
+        for record in self:
+            if record.partner_id:
+                if record.partner_id.category_id.filtered(lambda c: c.name == 'GC'):
+                    record.is_preselection_sale = True
+                else:
+                    record.is_preselection_sale = False
+            else:
+                record.is_preselection_sale = False
+
     # Para ver si se compromete o no en STOCK ERP
     @api.onchange('preselecion_id')
     def _onchange_preselection_id(self):
-        return    
+        return
 
     def update_available(self):
         for record in self:
@@ -58,8 +71,7 @@ class SaleOrderLineInherit(models.Model):
         response = super().create(vals)
 
         for record in response:
-            if not record.order_id.preselection_id:
-                record.create_stock_move_erp()
+            record.create_stock_move_erp()
             record.update_disponible_unidades()
         return response
 
