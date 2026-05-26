@@ -28,12 +28,4 @@
         <field name="view_id" ref="view_report_wms_transfer_available_wizard_form"/>
         <field name="target">new</field>
     </record>
-
-    <!-- Menu de inventario / informes  -->
-    <menuitem id="menu_report_wms_transfer_available_wizard"
-              name="Reporte de Transferencias Disponibles para envio"
-              parent="stock.menu_warehouse_report"
-              action="action_report_wms_transfer_available_wizard"
-              sequence="160"/>
-    
 </odoo>
