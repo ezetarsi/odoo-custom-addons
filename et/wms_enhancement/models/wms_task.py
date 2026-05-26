@@ -119,6 +119,27 @@ class WMSTask(models.Model):
         store=True    
     )
     
+    # ETIQUETA
+    partner_tag_ids = fields.Many2many(
+        comodel_name="res.partner.category",
+        string="Etiquetas",
+        related="partner_id.category_id",
+        relation="wms_transfer_partner_category_rel",
+        column1="transfer_id",
+        column2="category_id",
+        store=True,
+        readonly=True,
+    )
+    
+    category_producto_ids = fields.Many2many(
+        'product.category',
+        string='Categorías Productos',
+        compute='_compute_category_producto_ids',
+        store=True
+    )
+    
+
+    
     @api.model
     def create(self, vals):
         if vals.get('name', 'New') in (False, 'New', '/'):
@@ -184,6 +205,7 @@ class WMSTask(models.Model):
     def _compute_product_ids(self):
         for task in self:
             task.product_ids = task.task_line_ids.mapped('product_id')
+            task.category_producto_ids = task.line_ids.mapped('category_producto_id')
             
     # @api.depends('pending_task_lines')
     # def _compute_next_location(self):
@@ -1326,7 +1348,21 @@ class WMSTaskLine(models.Model):
     is_broken = fields.Boolean(string="¿Está roto?")
     has_pending = fields.Boolean(string="Tiene pendiente", compute="_compute_has_pending", store=True, default=False)
     location_id = fields.Many2one(string="Ubicación de Picking")
+    category_producto_id = fields.Many2one(
+        'product.category',
+        string='Categoría Padre',
+        compute='_compute_category_producto_id',
+        store=True
+    )
 
+
+    @api.depends('product_id', 'product_id.categ_id', 'product_id.categ_id.parent_id')
+    def _compute_category_producto_id(self):
+        for rec in self:
+            categ = rec.product_id.categ_id
+            while categ and categ.parent_id:
+                categ = categ.parent_id
+            rec.category_producto_id = categ.id or False
 
     @api.depends('quantity_picked')
     def _compute_has_pending(self):
@@ -1361,3 +1397,24 @@ class WMSTaskLine(models.Model):
             if 'product_id' in vals:
                 record.get_lote_name()
         return res
+
+
+    def unlink(self):
+        transfer_lines = self.mapped('transfer_line_id')
+        res = super().unlink()
+
+        if transfer_lines:
+            transfer_lines.update_qty_pending_done_invoiced()
+            
+        return res
+    
+    # @api.onchange('quantity')
+    # def onchange_quantity(self):
+    #     for record in self:
+            
+    #         #validar que si ya no hay mas  pendiente en la transferencia, ejemplo si la transferencia tiene 10 unidades demandadas y la linea de tarea tiene 10 unidades pickeadas, entonces la cantidad pendiente en la transferencia debe ser 0, y si se reduce a 9 unidades pickeadas, entonces la cantidad pendiente en la transferencia debe ser 1
+    #         if record.transfer_line_id:
+    #             if record.quantity > record.transfer_line_id.qty_demand:
+    #                 raise ValidationError(_("La cantidad demandada no puede ser mayor a la cantidad demandada en la transferencia."))
+                
+    #             if record.quantity < 0:
