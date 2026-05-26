@@ -751,11 +751,11 @@ class WMSTransferLine(models.Model):
                 ).mapped('quantity'))
 
                 qty_done = sum(active_task_lines.filtered(
-                    lambda tl: tl.task_id.state_preparation != 'cancel' and tl.task_id.digip_state in ['remitido', 'received', 'completed']
+                    lambda tl: tl.task_id.state_preparation != 'cancel' and tl.task_id.digip_state in ['remitido', 'received', 'completed'] and not tl.task_id.invoice_ids
                 ).mapped('quantity_picked'))
 
                 qty_invoiced = sum(active_task_lines.filtered(
-                    lambda tl: tl.task_id.state_preparation != 'cancel' and tl.task_id.invoice_ids
+                    lambda tl: tl.task_id.state_preparation != 'cancel' and tl.task_id.digip_state in ['remitido', 'received', 'completed'] and tl.task_id.invoice_ids
                 ).mapped('quantity_picked'))
                 
                 _logger.warning(f"Transfer Line {record.id} - Qty Done: {qty_done}")
