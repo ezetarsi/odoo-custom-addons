@@ -745,22 +745,26 @@ class WMSTransferLine(models.Model):
             )
 
             if active_task_lines:
-                qty_assigned = sum(active_task_lines.mapped('quantity'))
-                _logger.warning(f"Transfer Line {record.id} - Qty Assigned: {qty_assigned}")
-                _logger.warning(f"Active Task Lines: {active_task_lines.ids}")
+
+                qty_pending = sum(active_task_lines.filtered(
+                    lambda tl: tl.task_id.state_preparation != 'cancel' and tl.task_id.digip_state not in ['remitido', 'received', 'completed']
+                ).mapped('quantity'))
 
                 qty_done = sum(active_task_lines.filtered(
-                    lambda tl: tl.task_id.digip_state in ['remitido', 'received', 'completed']
+                    lambda tl: tl.task_id.state_preparation != 'cancel' and tl.task_id.digip_state in ['remitido', 'received', 'completed']
                 ).mapped('quantity_picked'))
 
                 qty_invoiced = sum(active_task_lines.filtered(
-                    lambda tl: tl.task_id.invoice_ids
+                    lambda tl: tl.task_id.state_preparation != 'cancel' and tl.task_id.invoice_ids
                 ).mapped('quantity_picked'))
                 
                 _logger.warning(f"Transfer Line {record.id} - Qty Done: {qty_done}")
+                _logger.warning(f"Transfer Line {record.id} - Qty Pending: {qty_pending}")
                 _logger.warning(f"Transfer Line {record.id} - Qty Invoiced: {qty_invoiced}")
-
-                record.qty_pending = record.qty_demand - qty_assigned
+                qty_realizado = qty_done + qty_invoiced
+                _logger.warning(f"Transfer Line {record.id} - Qty Realizado (Done + Invoiced): {qty_realizado}")
+                
+                record.qty_pending = qty_pending - qty_realizado
                 #record.qty_in_preparation = qty_assigned - qty_done
                 record.qty_done = qty_done
                 record.qty_invoiced = qty_invoiced
