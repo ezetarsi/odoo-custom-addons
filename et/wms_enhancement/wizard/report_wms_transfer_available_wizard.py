@@ -10,8 +10,8 @@ from . import excel
 _logger = logging.getLogger(__name__)
 
 
-class ReportWmsTransferWizard(models.TransientModel):
-    _name = 'report.wms.transfer.wizard'
+class ReportWmsTransferAvailableWizard(models.TransientModel):
+    _name = 'report.wms.transfer.available.wizard'
     _description = 'Reporte de Transferencias Disponibles para Envío'
 
     temporada = fields.Selection(string='Temporada', selection=[
@@ -20,7 +20,7 @@ class ReportWmsTransferWizard(models.TransientModel):
     ], required=True, default='t_nino_2026', help='Seleccionar la temporada para el reporte')  
     partner_ids = fields.Many2many(
         'res.partner',
-        'report_wms_transfer_wizard_partner_rel',
+        'report_wms_transfer_available_wizard_partner_rel',
         'wizard_id',
         'partner_id',
         string='Clientes',
