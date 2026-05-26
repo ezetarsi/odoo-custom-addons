@@ -115,6 +115,7 @@
                     <filter string="Asignado a" name="group_user" context="{'group_by':'assigned_user_id'}"/>
                     <filter string="Transferencia" name="group_transfer" context="{'group_by':'transfer_id'}"/>
                     <filter string="Pedido" name="group_order" context="{'group_by':'origin'}"/>
+                    <filter string="Etiqueta" name="group_partner_tag" context="{'group_by':'partner_tag_ids'}"/>
                     <filter string="Digip" name="group_digip" context="{'group_by':'digip_state'}"/>
                     <filter string="Fecha" name="group_date" context="{'group_by':'create_date:month'}"/>
                 </group>
