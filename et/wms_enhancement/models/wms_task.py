@@ -164,10 +164,11 @@ class WMSTask(models.Model):
     def calculate_bultos_prepared(self):
         for record in self:
             total_bultos = 0
-            for line in record.task_line_ids:
-                if line.quantity_picked > 0 and line.transfer_line_id and line.transfer_line_id.uxb:
-                    line_bultos = line.quantity_picked / line.transfer_line_id.uxb
-                    total_bultos += line_bultos
+            if record.digip_state in ('received', 'remitido'):
+                for line in record.task_line_ids:
+                    if line.quantity_picked > 0 and line.transfer_line_id and line.transfer_line_id.uxb:
+                        line_bultos = line.quantity_picked / line.transfer_line_id.uxb
+                        total_bultos += line_bultos
             record.bultos_prepared = total_bultos
 
 
