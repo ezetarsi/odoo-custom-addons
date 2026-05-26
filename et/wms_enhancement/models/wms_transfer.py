@@ -754,7 +754,6 @@ class WMSTransferLine(models.Model):
 
                     qty_done = sum(active_task_lines.filtered(
                         lambda tl: tl.task_id.digip_state in done_states
-                        and not tl.task_id.invoice_ids
                     ).mapped('quantity_picked'))
 
                     qty_invoiced = sum(active_task_lines.filtered(
@@ -771,7 +770,7 @@ class WMSTransferLine(models.Model):
                         qty_invoiced,
                     )
 
-                    record.qty_pending = record.qty_demand - qty_in_preparation - qty_done - qty_invoiced
+                    record.qty_pending = record.qty_demand - qty_in_preparation - qty_done
                     record.qty_done = qty_done
                     record.qty_invoiced = qty_invoiced
 
