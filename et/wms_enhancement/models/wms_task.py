@@ -201,6 +201,11 @@ class WMSTask(models.Model):
                 ('has_pending', '=', True)
             ])
 
+    @api.depends('line_ids.category_producto_id')
+    def _compute_category_producto_ids(self):
+        for record in self:
+            record.category_producto_ids = record.line_ids.mapped('category_producto_id')
+
     @api.depends('task_line_ids.product_id')
     def _compute_product_ids(self):
         for task in self:
