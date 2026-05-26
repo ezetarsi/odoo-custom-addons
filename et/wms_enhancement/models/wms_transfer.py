@@ -205,11 +205,9 @@ class WMSTransfer(models.Model):
                 for line in record.available_line_ids:
                     line.update_availability()        
 
-
-    
-
-
+    #--------------
     # ACTIONS
+    #--------------
     def action_split_into_tasks(self, max_lines=30, max_bultos=30):
         """
         Crea tareas consumiendo qty_pending de las líneas disponibles (available_percent == 100).
@@ -229,7 +227,6 @@ class WMSTransfer(models.Model):
                 raise UserError(_("No hay disponibilidad de stock físico para generar tareas o las mismas ya fueron creadas."))
 
             created_tasks = self.env['wms.task']
-
             # Bucket (lo que va a ir a UNA tarea)
             bucket = []  # lista de dicts: {'line': wtl, 'qty': unidades, 'bultos': bultos}
             bucket_bultos = 0.0
@@ -282,6 +279,8 @@ class WMSTransfer(models.Model):
                     bucket_distinct_lines.add(wtl.id)
 
                     wtl.qty_pending -= take_units
+                    #En Preparacion
+                    wtl.qty_preparation += take_units
 
                     reached_bultos = float_compare(bucket_bultos, max_bultos, precision_digits=6) >= 0
                     reached_lines = len(bucket_distinct_lines) >= max_lines
@@ -540,7 +539,7 @@ class WMSTransferLine(models.Model):
         ('pending', 'Pendiente'),
         ('preparation', 'En Preparación'),
         ('done', 'Hecho'),
-    ], compute="_compute_invoice_state", store=True)
+    ], compute="_compute_state", store=True)
     invoice_state = fields.Selection(string="Estado de Facturación", selection=[
         ('no', 'No Facturado'),
         ('partial', 'Parcial'),
@@ -554,7 +553,7 @@ class WMSTransferLine(models.Model):
     availability = fields.Char(string="Disponibilidad")
     qty_demand = fields.Integer(string="Demanda Inicial")
     qty_pending = fields.Integer(string="Pendiente")
-    qty_in_preparation = fields.Integer(string="En Preparación")
+    qty_preparation = fields.Integer(string="En Preparación")
     qty_done = fields.Integer(string="Preparado")
     qty_invoiced = fields.Integer(string="Facturado")
     available_percent = fields.Float(string="Disponible Preparación")
@@ -695,15 +694,37 @@ class WMSTransferLine(models.Model):
             else:
                 record.invoice_state = 'no'
 
-    @api.depends('qty_pending')
+    # @api.depends('qty_pending')
+    # def _compute_state(self):
+    #     for record in self:
+    #         if record.qty_pending < record.qty_demand:
+    #             record.state = 'preparation'
+    #         elif record.qty_pending == record.qty_demand:
+    #             record.state = 'done'
+    #         else:
+    #             record.state = 'pending'
+                
+    @api.depends('qty_demand', 'qty_pending', 'qty_preparation', 'qty_done')
     def _compute_state(self):
         for record in self:
-            if record.qty_pending < record.qty_demand:
-                record.state = 'preparation'
-            elif record.qty_pending == record.qty_demand:
+            if record.qty_demand > 0 and record.qty_done >= record.qty_demand:
                 record.state = 'done'
+
+            elif record.qty_preparation > 0 or record.qty_done > 0:
+                record.state = 'preparation'
+
             else:
                 record.state = 'pending'
+                
+    @api.depends('qty_invoiced', 'qty_demand')
+    def _compute_invoice_state(self):
+        for record in self:
+            if record.qty_invoiced > 0 and record.qty_invoiced < record.qty_demand:
+                record.invoice_state = 'partial'
+            elif record.qty_demand > 0 and record.qty_invoiced == record.qty_demand:
+                record.invoice_state = 'total'
+            else:
+                record.invoice_state = 'no'
 
     def update_availability(self):
         for record in self:
@@ -754,12 +775,12 @@ class WMSTransferLine(models.Model):
                 ).mapped('quantity_picked'))
 
                 record.qty_pending = record.qty_demand - qty_assigned
-                #record.qty_in_preparation = qty_assigned - qty_done
+                record.qty_preparation = qty_assigned - qty_done
                 record.qty_done = qty_done
                 record.qty_invoiced = qty_invoiced
             else:
                 record.qty_pending = record.qty_demand
-                #record.qty_in_preparation = 0
+                record.qty_preparation = 0
                 record.qty_done = 0
                 record.qty_invoiced = 0
                 

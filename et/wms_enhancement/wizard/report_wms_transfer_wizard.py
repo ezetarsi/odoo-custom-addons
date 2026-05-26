@@ -111,13 +111,13 @@ class ReportWmsTransferWizard(models.TransientModel):
             worksheet.set_column(12, 12, 20)  # ESTADO
             worksheet.set_column(13, 13, 20)  # COMPAÑIA
         elif self.type == 'delivered':
-            worksheet.set_column(7, 7, 20)  # BULTOS ENTREGADOS  
-            worksheet.set_column(8, 8, 20)  # UNIDADES ENTREGADAS
-            worksheet.set_column(9, 9, 20)  # RUBRO
-            worksheet.set_column(10, 10, 20)  # Nro TRANSFERENCIA
-            worksheet.set_column(11, 11, 40)  # Nro TAREAS
-            worksheet.set_column(12, 12, 20)  # ESTADO
-            worksheet.set_column(13, 13, 20)  # COMPAÑIA
+            worksheet.set_column(7, 7, 20)      # BULTOS ENTREGADOS  
+            worksheet.set_column(8, 8, 20)      # UNIDADES ENTREGADAS
+            worksheet.set_column(9, 9, 20)      # RUBRO
+            worksheet.set_column(10, 10, 20)    # Nro TRANSFERENCIA
+            worksheet.set_column(11, 11, 40)    # Nro TAREAS
+            worksheet.set_column(12, 12, 20)    # ESTADO
+            worksheet.set_column(13, 13, 20)    # COMPAÑIA
         else:
             worksheet.set_column(7, 7, 20)  # BULTOS PENDIENTES A ENVIO
             worksheet.set_column(8, 8, 20)  # UNIDADES PENDIENTES A ENVIO
@@ -322,10 +322,13 @@ class ReportWmsTransferWizard(models.TransientModel):
             elif unidades_entregadas > 0 and unidades_pendientes == 0:
                 estado = 'ENTREGADO'
 
-            uxb                 = uxb_map.get(product.id, 0.0)
-            bultos_pendientes   = unidades_pendientes / uxb if uxb else 0.0
-            bultos_entregados   = unidades_entregadas / uxb if uxb else 0.0
-            categoria           = categoria_map.get(product.id, '')
+            uxb                     = uxb_map.get(product.id, 0.0)
+            bultos_pendientes       = unidades_pendientes / uxb if uxb else 0.0
+            bultos_en_preparacion   = unidades_entregadas / uxb if uxb else 0.0
+            bultos_preparados       = task_data['quantity'] / uxb if uxb else 0.0
+            bultos_facturados       = 0.0  # No se tiene este dato en el modelo, se deja como 0
+            bultos_entregados       = unidades_entregadas / uxb if uxb else 0.0
+            categoria               = categoria_map.get(product.id, '')
 
             worksheet.write(row, 0, wms_transfer_date, fmt_text2)
             worksheet.write(row, 1, partner_name, fmt_text)
