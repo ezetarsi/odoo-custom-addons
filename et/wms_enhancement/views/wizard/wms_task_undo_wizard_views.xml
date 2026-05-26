@@ -5,19 +5,22 @@
         <field name="arch" type="xml">
             <form string="Confirmar deshacer tarea">
                 <group>
+                    <field name="show_single" invisible="1"/>
+                    <field name="show_multiple" invisible="1"/>
+
                     <div class="o_form_label">
                         ¿Está seguro de deshacer estas tareas?
                     </div>
 
-                    <field name="wms_task_id"
-                           attrs="{'invisible': [('wms_task_id', '=', False)]}"
-                           readonly="1"/>
+                    <group attrs="{'invisible': [('show_single', '=', False)]}">
+                        <field name="wms_task_id" readonly="1"/>
+                    </group>
 
-                    <field name="wms_task_ids"
-                           attrs="{'invisible': [('wms_task_ids', '=', False)]}"
-                           widget="many2many_tags"
-                           readonly="1"/>
+                    <group attrs="{'invisible': [('show_multiple', '=', False)]}">
+                        <field name="wms_task_ids" widget="many2many_tags" readonly="1"/>
+                    </group>
                 </group>
+
                 <footer>
                     <button name="action_confirm_undo"
                             string="Sí, deshacer"
