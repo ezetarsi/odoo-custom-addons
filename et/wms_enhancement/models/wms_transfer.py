@@ -735,6 +735,8 @@ class WMSTransferLine(models.Model):
         )   
         
     def update_qty_pending_done_invoiced(self):
+        done_states = ['remitido', 'received', 'completed']
+
         for record in self:
             task_lines = self.env['wms.task.line'].search([
                 ('transfer_line_id', '=', record.id),
@@ -745,32 +747,35 @@ class WMSTransferLine(models.Model):
             )
 
             if active_task_lines:
-
-                qty_pending = sum(active_task_lines.filtered(
-                    lambda tl: tl.task_id.state_preparation != 'cancel' and tl.task_id.digip_state not in ['remitido', 'received', 'completed']
+                qty_in_preparation = sum(active_task_lines.filtered(
+                    lambda tl: tl.task_id.digip_state not in done_states
                 ).mapped('quantity'))
 
                 qty_done = sum(active_task_lines.filtered(
-                    lambda tl: tl.task_id.state_preparation != 'cancel' and tl.task_id.digip_state in ['remitido', 'received', 'completed'] and not tl.task_id.invoice_ids
+                    lambda tl: tl.task_id.digip_state in done_states
+                    and not tl.task_id.invoice_ids
                 ).mapped('quantity_picked'))
 
                 qty_invoiced = sum(active_task_lines.filtered(
-                    lambda tl: tl.task_id.state_preparation != 'cancel' and tl.task_id.digip_state in ['remitido', 'received', 'completed'] and tl.task_id.invoice_ids
+                    lambda tl: tl.task_id.digip_state in done_states
+                    and tl.task_id.invoice_ids
                 ).mapped('quantity_picked'))
-                
-                _logger.warning(f"Transfer Line {record.id} - Qty Done: {qty_done}")
-                _logger.warning(f"Transfer Line {record.id} - Qty Pending: {qty_pending}")
-                _logger.warning(f"Transfer Line {record.id} - Qty Invoiced: {qty_invoiced}")
-                qty_realizado = qty_done + qty_invoiced
-                _logger.warning(f"Transfer Line {record.id} - Qty Realizado (Done + Invoiced): {qty_realizado}")
-                
-                record.qty_pending = qty_pending - qty_realizado
-                #record.qty_in_preparation = qty_assigned - qty_done
+
+                _logger.warning(
+                    "Transfer Line %s - Qty Demand: %s - Qty In Preparation: %s - Qty Done: %s - Qty Invoiced: %s",
+                    record.id,
+                    record.qty_demand,
+                    qty_in_preparation,
+                    qty_done,
+                    qty_invoiced,
+                )
+
+                record.qty_pending = record.qty_demand - qty_in_preparation - qty_done - qty_invoiced
                 record.qty_done = qty_done
                 record.qty_invoiced = qty_invoiced
+
             else:
                 record.qty_pending = record.qty_demand
-                #record.qty_in_preparation = 0
                 record.qty_done = 0
                 record.qty_invoiced = 0
                 
