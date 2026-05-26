@@ -273,7 +273,7 @@ class ReportWmsTransferAvailableWizard(models.TransientModel):
             worksheet.write_number(row, 6, uxb, fmt_int)
             worksheet.write_number(row, 7, transfer_line.qty_demand, fmt_int)
             worksheet.write_number(row, 8, transfer_line.bultos_available, fmt_dec2)
-            worksheet.write_number(row, 9, transfer_line.available_percent, fmt_porcent)
+            worksheet.write_number(row, 9, transfer_line.available_percent, fmt_int)
             worksheet.write(row, 10, categoria, fmt_text)
             worksheet.write(row, 11, wms_transfer.name or '', fmt_text)
             worksheet.write(row, 12, tareas_names, fmt_text)
