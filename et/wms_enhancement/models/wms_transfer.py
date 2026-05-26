@@ -738,46 +738,47 @@ class WMSTransferLine(models.Model):
         done_states = ['remitido', 'received', 'completed']
 
         for record in self:
-            task_lines = self.env['wms.task.line'].search([
-                ('transfer_line_id', '=', record.id),
-            ])
+            if record.is_available:
+                task_lines = self.env['wms.task.line'].search([
+                    ('transfer_line_id', '=', record.id),
+                ])
 
-            active_task_lines = task_lines.filtered(
-                lambda tl: tl.task_id.state_preparation != 'cancel'
-            )
-
-            if active_task_lines:
-                qty_in_preparation = sum(active_task_lines.filtered(
-                    lambda tl: tl.task_id.digip_state not in done_states
-                ).mapped('quantity'))
-
-                qty_done = sum(active_task_lines.filtered(
-                    lambda tl: tl.task_id.digip_state in done_states
-                    and not tl.task_id.invoice_ids
-                ).mapped('quantity_picked'))
-
-                qty_invoiced = sum(active_task_lines.filtered(
-                    lambda tl: tl.task_id.digip_state in done_states
-                    and tl.task_id.invoice_ids
-                ).mapped('quantity_picked'))
-
-                _logger.warning(
-                    "Transfer Line %s - Qty Demand: %s - Qty In Preparation: %s - Qty Done: %s - Qty Invoiced: %s",
-                    record.id,
-                    record.qty_demand,
-                    qty_in_preparation,
-                    qty_done,
-                    qty_invoiced,
+                active_task_lines = task_lines.filtered(
+                    lambda tl: tl.task_id.state_preparation != 'cancel'
                 )
 
-                record.qty_pending = record.qty_demand - qty_in_preparation - qty_done - qty_invoiced
-                record.qty_done = qty_done
-                record.qty_invoiced = qty_invoiced
+                if active_task_lines:
+                    qty_in_preparation = sum(active_task_lines.filtered(
+                        lambda tl: tl.task_id.digip_state not in done_states
+                    ).mapped('quantity'))
 
-            else:
-                record.qty_pending = record.qty_demand
-                record.qty_done = 0
-                record.qty_invoiced = 0
+                    qty_done = sum(active_task_lines.filtered(
+                        lambda tl: tl.task_id.digip_state in done_states
+                        and not tl.task_id.invoice_ids
+                    ).mapped('quantity_picked'))
+
+                    qty_invoiced = sum(active_task_lines.filtered(
+                        lambda tl: tl.task_id.digip_state in done_states
+                        and tl.task_id.invoice_ids
+                    ).mapped('quantity_picked'))
+
+                    _logger.warning(
+                        "Transfer Line %s - Qty Demand: %s - Qty In Preparation: %s - Qty Done: %s - Qty Invoiced: %s",
+                        record.id,
+                        record.qty_demand,
+                        qty_in_preparation,
+                        qty_done,
+                        qty_invoiced,
+                    )
+
+                    record.qty_pending = record.qty_demand - qty_in_preparation - qty_done - qty_invoiced
+                    record.qty_done = qty_done
+                    record.qty_invoiced = qty_invoiced
+
+                else:
+                    record.qty_pending = record.qty_demand
+                    record.qty_done = 0
+                    record.qty_invoiced = 0
                 
                 
     def update_qty_pending(self):
