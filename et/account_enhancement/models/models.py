@@ -75,6 +75,7 @@ class AccountMoveInherit(models.Model):
         currency_field='currency_id',
     )
 
+
     @api.depends(
         'line_ids.tax_line_id',
         'line_ids.amount_currency',
@@ -828,6 +829,8 @@ class AccountMoveLineInherit(models.Model):
     lot_id = fields.Many2one('stock.production.lot', string='Nro Lote')
     debit2 = fields.Float(string="Debe")
     period_cut_locked = fields.Boolean(string="Período de Corte Bloqueado", related='move_id.period_cut_locked', store=True)
+
+    account_id_name = fields.Char(string="Nombre de Cuenta", related="account_id.name", store=True)
 
 
     @api.model_create_multi

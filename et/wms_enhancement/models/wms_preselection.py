@@ -132,6 +132,68 @@ class WMSPreselectionLine(models.Model):
     quantity = fields.Integer(string="Demanda")
     quantity_ordered = fields.Integer(string="Pedido")
 
+    is_available = fields.Boolean(string='Disponible', store=True, defaulta=False)
+    is_cancelled = fields.Boolean(default=False)
+    is_compromised = fields.Boolean(default=False)
+    disponible_unidades = fields.Integer(string="Disponible")
+
+
+    def update_disponible_unidades(self):
+        for record in self:
+            stock_erp = self.env['stock.erp'].search([('product_id', '=', record.product_id.id)], limit=1)
+            if stock_erp:
+                record.disponible_unidades = stock_erp.disponible_unidades
+
+
+    def create_stock_move_erp(self):
+        for record in self:            
+
+            vals = {}
+
+            stock_erp = self.env['stock.erp'].search([
+                ('product_id', '=', record.product_id.id)
+            ], limit=1)
+            if not stock_erp:
+                raise UserError(f'No se encontró el producto en stock ERP para comprometer. Código: [{record.product_id.default_code}] {record.product_id.name}')
+
+            #VERIFCAR SI YA EXISTE UNA LINEA YA CREADA Y RESERVADA PARA ESTA LÍNEA DE PEDIDO, SI EXISTE NO CREAR OTRA, SOLO RESEVAR DE ESA
+            stock_move_erp = self.env['stock.moves.erp'].search([('preselection_line_id', '=', record.id), ('type', '=', 'reserve')], limit=1)
+            
+            if stock_move_erp:
+                if stock_move_erp.product_id.id != record.product_id.id:
+                    raise UserError('No se puede cambiar el producto de una línea ya comprometida.')
+                else:
+                    stock_move_erp.write({
+                        'quantity': record.product_uom_qty,
+                        'uxb': record.product_packaging_id.qty or '',
+                    })
+            else:
+                vals['stock_erp'] = stock_erp.id
+                vals['preselection_id'] = record.preselection_id.id
+                vals['preselection_line_id'] = record.id
+                vals['partner_id'] = record.preselection_id.partner_id.id
+                vals['product_id'] = record.product_id.id
+                vals['quantity'] = record.quantity
+                vals['uxb'] = record.uxb
+                vals['type'] = 'reserve'
+                self.env['stock.moves.erp'].create(vals)
+
+
+    @api.onchange('product_id')
+    def _onchange_product(self):
+        for record in self:
+            if record.product_id:
+                stock_erp = self.env['stock.erp'].search([('product_id', '=', record.product_id.id)], limit=1)
+                if stock_erp:
+                    record.disponible_unidades = stock_erp.disponible_unidades
+                    if record.disponible_unidades >= record.product_uom_qty:
+                        record.is_available = True
+
+
+                stock_move_erp = self.env['stock.moves.erp'].search([('sale_line_id', '=', record.id), ('type', '=', 'reserve')], limit=1)
+                if stock_move_erp:
+                    if stock_move_erp.product_id.id != record.product_id.id:
+                        raise UserError('No se puede cambiar el producto de una línea ya comprometida.')
 
     def _get_transfer_line(self):
         self.ensure_one()
@@ -204,6 +266,9 @@ class WMSPreselectionLine(models.Model):
     def create(self, vals_list):
         records = super().create(vals_list)
         records._sync_transfer_line()
+        for record in records:
+            record.create_stock_move_erp()        
+            record.update_disponible_unidades()
         return records
 
 

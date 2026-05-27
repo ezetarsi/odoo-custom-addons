@@ -77,7 +77,9 @@
         'template/report_payment_group_document_views.xml',
         #permissions
         'permissions/res_group.xml',
+        #views
         'views/views.xml',
+        'views/account_move.xml',
         'views/fiscal_lock_views.xml',
         'views/sale_refacturar_wizard_views.xml',
         'views/out_invoice_refacturar_wizard_views.xml',
