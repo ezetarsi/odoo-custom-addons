@@ -11,7 +11,7 @@
 
                 <xpath expr="//page[@id='aml_tab']//field[@name='line_ids']/tree/field[@name='account_id']"
                     position="after">
-                    <!-- <field name="account_id_name" optional="hide"/> -->
+                    <field name="account_id_name" optional="hide"/>
                 </xpath>
 
             </field>
