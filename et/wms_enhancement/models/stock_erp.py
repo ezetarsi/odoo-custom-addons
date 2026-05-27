@@ -52,7 +52,7 @@ class StockMovesERPInherit(models.Model):
             
             transfer_line = self.env['wms.transfer.line'].search(domain, limit=1)
             if transfer_line:
-                record.verify_task_digip_sent(transfer_line)
+                #record.verify_task_digip_sent(transfer_line)
                 record.update_transfer_line_id(is_available=False, transfer_line=transfer_line)
         return res
     
