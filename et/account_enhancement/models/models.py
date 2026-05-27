@@ -830,9 +830,6 @@ class AccountMoveLineInherit(models.Model):
     debit2 = fields.Float(string="Debe")
     period_cut_locked = fields.Boolean(string="Período de Corte Bloqueado", related='move_id.period_cut_locked', store=True)
 
-    
-
-    # account_id_name = fields.Char(string="Nombre de Cuenta", compute="_compute_account_name", store=True)
     account_id_name = fields.Char(string="Nombre de Cuenta", related="account_id.name", store=True)
 
 
