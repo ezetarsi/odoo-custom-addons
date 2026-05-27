@@ -11,6 +11,8 @@ import requests
 from itertools import groupby
 from datetime import timedelta
 
+_logger = logging.getLogger(__name__)
+
 class StockERP(models.Model):
     _inherit = 'stock.erp'
     
@@ -80,10 +82,23 @@ class StockMovesERPInherit(models.Model):
             transfer_line.is_available = False
             
     def _update_transfer_lines_available_sql(self):
-        transferLine = self.env['wms.transfer.line']
+        TransferLine = self.env['wms.transfer.line']
+
+        self.flush(['sale_line_id', 'preselection_line_id'])
+
+        sale_line_ids = self.filtered(lambda r: r.sale_line_id).mapped('sale_line_id').ids
+        preselection_line_ids = self.filtered(
+            lambda r: not r.sale_line_id and r.preselection_line_id
+        ).mapped('preselection_line_id').ids
+
+        _logger.warning("SALE LINE IDS: %s", sale_line_ids)
+        _logger.warning("PRESELECTION LINE IDS: %s", preselection_line_ids)
+
         updated_transfer_line_ids = []
 
-        if self.sale_line_id:
+        if sale_line_ids:
+            self.env['sale.order.line'].browse(sale_line_ids).flush(['product_uom_qty'])
+
             self.env.cr.execute("""
                 UPDATE wms_transfer_line wtl
                 SET qty_demand = sol.product_uom_qty,
@@ -92,16 +107,20 @@ class StockMovesERPInherit(models.Model):
                     write_date = NOW()
                 FROM sale_order_line sol
                 WHERE sol.id = wtl.sale_line_id
-                AND wtl.sale_line_id = %s
+                AND wtl.sale_line_id = ANY(%s)
             RETURNING wtl.id
             """, [
                 self.env.uid,
-                self.sale_line_id.id,
+                sale_line_ids,
             ])
 
-            updated_transfer_line_ids += [row[0] for row in self.env.cr.fetchall()]
+            ids = [row[0] for row in self.env.cr.fetchall()]
+            _logger.warning("UPDATED BY SALE LINE: %s", ids)
+            updated_transfer_line_ids += ids
 
-        if self.preselection_line_id:
+        if preselection_line_ids:
+            self.env['wms.preselection.line'].browse(preselection_line_ids).flush(['quantity'])
+
             self.env.cr.execute("""
                 UPDATE wms_transfer_line wtl
                 SET qty_demand = wpl.quantity,
@@ -110,20 +129,29 @@ class StockMovesERPInherit(models.Model):
                     write_date = NOW()
                 FROM wms_preselection_line wpl
                 WHERE wpl.id = wtl.preselection_line_id
-                AND wtl.preselection_line_id = %s
+                AND wtl.preselection_line_id = ANY(%s)
             RETURNING wtl.id
             """, [
                 self.env.uid,
-                self.preselection_line_id.id,
+                preselection_line_ids,
             ])
 
-            updated_transfer_line_ids += [row[0] for row in self.env.cr.fetchall()]
+            ids = [row[0] for row in self.env.cr.fetchall()]
+            _logger.warning("UPDATED BY PRESELECTION LINE: %s", ids)
+            updated_transfer_line_ids += ids
+
+        _logger.warning("UPDATED TRANSFER LINE IDS FINAL: %s", updated_transfer_line_ids)
 
         if updated_transfer_line_ids:
-            transfer_lines = transferLine.browse(list(set(updated_transfer_line_ids)))
+            transfer_lines = TransferLine.browse(list(set(updated_transfer_line_ids)))
+
             transfer_lines.invalidate_cache([
                 'qty_demand',
                 'is_available',
                 'write_uid',
                 'write_date',
             ])
+
+            transfer_lines.update_qty_pending_done_invoiced_batch()
+
+        return updated_transfer_line_ids
