@@ -596,6 +596,7 @@ class WMSTask(models.Model):
             raise UserError(_("La tarea debe tener un tipo de facturación para generar el remito."))
         if self.digip_state == 'received':
             self.send_remitido()
+            self.digip_state = 'remitido'
             
         return {
             'type': 'ir.actions.act_url',
