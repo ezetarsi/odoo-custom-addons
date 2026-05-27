@@ -833,6 +833,7 @@ class AccountMoveLineInherit(models.Model):
     
 
     # account_id_name = fields.Char(string="Nombre de Cuenta", compute="_compute_account_name", store=True)
+    account_id_name = fields.Char()
 
 
     # @api.depends('account_id')
