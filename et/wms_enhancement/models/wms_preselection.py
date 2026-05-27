@@ -132,7 +132,7 @@ class WMSPreselectionLine(models.Model):
     quantity = fields.Integer(string="Demanda")
     quantity_ordered = fields.Integer(string="Pedido")
 
-    is_available = fields.Boolean(string='Disponible', store=True, defaulta=False)
+    is_available = fields.Boolean(string='Disponible', store=True, default=False)
     is_cancelled = fields.Boolean(default=False)
     is_compromised = fields.Boolean(default=False)
     disponible_unidades = fields.Integer(string="Disponible")
@@ -164,8 +164,8 @@ class WMSPreselectionLine(models.Model):
                     raise UserError('No se puede cambiar el producto de una línea ya comprometida.')
                 else:
                     stock_move_erp.write({
-                        'quantity': record.product_uom_qty,
-                        'uxb': record.product_packaging_id.qty or '',
+                        'quantity': record.quantity,
+                        'uxb': record.uxb,
                     })
             else:
                 vals['stock_erp'] = stock_erp.id
@@ -186,11 +186,10 @@ class WMSPreselectionLine(models.Model):
                 stock_erp = self.env['stock.erp'].search([('product_id', '=', record.product_id.id)], limit=1)
                 if stock_erp:
                     record.disponible_unidades = stock_erp.disponible_unidades
-                    if record.disponible_unidades >= record.product_uom_qty:
+                    if record.disponible_unidades >= record.quantity:
                         record.is_available = True
 
-
-                stock_move_erp = self.env['stock.moves.erp'].search([('sale_line_id', '=', record.id), ('type', '=', 'reserve')], limit=1)
+                stock_move_erp = self.env['stock.moves.erp'].search([('preselection_line_id', '=', record.id), ('type', '=', 'reserve')], limit=1)
                 if stock_move_erp:
                     if stock_move_erp.product_id.id != record.product_id.id:
                         raise UserError('No se puede cambiar el producto de una línea ya comprometida.')
