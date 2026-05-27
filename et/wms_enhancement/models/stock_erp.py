@@ -55,12 +55,12 @@ class StockMovesERPInherit(models.Model):
             transfer_line = self.env['wms.transfer.line'].search(domain, limit=1)
             if transfer_line:
                 record.verify_task_digip_sent(transfer_line)
-                record._update_transfer_lines_available_sql()
+                record.update_transfer_lines_available_sql()
         return res
     
     def compromised_stock(self):
         res = super().compromised_stock()
-        self._update_transfer_lines_available_sql()
+        self.update_transfer_lines_available_sql()
         return res
     
     def verify_task_digip_sent(self, transfer_line):
@@ -81,15 +81,19 @@ class StockMovesERPInherit(models.Model):
             transfer_line.qty_demand = 0
             transfer_line.is_available = False
             
-    def _update_transfer_lines_available_sql(self):
+    def update_transfer_lines_available_sql(self):
         TransferLine = self.env['wms.transfer.line']
 
         self.flush(['sale_line_id', 'preselection_line_id'])
 
-        sale_line_ids = self.filtered(lambda r: r.sale_line_id).mapped('sale_line_id').ids
-        preselection_line_ids = self.filtered(
-            lambda r: not r.sale_line_id and r.preselection_line_id
-        ).mapped('preselection_line_id').ids
+        sale_line_ids = list(set(
+            self.filtered(lambda r: r.sale_line_id).mapped('sale_line_id').ids
+        ))
+
+        preselection_line_ids = list(set(
+            self.filtered(lambda r: not r.sale_line_id and r.preselection_line_id)
+                .mapped('preselection_line_id').ids
+        ))
 
         _logger.warning("SALE LINE IDS: %s", sale_line_ids)
         _logger.warning("PRESELECTION LINE IDS: %s", preselection_line_ids)
@@ -107,16 +111,22 @@ class StockMovesERPInherit(models.Model):
                     write_date = NOW()
                 FROM sale_order_line sol
                 WHERE sol.id = wtl.sale_line_id
-                AND wtl.sale_line_id = ANY(%s)
-            RETURNING wtl.id
+                AND wtl.sale_line_id = ANY(%s::int[])
+                RETURNING 
+                    wtl.id,
+                    wtl.sale_line_id,
+                    wtl.qty_demand,
+                    wtl.is_available,
+                    sol.product_uom_qty
             """, [
                 self.env.uid,
                 sale_line_ids,
             ])
 
-            ids = [row[0] for row in self.env.cr.fetchall()]
-            _logger.warning("UPDATED BY SALE LINE: %s", ids)
-            updated_transfer_line_ids += ids
+            rows = self.env.cr.fetchall()
+            _logger.warning("UPDATED BY SALE LINE ROWS: %s", rows)
+
+            updated_transfer_line_ids += [row[0] for row in rows]
 
         if preselection_line_ids:
             self.env['wms.preselection.line'].browse(preselection_line_ids).flush(['quantity'])
@@ -129,29 +139,40 @@ class StockMovesERPInherit(models.Model):
                     write_date = NOW()
                 FROM wms_preselection_line wpl
                 WHERE wpl.id = wtl.preselection_line_id
-                AND wtl.preselection_line_id = ANY(%s)
-            RETURNING wtl.id
+                AND wtl.preselection_line_id = ANY(%s::int[])
+                RETURNING 
+                    wtl.id,
+                    wtl.preselection_line_id,
+                    wtl.qty_demand,
+                    wtl.is_available,
+                    wpl.quantity
             """, [
                 self.env.uid,
                 preselection_line_ids,
             ])
 
-            ids = [row[0] for row in self.env.cr.fetchall()]
-            _logger.warning("UPDATED BY PRESELECTION LINE: %s", ids)
-            updated_transfer_line_ids += ids
+            rows = self.env.cr.fetchall()
+            _logger.warning("UPDATED BY PRESELECTION LINE ROWS: %s", rows)
+
+            updated_transfer_line_ids += [row[0] for row in rows]
+
+        updated_transfer_line_ids = list(set(updated_transfer_line_ids))
 
         _logger.warning("UPDATED TRANSFER LINE IDS FINAL: %s", updated_transfer_line_ids)
 
         if updated_transfer_line_ids:
-            transfer_lines = TransferLine.browse(list(set(updated_transfer_line_ids)))
-
-            transfer_lines.invalidate_cache([
+            TransferLine.invalidate_cache([
                 'qty_demand',
                 'is_available',
                 'write_uid',
                 'write_date',
-            ])
+            ], updated_transfer_line_ids)
 
-            #transfer_lines.update_qty_pending_done_invoiced_batch()
+            transfer_lines = TransferLine.browse(updated_transfer_line_ids)
+
+            _logger.warning(
+                "TRANSFER LINES DESPUES DEL SQL: %s",
+                transfer_lines.read(['qty_demand', 'is_available'])
+            )
 
         return updated_transfer_line_ids
