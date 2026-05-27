@@ -80,17 +80,10 @@ class StockMovesERPInherit(models.Model):
             transfer_line.is_available = False
             
     def _update_transfer_lines_available_sql(self):
-        TransferLine = self.env['wms.transfer.line']
-
-        sale_line_ids = self.filtered(lambda r: r.sale_line_id).mapped('sale_line_id').ids
-
-        preselection_line_ids = self.filtered(
-            lambda r: not r.sale_line_id and r.preselection_line_id
-        ).mapped('preselection_line_id').ids
-
+        transferLine = self.env['wms.transfer.line']
         updated_transfer_line_ids = []
 
-        if sale_line_ids:
+        if self.sale_line_id:
             self.env.cr.execute("""
                 UPDATE wms_transfer_line wtl
                 SET qty_demand = sol.product_uom_qty,
@@ -99,16 +92,16 @@ class StockMovesERPInherit(models.Model):
                     write_date = NOW()
                 FROM sale_order_line sol
                 WHERE sol.id = wtl.sale_line_id
-                AND wtl.sale_line_id = ANY(%s)
+                AND wtl.sale_line_id = %s
             RETURNING wtl.id
             """, [
                 self.env.uid,
-                sale_line_ids,
+                self.sale_line_id.id,
             ])
 
             updated_transfer_line_ids += [row[0] for row in self.env.cr.fetchall()]
 
-        if preselection_line_ids:
+        if self.preselection_line_id:
             self.env.cr.execute("""
                 UPDATE wms_transfer_line wtl
                 SET qty_demand = wpl.quantity,
@@ -117,23 +110,20 @@ class StockMovesERPInherit(models.Model):
                     write_date = NOW()
                 FROM wms_preselection_line wpl
                 WHERE wpl.id = wtl.preselection_line_id
-                AND wtl.preselection_line_id = ANY(%s)
+                AND wtl.preselection_line_id = %s
             RETURNING wtl.id
             """, [
                 self.env.uid,
-                preselection_line_ids,
+                self.preselection_line_id.id,
             ])
 
             updated_transfer_line_ids += [row[0] for row in self.env.cr.fetchall()]
 
-        # if updated_transfer_line_ids:
-        #     transfer_lines = TransferLine.browse(list(set(updated_transfer_line_ids)))
-
-        #     transfer_lines.invalidate_cache([
-        #         'qty_demand',
-        #         'is_available',
-        #         'write_uid',
-        #         'write_date',
-        #     ])
-
-        #     transfer_lines.update_qty_pending_done_invoiced()
+        if updated_transfer_line_ids:
+            transfer_lines = transferLine.browse(list(set(updated_transfer_line_ids)))
+            transfer_lines.invalidate_cache([
+                'qty_demand',
+                'is_available',
+                'write_uid',
+                'write_date',
+            ])
