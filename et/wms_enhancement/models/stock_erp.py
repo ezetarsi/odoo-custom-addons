@@ -126,14 +126,14 @@ class StockMovesERPInherit(models.Model):
 
             updated_transfer_line_ids += [row[0] for row in self.env.cr.fetchall()]
 
-        if updated_transfer_line_ids:
-            transfer_lines = TransferLine.browse(list(set(updated_transfer_line_ids)))
+        # if updated_transfer_line_ids:
+        #     transfer_lines = TransferLine.browse(list(set(updated_transfer_line_ids)))
 
-            transfer_lines.invalidate_cache([
-                'qty_demand',
-                'is_available',
-                'write_uid',
-                'write_date',
-            ])
+        #     transfer_lines.invalidate_cache([
+        #         'qty_demand',
+        #         'is_available',
+        #         'write_uid',
+        #         'write_date',
+        #     ])
 
-            transfer_lines.update_qty_pending_done_invoiced_batch()
+        #     transfer_lines.update_qty_pending_done_invoiced()
