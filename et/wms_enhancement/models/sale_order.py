@@ -1,4 +1,5 @@
 from odoo import _, models, fields, api
+from odoo.exceptions import ValidationError
 import logging
 _logger = logging.getLogger(__name__)
 
@@ -28,7 +29,6 @@ class SaleOrderInherit(models.Model):
     def action_confirm(self):
         res = super().action_confirm()
         for record in self:          
-
             ### TRANSFER CREATION
             if record.transfer_id:
                 continue
@@ -60,11 +60,11 @@ class SaleOrderInherit(models.Model):
                        'uxb': line.product_packaging_id.qty or False,
                        'qty_demand': qty_demand,
                     }
-
                    transfer_lines_list.append(transfer_line)
             
             self.env['wms.transfer.line'].create(transfer_lines_list)
             record.transfer_id = transfer_id.id
+        return res
 
     @api.depends('partner_id')
     def _compute_is_fraction(self):
@@ -155,14 +155,6 @@ class SaleOrderLineInherit(models.Model):
             for line in self:
                 line.update_wms_transfer_line()
         return res
-    
-
-    # CHEQUEAR LINEAS DE TRANSFERENCIA Y DE TAREAS
-    # def unlink(self):
-    #     return
-
-
-
 
     def update_wms_transfer_line(self):
         for line in self:
@@ -179,11 +171,10 @@ class SaleOrderLineInherit(models.Model):
                     line_task_lines = self.env['wms.task.line'].search([('transfer_line_id', '=', transfer_line.id), ('task_id.digip_state', '=', 'no')])
                     if line_task_lines:
                         line_task_lines.write({'quantity': line.product_uom_qty})
-                transfer_line.update_qty_pending_done_invoiced()
+                    transfer_line.update_qty_pending_done_invoiced()
             else:
                 #crear linea de transferencia si no existe y el pedido ya tiene una transferencia creada
                 if line.order_id.transfer_id:
-                    _logger.warning(f"Linea de pedido {line.id} no tiene linea de transferencia asociada, se crea la linea de transferencia")
                     vals = {
                         'transfer_id': line.order_id.transfer_id.id,
                         'product_id': line.product_id.id,
@@ -194,3 +185,65 @@ class SaleOrderLineInherit(models.Model):
                         'qty_demand': line.product_uom_qty,
                     }
                     self.env['wms.transfer.line'].create(vals)
+
+    def _redistribute_unprocessed_task_lines(self, transfer_line, new_qty):
+        taskLine = self.env['wms.task.line']
+
+        editable_task_lines = taskLine.search([
+            ('transfer_line_id', '=', transfer_line.id),
+            ('task_id.state_preparation', '!=', 'cancel'),
+            ('task_id.digip_state', '=', 'no'),
+        ], order='id asc')
+
+        processed_task_lines = taskLine.search([
+            ('transfer_line_id', '=', transfer_line.id),
+            ('task_id.state_preparation', '!=', 'cancel'),
+            ('task_id.digip_state', '!=', 'no'),
+        ])
+
+        processed_qty = sum(processed_task_lines.mapped('quantity'))
+
+        # Caso especial: venta en 0
+        if new_qty <= 0:
+            if processed_qty > 0:
+                raise ValidationError(_(
+                    "No puede poner la línea de venta en 0 porque ya existen "
+                    "%s unidades en tareas procesadas."
+                ) % processed_qty)
+
+            if editable_task_lines:
+                editable_task_lines.write({
+                    'quantity': 0,
+                    'quantity_picked': 0,
+                    'quantity_controlled': 0,
+                })
+            return
+
+        qty_to_assign = new_qty - processed_qty
+
+        if qty_to_assign < 0:
+            raise ValidationError(_(
+                "No puede reducir la cantidad de la venta a %(new_qty)s.\n\n"
+                "Ya existen %(processed_qty)s unidades en tareas procesadas."
+            ) % {
+                'new_qty': new_qty,
+                'processed_qty': processed_qty,
+            })
+
+        if not editable_task_lines:
+            return
+
+        remaining_qty = qty_to_assign
+        last_line = editable_task_lines[-1] #ejemplo
+
+        for task_line in editable_task_lines:
+            if task_line == last_line:
+                qty = remaining_qty
+            else:
+                qty = min(task_line.quantity, remaining_qty)
+
+            task_line.write({
+                'quantity': qty,
+            })
+
+            remaining_qty -= qty

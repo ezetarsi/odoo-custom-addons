@@ -371,6 +371,7 @@ class WMSTransfer(models.Model):
                     }
                     product_list.append(product_info)
                     line.qty_pending = 0
+                    line.qty_preparation = line.qty_demand
 
                 task_lines = self.env['wms.task.line'].create(product_list)
                 record.update_availability()
@@ -412,10 +413,9 @@ class WMSTransfer(models.Model):
   
     def action_update_wms_transfer_lines(self):
         for record in self:
-            if record.available_line_ids:
-                for line in record.available_line_ids:
-                    #actualizar qty_pending, qty_done e invoiced
-                    line.update_qty_pending_done_invoiced()
+            transfer_lines = record.mapped('available_line_ids')
+            if transfer_lines:
+                transfer_lines.update_qty_pending_done_invoiced()
                 
     def update_demand_from_sale(self):
         for record in self:
@@ -815,8 +815,50 @@ class WMSTransferLine(models.Model):
             if row.get('transfer_line_id')
         }
 
-
     def update_qty_pending_done_invoiced(self):
+        self.ensure_one()
+
+        done_states = ['remitido', 'received', 'completed']
+
+        if not self.is_available:
+            return
+
+        task_lines = self.env['wms.task.line'].search([
+            ('transfer_line_id', '=', self.id),
+            ('task_id.state_preparation', '!=', 'cancel'),
+        ])
+
+        if task_lines:
+            qty_preparation = sum(task_lines.filtered(
+                lambda tl: tl.task_id.digip_state not in done_states
+            ).mapped('quantity'))
+
+            qty_done = sum(task_lines.filtered(
+                lambda tl: tl.task_id.digip_state in done_states
+            ).mapped('quantity_picked'))
+
+            qty_invoiced = sum(task_lines.filtered(
+                lambda tl: tl.task_id.digip_state in done_states
+                and tl.task_id.invoice_ids
+            ).mapped('quantity_picked'))
+
+            self.write({
+                'qty_pending': self.qty_demand - qty_preparation - qty_done,
+                'qty_preparation': qty_preparation,
+                'qty_done': qty_done,
+                'qty_invoiced': qty_invoiced,
+            })
+
+        else:
+            self.write({
+                'qty_pending': self.qty_demand,
+                'qty_preparation': 0,
+                'qty_done': 0,
+                'qty_invoiced': 0,
+            })
+
+
+    def update_qty_pending_done_invoiced_batch(self):
         done_states = ['remitido', 'received', 'completed']
 
         records = self.filtered(lambda r: r.is_available)
@@ -831,7 +873,7 @@ class WMSTransferLine(models.Model):
             ('task_id.state_preparation', '!=', 'cancel'),
         ]
 
-        qty_in_preparation_by_transfer = self._get_task_line_sum_by_transfer(
+        qty_preparation_by_transfer = self._get_task_line_sum_by_transfer(
             base_domain + [
                 ('task_id.digip_state', 'not in', done_states),
             ],
@@ -854,18 +896,18 @@ class WMSTransferLine(models.Model):
         )
 
         for record in records:
-            qty_in_preparation = qty_in_preparation_by_transfer.get(record.id, 0)
+            qty_preparation = qty_preparation_by_transfer.get(record.id, 0)
             qty_done = qty_done_by_transfer.get(record.id, 0)
             qty_invoiced = qty_invoiced_by_transfer.get(record.id, 0)
 
             vals = {
-                'qty_pending': record.qty_demand - qty_in_preparation - qty_done,
+                'qty_pending': record.qty_demand - qty_preparation - qty_done,
+                'qty_preparation': qty_preparation,
                 'qty_done': qty_done,
                 'qty_invoiced': qty_invoiced,
             }
-
             record.write(vals)
-                
+
                 
     def update_qty_pending(self):
         for record in self:

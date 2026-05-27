@@ -1284,10 +1284,7 @@ class WMSTask(models.Model):
             record.write({'state_preparation': 'cancel'})
             if record.tms_stock_picking_id:
                 record.tms_stock_picking_id.write({'estado_despacho': 'void'})
-            for line in record.task_line_ids:
-                #ejecutar la linea de transfer update_qty_pending_done_invoiced
-                line.transfer_line_id.update_qty_pending_done_invoiced()
-
+                record.mapped('task_line_ids.transfer_line_id').update_qty_pending_done_invoiced_batch()
 
         return {
             'name': "Tarea descartada", 
