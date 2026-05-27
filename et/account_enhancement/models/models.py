@@ -75,6 +75,18 @@ class AccountMoveInherit(models.Model):
         currency_field='currency_id',
     )
 
+
+    account_id_name = fields.Char(string="Nombre de Cuenta", compute="_compute_account_name", store=True)
+
+
+    @api.depends('account_id')
+    def _compute_account_name(self):
+        for record in self:
+            if record.account_id:
+                record.account_id_name = record.account_id.name
+            else:
+                record.account_id_name = False
+
     @api.depends(
         'line_ids.tax_line_id',
         'line_ids.amount_currency',
