@@ -92,8 +92,8 @@ class ReportWmsTransferAvailableWizard(models.TransientModel):
         # COLUMNAS
         # =========================
         worksheet.set_column(0, 0, 15)  # FECHA
-        worksheet.set_column(1, 1, 60)  # CLIENTE
-        worksheet.set_column(2, 2, 60)  # DIRECCIÓN DE ENTREGA
+        worksheet.set_column(1, 1, 40)  # CLIENTE
+        worksheet.set_column(2, 2, 30)  # DIRECCIÓN DE ENTREGA
         worksheet.set_column(3, 3, 15)  # PEDIDO VENTA
         worksheet.set_column(4, 4, 15)  # CODIGO
         worksheet.set_column(5, 5, 80)  # DESCRIPCION
