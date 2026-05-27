@@ -1413,31 +1413,31 @@ class WMSTaskLine(models.Model):
             
         return res
     
-    @api.onchange('transfer_line_id', 'quantity')
-    def onchange_quantity(self):
-        for record in self:
-            if not record.transfer_line_id:
-                continue
+    # @api.onchange('transfer_line_id', 'quantity')
+    # def onchange_quantity(self):
+    #     for record in self:
+    #         if not record.transfer_line_id:
+    #             continue
 
-            if record.quantity < 0:
-                raise ValidationError(_("La cantidad no puede ser negativa."))
+    #         if record.quantity < 0:
+    #             raise ValidationError(_("La cantidad no puede ser negativa."))
 
-            old_quantity = 0
+    #         old_quantity = 0
 
-            if record._origin and record._origin.id:
-                old_quantity = record._origin.quantity or 0
+    #         if record._origin and record._origin.id:
+    #             old_quantity = record._origin.quantity or 0
 
-            available_qty = record.transfer_line_id.qty_pending + old_quantity
+    #         available_qty = record.transfer_line_id.qty_pending + old_quantity
 
-            if record.quantity > available_qty:
-                raise ValidationError(_(
-                    "No puede asignar %(quantity)s unidades.\n\n"
-                    "Pendiente actual en transferencia: %(pending)s\n"
-                    "Cantidad actual de esta línea: %(old_quantity)s\n"
-                    "Disponible real para esta línea: %(available)s"
-                ) % {
-                    'quantity': record.quantity,
-                    'pending': record.transfer_line_id.qty_pending,
-                    'old_quantity': old_quantity,
-                    'available': available_qty,
-                })
+    #         if record.quantity > available_qty:
+    #             raise ValidationError(_(
+    #                 "No puede asignar %(quantity)s unidades.\n\n"
+    #                 "Pendiente actual en transferencia: %(pending)s\n"
+    #                 "Cantidad actual de esta línea: %(old_quantity)s\n"
+    #                 "Disponible real para esta línea: %(available)s"
+    #             ) % {
+    #                 'quantity': record.quantity,
+    #                 'pending': record.transfer_line_id.qty_pending,
+    #                 'old_quantity': old_quantity,
+    #                 'available': available_qty,
+    #             })
