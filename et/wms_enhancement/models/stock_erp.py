@@ -53,24 +53,12 @@ class StockMovesERPInherit(models.Model):
             transfer_line = self.env['wms.transfer.line'].search(domain, limit=1)
             if transfer_line:
                 record.verify_task_digip_sent(transfer_line)
-                #record.update_transfer_line_id(is_available=False, transfer_line=transfer_line)
+                record._update_transfer_lines_available_sql()
         return res
     
     def compromised_stock(self):
         res = super().compromised_stock()
-        for record in self:
-            domain = []
-            if record.sale_line_id:
-                domain = [('sale_line_id', '=', record.sale_line_id.id)]
-            elif record.preselection_line_id:
-                domain = [('preselection_line_id', '=', record.preselection_line_id.id)]
-
-            if not domain:
-                continue
-
-            transfer_line = self.env['wms.transfer.line'].search(domain, limit=1)
-            if transfer_line:
-                record.update_transfer_line_id(is_available=True, transfer_line=transfer_line)
+        self._update_transfer_lines_available_sql()
         return res
     
     def verify_task_digip_sent(self, transfer_line):
@@ -90,3 +78,62 @@ class StockMovesERPInherit(models.Model):
         else:
             transfer_line.qty_demand = 0
             transfer_line.is_available = False
+            
+    def _update_transfer_lines_available_sql(self):
+        TransferLine = self.env['wms.transfer.line']
+
+        sale_line_ids = self.filtered(lambda r: r.sale_line_id).mapped('sale_line_id').ids
+
+        preselection_line_ids = self.filtered(
+            lambda r: not r.sale_line_id and r.preselection_line_id
+        ).mapped('preselection_line_id').ids
+
+        updated_transfer_line_ids = []
+
+        if sale_line_ids:
+            self.env.cr.execute("""
+                UPDATE wms_transfer_line wtl
+                SET qty_demand = sol.product_uom_qty,
+                    is_available = TRUE,
+                    write_uid = %s,
+                    write_date = NOW()
+                FROM sale_order_line sol
+                WHERE sol.id = wtl.sale_line_id
+                AND wtl.sale_line_id = ANY(%s)
+            RETURNING wtl.id
+            """, [
+                self.env.uid,
+                sale_line_ids,
+            ])
+
+            updated_transfer_line_ids += [row[0] for row in self.env.cr.fetchall()]
+
+        if preselection_line_ids:
+            self.env.cr.execute("""
+                UPDATE wms_transfer_line wtl
+                SET qty_demand = wpl.quantity,
+                    is_available = TRUE,
+                    write_uid = %s,
+                    write_date = NOW()
+                FROM wms_preselection_line wpl
+                WHERE wpl.id = wtl.preselection_line_id
+                AND wtl.preselection_line_id = ANY(%s)
+            RETURNING wtl.id
+            """, [
+                self.env.uid,
+                preselection_line_ids,
+            ])
+
+            updated_transfer_line_ids += [row[0] for row in self.env.cr.fetchall()]
+
+        if updated_transfer_line_ids:
+            transfer_lines = TransferLine.browse(list(set(updated_transfer_line_ids)))
+
+            transfer_lines.invalidate_cache([
+                'qty_demand',
+                'is_available',
+                'write_uid',
+                'write_date',
+            ])
+
+            transfer_lines.update_qty_pending_done_invoiced_batch()
