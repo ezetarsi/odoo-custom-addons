@@ -14,25 +14,20 @@
                 <field name="product_code"/>
                 <field name="product_name"/>
                 <field name="uxb"/>
+                <field name="digip_unidades" optional="hide"/>
                 <field name="fisico_unidades" optional="show"/>
                 <field name="enelagua_unidades" optional="show"/>
                 <field name="total_unidades" optional="hide"/>
                 <field name="comprometido_unidades" optional="show"/>
                 <field name="disponible_unidades" optional="show"/>
                 <field name="oversold" string="No comprometido" optional="show"/>
-                <field name="entregable_unidades" optional="show"/>
-                <field name="salable_physical_unidades" optional="show"/> <!-- Nuevo campo para mostrar el stock físico vendible -->
+                <!-- <field name="entregable_unidades" optional="show"/> -->
                 <field name="fisico_bultos" optional="hide"/>
                 <field name="enelagua_bultos" optional="hide"/>
                 <field name="total_bultos" optional="hide"/>
                 <field name="comprometido_bultos" optional="hide"/>
                 <field name="disponible_bultos" optional="hide"/>
                 <field name="entregable_bultos" optional="hide"/>
-                <field name="digip_unidades" optional="hide"/>
-                <!-- LIMITE DE STOCK Y NOTIFICACION -->
-                <field name="stock_limit_unidades"/>
-                <field name="below_limit" invisible="1"/>
-                <field name="alert_sent" invisible="1"/>
             </tree>
         </field>
     </record>
@@ -44,25 +39,18 @@
             <form>
                 <sheet>
                     <group col="2">
-                    <group name="general_info" string="Información General">
-                        <field name="product_id"/>
-                        <field name="product_category"/>
-                        <field name="digip_unidades"/>
-                        <field name="fisico_unidades"/>
-                        <field name="entregable_unidades"/>
-                        <field name="enelagua_unidades" readonly="1"/>
-                        <field name="uxb"/>
-                        <field name="comprometido_unidades"/>
-                        <field name="oversold" string="No comprometido"/>
-                        <field name="disponible_unidades"/>
-                        <field name="salable_physical_unidades" readonly="1"/> <!-- Nuevo campo para mostrar el stock físico vendible -->
-                    </group>
-                    <group name="alert_stock" string="Alertas de Stock" groups="stock_erp.group_alert_stock">
-                        <field name="stock_limit_unidades"/>
-                        <field name="below_limit" readonly="1"/>
-                        <field name="alert_sent" readonly="1"/>
-                        <field name="last_alert_sent" readonly="1"/>
-                    </group>
+                        <group name="general_info" string="Información General">
+                            <field name="product_id"/>
+                            <field name="product_category"/>
+                            <field name="digip_unidades"/>
+                            <field name="fisico_unidades"/>
+                            <!-- <field name="entregable_unidades"/> -->
+                            <field name="enelagua_unidades" readonly="1"/>
+                            <field name="uxb"/>
+                            <field name="comprometido_unidades"/>
+                            <field name="oversold" string="No comprometido"/>
+                            <field name="disponible_unidades"/>
+                        </group>
                     </group>
 
                     <separator string="Movimientos Relacionados"/>

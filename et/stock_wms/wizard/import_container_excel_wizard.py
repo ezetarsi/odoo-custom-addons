@@ -189,7 +189,9 @@ class ImportContainerExcelWizard(models.TransientModel):
             created_container_ids.append(container.id)
 
             # ---- Crear líneas del contenedor ----
-            line_vals_to_create = []
+            #line_vals_to_create = []
+            #missing_codes = []
+            line_vals_by_product = {}
             missing_codes = []
 
             for r in range(start_row, end_row + 1):
@@ -213,13 +215,21 @@ class ImportContainerExcelWizard(models.TransientModel):
                 qty_bultos = ws.cell(row=r, column=col_ctns).value if col_ctns else 0
                 qty_cantidad = ws.cell(row=r, column=col_pcs).value if col_pcs else 0
 
-                line_vals_to_create.append({
-                    'container': container.id,
-                    'product_id': product.id,
-                    'quantity_send': self._to_float(qty_cantidad),
-                    'bultos': self._to_float(qty_bultos),
-                    'quantity_picked': 0,
-                })
+                product_key = product.id
+                qty_send = self._to_float(qty_cantidad)
+                qty_bultos_float = self._to_float(qty_bultos)
+
+                if product_key not in line_vals_by_product:
+                    line_vals_by_product[product_key] = {
+                        'container': container.id,
+                        'product_id': product.id,
+                        'quantity_send': qty_send,
+                        'bultos': qty_bultos_float,
+                        'quantity_picked': 0,
+                    }
+                else:
+                    line_vals_by_product[product_key]['quantity_send'] += qty_send
+                    line_vals_by_product[product_key]['bultos'] += qty_bultos_float
 
             if missing_codes:
                 missing_txt = ', '.join(sorted(set(missing_codes)))
@@ -228,7 +238,10 @@ class ImportContainerExcelWizard(models.TransientModel):
                     "no se encontraron como productos en Odoo (default_code):\n%s"
                 ) % (cont_code, missing_txt))
 
-            self.env['container.line'].create(line_vals_to_create)
+            line_vals_to_create = list(line_vals_by_product.values())
+
+            if line_vals_to_create:
+                self.env['container.line'].create(line_vals_to_create)
 
             # actualizar límite para el próximo bloque
             prev_container_row = cont_row

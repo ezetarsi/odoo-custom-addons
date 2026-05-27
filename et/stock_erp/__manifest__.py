@@ -24,7 +24,6 @@
     # always loaded
     'data': [
         'security/ir.model.access.csv',
-        'data/actions.xml',
         'data/groups.xml',
         'data/stock_erp_alert.xml',
         'views/stock_season_views.xml',

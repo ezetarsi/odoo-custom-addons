@@ -119,6 +119,27 @@ class WMSTask(models.Model):
         store=True    
     )
     
+    # ETIQUETA
+    partner_tag_ids = fields.Many2many(
+        comodel_name="res.partner.category",
+        string="Etiquetas",
+        related="partner_id.category_id",
+        relation="wms_task_partner_category_rel",
+        column1="task_id",
+        column2="category_id",
+        store=True,
+        readonly=True,
+    )
+    
+    category_producto_ids = fields.Many2many(
+        'product.category',
+        string='Categorías Productos',
+        compute='_compute_category_producto_ids',
+        store=True
+    )
+    
+
+    
     @api.model
     def create(self, vals):
         if vals.get('name', 'New') in (False, 'New', '/'):
@@ -164,10 +185,11 @@ class WMSTask(models.Model):
     def calculate_bultos_prepared(self):
         for record in self:
             total_bultos = 0
-            for line in record.task_line_ids:
-                if line.quantity_picked > 0 and line.transfer_line_id and line.transfer_line_id.uxb:
-                    line_bultos = line.quantity_picked / line.transfer_line_id.uxb
-                    total_bultos += line_bultos
+            if record.digip_state in ('received', 'remitido'):
+                for line in record.task_line_ids:
+                    if line.quantity_picked > 0 and line.transfer_line_id and line.transfer_line_id.uxb:
+                        line_bultos = line.quantity_picked / line.transfer_line_id.uxb
+                        total_bultos += line_bultos
             record.bultos_prepared = total_bultos
 
 
@@ -179,10 +201,16 @@ class WMSTask(models.Model):
                 ('has_pending', '=', True)
             ])
 
+    @api.depends('task_line_ids.category_producto_id')
+    def _compute_category_producto_ids(self):
+        for record in self:
+            record.category_producto_ids = record.task_line_ids.mapped('category_producto_id')
+
     @api.depends('task_line_ids.product_id')
     def _compute_product_ids(self):
         for task in self:
             task.product_ids = task.task_line_ids.mapped('product_id')
+            task.category_producto_ids = task.task_line_ids.mapped('category_producto_id')
             
     # @api.depends('pending_task_lines')
     # def _compute_next_location(self):
@@ -1247,12 +1275,20 @@ class WMSTask(models.Model):
 
     def action_undo_task(self):
         for record in self:
-            record.write({'state_preparation': 'cancel', 'digip_state': 'no'})
+            if record.digip_state != 'no':
+                raise ValidationError(_("Esta Tarea %s no se puede deshacer porque ya fue enviada a DIGIP. Debe anular en DIGIP primero.") % record.name)
+            
+            if record.state_preparation == 'cancel':
+                raise ValidationError(_("Esta Tarea %s ya está cancelada.") % record.name)
+            
+            record.write({'state_preparation': 'cancel'})
             if record.tms_stock_picking_id:
                 record.tms_stock_picking_id.write({'estado_despacho': 'void'})
             for line in record.task_line_ids:
                 #ejecutar la linea de transfer update_qty_pending_done_invoiced
                 line.transfer_line_id.update_qty_pending_done_invoiced()
+
+
         return {
             'name': "Tarea descartada", 
             'type': 'ir.actions.act_window',
@@ -1317,7 +1353,21 @@ class WMSTaskLine(models.Model):
     is_broken = fields.Boolean(string="¿Está roto?")
     has_pending = fields.Boolean(string="Tiene pendiente", compute="_compute_has_pending", store=True, default=False)
     location_id = fields.Many2one(string="Ubicación de Picking")
+    category_producto_id = fields.Many2one(
+        'product.category',
+        string='Categoría Padre',
+        compute='_compute_category_producto_id',
+        store=True
+    )
 
+
+    @api.depends('product_id', 'product_id.categ_id', 'product_id.categ_id.parent_id')
+    def _compute_category_producto_id(self):
+        for rec in self:
+            categ = rec.product_id.categ_id
+            while categ and categ.parent_id:
+                categ = categ.parent_id
+            rec.category_producto_id = categ.id or False
 
     @api.depends('quantity_picked')
     def _compute_has_pending(self):
@@ -1352,3 +1402,42 @@ class WMSTaskLine(models.Model):
             if 'product_id' in vals:
                 record.get_lote_name()
         return res
+
+
+    def unlink(self):
+        transfer_lines = self.mapped('transfer_line_id')
+        res = super().unlink()
+
+        if transfer_lines:
+            transfer_lines.update_qty_pending_done_invoiced()
+            
+        return res
+    
+    # @api.onchange('transfer_line_id', 'quantity')
+    # def onchange_quantity(self):
+    #     for record in self:
+    #         if not record.transfer_line_id:
+    #             continue
+
+    #         if record.quantity < 0:
+    #             raise ValidationError(_("La cantidad no puede ser negativa."))
+
+    #         old_quantity = 0
+
+    #         if record._origin and record._origin.id:
+    #             old_quantity = record._origin.quantity or 0
+
+    #         available_qty = record.transfer_line_id.qty_pending + old_quantity
+
+    #         if record.quantity > available_qty:
+    #             raise ValidationError(_(
+    #                 "No puede asignar %(quantity)s unidades.\n\n"
+    #                 "Pendiente actual en transferencia: %(pending)s\n"
+    #                 "Cantidad actual de esta línea: %(old_quantity)s\n"
+    #                 "Disponible real para esta línea: %(available)s"
+    #             ) % {
+    #                 'quantity': record.quantity,
+    #                 'pending': record.transfer_line_id.qty_pending,
+    #                 'old_quantity': old_quantity,
+    #                 'available': available_qty,
+    #             })

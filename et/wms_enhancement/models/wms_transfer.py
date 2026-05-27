@@ -2,6 +2,8 @@ from odoo import models, fields, api, _
 from odoo.exceptions import UserError, ValidationError
 from odoo.tools.float_utils import float_compare
 from odoo.osv import expression
+import logging
+_logger = logging.getLogger(__name__)
 
 
 class WMSTransfer(models.Model):
@@ -753,36 +755,116 @@ class WMSTransferLine(models.Model):
             else 0
         )   
         
+    # def update_qty_pending_done_invoiced(self):
+    #     done_states = ['remitido', 'received', 'completed']
+
+    #     for record in self:
+    #         if record.is_available:
+    #             task_lines = self.env['wms.task.line'].search([
+    #                 ('transfer_line_id', '=', record.id),
+    #             ])
+
+    #             active_task_lines = task_lines.filtered(
+    #                 lambda tl: tl.task_id.state_preparation != 'cancel'
+    #             )
+
+    #             if active_task_lines:
+    #                 qty_in_preparation = sum(active_task_lines.filtered(
+    #                     lambda tl: tl.task_id.digip_state not in done_states
+    #                 ).mapped('quantity'))
+
+    #                 qty_done = sum(active_task_lines.filtered(
+    #                     lambda tl: tl.task_id.digip_state in done_states
+    #                 ).mapped('quantity_picked'))
+
+    #                 qty_invoiced = sum(active_task_lines.filtered(
+    #                     lambda tl: tl.task_id.digip_state in done_states
+    #                     and tl.task_id.invoice_ids
+    #                 ).mapped('quantity_picked'))
+
+    #                 _logger.warning(
+    #                     "Transfer Line %s - Qty Demand: %s - Qty In Preparation: %s - Qty Done: %s - Qty Invoiced: %s",
+    #                     record.id,
+    #                     record.qty_demand,
+    #                     qty_in_preparation,
+    #                     qty_done,
+    #                     qty_invoiced,
+    #                 )
+
+    #                 record.qty_pending = record.qty_demand - qty_in_preparation - qty_done
+    #                 record.qty_done = qty_done
+    #                 record.qty_invoiced = qty_invoiced
+
+    #             else:
+    #                 record.qty_pending = record.qty_demand
+    #                 record.qty_done = 0
+    #                 record.qty_invoiced = 0
+                
+
+    def _get_task_line_sum_by_transfer(self, domain, field_name):
+        data = self.env['wms.task.line'].read_group(
+            domain=domain,
+            fields=['transfer_line_id', '%s:sum' % field_name],
+            groupby=['transfer_line_id'],
+            lazy=False,
+        )
+
+        return {
+            row['transfer_line_id'][0]: row.get(field_name, 0) or 0
+            for row in data
+            if row.get('transfer_line_id')
+        }
+
+
     def update_qty_pending_done_invoiced(self):
-        for record in self:
-            task_lines = self.env['wms.task.line'].search([
-                ('transfer_line_id', '=', record.id),
-            ])
+        done_states = ['remitido', 'received', 'completed']
 
-            active_task_lines = task_lines.filtered(
-                lambda tl: tl.task_id.state_preparation != 'cancel'
-            )
+        records = self.filtered(lambda r: r.is_available)
 
-            if active_task_lines:
-                qty_assigned = sum(active_task_lines.mapped('quantity'))
+        if not records:
+            return
 
-                qty_done = sum(active_task_lines.filtered(
-                    lambda tl: tl.task_id.digip_state in ['remitido', 'received', 'completed']
-                ).mapped('quantity_picked'))
+        transfer_line_ids = records.ids
 
-                qty_invoiced = sum(active_task_lines.filtered(
-                    lambda tl: tl.task_id.invoice_ids
-                ).mapped('quantity_picked'))
+        base_domain = [
+            ('transfer_line_id', 'in', transfer_line_ids),
+            ('task_id.state_preparation', '!=', 'cancel'),
+        ]
 
-                record.qty_pending = record.qty_demand - qty_assigned
-                record.qty_preparation = qty_assigned - qty_done
-                record.qty_done = qty_done
-                record.qty_invoiced = qty_invoiced
-            else:
-                record.qty_pending = record.qty_demand
-                record.qty_preparation = 0
-                record.qty_done = 0
-                record.qty_invoiced = 0
+        qty_in_preparation_by_transfer = self._get_task_line_sum_by_transfer(
+            base_domain + [
+                ('task_id.digip_state', 'not in', done_states),
+            ],
+            'quantity'
+        )
+
+        qty_done_by_transfer = self._get_task_line_sum_by_transfer(
+            base_domain + [
+                ('task_id.digip_state', 'in', done_states),
+            ],
+            'quantity_picked'
+        )
+
+        qty_invoiced_by_transfer = self._get_task_line_sum_by_transfer(
+            base_domain + [
+                ('task_id.digip_state', 'in', done_states),
+                ('task_id.invoice_ids', '!=', False),
+            ],
+            'quantity_picked'
+        )
+
+        for record in records:
+            qty_in_preparation = qty_in_preparation_by_transfer.get(record.id, 0)
+            qty_done = qty_done_by_transfer.get(record.id, 0)
+            qty_invoiced = qty_invoiced_by_transfer.get(record.id, 0)
+
+            vals = {
+                'qty_pending': record.qty_demand - qty_in_preparation - qty_done,
+                'qty_done': qty_done,
+                'qty_invoiced': qty_invoiced,
+            }
+
+            record.write(vals)
                 
                 
     def update_qty_pending(self):

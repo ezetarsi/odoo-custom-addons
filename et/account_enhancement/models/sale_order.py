@@ -33,6 +33,7 @@ class SaleOrderInherit(models.Model):
 
     def write(self, vals):
         for rec in self:
+            _logger.warning(f"Intentando modificar línea de pedido {rec.id} con valores: {vals}")
             period_cut_locked = vals.get('period_cut_locked', rec.period_cut_locked)
             if period_cut_locked:
                 raise ValidationError(_("No se puede modificar un pedido con 'Período de Corte Bloqueado' activo."))
@@ -163,6 +164,7 @@ class SaleOrderLineInherit(models.Model):
 
     def write(self, vals):
         for rec in self:
+            _logger.warning(f"Intentando modificar línea de pedido {rec.id} con valores: {vals}")
             if vals.get("period_cut_locked") or rec.period_cut_locked:
                 raise ValidationError(_("No se puede modificar una línea de pedido con 'Período de Corte Bloqueado' activo."))
         return super().write(vals)
