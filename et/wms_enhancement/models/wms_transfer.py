@@ -84,16 +84,16 @@ class WMSTransfer(models.Model):
                 lambda line: line.qty_pending > 0
             )
 
-    @api.depends('line_ids.product_id')
+    @api.depends('available_line_ids.product_id')
     def _compute_product_ids(self):
         for record in self:
-            record.product_ids = record.line_ids.mapped('product_id')
+            record.product_ids = record.available_line_ids.mapped('product_id')
 
 
-    @api.depends('line_ids.category_producto_id')
+    @api.depends('available_line_ids.category_producto_id')
     def _compute_category_producto_ids(self):
         for record in self:
-            record.category_producto_ids = record.line_ids.mapped('category_producto_id')
+            record.category_producto_ids = record.available_line_ids.mapped('category_producto_id')
 
     @api.model
     def create(self, vals):
@@ -192,14 +192,6 @@ class WMSTransfer(models.Model):
                 record.total_available_percentage = total / len(record.available_line_ids)
             else:
                 record.total_available_percentage = 0
-
-
-    @api.onchange('line_ids.bultos')
-    def _onchange_bultos(self):
-        for record in self:
-            if record.line_ids:
-                record.total_bultos = 0 # ESTABA
-
 
     def update_availability(self):
         for record in self:

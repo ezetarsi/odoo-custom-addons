@@ -152,6 +152,6 @@ class StockMovesERPInherit(models.Model):
                 'write_date',
             ])
 
-            transfer_lines.update_qty_pending_done_invoiced_batch()
+            #transfer_lines.update_qty_pending_done_invoiced_batch()
 
         return updated_transfer_line_ids
