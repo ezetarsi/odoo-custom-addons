@@ -93,19 +93,20 @@ class ReportWmsTransferAvailableWizard(models.TransientModel):
         # =========================
         worksheet.set_column(0, 0, 15)  # FECHA
         worksheet.set_column(1, 1, 60)  # CLIENTE
-        worksheet.set_column(2, 2, 15)  # PEDIDO VENTA
-        worksheet.set_column(3, 3, 15)  # CODIGO
-        worksheet.set_column(4, 4, 80)  # DESCRIPCION
-        worksheet.set_column(5, 5, 20)  # BULTOS DEMANDADOS
-        worksheet.set_column(6, 6, 10)  # UxB
-        worksheet.set_column(7, 7, 20)  # DEMANDA INICIAL
-        worksheet.set_column(8, 8, 20)  # BULTOS DISPONIBLES
-        worksheet.set_column(9, 9, 20)  # DISPONIBLE PREPARACION
-        worksheet.set_column(10, 10, 20)  # RUBRO
-        worksheet.set_column(11, 11, 20)  # Nro TRANSFERENCIA
-        worksheet.set_column(12, 12, 40)  # Nro TAREAS
-        worksheet.set_column(13, 13, 20)  # ESTADO
-        worksheet.set_column(14, 14, 20)  # COMPAÑIA
+        worksheet.set_column(2, 2, 60)  # DIRECCIÓN DE ENTREGA
+        worksheet.set_column(3, 3, 15)  # PEDIDO VENTA
+        worksheet.set_column(4, 4, 15)  # CODIGO
+        worksheet.set_column(5, 5, 80)  # DESCRIPCION
+        worksheet.set_column(6, 6, 20)  # BULTOS DEMANDADOS
+        worksheet.set_column(7, 7, 10)  # UxB
+        worksheet.set_column(8, 8, 20)  # DEMANDA INICIAL
+        worksheet.set_column(9, 9, 20)  # BULTOS DISPONIBLES
+        worksheet.set_column(10, 10, 20)  # DISPONIBLE PREPARACION
+        worksheet.set_column(11, 11, 20)  # RUBRO
+        worksheet.set_column(12, 12, 20)  # Nro TRANSFERENCIA
+        worksheet.set_column(13, 13, 40)  # Nro TAREAS
+        worksheet.set_column(14, 14, 20)  # ESTADO
+        worksheet.set_column(15, 15, 20)  # COMPAÑIA
         
 
         # Alto de filas de título/encabezado
@@ -115,7 +116,7 @@ class ReportWmsTransferAvailableWizard(models.TransientModel):
         # =========================
         # TITULO
         # =========================
-        cantidad_col = 14
+        cantidad_col = 15
         if self.partner_ids:
             nombres_clientes = self.partner_ids.mapped('name')
             if len(nombres_clientes) <= 3:
@@ -131,7 +132,8 @@ class ReportWmsTransferAvailableWizard(models.TransientModel):
         # ENCABEZADOS
         # =========================
         headers = ['FECHA', 
-                'CLIENTE', 
+                'CLIENTE',
+                'DIRECCIÓN DE ENTREGA', 
                 'Nro PEDIDO', 
                 'CODIGO', 
                 'DESCRIPCION',
@@ -154,17 +156,22 @@ class ReportWmsTransferAvailableWizard(models.TransientModel):
         domain = [('state', '!=', 'cancel'), ('operation_type', '=', 'outgoing')]
         
         clientes_ids = []
+        direccion_entrega_ids = []
         if self.temporada == 't_nino_2026':
             domain += [('create_date', '>=', date(2026, 3, 1)), ('create_date', '<=', date(2026, 8, 31))]
         elif self.temporada == 't_nav_2026':
             domain += [('create_date', '>=', date(2026, 9, 1)), ('create_date', '<=', date(2027, 2, 28))]
 
+        if self.parent_ids:
+            direccion_entrega_ids += self.parent_ids.ids
         if self.partner_ids:
             clientes_ids += self.partner_ids.ids
         if self.parent_ids:
             clientes_ids += self.parent_ids.ids
         if clientes_ids:
             domain += [('partner_id', 'in', clientes_ids)]
+        if direccion_entrega_ids:
+            domain += [('partner_address_id', 'in', direccion_entrega_ids)]
 
         wms_transfers = self.env['wms.transfer'].search(domain)
         if not wms_transfers:
@@ -242,6 +249,10 @@ class ReportWmsTransferAvailableWizard(models.TransientModel):
                     partner_name = child_name
             else:
                 partner_name = ""
+                
+            partner_address     = wms_transfer.partner_address_id
+            if partner_address:
+                partner_address_name = f"{partner_address.name or ''}"
 
             task_data = task_line_map.get(transfer_line.id)
             if task_data:
@@ -264,19 +275,20 @@ class ReportWmsTransferAvailableWizard(models.TransientModel):
 
             worksheet.write(row, 0, wms_transfer_date, fmt_text2)
             worksheet.write(row, 1, partner_name, fmt_text)
-            worksheet.write(row, 2, wms_transfer.sale_id.name if wms_transfer.sale_id else '', fmt_text2)
-            worksheet.write(row, 3, product.default_code or '', fmt_text2)
-            worksheet.write(row, 4, product.name or '', fmt_text)
-            worksheet.write_number(row, 5, transfer_line.bultos, fmt_dec2)
-            worksheet.write_number(row, 6, uxb, fmt_int)
-            worksheet.write_number(row, 7, transfer_line.qty_demand, fmt_int)
-            worksheet.write_number(row, 8, transfer_line.bultos_available, fmt_dec2)
-            worksheet.write_number(row, 9, transfer_line.available_percent, fmt_int)
-            worksheet.write(row, 10, categoria, fmt_text)
-            worksheet.write(row, 11, wms_transfer.name or '', fmt_text)
-            worksheet.write(row, 12, tareas_names, fmt_text)
-            worksheet.write(row, 13, estado, fmt_text2)
-            worksheet.write(row, 14, wms_transfer.company_id.name or '', fmt_text2)
+            worksheet.write(row, 2, partner_address_name, fmt_text)
+            worksheet.write(row, 3, wms_transfer.sale_id.name if wms_transfer.sale_id else '', fmt_text2)
+            worksheet.write(row, 4, product.default_code or '', fmt_text2)
+            worksheet.write(row, 5, product.name or '', fmt_text)
+            worksheet.write_number(row, 6, transfer_line.bultos, fmt_dec2)
+            worksheet.write_number(row, 7, uxb, fmt_int)
+            worksheet.write_number(row, 8, transfer_line.qty_demand, fmt_int)
+            worksheet.write_number(row, 9, transfer_line.bultos_available, fmt_dec2)
+            worksheet.write_number(row, 10, transfer_line.available_percent, fmt_int)
+            worksheet.write(row, 11, categoria, fmt_text)
+            worksheet.write(row, 12, wms_transfer.name or '', fmt_text)
+            worksheet.write(row, 13, tareas_names, fmt_text)
+            worksheet.write(row, 14, estado, fmt_text2)
+            worksheet.write(row, 15, wms_transfer.company_id.name or '', fmt_text2)
             row += 1
         workbook.close()
         output.seek(0)
