@@ -1285,8 +1285,6 @@ class WMSTask(models.Model):
                 else:
                     sale_line_id = line.sale_line_id
                     sale_line_id.write({'product_uom_qty': sale_line_id.product_uom_qty - line.quantity})
-                
-
             # PRIMERO QUITAMOS LAS LINEAS DE STOCK_MOVE_ERP PARA QUE NO QUEDEN MOVIMIENTOS DE STOCK PENDIENTES CON REFERENCIA A ESTA TAREA
             record.write({'state_preparation': 'cancel', 'digip_state': 'no'})
             #cancelar el ruteo de inventario asociado
