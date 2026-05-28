@@ -400,6 +400,4 @@
         <field name="search_view_id" ref="view_wms_transfer_line_search"/>
         <field name="context">{}</field>
     </record>
-
-
 </odoo>
