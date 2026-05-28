@@ -26,8 +26,11 @@ class AccountMoveInherit(models.Model):
     def action_post(self):
         res = super().action_post()
         for move in self:
-            if move.task_id and move.move_type == 'out_invoice':
-                move.task_id.consume_stock()
+            if move.move_type == 'out_invoice' and move.transfer_id:
+                transfer_lines = move._get_invoice_transfer_lines()
+                if transfer_lines:
+                    transfer_lines.update_qty_pending_done_invoiced_batch()
+                    transfer_lines.update_availability()
         return res
 
     def unlink(self):
@@ -40,3 +43,19 @@ class AccountMoveInherit(models.Model):
             if not remaining_moves_count:
                 task.invoice_state = 'no'
         return res
+    
+    def _get_invoice_transfer_lines(self):
+        self.ensure_one()
+        if not self.transfer_id:
+            return self.env['wms.transfer.line']
+
+        invoice_lines = self.invoice_line_ids.filtered(lambda l: not l.display_type)
+        sale_lines = invoice_lines.mapped('sale_line_ids')
+        transfer_lines = self.env['wms.transfer.line']
+
+        if sale_lines:
+            transfer_lines |= self.env['wms.transfer.line'].search([
+                ('transfer_id', '=', self.transfer_id.id),
+                ('sale_line_id', 'in', sale_lines.ids),
+            ])
+        return transfer_lines

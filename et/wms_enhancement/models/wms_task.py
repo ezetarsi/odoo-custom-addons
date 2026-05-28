@@ -95,7 +95,6 @@ class WMSTask(models.Model):
     ## statistics
     percent_complete = fields.Float(string="Completado %", tracking=True)
 
-    # category_ids = fields.One2many()
     bultos_count = fields.Float(string="Bultos", tracking=True)
     bultos_prepared = fields.Float(string="Bultos Preparados", tracking=True)
     packages_count = fields.Float(string="Paquetes", tracking=True)
@@ -248,7 +247,6 @@ class WMSTask(models.Model):
     # OMITIR CODIGO durante el picking
     # def omitir_codigo(self):
     # def lanzar_pedido(self):
-
     def action_send_task_to_digip(self):    
         for record in self:
             note = ""
@@ -285,7 +283,6 @@ class WMSTask(models.Model):
             record.digip_state = 'sent'
             record.update_stock_move_erp_digip()
             record.crear_tms_stock_picking(internal=True)
-
 
     def update_stock_move_erp_digip(self):
         for record in self:
@@ -380,7 +377,18 @@ class WMSTask(models.Model):
             headers = {"x-api-key": api_key}
             params = {"PedidoCodigo": task.name}
 
-            response = requests.get(f"{url}/v2/Pedidos", headers=headers, params=params, timeout=30)
+            try:
+                response = requests.get(
+                    f"{url}/v2/Pedidos", 
+                    headers=headers, 
+                    params=params, 
+                    timeout=30
+                )
+            except requests.exceptions.RequestException as e:
+                raise UserError(
+                    'Error de conexión al obtener datos de Digip: %s' % str(e)
+                )
+
             if response.status_code != 200:
                 raise UserError(_("Digip devolvió %s: %s") % (response.status_code, response.text))
 
@@ -408,35 +416,54 @@ class WMSTask(models.Model):
             line_by_code = {}
             for line in task.task_line_ids:
                 code = (line.product_id.default_code or "").strip()
-                if code:
+                if code and code not in line_by_code:
                     line_by_code[code] = line
-
-            updated = 0
-            for code, qty_picked in picked_by_code.items():
-                line = line_by_code.get(code)
-                if line:
-                    line.write({"quantity_picked": qty_picked})
-                    line.write({"quantity_controlled": qty_picked})
-                    updated += 1
 
             Product = self.env["product.product"]
             TaskLine = self.env["wms.task.line"]
-            created = 0
+            affected_transfer_lines = self.env['wms.transfer.line']
             for code, qty_picked in picked_by_code.items():
-                if code in line_by_code:
+                line = line_by_code.get(code)
+
+                # Si Digip trae el producto con pickeado 0, eliminar la línea
+                if qty_picked <= 0:
+                    if line:
+                        if line.transfer_line_id:
+                            affected_transfer_lines |= line.transfer_line_id
+                        line.with_context(skip_wms_recalc=True).unlink()
                     continue
-                product = Product.search([("default_code", "=", code)], limit=1)
-                if product:
-                    TaskLine.create({
-                        "task_id": task.id,
-                        "product_id": product.id,
-                        "quantity": 0,
-                        "quantity_picked": qty_picked,
-                        "quantity_controlled": qty_picked,
-                    })
-                    created += 1
-            task.digip_state = "received"
-            task.date_done = fields.Date.context_today(self)
+
+                if line:
+                    vals = {}
+                    if line.quantity_picked != qty_picked:
+                        vals["quantity_picked"] = qty_picked
+
+                    if line.quantity_controlled != qty_picked:
+                        vals["quantity_controlled"] = qty_picked
+
+                    if vals:
+                        line.write(vals)
+
+                    if line.transfer_line_id:
+                        affected_transfer_lines |= line.transfer_line_id
+
+                else:
+                    product = Product.search([("default_code", "=", code)], limit=1)
+                    if product:
+                        new_line = TaskLine.create({
+                            "task_id": task.id,
+                            "product_id": product.id,
+                            "quantity": 0,
+                            "quantity_picked": qty_picked,
+                            "quantity_controlled": qty_picked,
+                        })
+            task.write({
+                "digip_state": "received",
+                "date_done": fields.Date.context_today(self),
+            })
+            if affected_transfer_lines:
+                affected_transfer_lines.update_qty_pending_done_invoiced_batch()
+                affected_transfer_lines.update_availability()
         return True   
 
 
@@ -1405,10 +1432,10 @@ class WMSTaskLine(models.Model):
     def unlink(self):
         transfer_lines = self.mapped('transfer_line_id')
         res = super().unlink()
-
-        if transfer_lines:
+        if transfer_lines and not self.env.context.get('skip_wms_recalc'):
             transfer_lines.update_qty_pending_done_invoiced()
-            
+            transfer_lines.update_availability()
+
         return res
     
     # @api.onchange('transfer_line_id', 'quantity')

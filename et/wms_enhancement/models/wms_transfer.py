@@ -2,6 +2,7 @@ from odoo import models, fields, api, _
 from odoo.exceptions import UserError, ValidationError
 from odoo.tools.float_utils import float_compare
 from odoo.osv import expression
+from psycopg2 import sql
 import logging
 _logger = logging.getLogger(__name__)
 
@@ -874,7 +875,175 @@ class WMSTransferLine(models.Model):
                 or record.qty_invoiced != vals['qty_invoiced']
             ):
                 record.write(vals)
-                
+
+    def update_qty_pending_done_invoiced_batch(self):
+        done_states = ['remitido', 'received', 'completed']
+
+        records = self.filtered(lambda r: r.is_available)
+
+        if not records:
+            return
+
+        records.flush([
+            'is_available',
+            'qty_demand',
+            'qty_pending',
+            'qty_preparation',
+            'qty_done',
+            'qty_invoiced',
+        ])
+
+        self.env['wms.task.line'].flush([
+            'transfer_line_id',
+            'task_id',
+            'quantity',
+            'quantity_picked',
+        ])
+
+        self.env['wms.task'].flush([
+            'state_preparation',
+            'digip_state',
+        ])
+
+        invoice_exists_sql = self._get_task_invoice_exists_sql()
+
+        query = sql.SQL("""
+            WITH agg AS (
+                SELECT
+                    tl.transfer_line_id,
+
+                    SUM(
+                        CASE
+                            WHEN COALESCE(task.digip_state, '') <> ALL(%s)
+                            THEN COALESCE(tl.quantity, 0)
+                            ELSE 0
+                        END
+                    ) AS qty_preparation,
+
+                    SUM(
+                        CASE
+                            WHEN task.digip_state = ANY(%s)
+                            THEN COALESCE(tl.quantity_picked, 0)
+                            ELSE 0
+                        END
+                    ) AS qty_done,
+
+                    SUM(
+                        CASE
+                            WHEN task.digip_state = ANY(%s)
+                            AND {invoice_exists}
+                            THEN COALESCE(tl.quantity_picked, 0)
+                            ELSE 0
+                        END
+                    ) AS qty_invoiced
+
+                FROM {task_line_table} tl
+                JOIN {task_table} task ON task.id = tl.task_id
+
+                WHERE tl.transfer_line_id = ANY(%s)
+                AND COALESCE(task.state_preparation, '') != 'cancel'
+
+                GROUP BY tl.transfer_line_id
+            ),
+            vals AS (
+                SELECT
+                    wtl.id,
+                    COALESCE(agg.qty_preparation, 0) AS qty_preparation,
+                    COALESCE(agg.qty_done, 0) AS qty_done,
+                    COALESCE(agg.qty_invoiced, 0) AS qty_invoiced
+                FROM {transfer_line_table} wtl
+                LEFT JOIN agg ON agg.transfer_line_id = wtl.id
+                WHERE wtl.id = ANY(%s)
+                AND wtl.is_available IS TRUE
+            )
+            UPDATE {transfer_line_table} wtl
+            SET
+                qty_preparation = vals.qty_preparation,
+                qty_done = vals.qty_done,
+                qty_invoiced = vals.qty_invoiced,
+                qty_pending = COALESCE(wtl.qty_demand, 0) - vals.qty_preparation - vals.qty_done,
+                write_uid = %s,
+                write_date = NOW()
+            FROM vals
+            WHERE wtl.id = vals.id
+            AND (
+                    wtl.qty_preparation IS DISTINCT FROM vals.qty_preparation
+                OR wtl.qty_done IS DISTINCT FROM vals.qty_done
+                OR wtl.qty_invoiced IS DISTINCT FROM vals.qty_invoiced
+                OR wtl.qty_pending IS DISTINCT FROM (
+                        COALESCE(wtl.qty_demand, 0) - vals.qty_preparation - vals.qty_done
+                    )
+            )
+            RETURNING wtl.id
+        """).format(
+            transfer_line_table=sql.Identifier(self._table),
+            task_line_table=sql.Identifier(self.env['wms.task.line']._table),
+            task_table=sql.Identifier(self.env['wms.task']._table),
+            invoice_exists=invoice_exists_sql,
+        )
+
+        self.env.cr.execute(query, [
+            done_states,
+            done_states,
+            done_states,
+            records.ids,
+            records.ids,
+            self.env.uid,
+        ])
+
+        updated_ids = [row[0] for row in self.env.cr.fetchall()]
+
+        if updated_ids:
+            self.invalidate_cache(
+                fnames=[
+                    'qty_pending',
+                    'qty_preparation',
+                    'qty_done',
+                    'qty_invoiced',
+                ],
+                ids=updated_ids,
+            )
+
+
+    def _get_task_invoice_exists_sql(self):
+        field = self.env['wms.task']._fields.get('invoice_ids')
+
+        if not field:
+            return sql.SQL("FALSE")
+
+        invoice_table = self.env[field.comodel_name]._table
+
+        if field.type == 'many2many':
+            return sql.SQL("""
+                EXISTS (
+                    SELECT 1
+                    FROM {rel_table} rel
+                    JOIN {invoice_table} inv ON inv.id = rel.{invoice_col}
+                    WHERE rel.{task_col} = task.id
+                    AND inv.state = 'posted'
+                )
+            """).format(
+                rel_table=sql.Identifier(field.relation),
+                invoice_table=sql.Identifier(invoice_table),
+                task_col=sql.Identifier(field.column1),
+                invoice_col=sql.Identifier(field.column2),
+            )
+
+        if field.type == 'one2many':
+            return sql.SQL("""
+                EXISTS (
+                    SELECT 1
+                    FROM {invoice_table} inv
+                    WHERE inv.{inverse_col} = task.id
+                    AND inv.state = 'posted'
+                )
+            """).format(
+                invoice_table=sql.Identifier(invoice_table),
+                inverse_col=sql.Identifier(field.inverse_name),
+            )
+
+        return sql.SQL("FALSE")
+                    
     def update_qty_pending(self):
         for record in self:
             if record.qty_pending < 0:
