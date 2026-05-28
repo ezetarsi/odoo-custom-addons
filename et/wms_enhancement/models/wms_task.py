@@ -1367,7 +1367,7 @@ class WMSTaskLine(models.Model):
         store=True
     )
 
-    task_digip_state = fields.Char(string="Estado Digip Tarea", related='task_id.digip_state', store=True)
+    # task_digip_state = fields.Char(string="Estado Digip Tarea", related='task_id.digip_state', store=True)
 
 
     @api.depends('product_id', 'product_id.categ_id', 'product_id.categ_id.parent_id')
