@@ -1399,7 +1399,7 @@ class WMSTaskLine(models.Model):
     )
 
     task_digip_state = fields.Selection(string="Estado Digip Tarea", related='task_id.digip_state', store=True)
-
+    task_partner_id = fields.Many2one(string="Cliente de Tarea", related='task_id.partner_id', store=True)
 
     @api.depends('product_id', 'product_id.categ_id', 'product_id.categ_id.parent_id')
     def _compute_category_producto_id(self):
