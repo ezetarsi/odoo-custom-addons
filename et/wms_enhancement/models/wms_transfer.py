@@ -407,7 +407,7 @@ class WMSTransfer(models.Model):
         for record in self:
             transfer_lines = record.mapped('available_line_ids')
             if transfer_lines:
-                transfer_lines.update_qty_pending_done_invoiced()
+                transfer_lines.update_qty_pending_done_invoiced_batch()
                 
     def update_demand_from_sale(self):
         for record in self:

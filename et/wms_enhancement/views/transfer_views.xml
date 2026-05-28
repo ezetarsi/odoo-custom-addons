@@ -195,6 +195,7 @@
                                     <field name="uxb"/>
                                     <field name="qty_demand"/>
                                     <field name="qty_pending"/>
+                                    <field name="qty_preparation"/>
                                     <field name="qty_done"/>
                                     <field name="qty_invoiced"/>
                                     <field name="bultos_available"/>                     
@@ -253,6 +254,7 @@
                                     <field name="uxb"/>
                                     <field name="qty_demand"/>
                                     <field name="qty_pending"/>
+                                    <field name="qty_preparation"/>
                                     <field name="qty_done"/>
                                     <field name="qty_invoiced"/>
                                     <field name="bultos_available"/>
@@ -294,6 +296,7 @@
                 <field name="available_percent" optional="hide"/>
                 <field name="qty_demand" optional="show" sum="total"/>
                 <field name="qty_pending" optional="show" sum="total"/>
+                <field name="qty_preparation" optional="show" sum="total"/>
                 <field name="qty_done" optional="show" sum="total"/>
                 <field name="qty_invoiced" optional="show" sum="total"/>
                 <field name="sale_line_id" optional="hide"/>

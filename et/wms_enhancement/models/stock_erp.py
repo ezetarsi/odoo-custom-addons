@@ -83,9 +83,7 @@ class StockMovesERPInherit(models.Model):
             
     def update_transfer_lines_available_sql(self, is_available=True):
         TransferLine = self.env['wms.transfer.line']
-
         self.flush(['sale_line_id', 'preselection_line_id'])
-
         sale_line_ids = list(set(
             self.filtered(lambda r: r.sale_line_id).mapped('sale_line_id').ids
         ))
@@ -95,16 +93,10 @@ class StockMovesERPInherit(models.Model):
                 .mapped('preselection_line_id').ids
         ))
 
-        _logger.warning("IS AVAILABLE: %s", is_available)
-        _logger.warning("SALE LINE IDS: %s", sale_line_ids)
-        _logger.warning("PRESELECTION LINE IDS: %s", preselection_line_ids)
-
         updated_transfer_line_ids = []
-
         if is_available:
             if sale_line_ids:
                 self.env['sale.order.line'].browse(sale_line_ids).flush(['product_uom_qty'])
-
                 self.env.cr.execute("""
                     UPDATE wms_transfer_line wtl
                     SET qty_demand = sol.product_uom_qty,
@@ -124,14 +116,11 @@ class StockMovesERPInherit(models.Model):
                     self.env.uid,
                     sale_line_ids,
                 ])
-
                 rows = self.env.cr.fetchall()
-                _logger.warning("UPDATED AVAILABLE BY SALE LINE ROWS: %s", rows)
                 updated_transfer_line_ids += [row[0] for row in rows]
 
             if preselection_line_ids:
                 self.env['wms.preselection.line'].browse(preselection_line_ids).flush(['quantity'])
-
                 self.env.cr.execute("""
                     UPDATE wms_transfer_line wtl
                     SET qty_demand = wpl.quantity,
@@ -151,9 +140,7 @@ class StockMovesERPInherit(models.Model):
                     self.env.uid,
                     preselection_line_ids,
                 ])
-
                 rows = self.env.cr.fetchall()
-                _logger.warning("UPDATED AVAILABLE BY PRESELECTION LINE ROWS: %s", rows)
                 updated_transfer_line_ids += [row[0] for row in rows]
 
         else:
@@ -174,9 +161,7 @@ class StockMovesERPInherit(models.Model):
                     self.env.uid,
                     sale_line_ids,
                 ])
-
                 rows = self.env.cr.fetchall()
-                _logger.warning("UPDATED UNAVAILABLE BY SALE LINE ROWS: %s", rows)
                 updated_transfer_line_ids += [row[0] for row in rows]
 
             if preselection_line_ids:
@@ -196,15 +181,10 @@ class StockMovesERPInherit(models.Model):
                     self.env.uid,
                     preselection_line_ids,
                 ])
-
                 rows = self.env.cr.fetchall()
-                _logger.warning("UPDATED UNAVAILABLE BY PRESELECTION LINE ROWS: %s", rows)
                 updated_transfer_line_ids += [row[0] for row in rows]
 
         updated_transfer_line_ids = list(set(updated_transfer_line_ids))
-
-        _logger.warning("UPDATED TRANSFER LINE IDS FINAL: %s", updated_transfer_line_ids)
-
         if updated_transfer_line_ids:
             TransferLine.invalidate_cache([
                 'qty_demand',
@@ -212,17 +192,6 @@ class StockMovesERPInherit(models.Model):
                 'write_uid',
                 'write_date',
             ], updated_transfer_line_ids)
-
-            transfer_lines = TransferLine.browse(updated_transfer_line_ids)
-
-            _logger.warning(
-                "TRANSFER LINES DESPUES DEL SQL: %s",
-                transfer_lines.read(['qty_demand', 'is_available'])
-            )
-
-            # Si en pantalla ves pendiente/hecho/facturado, activalo:
-            # transfer_lines.update_qty_pending_done_invoiced_batch()
-
         return updated_transfer_line_ids
     
     
