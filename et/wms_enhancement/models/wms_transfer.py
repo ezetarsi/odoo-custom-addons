@@ -77,6 +77,11 @@ class WMSTransfer(models.Model):
         compute='_compute_available_pending_line_ids',
     )
 
+
+    # --------------------------------------
+    # -------------- COMPUTES --------------
+    # --------------------------------------
+
     @api.depends('available_line_ids', 'available_line_ids.qty_pending')
     def _compute_available_pending_line_ids(self):
         for record in self:
@@ -94,34 +99,6 @@ class WMSTransfer(models.Model):
     def _compute_category_producto_ids(self):
         for record in self:
             record.category_producto_ids = record.available_line_ids.mapped('category_producto_id')
-
-    @api.model
-    def create(self, vals):
-        if vals.get('name', 'New') in (False, 'New', '/'):
-            vals['name'] = self.env['ir.sequence'].next_by_code('wms.transfer') or 'New'
-
-        sale_id = vals.get('sale_id')
-        if sale_id and 'origin' in self._fields and not vals.get('origin'):
-            sale = self.env['sale.order'].browse(sale_id)
-            if sale.exists():
-                vals['origin'] = sale.name
-
-        purchase_id = vals.get('purchase_id')
-        if purchase_id and 'origin' in self._fields and not vals.get('origin'):
-            purchase = self.env['purchase.order'].browse(purchase_id)
-            if purchase.exists():
-                vals['origin'] = purchase.name
-
-
-        preselection_id = vals.get('preselection_id')
-        if preselection_id and 'origin' in self._fields and not vals.get('origin'):
-            preselection = self.env['wms.preselection'].browse(preselection_id)
-            if preselection.exists():
-                vals['origin'] = preselection.name
-
-
-        return super().create(vals)
-
 
     @api.onchange('task_count')
     def _onchange_state(self):
@@ -149,7 +126,6 @@ class WMSTransfer(models.Model):
                 ('transfer_id', '=', transfer.id),
                 ('is_available', '=', True)
             ])
-
     
     @api.depends('available_line_ids.bultos')
     def _compute_total_bultos(self):
@@ -195,9 +171,35 @@ class WMSTransfer(models.Model):
                 for line in record.available_line_ids:
                     line.update_availability()        
 
-    #--------------
-    # ACTIONS
-    #--------------
+
+    #--------------------------------------------
+    # --------------- ACTIONS -------------------
+    #--------------------------------------------
+    @api.model
+    def create(self, vals):
+        if vals.get('name', 'New') in (False, 'New', '/'):
+            vals['name'] = self.env['ir.sequence'].next_by_code('wms.transfer') or 'New'
+
+        sale_id = vals.get('sale_id')
+        if sale_id and 'origin' in self._fields and not vals.get('origin'):
+            sale = self.env['sale.order'].browse(sale_id)
+            if sale.exists():
+                vals['origin'] = sale.name
+
+        purchase_id = vals.get('purchase_id')
+        if purchase_id and 'origin' in self._fields and not vals.get('origin'):
+            purchase = self.env['purchase.order'].browse(purchase_id)
+            if purchase.exists():
+                vals['origin'] = purchase.name
+
+
+        preselection_id = vals.get('preselection_id')
+        if preselection_id and 'origin' in self._fields and not vals.get('origin'):
+            preselection = self.env['wms.preselection'].browse(preselection_id)
+            if preselection.exists():
+                vals['origin'] = preselection.name
+        return super().create(vals)    
+    
     def action_split_into_tasks(self, max_lines=30, max_bultos=30):
         """
         Crea tareas consumiendo qty_pending de las líneas disponibles.
@@ -345,38 +347,81 @@ class WMSTransfer(models.Model):
         task.calculate_bultos_demand()
         return task
     
-    def action_create_task(self):
-        for record in self:
-            if record.available_line_ids:
-                task = self.env['wms.task'].create({
-                        'transfer_id': self.id,
-                        'type': 'preparation',
-                        'invoicing_type': self.sale_type,
-                        'state_preparation': 'pending',
-                        'digip_state': 'no',
-                        'partner_id': self.partner_id.id,
-                        'partner_address_id': self.partner_address_id.id,
-                        'company_id': self.company_id.id,
-                    })
-                product_list = []
-                for line in record.available_line_ids:
-                    product_info = {                        
-                        'task_id': task.id,
-                        'transfer_line_id': line.id,
-                        'sale_line_id': line.sale_line_id.id,
-                        'preselection_line_id': line.preselection_line_id.id,
-                        'product_id': line.product_id.id,
-                        'quantity': line.qty_demand,
-                        'lot': line.lot_name,
-                    }
-                    product_list.append(product_info)
-                    line.qty_pending = 0
-                    line.qty_preparation = line.qty_demand
+    # def action_create_task(self):
+    #     for record in self:
+    #         if record.available_line_ids:
+    #             task = self.env['wms.task'].create({
+    #                     'transfer_id': self.id,
+    #                     'type': 'preparation',
+    #                     'invoicing_type': self.sale_type,
+    #                     'state_preparation': 'pending',
+    #                     'digip_state': 'no',
+    #                     'partner_id': self.partner_id.id,
+    #                     'partner_address_id': self.partner_address_id.id,
+    #                     'company_id': self.company_id.id,
+    #                 })
+    #             product_list = []
+    #             for line in record.available_line_ids:
+    #                 product_info = {                        
+    #                     'task_id': task.id,
+    #                     'transfer_line_id': line.id,
+    #                     'sale_line_id': line.sale_line_id.id,
+    #                     'preselection_line_id': line.preselection_line_id.id,
+    #                     'product_id': line.product_id.id,
+    #                     'quantity': line.qty_demand,
+    #                     'lot': line.lot_name,
+    #                 }
+    #                 product_list.append(product_info)
+    #                 line.qty_pending = 0
+    #                 line.qty_preparation = line.qty_demand
 
-                task_lines = self.env['wms.task.line'].create(product_list)
-                record.update_availability()
-            else:
+    #             task_lines = self.env['wms.task.line'].create(product_list)
+    #             record.update_availability()
+    #         else:
+    #             raise UserError('No hay líneas disponibles para crear una tarea')
+    #     return {
+    #         'type': 'ir.actions.act_window',
+    #         'name': _('Tarea WMS'),
+    #         'res_model': 'wms.task',
+    #         'view_mode': 'form',
+    #         'res_id': task.id,
+    #         'target': 'current',
+    #     }
+        
+    def action_create_task(self):
+        task = False
+        for record in self:
+            lines = record.available_line_ids.filtered(lambda l: l.qty_pending > 0)
+            if not lines:
                 raise UserError('No hay líneas disponibles para crear una tarea')
+
+            task = self.env['wms.task'].create({
+                'transfer_id': record.id,
+                'type': 'preparation',
+                'invoicing_type': record.sale_type,
+                'state_preparation': 'pending',
+                'digip_state': 'no',
+                'partner_id': record.partner_id.id,
+                'partner_address_id': record.partner_address_id.id,
+                'company_id': record.company_id.id,
+            })
+
+            product_list = []
+            for line in lines:
+                product_list.append({
+                    'task_id': task.id,
+                    'transfer_line_id': line.id,
+                    'sale_line_id': line.sale_line_id.id,
+                    'preselection_line_id': line.preselection_line_id.id,
+                    'product_id': line.product_id.id,
+                    'quantity': line.qty_pending,
+                    'lot': line.lot_name,
+                })
+
+            self.env['wms.task.line'].create(product_list)
+            lines.update_qty_pending_done_invoiced_batch()
+            record.update_availability()
+
         return {
             'type': 'ir.actions.act_window',
             'name': _('Tarea WMS'),
@@ -384,7 +429,7 @@ class WMSTransfer(models.Model):
             'view_mode': 'form',
             'res_id': task.id,
             'target': 'current',
-        }
+        }        
         
     #ACTION PARA DIVIDIR LAS LINEAS DE TAREGAS QUE QUIERO GENERAR EN BASE A LA CANTIDAD DE BULTOS O LA CANTIDAD DE LÍNEAS DISTINTAS
     def action_wizard_split_tasks(self):
@@ -410,7 +455,6 @@ class WMSTransfer(models.Model):
             }
         }
 
-  
     def action_update_wms_transfer_lines(self):
         for record in self:
             transfer_lines = record.mapped('available_line_ids')
@@ -431,7 +475,6 @@ class WMSTransfer(models.Model):
     def action_close_transfer(self):
         return
     
-
     def action_open_purchase(self):
         self.ensure_one()
         if not self.purchase_id:
@@ -473,7 +516,6 @@ class WMSTransfer(models.Model):
             'res_id': self.sale_id.id,
             'target': 'current',
         }
-
 
     def action_open_import_container_excel_task_wizard(self):
         self.ensure_one()
@@ -530,6 +572,7 @@ class WMSTransfer(models.Model):
                 'active_model': 'wms.transfer',
             }   
         }
+
 
 
 class WMSTransferLine(models.Model):
