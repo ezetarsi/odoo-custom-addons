@@ -431,9 +431,14 @@ class WMSTask(models.Model):
                     if line:
                         if line.transfer_line_id:
                             affected_transfer_lines |= line.transfer_line_id
-                        #Mensaje en la tarea que el producto fue omitido en Digip 
-                        message = _("El producto %s, tiene cantidades pickeadas 0 en Digip y se elimino de la tarea.") % code
-                        line.message_post(body=message)
+                        message = _(
+                            "El producto %s tiene cantidad pickeada 0 en Digip y se eliminó de la tarea."
+                        ) % code
+                        task.message_post(
+                            body=message,
+                            message_type='comment',
+                            subtype_xmlid='mail.mt_note',
+                        )
                         line.with_context(skip_wms_recalc=True).unlink()
                     continue
 
