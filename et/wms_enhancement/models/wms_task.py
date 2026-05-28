@@ -1118,6 +1118,7 @@ class WMSTask(models.Model):
             'wms_code': self.name,
             'pricelist_id': pricelist_id.id,
             'special_price': special_price,
+            'transfer_id': self.transfer_id.id if self.transfer_id else False,
         }
     
     def set_due_date_plus_x(self, x):
