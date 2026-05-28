@@ -81,16 +81,14 @@ odoo.define('wms_enhancement.selection_sum_list_transfer', function (require) {
             this._rpc({
                 model: this.modelName,
                 method: 'read',
-                args: [ids, ['total_bultos', 'available_percent']],  // 🔸 campos a sumar
+                args: [ids, ['total_bultos']],  // 🔸 campos a sumar
             }).then(function (records) {
                 var total1 = 0;
                 var total2 = 0;
 
                 records.forEach(function (rec) {
                     total1 += rec.total_bultos || 0;   // campo 1
-                    if (rec.available_percent === 100) {   // 🔸 condición para campo 2
-                        total2 += rec.total_bultos || 0;   // campo 2
-                    }
+                    total2 += rec.total_bultos || 0;   // campo 2
                 });
 
                 self.$sumCampo1.text(
