@@ -282,6 +282,7 @@ class WMSTask(models.Model):
             record.post_digip(task)
             record.digip_state = 'sent'
             record.update_stock_move_erp_digip()
+            record.consume_stock()
             record.crear_tms_stock_picking(internal=True)
 
     def update_stock_move_erp_digip(self):
@@ -430,6 +431,9 @@ class WMSTask(models.Model):
                     if line:
                         if line.transfer_line_id:
                             affected_transfer_lines |= line.transfer_line_id
+                        #Mensaje en la tarea que el producto fue omitido en Digip 
+                        message = _("El producto %s, tiene cantidades pickeadas 0 en Digip y se elimino de la tarea.") % code
+                        line.message_post(body=message)
                         line.with_context(skip_wms_recalc=True).unlink()
                     continue
 
@@ -1323,9 +1327,7 @@ class WMSTask(models.Model):
 
     def consume_stock(self):
         for record in self:
-            is_split_billing = record.invoicing_type in ('TIPO 2', 'TIPO 4')
-
-            if record.stock_consumed and not is_split_billing:
+            if record.stock_consumed:
                 continue
 
             for line in record.task_line_ids:
@@ -1341,16 +1343,23 @@ class WMSTask(models.Model):
                         ('product_id.default_code', '=', default_code)
                     ], limit=1)
                     if stock_erp:
-                        stock_erp.decrease_fisico_unidades(qty)
-                        stock_erp.decrease_comprometido_unidades(qty)
+                        if stock_erp.fisico_unidades >= qty:
+                            stock_erp.fisico_unidades -= qty
+                        else:
+                            stock_erp.fisico_unidades = 0
+
+                        if stock_erp.comprometido_unidades >= qty:
+                            stock_erp.comprometido_unidades -= qty
+                        else:
+                            stock_erp.comprometido_unidades = 0
 
                 stock_move_erp = self.env['stock.moves.erp'].search([
                     ('product_id', '=', line.product_id.id),
                     ('sale_line_id', '=', line.sale_line_id.id),
                 ], limit=1)
+
                 if stock_move_erp:
-                    delivered_qty = qty // 2 if is_split_billing else qty
-                    stock_move_erp.quantity_delivered += delivered_qty
+                    stock_move_erp.quantity_delivered += qty
                     stock_move_erp.is_compromised = False
 
             record.stock_consumed = True
@@ -1382,6 +1391,8 @@ class WMSTaskLine(models.Model):
         compute='_compute_category_producto_id',
         store=True
     )
+
+    task_digip_state = fields.Selection(string="Estado Digip Tarea", related='task_id.digip_state', store=True)
 
 
     @api.depends('product_id', 'product_id.categ_id', 'product_id.categ_id.parent_id')

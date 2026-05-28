@@ -28,8 +28,16 @@ odoo.define('wms_enhancement.selection_sum_list_transfer', function (require) {
                     text: _t('T. Bultos: 0'),
                 });
 
+                // Campo 2
+                this.$sumCampo2 = $('<span/>', {
+                    class: 'mr-3',
+                    text: _t('T. Bultos Entrega Inmediata: 0'),
+                });
+
+
                 this.$selectionSum
                     .append(this.$sumCampo1)
+                    .append(this.$sumCampo2)
 
                 // Lo ponemos al lado de "Crear"
                 var $addBtn = this.$buttons.find('.o_list_button_add');
@@ -51,6 +59,7 @@ odoo.define('wms_enhancement.selection_sum_list_transfer', function (require) {
                 return;
             }
             this.$sumCampo1.text(_t('T. Bultos: 0'));
+            this.$sumCampo2.text(_t('T. Bultos Entrega Inmediata: 0'));
             this.$selectionSum.hide();   // 🔸 al resetear, lo oculto
         },
 
@@ -72,17 +81,23 @@ odoo.define('wms_enhancement.selection_sum_list_transfer', function (require) {
             this._rpc({
                 model: this.modelName,
                 method: 'read',
-                args: [ids, ['total_bultos']],  // 🔸 campo a sumar
+                args: [ids, ['total_bultos', 'total_bultos_entrega_inmediata']],  // 🔸 campos a sumar
             }).then(function (records) {
                 var total1 = 0;
+                var total2 = 0;
 
                 records.forEach(function (rec) {
                     total1 += rec.total_bultos || 0;   // campo 1
+                    total2 += rec.total_bultos_entrega_inmediata || 0;   // campo 2
                 });
 
                 self.$sumCampo1.text(
                     _t('T. Bultos: ') +
                     fieldUtils.format.float(total1, {digits: [16, 2]})
+                );
+                self.$sumCampo2.text(
+                    _t('T. Bultos Entrega Inmediata: ') +
+                    fieldUtils.format.float(total2, {digits: [16, 2]})
                 );
             });
         },
