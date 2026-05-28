@@ -820,61 +820,61 @@ class WMSTransferLine(models.Model):
             })
 
 
-    def update_qty_pending_done_invoiced_batch(self):
-        done_states = ['remitido', 'received', 'completed']
+    # def update_qty_pending_done_invoiced_batch(self):
+    #     done_states = ['remitido', 'received', 'completed']
 
-        records = self.filtered(lambda r: r.is_available)
+    #     records = self.filtered(lambda r: r.is_available)
 
-        if not records:
-            return
+    #     if not records:
+    #         return
 
-        transfer_line_ids = records.ids
+    #     transfer_line_ids = records.ids
 
-        base_domain = [
-            ('transfer_line_id', 'in', transfer_line_ids),
-            ('task_id.state_preparation', '!=', 'cancel'),
-        ]
+    #     base_domain = [
+    #         ('transfer_line_id', 'in', transfer_line_ids),
+    #         ('task_id.state_preparation', '!=', 'cancel'),
+    #     ]
 
-        qty_preparation_by_transfer = self._get_task_line_sum_by_transfer(
-            base_domain + [
-                ('task_id.digip_state', 'not in', done_states),
-            ],
-            'quantity'
-        )
+    #     qty_preparation_by_transfer = self._get_task_line_sum_by_transfer(
+    #         base_domain + [
+    #             ('task_id.digip_state', 'not in', done_states),
+    #         ],
+    #         'quantity'
+    #     )
 
-        qty_done_by_transfer = self._get_task_line_sum_by_transfer(
-            base_domain + [
-                ('task_id.digip_state', 'in', done_states),
-            ],
-            'quantity_picked'
-        )
+    #     qty_done_by_transfer = self._get_task_line_sum_by_transfer(
+    #         base_domain + [
+    #             ('task_id.digip_state', 'in', done_states),
+    #         ],
+    #         'quantity_picked'
+    #     )
 
-        qty_invoiced_by_transfer = self._get_task_line_sum_by_transfer(
-            base_domain + [
-                ('task_id.digip_state', 'in', done_states),
-                ('task_id.invoice_ids', '!=', False),
-            ],
-            'quantity_picked'
-        )
+    #     qty_invoiced_by_transfer = self._get_task_line_sum_by_transfer(
+    #         base_domain + [
+    #             ('task_id.digip_state', 'in', done_states),
+    #             ('task_id.invoice_ids', '!=', False),
+    #         ],
+    #         'quantity_picked'
+    #     )
 
-        for record in records:
-            qty_preparation = qty_preparation_by_transfer.get(record.id, 0)
-            qty_done = qty_done_by_transfer.get(record.id, 0)
-            qty_invoiced = qty_invoiced_by_transfer.get(record.id, 0)
+    #     for record in records:
+    #         qty_preparation = qty_preparation_by_transfer.get(record.id, 0)
+    #         qty_done = qty_done_by_transfer.get(record.id, 0)
+    #         qty_invoiced = qty_invoiced_by_transfer.get(record.id, 0)
 
-            vals = {
-                'qty_pending': record.qty_demand - qty_preparation - qty_done,
-                'qty_preparation': qty_preparation,
-                'qty_done': qty_done,
-                'qty_invoiced': qty_invoiced,
-            }
-            if (
-                record.qty_pending != vals['qty_pending']
-                or record.qty_preparation != vals['qty_preparation']
-                or record.qty_done != vals['qty_done']
-                or record.qty_invoiced != vals['qty_invoiced']
-            ):
-                record.write(vals)
+    #         vals = {
+    #             'qty_pending': record.qty_demand - qty_preparation - qty_done,
+    #             'qty_preparation': qty_preparation,
+    #             'qty_done': qty_done,
+    #             'qty_invoiced': qty_invoiced,
+    #         }
+    #         if (
+    #             record.qty_pending != vals['qty_pending']
+    #             or record.qty_preparation != vals['qty_preparation']
+    #             or record.qty_done != vals['qty_done']
+    #             or record.qty_invoiced != vals['qty_invoiced']
+    #         ):
+    #             record.write(vals)
 
     def update_qty_pending_done_invoiced_batch(self):
         done_states = ['remitido', 'received', 'completed']
