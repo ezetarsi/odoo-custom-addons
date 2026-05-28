@@ -159,18 +159,14 @@ class WMSTransfer(models.Model):
             else:
                 record.total_bultos = 0
 
-    
-    @api.depends('available_line_ids.qty_done')
+    @api.depends('line_ids.is_available', 'line_ids.qty_done', 'line_ids.uxb')
     def _compute_total_bultos_prepared(self):
         for record in self:
-            if record.available_line_ids:
-                total_bultos_prepared = 0
-                for line in record.available_line_ids:
-                    bultos_prepared = line.qty_done / line.uxb
-                    total_bultos_prepared += bultos_prepared                
-                record.total_bultos_prepared = total_bultos_prepared
-            else:
-                record.total_bultos_prepared = 0
+            total = 0
+            for line in record.line_ids.filtered(lambda l: l.is_available):
+                if line.uxb:
+                    total += line.qty_done / line.uxb
+            record.total_bultos_prepared = total
 
     @api.depends('available_line_ids.qty_invoiced')
     def _compute_total_bultos_invoiced(self):
@@ -204,14 +200,19 @@ class WMSTransfer(models.Model):
     #--------------
     def action_split_into_tasks(self, max_lines=30, max_bultos=30):
         """
-        Crea tareas consumiendo qty_pending de las líneas disponibles (available_percent == 100).
+        Crea tareas consumiendo qty_pending de las líneas disponibles.
         Soporta partir una misma wms.transfer.line entre múltiples tareas.
+
+        Optimizado:
+        - No escribe qty_pending / qty_preparation dentro del while.
+        - Usa pending_by_line en memoria.
+        - Al final recalcula cantidades desde wms.task.line con batch.
         """
         total_created_tasks = self.env['wms.task']
-
         for record in self:
             if record.state in ['finished', 'cancel']:
-                raise UserError('No se pueden crear tareas para una transferencia finalizada o cancelada.')
+                raise UserError(_('No se pueden crear tareas para una transferencia finalizada o cancelada.'))
+
             lines = record.line_ids.filtered(lambda l:
                 float_compare(l.available_percent or 0.0, 100.0, precision_digits=6) == 0
                 and (l.qty_pending or 0) > 0
@@ -220,31 +221,40 @@ class WMSTransfer(models.Model):
             if not lines:
                 raise UserError(_("No hay disponibilidad de stock físico para generar tareas o las mismas ya fueron creadas."))
 
-            created_tasks = self.env['wms.task']
-            # Bucket (lo que va a ir a UNA tarea)
-            bucket = []  # lista de dicts: {'line': wtl, 'qty': unidades, 'bultos': bultos}
+            # Pendientes en memoria. Esto evita hacer write por cada corte.
+            pending_by_line = {
+                line.id: int(line.qty_pending or 0)
+                for line in lines
+            }
+
+            bucket = []
             bucket_bultos = 0.0
-            bucket_distinct_lines = set()  # ids de wms.transfer.line usados en esta tarea
+            bucket_distinct_lines = set()
 
             def close_bucket():
-                nonlocal bucket, bucket_bultos, bucket_distinct_lines, created_tasks, total_created_tasks
+                nonlocal bucket, bucket_bultos, bucket_distinct_lines, total_created_tasks
+
                 if not bucket:
                     return
+
                 task = record._wms_create_task_from_bucket(bucket)
-                created_tasks |= task
                 total_created_tasks |= task
+
                 bucket = []
                 bucket_bultos = 0.0
                 bucket_distinct_lines = set()
 
             for wtl in lines:
-                while (wtl.qty_pending or 0) > 0:
-                    if not wtl.uxb or wtl.uxb <= 0:
-                        raise UserError(_(
-                            "La línea %s (%s) no tiene UxB válido (uxb=%s)."
-                        ) % (wtl.id, wtl.product_id.display_name, wtl.uxb))
+                if not wtl.uxb or wtl.uxb <= 0:
+                    raise UserError(_(
+                        "La línea %s (%s) no tiene UxB válido (uxb=%s)."
+                    ) % (wtl.id, wtl.product_id.display_name, wtl.uxb))
 
-                    if len(bucket_distinct_lines) >= max_lines and (wtl.id not in bucket_distinct_lines):
+                while pending_by_line.get(wtl.id, 0) > 0:
+
+                    # Si ya llegué al máximo de líneas distintas y esta línea todavía no está en el bucket,
+                    # cierro la tarea actual.
+                    if len(bucket_distinct_lines) >= max_lines and wtl.id not in bucket_distinct_lines:
                         close_bucket()
 
                     remaining_bucket_bultos = max_bultos - bucket_bultos
@@ -252,37 +262,36 @@ class WMSTransfer(models.Model):
                         close_bucket()
                         remaining_bucket_bultos = max_bultos
 
-                    wtl_pending_bultos = (wtl.qty_pending / float(wtl.uxb))
+                    pending_units = pending_by_line[wtl.id]
+                    pending_bultos = pending_units / float(wtl.uxb)
+                    take_bultos = min(pending_bultos, remaining_bucket_bultos)
+                    take_units = int(take_bultos * wtl.uxb)
 
-                    take_bultos = min(wtl_pending_bultos, remaining_bucket_bultos)
-
-                    take_units = take_bultos * wtl.uxb
-
-                    take_units = min(take_units, int(wtl.qty_pending))
-
+                    # Seguridad por si hay decimales raros o queda menos cantidad pendiente.
+                    take_units = min(take_units, pending_units)
                     if take_units <= 0:
-                            close_bucket()
-                            continue
+                        close_bucket()
+                        continue
 
+                    # Recalculo bultos reales según unidades tomadas.
+                    real_take_bultos = take_units / float(wtl.uxb)
                     bucket.append({
                         'line': wtl,
                         'qty': take_units,
-                        'bultos': take_bultos,
+                        'bultos': real_take_bultos,
                     })
-                    bucket_bultos += take_bultos
+                    
+                    bucket_bultos += real_take_bultos
                     bucket_distinct_lines.add(wtl.id)
-
-                    wtl.qty_pending -= take_units
-                    #En Preparacion
-                    wtl.qty_preparation += take_units
-
+                    pending_by_line[wtl.id] -= take_units
                     reached_bultos = float_compare(bucket_bultos, max_bultos, precision_digits=6) >= 0
                     reached_lines = len(bucket_distinct_lines) >= max_lines
                     if reached_bultos or reached_lines:
                         close_bucket()
-
             close_bucket()
-
+            # Ahora sí recalcula todo desde las wms.task.line creadas.
+            lines.update_qty_pending_done_invoiced_batch()
+            # Después de actualizar qty_pending, recalcula disponibilidad.
             record.update_availability()
 
         return {
@@ -336,7 +345,6 @@ class WMSTransfer(models.Model):
         task.calculate_bultos_demand()
         return task
     
-
     def action_create_task(self):
         for record in self:
             if record.available_line_ids:
@@ -547,7 +555,7 @@ class WMSTransferLine(models.Model):
     availability = fields.Char(string="Disponibilidad")
     qty_demand = fields.Integer(string="Demanda Inicial")
     qty_pending = fields.Integer(string="Pendiente")
-    qty_preparation = fields.Integer(string="En Preparación")
+    qty_preparation = fields.Integer(string="EnPreparación")
     qty_done = fields.Integer(string="Preparado")
     qty_invoiced = fields.Integer(string="Facturado")
     available_percent = fields.Float(string="Disponible Preparación")
@@ -566,21 +574,18 @@ class WMSTransferLine(models.Model):
         result = []
         for line in self:
             product = line.product_id
-
             name = product.display_name if product else 'Sin producto'
-
             # Opcional: mostrar datos útiles
             extra = []
             if hasattr(line, 'qty_demand'):
                 extra.append('Demanda: %s' % line.qty_demand)
+                
             if hasattr(line, 'uxb'):
                 extra.append('UxB: %s' % line.uxb)
 
             if extra:
                 name = '%s | %s' % (name, ' | '.join(extra))
-
             result.append((line.id, name))
-
         return result
 
     @api.model
@@ -608,25 +613,6 @@ class WMSTransferLine(models.Model):
 
         records = self.search(domain, limit=limit)
         return records.name_get()
-    
-    
-    def name_get(self):
-        result = []
-        for rec in self:
-            product = rec.product_id.display_name or 'Sin producto'
-            qty = rec.qty_demand or 0
-            uxb = rec.uxb or 0
-            name = "%s | Demanda: %s | UxB: %s" % (product, qty, uxb)
-            result.append((rec.id, name))
-        return result    
-
-    @api.depends('product_id', 'product_id.categ_id', 'product_id.categ_id.parent_id')
-    def _compute_category_producto_id(self):
-        for rec in self:
-            categ = rec.product_id.categ_id
-            while categ and categ.parent_id:
-                categ = categ.parent_id
-            rec.category_producto_id = categ.id or False
 
     @api.model
     def create(self, vals):
@@ -658,7 +644,19 @@ class WMSTransferLine(models.Model):
 
 
         return super().create(vals)
+    
 
+    #--------------------------------------
+    #-------------- COMPUTES --------------
+    #--------------------------------------
+
+    @api.depends('product_id', 'product_id.categ_id', 'product_id.categ_id.parent_id')
+    def _compute_category_producto_id(self):
+        for rec in self:
+            categ = rec.product_id.categ_id
+            while categ and categ.parent_id:
+                categ = categ.parent_id
+            rec.category_producto_id = categ.id or False
 
     @api.depends('qty_demand')
     def _compute_is_available(self):
@@ -668,7 +666,6 @@ class WMSTransferLine(models.Model):
             else:
                 record.is_available = True
 
-
     @api.depends('qty_demand', 'uxb', 'product_id')
     def _compute_bultos(self):
         for record in self:
@@ -677,27 +674,6 @@ class WMSTransferLine(models.Model):
             else:
                 record.bultos = 0
 
-
-    @api.depends('qty_invoiced')
-    def _compute_invoice_state(self):
-        for record in self:
-            if record.qty_invoiced > 0 and record.qty_invoiced < record.qty_demand:
-                record.invoice_state = 'partial'
-            elif record.qty_invoiced == record.qty_demand:
-                record.invoice_state = 'total'
-            else:
-                record.invoice_state = 'no'
-
-    # @api.depends('qty_pending')
-    # def _compute_state(self):
-    #     for record in self:
-    #         if record.qty_pending < record.qty_demand:
-    #             record.state = 'preparation'
-    #         elif record.qty_pending == record.qty_demand:
-    #             record.state = 'done'
-    #         else:
-    #             record.state = 'pending'
-                
     @api.depends('qty_demand', 'qty_pending', 'qty_preparation', 'qty_done')
     def _compute_state(self):
         for record in self:
@@ -722,76 +698,26 @@ class WMSTransferLine(models.Model):
 
     def update_availability(self):
         for record in self:
-            stock_erp = self.env['stock.erp'].search([
-            ('product_id', '=', record.product_id.id)
-        ], limit=1)
+            stock_erp = self.env['stock.erp'].search([('product_id', '=', record.product_id.id)], limit=1)
+            if stock_erp:
+                fisico_unidades = stock_erp.fisico_unidades
+            else:
+                raise UserError(f"No se encontró stock para el producto [{record.product_id.default_code}] {record.product_id.name}")
+            
+            pending = record.qty_pending
+            uxb = record.uxb
+            if pending > 0:
+                ratio = fisico_unidades / pending
+                available_percent = min(ratio * 100, 100)
+            else:
+                available_percent = 0
 
-        if stock_erp:
-            fisico_unidades = stock_erp.fisico_unidades
-        else:
-            raise UserError(f"No se encontró stock para el producto [{record.product_id.default_code}] {record.product_id.name}")
-        
-        pending = record.qty_pending
-        uxb = record.uxb
-    
-        if pending > 0:
-            ratio = fisico_unidades / pending
-            available_percent = min(ratio * 100, 100)
-        else:
-            available_percent = 0
-
-        record.available_percent = available_percent
-        record.bultos_available = (
-            fisico_unidades / uxb 
-            if uxb and fisico_unidades > 0 
-            else 0
-        )   
-        
-    # def update_qty_pending_done_invoiced(self):
-    #     done_states = ['remitido', 'received', 'completed']
-
-    #     for record in self:
-    #         if record.is_available:
-    #             task_lines = self.env['wms.task.line'].search([
-    #                 ('transfer_line_id', '=', record.id),
-    #             ])
-
-    #             active_task_lines = task_lines.filtered(
-    #                 lambda tl: tl.task_id.state_preparation != 'cancel'
-    #             )
-
-    #             if active_task_lines:
-    #                 qty_in_preparation = sum(active_task_lines.filtered(
-    #                     lambda tl: tl.task_id.digip_state not in done_states
-    #                 ).mapped('quantity'))
-
-    #                 qty_done = sum(active_task_lines.filtered(
-    #                     lambda tl: tl.task_id.digip_state in done_states
-    #                 ).mapped('quantity_picked'))
-
-    #                 qty_invoiced = sum(active_task_lines.filtered(
-    #                     lambda tl: tl.task_id.digip_state in done_states
-    #                     and tl.task_id.invoice_ids
-    #                 ).mapped('quantity_picked'))
-
-    #                 _logger.warning(
-    #                     "Transfer Line %s - Qty Demand: %s - Qty In Preparation: %s - Qty Done: %s - Qty Invoiced: %s",
-    #                     record.id,
-    #                     record.qty_demand,
-    #                     qty_in_preparation,
-    #                     qty_done,
-    #                     qty_invoiced,
-    #                 )
-
-    #                 record.qty_pending = record.qty_demand - qty_in_preparation - qty_done
-    #                 record.qty_done = qty_done
-    #                 record.qty_invoiced = qty_invoiced
-
-    #             else:
-    #                 record.qty_pending = record.qty_demand
-    #                 record.qty_done = 0
-    #                 record.qty_invoiced = 0
-                
+            record.available_percent = available_percent
+            record.bultos_available = (
+                fisico_unidades / uxb 
+                if uxb and fisico_unidades > 0 
+                else 0
+            )   
 
     def _get_task_line_sum_by_transfer(self, domain, field_name):
         data = self.env['wms.task.line'].read_group(
@@ -898,8 +824,13 @@ class WMSTransferLine(models.Model):
                 'qty_done': qty_done,
                 'qty_invoiced': qty_invoiced,
             }
-            record.write(vals)
-
+            if (
+                record.qty_pending != vals['qty_pending']
+                or record.qty_preparation != vals['qty_preparation']
+                or record.qty_done != vals['qty_done']
+                or record.qty_invoiced != vals['qty_invoiced']
+            ):
+                record.write(vals)
                 
     def update_qty_pending(self):
         for record in self:
@@ -913,7 +844,13 @@ class WMSTransferLine(models.Model):
                 )
 
     def write(self, vals):
-        res = super().write(vals)
-        if 'qty_pending' in vals:
-            self.update_qty_pending()
-        return res
+        if 'qty_pending' in vals and vals['qty_pending'] < 0:
+            for record in self:
+                raise ValidationError(
+                    "La cantidad pendiente no puede ser negativa para el producto %s. Pendiente actual: %s"
+                    % (
+                        record.product_id.default_code or record.product_id.display_name,
+                        vals['qty_pending'],
+                    )
+                )
+        return super().write(vals)
