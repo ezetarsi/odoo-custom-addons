@@ -215,7 +215,7 @@ class ImportAfipArbaWizard(models.TransientModel):
             with open(tmp_path, "wb") as f:
                 f.write(content)
             shutil.move(tmp_path, final_path)
-            _logger.info(
+            _logger.warning(
                 "AFIP IIBB ARBA: archivo subido guardado en %s",
                 final_path,
             )
@@ -588,7 +588,7 @@ class ImportAfipArbaWizard(models.TransientModel):
 
             batch = []
 
-            _logger.info(
+            _logger.warning(
                 "AFIP IIBB ARBA: procesando archivo %s como %s",
                 file_path,
                 "percepciones" if kind == "per" else "retenciones",
@@ -658,7 +658,7 @@ class ImportAfipArbaWizard(models.TransientModel):
                     matched += len(partner_ids)
 
                     if processed % log_each == 0:
-                        _logger.info(
+                        _logger.warning(
                             "AFIP IIBB ARBA: lineas=%s matches=%s partners_matcheados=%s (%.2fs)",
                             processed,
                             matched,
@@ -673,7 +673,7 @@ class ImportAfipArbaWizard(models.TransientModel):
 
         padron_saved = padron_inserted + padron_updated
 
-        _logger.info(
+        _logger.warning(
             "AFIP IIBB ARBA: parse fin lineas=%s partners_matcheados=%s padron_inserted=%s padron_updated=%s (%.2fs)",
             processed,
             len(rates_by_partner),
@@ -828,7 +828,7 @@ class ImportAfipArbaWizard(models.TransientModel):
         """)
         alicuotas_inserted = cr.rowcount
 
-        _logger.info(
+        _logger.warning(
             "AFIP IIBB ARBA: alicuotas_inserted=%s alicuotas_updated=%s padron_inserted=%s padron_updated=%s (%.2fs)",
             alicuotas_inserted,
             alicuotas_updated,
