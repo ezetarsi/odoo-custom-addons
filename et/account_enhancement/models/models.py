@@ -873,6 +873,7 @@ class AccountMoveLineInherit(models.Model):
                         account_move_line = self.env['account.move.line'].search([('move_id', '=', original_invoice.id), ('product_id', '=', record.product_id.id)], limit=1)
                         
                         if account_move_line:
+                            raise UserError(f'aml: {account_move_line.id} - price_unit: {account_move_line.price_unit}')
                             record.price_unit = account_move_line.price_unit
                             record.discount = account_move_line.discount
 
