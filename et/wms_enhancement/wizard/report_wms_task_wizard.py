@@ -74,10 +74,11 @@ class ReportWmsTaskWizard(models.TransientModel):
         
     def action_generar_excel(self):
         if self.option == 'forline':
-            self._generar_reporte_por_linea()
+            data = self._generar_reporte_por_linea()
         else:
-            self._generar_reporte_resumido_por_tarea()
-            
+            data = self._generar_reporte_resumido_por_tarea()
+        
+        return data
 
     def _generar_reporte_por_linea(self):
         output = io.BytesIO()
