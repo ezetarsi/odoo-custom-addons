@@ -324,7 +324,7 @@
                     <filter string="Estado Digip" name="group_digip" context="{'group_by':'task_digip_state'}"/>
                     <filter string="Cliente" name="group_partner" context="{'group_by':'task_partner_id'}"/>
                 </group>
-                <filter string="Remitido y Recibido" name="st_remitido" domain="[('task_digip_state','in',['remitido','recibido'])]"/>
+                <filter string="Remitido y Recibido" name="st_remitido" domain="[('task_digip_state','in',['remitido','received'])]"/>
             </search>
         </field>
     </record>
