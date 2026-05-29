@@ -543,7 +543,7 @@ class WMSTransfer(models.Model):
             if record.task_ids and record.task_ids.filtered(lambda t: t.digip_state != 'no'):
                 raise UserError('No se puede cancelar la transferencia, tiene tareas asociadas que fueron enviadas a DIGIP.')
             #cancelamos las tareas asociadas que no fueron enviadas a DIGIP
-            record.task_ids.filtered(lambda t: t.digip_state == 'no').write({'state': 'cancel'})
+            record.task_ids.filtered(lambda t: t.digip_state == 'no').write({'state_preparation': 'cancel'})
             record.state = 'cancel'
             
     def action_open_split_transfer_task_wizard(self):
