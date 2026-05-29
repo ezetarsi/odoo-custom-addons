@@ -1453,10 +1453,8 @@ class WMSTaskLine(models.Model):
         return res
 
     def unlink_task_line(self):
-        for rec in self:
-            rec.unlink()
+        self.unlink()
         return True
-
 
 
     # @api.onchange('transfer_line_id', 'quantity')

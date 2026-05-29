@@ -237,7 +237,7 @@
                                     <button name="unlink_task_line"
                                             type="object"
                                             icon="fa-trash"
-                                            class="btn-link"
+                                            class="btn-link text-danger"
                                             confirm="Deseas Eliminar esta línea de Tarea?"/>                                
                                 </tree>
 
