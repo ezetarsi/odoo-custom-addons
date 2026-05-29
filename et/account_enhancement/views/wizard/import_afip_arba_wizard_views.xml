@@ -5,7 +5,7 @@
         <field name="arch" type="xml">
             <form string="Importar IIBB ARBA">
                 <group>
-                    <field name="url"/>
+                    <field name="archive"/>
                     <field name="month" />
                     <field name="year" />
                 </group>
