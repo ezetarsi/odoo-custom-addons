@@ -57,10 +57,7 @@ class ImportAfipArbaWizard(models.TransientModel):
         default='draft',
         readonly=True,
     )
-    max_file_mb = fields.Integer(
-        string='Máx MB archivo',
-        default=350,
-    )
+    max_file_mb = fields.Integer(string='Máx MB archivo', default=350)
     month = fields.Selection(
         selection=[(str(i), date(1900, i, 1).strftime('%B')) for i in range(1, 13)],
         string='Mes',
@@ -73,6 +70,9 @@ class ImportAfipArbaWizard(models.TransientModel):
         default=lambda self: fields.Date.today().year,
     )
     _re_digits = re.compile(r"\D+")
+    delimiter = fields.Char(string='Separador', default=';')
+    cuit_index = fields.Integer(string='Indice CUIT', default=4)
+    per_ret_index = fields.Integer(string='Indice Percepcion-Retencion', default=8)
 
     # ----------------- HELPERS NUMERICOS -----------------
     def _norm_cuit(self, v):
