@@ -868,13 +868,13 @@ class AccountMoveLineInherit(models.Model):
             if record.product_id and record.invoice_origin:
                 original_invoice = self.env['account.move'].search([('name', '=', record.invoice_origin)], limit=1)
 
-                if original_invoice:
+                if original_invoice and original_invoice.move_type == 'out_invoice':
                     account_move_line = self.env['account.move.line'].search([('product_id', '=', record.product_id.id)], limit=1)
                     
                     if account_move_line:
                         record.quantity = account_move_line.quantity
                         record.discount = account_move_line.discount
-                        
+
 
     @api.onchange('product_id', 'move_id.partner_id')
     def _onchange_product_id(self):
