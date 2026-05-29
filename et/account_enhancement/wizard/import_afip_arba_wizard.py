@@ -35,8 +35,9 @@ class ImportAfipArbaWizard(models.TransientModel):
     _description = 'Wizard: Importar Alicuotas AFIP ARBA'
 
     # ----------------- ORIGEN -----------------
-    url = fields.Char('URL de descarga (servidor)', required=True,
-        help="URL desde donde descargar el padrón de ARBA."
+    archive = fields.Binary('Archivo a importar', required=False,
+        help=("Archivo ZIP o RAR descargado desde ARBA, o TXT delimitado.\n"
+              "Si se carga un ZIP/RAR, el sistema buscará dentro los archivos de percepciones y retenciones por nombre (PadronRGSPer/PadronRGSRet).")
     )
     month = fields.Selection(
         selection=[(str(i), date(1900, i, 1).strftime('%B')) for i in range(1, 13)],
@@ -52,7 +53,6 @@ class ImportAfipArbaWizard(models.TransientModel):
     delimiter = fields.Char(string='Separador', default=';')
     cuit_index = fields.Integer(string='Indice CUIT', default=4)
     per_ret_index = fields.Integer(string='Indice Percepcion/Retencion', default=8)
-    max_download_mb = fields.Integer(string='Máx MB descarga', default=350)
     cliente_name_index = fields.Integer(string='Indice Nombre Cliente (opcional)', default=11)
     _re_digits = re.compile(r"\D+")
 
@@ -84,43 +84,173 @@ class ImportAfipArbaWizard(models.TransientModel):
         except Exception:
             return False
         
+    def _unique_path(self, directory, filename):
+        directory = os.path.realpath(directory)
+        filename = self._sanitize_filename(filename)
+
+        base, ext = os.path.splitext(filename)
+
+        final_path = os.path.realpath(os.path.join(directory, filename))
+
+        if not final_path.startswith(directory + os.sep):
+            raise UserError(_("Destino inválido."))
+
+        if not os.path.exists(final_path):
+            return final_path
+
+        counter = 1
+
+        while True:
+            candidate = "%s_%s%s" % (base, counter, ext)
+            candidate_path = os.path.realpath(os.path.join(directory, candidate))
+
+            if not candidate_path.startswith(directory + os.sep):
+                raise UserError(_("Destino inválido."))
+
+            if not os.path.exists(candidate_path):
+                return candidate_path
+
+            counter += 1
+            
     def _get_input_paths(self):
         self.ensure_one()
 
-        target_dir      = self._get_download_dir()
-        saved_path      = self._download_url_to_dir((self.url or '').strip(), target_dir)
+        target_dir = self._get_download_dir()
+
+        # 1) Guardar archivo subido en /opt/odoo15/afip_iibb
+        saved_path = self._save_uploaded_archive_to_dir(target_dir)
+
+        # 2) Si es ZIP/RAR, descomprimir. Si es TXT directo, devuelve el TXT.
         real_data_paths = self._extract_if_needed(saved_path, target_dir)
+
+        # 3) Si devuelve un solo archivo, clasificarlo como per o ret
         if isinstance(real_data_paths, str):
             kind = self._classify_padron_file(real_data_paths)
+
             if not kind:
                 raise UserError(_(
-                    "El archivo descargado no pudo identificarse como padrón de "
-                    "percepciones o retenciones. Nombre esperado: %s o %s"
+                    "El archivo subido no pudo identificarse como padrón de "
+                    "percepciones o retenciones.\n\n"
+                    "Nombre esperado dentro del archivo: %s o %s"
                 ) % (PADRON_PER_FILENAME, PADRON_RET_FILENAME))
-            real_data_paths = {kind: real_data_paths}
 
+            real_data_paths = {
+                kind: real_data_paths
+            }
+
+        # 4) Si viene de ZIP/RAR, debería devolver dict con per y ret
         if not isinstance(real_data_paths, dict):
             raise UserError(_(
-                "El archivo descargado no devolvió los padrones esperados "
+                "El archivo subido no devolvió los padrones esperados "
                 "(PadronRGSPer y PadronRGSRet)."
             ))
 
         if "per" not in real_data_paths:
-            raise UserError(_("No se encontró el archivo de percepciones: %s") % PADRON_PER_FILENAME)
+            raise UserError(
+                _("No se encontró el archivo de percepciones: %s")
+                % PADRON_PER_FILENAME
+            )
 
         if "ret" not in real_data_paths:
-            raise UserError(_("No se encontró el archivo de retenciones: %s") % PADRON_RET_FILENAME)
+            raise UserError(
+                _("No se encontró el archivo de retenciones: %s")
+                % PADRON_RET_FILENAME
+            )
 
         return real_data_paths, saved_path, target_dir
     
     # ----------------- DOWNLOAD (URL -> DISCO) -----------------
+    def _save_uploaded_archive_to_dir(self, target_dir):
+        """
+        Guarda el archivo subido desde el wizard en /opt/odoo15/afip_iibb.
+        No usa nombre de archivo desde la interfaz.
+        Genera un nombre interno automático.
+        """
+        self.ensure_one()
+
+        if not self.archive:
+            raise UserError(_("Debe subir un archivo ZIP, RAR o TXT."))
+
+        target_dir_real = os.path.realpath(target_dir)
+        if not os.path.isdir(target_dir_real):
+            os.makedirs(target_dir_real, exist_ok=True)
+
+        if not os.access(target_dir_real, os.W_OK):
+            raise UserError(_("Odoo no tiene permisos de escritura en: %s") % target_dir_real)
+
+        max_bytes = int((self.max_file_mb or 350) * 1024 * 1024)
+        estimated_size = int(len(self.archive) * 3 / 4)
+        if estimated_size > max_bytes:
+            raise UserError(
+                _("El archivo supera el tamaño máximo permitido (%s MB).")
+                % (self.max_file_mb or 350)
+            )
+
+        try:
+            content = base64.b64decode(self.archive)
+        except Exception:
+            raise UserError(_("No se pudo leer el archivo subido."))
+
+        if len(content) > max_bytes:
+            raise UserError(
+                _("El archivo supera el tamaño máximo permitido (%s MB).")
+                % (self.max_file_mb or 350)
+            )
+
+        # Detectar extensión por firma del archivo, no por nombre.
+        if content.startswith(b"PK\x03\x04"):
+            ext = ".zip"
+        elif content.startswith(b"Rar!\x1a\x07"):
+            ext = ".rar"
+        else:
+            # Puede ser TXT/CSV/DAT directo.
+            ext = ".txt"
+
+        stamp = fields.Datetime.now().strftime("%Y%m%d_%H%M%S")
+        final_name = "AFIP_IIBB_%04d_%02d_%s%s" % (
+            int(self.year),
+            int(self.month),
+            stamp,
+            ext,
+        )
+
+        final_path = self._unique_path(target_dir_real, final_name)
+        if not final_path.startswith(target_dir_real + os.sep):
+            raise UserError(_("Destino inválido."))
+
+        fd, tmp_path = tempfile.mkstemp(
+            prefix="afip_iibb_upload_",
+            suffix=".tmp",
+            dir=target_dir_real,
+        )
+        os.close(fd)
+
+        try:
+            with open(tmp_path, "wb") as f:
+                f.write(content)
+            shutil.move(tmp_path, final_path)
+            _logger.info(
+                "AFIP IIBB ARBA: archivo subido guardado en %s",
+                final_path,
+            )
+            return final_path
+
+        except Exception:
+            if os.path.exists(tmp_path):
+                try:
+                    os.unlink(tmp_path)
+                except Exception:
+                    pass
+            raise
+        
+        
     def _classify_padron_file(self, path):
         name = os.path.basename(path).lower()
 
-        if PADRON_RET_FILENAME.lower() in name:
+        if re.match(r"^padronrgsret\d*.*\.(txt|csv|dat)$", name):
             return "ret"
 
-        if PADRON_PER_FILENAME.lower() in name:
+        if re.match(r"^padronrgsper\d*.*\.(txt|csv|dat)$", name):
             return "per"
 
         return False
@@ -144,15 +274,12 @@ class ImportAfipArbaWizard(models.TransientModel):
             raise UserError(_("RAR extraído, pero no se encontró TXT/CSV/DAT dentro."))
 
         found = {}
-
         for size, fp in sorted(candidates, reverse=True):
             kind = self._classify_padron_file(fp)
-
             if kind and kind not in found:
                 found[kind] = fp
 
         missing = []
-
         if "ret" not in found:
             missing.append(PADRON_RET_FILENAME)
 
@@ -162,11 +289,10 @@ class ImportAfipArbaWizard(models.TransientModel):
         if missing:
             encontrados = "\n".join(os.path.basename(fp) for size, fp in candidates)
             raise UserError(_(
-                "No se encontraron los archivos esperados dentro del RAR.\n\n"
+                "No se encontraron los archivos esperados dentro del archivo comprimido.\n\n"
                 "Faltan: %s\n\n"
                 "Archivos encontrados:\n%s"
             ) % (", ".join(missing), encontrados))
-
         return found
 
     def _extract_if_needed(self, downloaded_path, target_dir):
@@ -293,140 +419,6 @@ class ImportAfipArbaWizard(models.TransientModel):
         name = re.sub(r"[^a-zA-Z0-9._-]+", "_", name)
         return name or "padron_afip_iibb.txt"
 
-    def _validate_url(self, url):
-        """Mitigación SSRF básica + whitelist opcional por dominios."""
-        p = urllib.parse.urlparse(url or "")
-        if p.scheme not in ("http", "https"):
-            raise UserError(_("Solo se permite http/https."))
-        if not p.hostname:
-            raise UserError(_("URL inválida (sin host)."))
-
-        host = p.hostname.strip().lower()
-
-        # Bloqueo SSRF simple: loopback/privadas/link-local
-        try:
-            ip = socket.gethostbyname(host)
-            ip_obj = ipaddress.ip_address(ip)
-            if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local:
-                raise UserError(_("Host no permitido (privado/loopback)."))
-        except UserError:
-            raise
-        except Exception:
-            raise UserError(_("No se pudo resolver el host."))
-
-        # Whitelist opcional por parámetro:
-        # afip_iibb.allowed_domains = drive.google.com,tu-dominio.com
-        allowed = (self.env['ir.config_parameter'].sudo().get_param(
-            'afip_iibb.allowed_domains', ''
-        ) or '').strip()
-        if allowed:
-            allowed_list = [d.strip().lower() for d in allowed.split(",") if d.strip()]
-            ok = (host in allowed_list) or any(host.endswith("." + d) for d in allowed_list)
-            if not ok:
-                raise UserError(_("Dominio no permitido por configuración del sistema."))
-
-    def _download_url_to_dir(self, url, target_dir):
-        """
-        Descarga streaming a un archivo en target_dir.
-        Guarda atómico: .tmp -> move(final).
-        Devuelve final_path (con extensión real: .rar, .txt, etc.)
-        """
-        self.ensure_one()
-
-        if not requests:
-            raise UserError(_("Falta la librería 'requests' en el servidor."))
-
-        url = (url or "").strip()
-        self._validate_url(url)
-
-        max_bytes = int((self.max_download_mb or 350) * 1024 * 1024)
-
-        target_dir_real = os.path.realpath(target_dir)
-        if not os.path.isdir(target_dir_real):
-            os.makedirs(target_dir_real, exist_ok=True)
-
-        # Tmp en el mismo filesystem para move atómico
-        fd, tmp_path = tempfile.mkstemp(prefix="afip_iibb_", suffix=".tmp", dir=target_dir_real)
-        os.close(fd)
-
-        total = 0
-        content_disp = None
-        content_type = None
-        try:
-            with requests.get(url, stream=True, timeout=(10, 300), allow_redirects=True) as r:
-                r.raise_for_status()
-
-                content_disp = r.headers.get("Content-Disposition")
-                content_type = (r.headers.get("Content-Type") or "").lower()
-
-                cl = r.headers.get("Content-Length")
-                if cl and cl.isdigit() and int(cl) > max_bytes:
-                    raise UserError(_("El archivo supera el tamaño máximo permitido (%s MB).") % (self.max_download_mb or 350))
-
-                with open(tmp_path, "wb") as f:
-                    for chunk in r.iter_content(chunk_size=1024 * 256):
-                        if not chunk:
-                            continue
-                        total += len(chunk)
-                        if total > max_bytes:
-                            raise UserError(_("El archivo supera el tamaño máximo permitido (%s MB).") % (self.max_download_mb or 350))
-                        f.write(chunk)
-
-            # --- definir extensión real ---
-            # 1) intentar por URL
-            path = urllib.parse.urlparse(url).path or ""
-            url_name = os.path.basename(path)
-            url_ext = os.path.splitext(url_name)[1].lower() if url_name else ""
-
-            # 2) intentar por Content-Disposition
-            disp_ext = ""
-            if content_disp and "filename=" in content_disp.lower():
-                # content-disposition: attachment; filename="ARDJU008022026.rar"
-                m = re.search(r'filename\*?=(?:UTF-8\'\')?"?([^";]+)"?', content_disp, flags=re.I)
-                if m:
-                    fname = os.path.basename(m.group(1).strip())
-                    disp_ext = os.path.splitext(fname)[1].lower()
-
-            # 3) fallback por content-type
-            type_ext = ""
-            if "rar" in content_type:
-                type_ext = ".rar"
-            elif "zip" in content_type:
-                type_ext = ".zip"
-            elif "text/plain" in content_type:
-                type_ext = ".txt"
-
-            ext = disp_ext or url_ext or type_ext or ".bin"
-
-            stamp = fields.Datetime.now().strftime("%Y%m%d_%H%M%S")
-            final_name = self._sanitize_filename(
-                f"AFIP_IIBB_{int(self.year):04d}_{int(self.month):02d}_{stamp}{ext}"
-            )
-
-            final_path = os.path.realpath(os.path.join(target_dir_real, final_name))
-            if not final_path.startswith(target_dir_real + os.sep):
-                raise UserError(_("Destino inválido."))
-
-            shutil.move(tmp_path, final_path)
-            return final_path 
-
-        except Exception:
-            if os.path.exists(tmp_path):
-                try:
-                    os.unlink(tmp_path)
-                except Exception:
-                    pass
-            raise
-
-    def _get_input_binary_stream(self):
-        self.ensure_one()
-        # URL
-        target_dir = self._get_download_dir()
-        saved_path = '/opt/odoo15/afip_iibb/PadronRGS052026.zip'  #self._download_url_to_dir(self.url.strip(), target_dir) #ejemplo 
-        real_data_path = self._extract_if_needed(saved_path, target_dir)
-
-        fb = open(real_data_path, "rb")
-        return fb, True, real_data_path, saved_path, target_dir
 
 
     # ----------------- IMPORT PRINCIPAL -----------------

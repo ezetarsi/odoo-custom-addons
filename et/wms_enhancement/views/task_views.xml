@@ -297,6 +297,8 @@
             <tree string="Líneas de Tarea">
                 <field name="task_id"/>
                 <field name="product_id"/>
+                <field name="task_partner_id"/>
+                <field name="task_digip_state"/>
                 <field name="quantity"/>
                 <field name="quantity_picked"/>
                 <field name="quantity_controlled"/>
@@ -315,10 +317,14 @@
             <search string="Buscar Líneas de Tarea">
                 <field name="task_id"/>
                 <field name="product_id"/>
+                <field name="task_partner_id"/>
                 <group expand="0" string="Agrupar por">
                     <filter string="Tarea" name="group_task" context="{'group_by':'task_id'}"/>
                     <filter string="Producto" name="group_product" context="{'group_by':'product_id'}"/>
+                    <filter string="Estado Digip" name="group_digip" context="{'group_by':'task_digip_state'}"/>
+                    <filter string="Cliente" name="group_partner" context="{'group_by':'task_partner_id'}"/>
                 </group>
+                <filter string="Remitido y Recibido" name="st_remitido" domain="[('task_digip_state','in',['remitido','recibido'])]"/>
             </search>
         </field>
     </record>
