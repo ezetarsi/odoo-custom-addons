@@ -238,8 +238,7 @@
                                             type="object"
                                             icon="fa-trash"
                                             class="btn-link"
-                                            confirm="Deseas Eliminar esta línea de Tarea?"
-                                            attrs="{'invisible': [('is_canceled', '=', True)]}"/>                                
+                                            confirm="Deseas Eliminar esta línea de Tarea?"/>                                
                                 </tree>
 
                                 <form string="Línea de Tarea">
