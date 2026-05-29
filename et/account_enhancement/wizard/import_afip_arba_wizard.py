@@ -178,24 +178,10 @@ class ImportAfipArbaWizard(models.TransientModel):
         if not os.access(target_dir_real, os.W_OK):
             raise UserError(_("Odoo no tiene permisos de escritura en: %s") % target_dir_real)
 
-        max_bytes = int((self.max_file_mb or 350) * 1024 * 1024)
-        estimated_size = int(len(self.archive) * 3 / 4)
-        if estimated_size > max_bytes:
-            raise UserError(
-                _("El archivo supera el tamaño máximo permitido (%s MB).")
-                % (self.max_file_mb or 350)
-            )
-
         try:
             content = base64.b64decode(self.archive)
         except Exception:
             raise UserError(_("No se pudo leer el archivo subido."))
-
-        if len(content) > max_bytes:
-            raise UserError(
-                _("El archivo supera el tamaño máximo permitido (%s MB).")
-                % (self.max_file_mb or 350)
-            )
 
         # Detectar extensión por firma del archivo, no por nombre.
         if content.startswith(b"PK\x03\x04"):
