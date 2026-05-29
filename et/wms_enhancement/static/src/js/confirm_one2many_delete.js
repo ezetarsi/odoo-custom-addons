@@ -8,8 +8,6 @@ odoo.define('wms_enhancement.confirm_one2many_delete', function (require) {
 
     ListRenderer.include({
         _onRemoveIconClick: function (event) {
-            // Aplicar solo a tu modelo de línea.
-            // Cambiá 'wms.task.line' por el modelo real si es otro.
             if (this.state && this.state.model === 'wms.task.line') {
                 event.stopPropagation();
                 event.preventDefault();
