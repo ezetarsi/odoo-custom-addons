@@ -865,8 +865,8 @@ class AccountMoveLineInherit(models.Model):
     @api.onchange('product_id')
     def _onchange_reinvoicing(self):
         for record in self:
-            if record.product_id and record.invoice_origin:
-                original_invoice = self.env['account.move'].search([('name', '=', record.invoice_origin)], limit=1)
+            if record.product_id and record.move_id.invoice_origin:
+                original_invoice = self.env['account.move'].search([('name', '=', record.move_id.invoice_origin)], limit=1)
 
                 if original_invoice and original_invoice.move_type == 'out_invoice':
                     if record.move_id.move_type == 'out_invoice':
