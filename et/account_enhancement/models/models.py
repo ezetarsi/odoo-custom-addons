@@ -870,10 +870,10 @@ class AccountMoveLineInherit(models.Model):
 
                 if original_invoice and original_invoice.move_type == 'out_invoice':
                     if record.move_id.move_type == 'out_invoice':
-                        account_move_line = self.env['account.move.line'].search([('id', '=', original_invoice.id), ('product_id', '=', record.product_id.id)], limit=1)
+                        account_move_line = self.env['account.move.line'].search([('move_id', '=', original_invoice.id), ('product_id', '=', record.product_id.id)], limit=1)
                         
                         if account_move_line:
-                            record.quantity = account_move_line.quantity
+                            record.price_unit = account_move_line.price_unit
                             record.discount = account_move_line.discount
 
 
