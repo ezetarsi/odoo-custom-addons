@@ -657,6 +657,8 @@ class ImportAfipArbaWizard(models.TransientModel):
                         continue
 
                     value = self._to_float(parts[per_ret_i])
+                    if value == 0.0:#ejemplo de valor 0.0: "000.000,00" o "" o "0"
+                        continue
 
                     if kind == "per":
                         batch.append((
