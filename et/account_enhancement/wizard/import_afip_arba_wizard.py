@@ -200,7 +200,15 @@ class ImportAfipArbaWizard(models.TransientModel):
                 except Exception:
                     pass
             raise
-        
+
+    def _check_path_inside_target_dir(self, path, target_dir):
+        path_real = os.path.realpath(path or "")
+        target_dir_real = os.path.realpath(target_dir)
+        if not path_real.startswith(target_dir_real + os.sep):
+            raise UserError(_("Ruta inválida fuera del directorio permitido: %s") % path)
+
+        return path_real
+
     def _classify_padron_file(self, path):
         name = os.path.basename(path).lower()
 
@@ -880,7 +888,6 @@ class ImportAfipArbaWizard(models.TransientModel):
         target_dir_real = os.path.realpath(target_dir)
 
         saved_path = self._save_uploaded_archive_to_dir(target_dir)
-
         real_data_paths = self._extract_if_needed(saved_path, target_dir)
 
         if isinstance(real_data_paths, str):
