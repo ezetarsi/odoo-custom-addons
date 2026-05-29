@@ -35,25 +35,32 @@ class ImportAfipArbaWizard(models.TransientModel):
     _description = 'Wizard: Importar Alicuotas AFIP ARBA'
 
     # ----------------- ORIGEN -----------------
-    archive = fields.Binary('Archivo a importar', required=False,
-        help=("Archivo ZIP o RAR descargado desde ARBA, o TXT delimitado.\n"
-              "Si se carga un ZIP/RAR, el sistema buscará dentro los archivos de percepciones y retenciones por nombre (PadronRGSPer/PadronRGSRet).")
+    archive = fields.Binary(
+        string='Archivo a importar',
+        required=False,
+        help=(
+            "Archivo ZIP o RAR descargado desde ARBA.\n"
+            "Primero se guarda y descomprime, luego se importa."
+        )
     )
-    month = fields.Selection(
-        selection=[(str(i), date(1900, i, 1).strftime('%B')) for i in range(1, 13)],
-        string='Mes',
-        required=True,
-        default=lambda self: str(fields.Date.today().month),
+
+    url_archive = fields.Char(string='Archivo guardado', readonly=True)
+    url_per_file = fields.Char(string='Archivo percepciones', readonly=True)
+    url_ret_file = fields.Char(string='Archivo retenciones', readonly=True)
+    extract_dir = fields.Char(string='Carpeta descomprimida', readonly=True)
+    state = fields.Selection(
+        selection=[
+            ('draft', 'Borrador'),
+            ('prepared', 'Archivo preparado'),
+        ],
+        string='Estado',
+        default='draft',
+        readonly=True,
     )
-    year = fields.Integer(
-        string='Año',
-        required=True,
-        default=lambda self: fields.Date.today().year,
+    max_file_mb = fields.Integer(
+        string='Máx MB archivo',
+        default=350,
     )
-    delimiter = fields.Char(string='Separador', default=';')
-    cuit_index = fields.Integer(string='Indice CUIT', default=4)
-    per_ret_index = fields.Integer(string='Indice Percepcion/Retencion', default=8)
-    cliente_name_index = fields.Integer(string='Indice Nombre Cliente (opcional)', default=11)
     _re_digits = re.compile(r"\D+")
 
     # ----------------- HELPERS NUMERICOS -----------------
@@ -112,53 +119,7 @@ class ImportAfipArbaWizard(models.TransientModel):
 
             counter += 1
             
-    def _get_input_paths(self):
-        self.ensure_one()
 
-        target_dir = self._get_download_dir()
-
-        # 1) Guardar archivo subido en /opt/odoo15/afip_iibb
-        saved_path = self._save_uploaded_archive_to_dir(target_dir)
-
-        # 2) Si es ZIP/RAR, descomprimir. Si es TXT directo, devuelve el TXT.
-        real_data_paths = self._extract_if_needed(saved_path, target_dir)
-
-        # 3) Si devuelve un solo archivo, clasificarlo como per o ret
-        if isinstance(real_data_paths, str):
-            kind = self._classify_padron_file(real_data_paths)
-
-            if not kind:
-                raise UserError(_(
-                    "El archivo subido no pudo identificarse como padrón de "
-                    "percepciones o retenciones.\n\n"
-                    "Nombre esperado dentro del archivo: %s o %s"
-                ) % (PADRON_PER_FILENAME, PADRON_RET_FILENAME))
-
-            real_data_paths = {
-                kind: real_data_paths
-            }
-
-        # 4) Si viene de ZIP/RAR, debería devolver dict con per y ret
-        if not isinstance(real_data_paths, dict):
-            raise UserError(_(
-                "El archivo subido no devolvió los padrones esperados "
-                "(PadronRGSPer y PadronRGSRet)."
-            ))
-
-        if "per" not in real_data_paths:
-            raise UserError(
-                _("No se encontró el archivo de percepciones: %s")
-                % PADRON_PER_FILENAME
-            )
-
-        if "ret" not in real_data_paths:
-            raise UserError(
-                _("No se encontró el archivo de retenciones: %s")
-                % PADRON_RET_FILENAME
-            )
-
-        return real_data_paths, saved_path, target_dir
-    
     # ----------------- DOWNLOAD (URL -> DISCO) -----------------
     def _save_uploaded_archive_to_dir(self, target_dir):
         """
@@ -229,7 +190,6 @@ class ImportAfipArbaWizard(models.TransientModel):
                     pass
             raise
         
-        
     def _classify_padron_file(self, path):
         name = os.path.basename(path).lower()
 
@@ -240,7 +200,6 @@ class ImportAfipArbaWizard(models.TransientModel):
             return "per"
 
         return False
-
 
     def _pick_extracted_text_file(self, extract_dir):
         candidates = []
@@ -528,6 +487,47 @@ class ImportAfipArbaWizard(models.TransientModel):
             "updated": updated,
         }
 
+    def _get_prepared_input_paths(self):
+        """
+        Devuelve los TXT ya preparados por el botón 1.
+        No guarda archivo.
+        No descomprime.
+        """
+        self.ensure_one()
+
+        target_dir = self._get_download_dir()
+        target_dir_real = os.path.realpath(target_dir)
+
+        if not self.url_archive:
+            raise UserError(_("Primero debe guardar y descomprimir el archivo."))
+
+        if not self.url_per_file:
+            raise UserError(_("No está definida la ruta del archivo de percepciones."))
+
+        if not self.url_ret_file:
+            raise UserError(_("No está definida la ruta del archivo de retenciones."))
+
+        saved_path = self._check_path_inside_target_dir(self.url_archive, target_dir_real)
+        per_path = self._check_path_inside_target_dir(self.url_per_file, target_dir_real)
+        ret_path = self._check_path_inside_target_dir(self.url_ret_file, target_dir_real)
+
+        if not os.path.isfile(saved_path):
+            raise UserError(_("No existe el archivo guardado: %s") % saved_path)
+
+        if not os.path.isfile(per_path):
+            raise UserError(_("No existe el archivo de percepciones: %s") % per_path)
+
+        if not os.path.isfile(ret_path):
+            raise UserError(_("No existe el archivo de retenciones: %s") % ret_path)
+
+        real_data_paths = {
+            "per": per_path,
+            "ret": ret_path,
+        }
+
+        return real_data_paths, saved_path, target_dir
+
+
 
     # ----------------- IMPORT PRINCIPAL -----------------
     def import_data(self):
@@ -550,7 +550,7 @@ class ImportAfipArbaWizard(models.TransientModel):
         period_value    = f"{m:02d}-{y:04d}"
         t0              = time.monotonic()
         # 0) Descargar y extraer RAR
-        real_data_paths, saved_path, target_dir = self._get_input_paths()
+        real_data_paths, saved_path, target_dir = self._get_prepared_input_paths()
         # 1) CUIT -> partner_id
         partner_rows = self.env['res.partner'].search_read(
             [
@@ -857,4 +857,68 @@ class ImportAfipArbaWizard(models.TransientModel):
             }
         }
 
+    def action_prepare_archive(self):
+        """
+        Botón 1.
+        Guarda el ZIP/RAR, lo descomprime y guarda las rutas
+        de PadronRGSPer y PadronRGSRet.
+        """
+        self.ensure_one()
+
+        target_dir = self._get_download_dir()
+        target_dir_real = os.path.realpath(target_dir)
+
+        saved_path = self._save_uploaded_archive_to_dir(target_dir)
+
+        real_data_paths = self._extract_if_needed(saved_path, target_dir)
+
+        if isinstance(real_data_paths, str):
+            kind = self._classify_padron_file(real_data_paths)
+
+            if not kind:
+                raise UserError(_(
+                    "El archivo no pudo identificarse como padrón de "
+                    "percepciones o retenciones.\n\n"
+                    "Nombre esperado: %s o %s"
+                ) % (PADRON_PER_FILENAME, PADRON_RET_FILENAME))
+
+            real_data_paths = {
+                kind: real_data_paths
+            }
+
+        if not isinstance(real_data_paths, dict):
+            raise UserError(_(
+                "El archivo no devolvió los padrones esperados "
+                "(PadronRGSPer y PadronRGSRet)."
+            ))
+
+        if "per" not in real_data_paths:
+            raise UserError(_("No se encontró el archivo de percepciones: %s") % PADRON_PER_FILENAME)
+
+        if "ret" not in real_data_paths:
+            raise UserError(_("No se encontró el archivo de retenciones: %s") % PADRON_RET_FILENAME)
+
+        per_path = self._check_path_inside_target_dir(real_data_paths["per"], target_dir_real)
+        ret_path = self._check_path_inside_target_dir(real_data_paths["ret"], target_dir_real)
+        saved_path = self._check_path_inside_target_dir(saved_path, target_dir_real)
+
+        extract_dir = os.path.dirname(per_path)
+
+        self.write({
+            'url_archive': saved_path,
+            'url_per_file': per_path,
+            'url_ret_file': ret_path,
+            'extract_dir': extract_dir,
+            'archive': False,
+            'state': 'prepared',
+        })
+
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Importar Alicuotas AFIP ARBA'),
+            'res_model': self._name,
+            'view_mode': 'form',
+            'res_id': self.id,
+            'target': 'new',
+        }
 

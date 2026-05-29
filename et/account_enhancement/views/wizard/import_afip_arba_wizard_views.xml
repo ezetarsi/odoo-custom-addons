@@ -3,16 +3,54 @@
         <field name="name">import.afip.arba.wizard.form</field>
         <field name="model">import.afip.arba.wizard</field>
         <field name="arch" type="xml">
-            <form string="Importar IIBB ARBA">
-                <group>
-                    <field name="archive"/>
-                    <field name="month" />
-                    <field name="year" />
-                </group>
+            <form string="Importar Alicuotas AFIP ARBA">
+                <sheet>
+                    <group>
+                        <field name="state" invisible="1"/>
+
+                        <field name="archive"
+                            attrs="{'readonly': [('state', '=', 'prepared')]}"/>
+
+                        <field name="url_archive"
+                            readonly="1"
+                            attrs="{'invisible': [('url_archive', '=', False)]}"/>
+
+                        <field name="url_per_file"
+                            readonly="1"
+                            attrs="{'invisible': [('url_per_file', '=', False)]}"/>
+
+                        <field name="url_ret_file"
+                            readonly="1"
+                            attrs="{'invisible': [('url_ret_file', '=', False)]}"/>
+
+                        <field name="extract_dir"
+                            readonly="1"
+                            attrs="{'invisible': [('extract_dir', '=', False)]}"/>
+
+                        <field name="month"/>
+                        <field name="year"/>
+                        <field name="delimiter"/>
+                        <field name="cuit_index"/>
+                        <field name="per_ret_index"/>
+                    </group>
+                </sheet>
 
                 <footer>
-                    <button string="Importar" type="object" name="import_data" class="btn-primary"/>
-                    <button string="Cancelar" class="btn-secondary" special="cancel"/>
+                    <button name="action_prepare_archive"
+                            string="1) Guardar y descomprimir"
+                            type="object"
+                            class="btn-primary"
+                            attrs="{'invisible': [('state', '=', 'prepared')]}"/>
+
+                    <button name="import_data"
+                            string="2) Importar padrón"
+                            type="object"
+                            class="btn-primary"
+                            attrs="{'invisible': [('state', '!=', 'prepared')]}"/>
+
+                    <button string="Cancelar"
+                            special="cancel"
+                            class="btn-secondary"/>
                 </footer>
             </form>
         </field>
