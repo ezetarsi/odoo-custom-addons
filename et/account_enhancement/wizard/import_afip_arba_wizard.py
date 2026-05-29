@@ -187,10 +187,6 @@ class ImportAfipArbaWizard(models.TransientModel):
             with open(tmp_path, "wb") as f:
                 f.write(content)
             shutil.move(tmp_path, final_path)
-            _logger.warning(
-                "AFIP IIBB ARBA: archivo subido guardado en %s",
-                final_path,
-            )
             return final_path
 
         except Exception:
@@ -500,12 +496,6 @@ class ImportAfipArbaWizard(models.TransientModel):
             )
         """)
         inserted = cr.rowcount
-        
-        _logger.warning(
-            "AFIP IIBB ARBA: batch insert/update padron iibb: inserted=%s updated=%s",
-            inserted,
-            updated,
-        )
 
         return {
             "inserted": inserted,
@@ -633,22 +623,13 @@ class ImportAfipArbaWizard(models.TransientModel):
             ("ret", real_data_paths["ret"]),
         ]:
             batch = []
-
-            _logger.warning(
-                "AFIP IIBB ARBA: leyendo archivo %s como %s",
-                file_path,
-                "percepciones" if kind == "per" else "retenciones",
-            )
-
             with open(file_path, "r", encoding="latin-1", errors="replace", newline="") as f:
                 for line in f:
                     processed += 1
-
                     if not line:
                         continue
 
                     parts = line.strip().split(delim)
-
                     if len(parts) <= max_idx:
                         continue
 
@@ -679,23 +660,9 @@ class ImportAfipArbaWizard(models.TransientModel):
                         inserted_rows_tmp += flush_stage(batch)
                         batch = []
 
-                    if processed % 500000 == 0:
-                        _logger.warning(
-                            "AFIP IIBB ARBA: leídas=%s stage_insertadas=%s tiempo=%.2fs",
-                            processed,
-                            inserted_rows_tmp,
-                            time.monotonic() - t0,
-                        )
-
             if batch:
                 inserted_rows_tmp += flush_stage(batch)
 
-        _logger.warning(
-            "AFIP IIBB ARBA: fin lectura TXT lineas=%s stage_insertadas=%s tiempo=%.2fs",
-            processed,
-            inserted_rows_tmp,
-            time.monotonic() - t0,
-        )
 
         # ==========================================================
         # 3) Consolidar PER + RET por CUIT/período
@@ -733,11 +700,6 @@ class ImportAfipArbaWizard(models.TransientModel):
         cr.execute("SELECT COUNT(*) FROM tmp_ar_padron_iibb_final")
         total_final = cr.fetchone()[0] or 0
 
-        _logger.warning(
-            "AFIP IIBB ARBA: final consolidado=%s tiempo=%.2fs",
-            total_final,
-            time.monotonic() - t0,
-        )
 
         # ==========================================================
         # 4) Actualizar ar_padron_iibb UNA SOLA VEZ
@@ -793,15 +755,8 @@ class ImportAfipArbaWizard(models.TransientModel):
             )
         """, (uid, now, uid, now))
         padron_inserted = cr.rowcount
-
         padron_saved = padron_inserted + padron_updated
 
-        _logger.warning(
-            "AFIP IIBB ARBA: padron_inserted=%s padron_updated=%s tiempo=%.2fs",
-            padron_inserted,
-            padron_updated,
-            time.monotonic() - t0,
-        )
 
         # ==========================================================
         # 6) Buscar partners por CUIT desde SQL, no desde Python
@@ -963,20 +918,6 @@ class ImportAfipArbaWizard(models.TransientModel):
             )
         """)
         alicuotas_inserted = cr.rowcount
-
-        _logger.warning(
-            "AFIP IIBB ARBA: fin total lineas=%s final=%s partners=%s "
-            "padron_inserted=%s padron_updated=%s "
-            "alicuotas_inserted=%s alicuotas_updated=%s tiempo=%.2fs",
-            processed,
-            total_final,
-            matched_partners,
-            padron_inserted,
-            padron_updated,
-            alicuotas_inserted,
-            alicuotas_updated,
-            time.monotonic() - t0,
-        )
 
         return {
             'type': 'ir.actions.client',

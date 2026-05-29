@@ -1448,9 +1448,8 @@ class WMSTaskLine(models.Model):
         transfer_lines = self.mapped('transfer_line_id')
         res = super().unlink()
         if transfer_lines and not self.env.context.get('skip_wms_recalc'):
-            transfer_lines.update_qty_pending_done_invoiced()
+            transfer_lines.update_qty_pending_done_invoiced_batch()
             transfer_lines.update_availability()
-
         return res
     
     # @api.onchange('transfer_line_id', 'quantity')
