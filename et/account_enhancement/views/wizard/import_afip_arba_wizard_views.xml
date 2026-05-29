@@ -12,7 +12,6 @@
 
                 <footer>
                     <button string="Importar" type="object" name="import_data" class="btn-primary"/>
-                    <button string="Import solo a Padron IIBB" type="object" name="import_data_padron" class="btn-secondary"/>
                     <button string="Cancelar" class="btn-secondary" special="cancel"/>
                 </footer>
             </form>
