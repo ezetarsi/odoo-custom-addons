@@ -26,12 +26,6 @@
                         <field name="extract_dir"
                             readonly="1"
                             attrs="{'invisible': [('extract_dir', '=', False)]}"/>
-
-                        <field name="month"/>
-                        <field name="year"/>
-                        <field name="delimiter"/>
-                        <field name="cuit_index"/>
-                        <field name="per_ret_index"/>
                     </group>
                 </sheet>
 
