@@ -20,7 +20,7 @@
     'version': '0.1',
 
     # any module necessary for this one to work correctly
-    'depends': ['base', 'sale', 'purchase', 'account', 'product', 'stock_erp', 'tms_service'],
+    'depends': ['web', 'base', 'sale', 'purchase', 'account', 'product', 'stock_erp', 'tms_service'],
 
     # always loaded
     'data': [
@@ -58,6 +58,7 @@
         'web.assets_backend': [
             'wms_enhancement/static/src/js/selection_sum_list_transfer.js',
             'wms_enhancement/static/src/js/selection_sum_list_task.js',
+            'wms_enhancement/static/src/js/confirm_one2many_delete.js',
         ],
     },
     # only loaded in demonstration mode
