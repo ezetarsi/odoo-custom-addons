@@ -227,13 +227,19 @@
                     <notebook>
                         <page string="Líneas">
                             <field name="task_line_ids" context="{'default_task_id': active_id}">
-                                <tree editable="bottom" string="Líneas de Tarea">
+                                <tree editable="bottom" string="Líneas de Tarea" delete="0">
                                     <field name="product_id"/>
                                     <field name="quantity"  readonly="1"/>
                                     <field name="quantity_picked" readonly="1"/>
                                     <field name="quantity_controlled" readonly="1"/>
                                     <field name="lot" optional="hide" readonly="1"/>
                                     <!-- <field name="quantity_controlled" attrs="{'column_invisible': [('state_preparation', 'in', ('no', 'pending', 'preparation'))]}"/> -->
+                                    <button name="unlink_task_line"
+                                            type="object"
+                                            icon="fa-trash"
+                                            class="btn-link"
+                                            confirm="Deseas Eliminar esta línea de Tarea?"
+                                            attrs="{'invisible': [('is_canceled', '=', True)]}"/>                                
                                 </tree>
 
                                 <form string="Línea de Tarea">

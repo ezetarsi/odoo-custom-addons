@@ -1451,7 +1451,14 @@ class WMSTaskLine(models.Model):
             transfer_lines.update_qty_pending_done_invoiced_batch()
             transfer_lines.update_availability()
         return res
-    
+
+    def unlink_task_line(self):
+        for rec in self:
+            rec.unlink()
+        return True
+
+
+
     # @api.onchange('transfer_line_id', 'quantity')
     # def onchange_quantity(self):
     #     for record in self:
