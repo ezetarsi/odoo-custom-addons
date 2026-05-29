@@ -601,7 +601,7 @@ class WMSTransferLine(models.Model):
     availability = fields.Char(string="Disponibilidad")
     qty_demand = fields.Integer(string="Demanda Inicial")
     qty_pending = fields.Integer(string="Pendiente")
-    qty_preparation = fields.Integer(string="EnPreparación")
+    qty_preparation = fields.Integer(string="Preparación")
     qty_done = fields.Integer(string="Preparado")
     qty_invoiced = fields.Integer(string="Facturado")
     available_percent = fields.Float(string="Disponible Preparación")
