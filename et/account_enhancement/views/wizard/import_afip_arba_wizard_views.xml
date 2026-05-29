@@ -11,6 +11,9 @@
                         <field name="archive"
                             attrs="{'readonly': [('state', '=', 'prepared')]}"/>
 
+                        <field name="month"/>
+                        <field name="year"/>
+
                         <field name="url_archive"
                             readonly="1"
                             attrs="{'invisible': [('url_archive', '=', False)]}"/>

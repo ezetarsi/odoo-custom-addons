@@ -61,6 +61,17 @@ class ImportAfipArbaWizard(models.TransientModel):
         string='Máx MB archivo',
         default=350,
     )
+    month = fields.Selection(
+        selection=[(str(i), date(1900, i, 1).strftime('%B')) for i in range(1, 13)],
+        string='Mes',
+        required=True,
+        default=lambda self: str(fields.Date.today().month),
+    )
+    year = fields.Integer(
+        string='Año',
+        required=True,
+        default=lambda self: fields.Date.today().year,
+    )
     _re_digits = re.compile(r"\D+")
 
     # ----------------- HELPERS NUMERICOS -----------------
