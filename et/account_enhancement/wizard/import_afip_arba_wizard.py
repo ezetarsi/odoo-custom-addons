@@ -500,6 +500,12 @@ class ImportAfipArbaWizard(models.TransientModel):
             )
         """)
         inserted = cr.rowcount
+        
+        _logger.warning(
+            "AFIP IIBB ARBA: batch insert/update padron iibb: inserted=%s updated=%s",
+            inserted,
+            updated,
+        )
 
         return {
             "inserted": inserted,
@@ -555,60 +561,81 @@ class ImportAfipArbaWizard(models.TransientModel):
         now = fields.Datetime.now()
         uid = self.env.uid
         cr = self.env.cr
+
         if self.year < 2000 or self.year > 2100:
             raise UserError(_("El año ingresado no es válido."))
 
         m = int(self.month)
         y = int(self.year)
-        tag_id = self.env['account.account.tag'].search([('name', '=', 'Ret/Perc IIBB ARBA')], limit=1)
+
+        tag_id = self.env['account.account.tag'].search([
+            ('name', '=', 'Ret/Perc IIBB ARBA')
+        ], limit=1)
+
         if not tag_id:
-            raise UserError(_("No se encontró el tag 'Ret/Perc IIBB ARBA'. Crealo primero en Contabilidad > Configuración > Etiquetas."))
+            raise UserError(_(
+                "No se encontró el tag 'Ret/Perc IIBB ARBA'. "
+                "Crealo primero en Contabilidad > Configuración > Etiquetas."
+            ))
 
-        from_date       = date(y, m, 1)
-        to_date         = date(y, m, monthrange(y, m)[1])
-        period_value    = f"{m:02d}-{y:04d}"
-        t0              = time.monotonic()
-        # 0) Descargar y extraer RAR
+        from_date = date(y, m, 1)
+        to_date = date(y, m, monthrange(y, m)[1])
+        period_value = f"{m:02d}-{y:04d}"
+        t0 = time.monotonic()
+
         real_data_paths, saved_path, target_dir = self._get_prepared_input_paths()
-        # 1) CUIT -> partner_id
-        partner_rows = self.env['res.partner'].search_read(
-            [
-                ('vat', '!=', False),
-                ('active', '=', True),
-                ('type', '=', 'contact'),
-            ],
-            ['id', 'vat']
-        )
 
-        partner_by_cuit = {}
-        for r in partner_rows:
-            cuit = self._norm_cuit(r.get('vat'))
-            if cuit:
-                partner_by_cuit.setdefault(cuit, []).append(r['id'])
-
-        # 2) Parse de ambos archivos
         delim = self.delimiter or ';'
         cuit_i = int(self.cuit_index)
         per_ret_i = int(self.per_ret_index)
-        rates_by_partner = {}  # partner_id -> (percepcion, retencion)
+        max_idx = max(cuit_i, per_ret_i)
+
         processed = 0
-        matched = 0
-        log_each = 200000
+        inserted_rows_tmp = 0
+        batch_size = 50000
 
-        padron_inserted = 0
-        padron_updated = 0
+        # ==========================================================
+        # 1) STAGE TEMPORAL: acá cargamos TODO el padrón
+        # ==========================================================
+        cr.execute("DROP TABLE IF EXISTS tmp_ar_padron_iibb_stage")
+        cr.execute("""
+            CREATE TEMP TABLE tmp_ar_padron_iibb_stage (
+                cuit varchar,
+                period varchar,
+                perception_arba numeric(16,6),
+                retention_arba numeric(16,6)
+            ) ON COMMIT DROP
+        """)
 
+        def flush_stage(rows):
+            if not rows:
+                return 0
+
+            execute_values(cr, """
+                INSERT INTO tmp_ar_padron_iibb_stage
+                (
+                    cuit,
+                    period,
+                    perception_arba,
+                    retention_arba
+                )
+                VALUES %s
+            """, rows, page_size=10000)
+
+            return len(rows)
+
+        # ==========================================================
+        # 2) Leer TXT, pero SOLO insertar en temporal
+        #    No actualizar tablas reales dentro del loop
+        # ==========================================================
         for kind, file_path in [
             ("per", real_data_paths["per"]),
             ("ret", real_data_paths["ret"]),
         ]:
-            value_i = per_ret_i
-            max_idx = max(cuit_i, value_i)
-
             batch = []
 
             _logger.warning(
-                "AFIP IIBB ARBA: procesando archivo %s como %s",
+                "AFIP IIBB ARBA: leyendo archivo %s como %s",
                 file_path,
                 "percepciones" if kind == "per" else "retenciones",
             )
@@ -621,6 +648,7 @@ class ImportAfipArbaWizard(models.TransientModel):
                         continue
 
                     parts = line.strip().split(delim)
+
                     if len(parts) <= max_idx:
                         continue
 
@@ -628,159 +656,242 @@ class ImportAfipArbaWizard(models.TransientModel):
                     if not cuit:
                         continue
 
-                    value = self._to_float(parts[value_i])
-                    partner_name = ''
+                    value = self._to_float(parts[per_ret_i])
+
                     if kind == "per":
                         batch.append((
-                            partner_name,
                             cuit,
-                            value,      # perception_arba
-                            None,       # retention_arba no tocar
                             period_value,
-                            True,
-                            uid,
-                            now,
-                            uid,
-                            now,
+                            value,
+                            None,
                         ))
                     else:
                         batch.append((
-                            partner_name,
                             cuit,
-                            None,       # perception_arba no tocar
-                            value,      # retention_arba
                             period_value,
-                            True,
-                            uid,
-                            now,
-                            uid,
-                            now,
+                            None,
+                            value,
                         ))
 
-                    if len(batch) >= 10000:
-                        result = self._update_padron_iibb_batch(batch)
-                        padron_inserted += result["inserted"]
-                        padron_updated += result["updated"]
+                    if len(batch) >= batch_size:
+                        inserted_rows_tmp += flush_stage(batch)
                         batch = []
 
-                    partner_ids = partner_by_cuit.get(cuit)
-                    if not partner_ids:
-                        continue
-
-                    for pid in partner_ids:
-                        old_perc, old_ret = rates_by_partner.get(pid, (0.0, 0.0))
-                        if kind == "per":
-                            old_perc = value
-                        else:
-                            old_ret = value
-                        rates_by_partner[pid] = (old_perc, old_ret)
-                    matched += len(partner_ids)
-
-                    if processed % log_each == 0:
+                    if processed % 500000 == 0:
                         _logger.warning(
-                            "AFIP IIBB ARBA: lineas=%s matches=%s partners_matcheados=%s (%.2fs)",
+                            "AFIP IIBB ARBA: leídas=%s stage_insertadas=%s tiempo=%.2fs",
                             processed,
-                            matched,
-                            len(rates_by_partner),
+                            inserted_rows_tmp,
                             time.monotonic() - t0,
                         )
 
             if batch:
-                result = self._update_padron_iibb_batch(batch)
-                padron_inserted += result["inserted"]
-                padron_updated += result["updated"]
-
-        padron_saved = padron_inserted + padron_updated
+                inserted_rows_tmp += flush_stage(batch)
 
         _logger.warning(
-            "AFIP IIBB ARBA: parse fin lineas=%s partners_matcheados=%s padron_inserted=%s padron_updated=%s (%.2fs)",
+            "AFIP IIBB ARBA: fin lectura TXT lineas=%s stage_insertadas=%s tiempo=%.2fs",
             processed,
-            len(rates_by_partner),
-            padron_inserted,
-            padron_updated,
+            inserted_rows_tmp,
             time.monotonic() - t0,
         )
 
-        # Limpieza de carpeta extraída
-        #try:
-        #    if saved_path and target_dir and (saved_path.lower().endswith(".rar") or saved_path.lower().endswith(".zip")):
-        #        base = os.path.splitext(os.path.basename(saved_path))[0]
-        #        extract_dir = os.path.join(target_dir, f"{base}_extracted")
-        #        if os.path.isdir(extract_dir):
-        #            shutil.rmtree(extract_dir)
-        #except Exception:
-        #    _logger.warning("No se pudo limpiar carpeta extraída", exc_info=True)
-
-        if not rates_by_partner:
-            return {
-                'type': 'ir.actions.client',
-                'tag': 'display_notification',
-                'params': {
-                    'title': 'Sin coincidencias',
-                    'message': (
-                        "Se importó/actualizó el padrón ARBA, pero no se encontraron CUIT "
-                        "del padrón en contactos."
-                    ),
-                    'type': 'warning',
-                    'sticky': True,
-                    'timeout': 12000,
-                    'next': {'type': 'ir.actions.act_window_close'}
-                }
-            }
-
-        # 3) Preparar alícuotas por partner + compañía
-        sql_rows = []
-
-        for pid, (perc, ret) in rates_by_partner.items():
-            for company_id in COMPANY_IDS:
-                sql_rows.append((
-                    pid,
-                    tag_id.id,
-                    company_id,
-                    from_date,
-                    to_date,
-                    perc,
-                    ret,
-                    uid,
-                    now,
-                    uid,
-                    now,
-                ))
-
-        cr.execute("DROP TABLE IF EXISTS tmp_ar_padron_iibb_arba_alicuot")
+        # ==========================================================
+        # 3) Consolidar PER + RET por CUIT/período
+        # ==========================================================
         cr.execute("""
-            CREATE TEMP TABLE tmp_ar_padron_iibb_arba_alicuot (
-                partner_id integer,
-                tag_id integer,
-                company_id integer,
-                from_date date,
-                to_date date,
-                alicuota_percepcion numeric(16,6),
-                alicuota_retencion numeric(16,6),
-                create_uid integer,
-                create_date timestamp,
-                write_uid integer,
-                write_date timestamp
-            ) ON COMMIT DROP
+            CREATE INDEX tmp_ar_padron_iibb_stage_idx
+            ON tmp_ar_padron_iibb_stage (cuit, period)
+        """)
+        cr.execute("ANALYZE tmp_ar_padron_iibb_stage")
+
+        cr.execute("DROP TABLE IF EXISTS tmp_ar_padron_iibb_final")
+        cr.execute("""
+            CREATE TEMP TABLE tmp_ar_padron_iibb_final AS
+            SELECT
+                cuit,
+                period,
+                COALESCE(MAX(perception_arba), 0.0) AS perception_arba,
+                COALESCE(MAX(retention_arba), 0.0) AS retention_arba
+            FROM tmp_ar_padron_iibb_stage
+            WHERE cuit IS NOT NULL
+            AND cuit <> ''
+            AND period IS NOT NULL
+            AND period <> ''
+            GROUP BY cuit, period
+            HAVING COALESCE(MAX(perception_arba), 0.0) <> 0.0
+                OR COALESCE(MAX(retention_arba), 0.0) <> 0.0
         """)
 
-        execute_values(cr, """
-            INSERT INTO tmp_ar_padron_iibb_arba_alicuot
+        cr.execute("""
+            CREATE INDEX tmp_ar_padron_iibb_final_idx
+            ON tmp_ar_padron_iibb_final (cuit, period)
+        """)
+        cr.execute("ANALYZE tmp_ar_padron_iibb_final")
+
+        cr.execute("SELECT COUNT(*) FROM tmp_ar_padron_iibb_final")
+        total_final = cr.fetchone()[0] or 0
+
+        _logger.warning(
+            "AFIP IIBB ARBA: final consolidado=%s tiempo=%.2fs",
+            total_final,
+            time.monotonic() - t0,
+        )
+
+        # ==========================================================
+        # 4) Actualizar ar_padron_iibb UNA SOLA VEZ
+        # ==========================================================
+        cr.execute("""
+            UPDATE ar_padron_iibb t
+            SET
+                perception_arba = s.perception_arba,
+                retention_arba = s.retention_arba,
+                arba_verified = TRUE,
+                write_uid = %s,
+                write_date = %s
+            FROM tmp_ar_padron_iibb_final s
+            WHERE t.cuit = s.cuit
+            AND t.period = s.period
+        """, (uid, now))
+        padron_updated = cr.rowcount
+
+        # ==========================================================
+        # 5) Insertar faltantes UNA SOLA VEZ
+        # ==========================================================
+        cr.execute("""
+            INSERT INTO ar_padron_iibb
             (
-                partner_id,
-                tag_id,
-                company_id,
-                from_date,
-                to_date,
-                alicuota_percepcion,
-                alicuota_retencion,
+                partner_name,
+                cuit,
+                perception_arba,
+                retention_arba,
+                period,
+                arba_verified,
                 create_uid,
                 create_date,
                 write_uid,
                 write_date
             )
+            SELECT
+                '',
+                s.cuit,
+                s.perception_arba,
+                s.retention_arba,
+                s.period,
+                TRUE,
+                %s,
+                %s,
+                %s,
+                %s
+            FROM tmp_ar_padron_iibb_final s
+            WHERE NOT EXISTS (
+                SELECT 1
+                FROM ar_padron_iibb t
+                WHERE t.cuit = s.cuit
+                AND t.period = s.period
+            )
+        """, (uid, now, uid, now))
+        padron_inserted = cr.rowcount
+
+        padron_saved = padron_inserted + padron_updated
+
+        _logger.warning(
+            "AFIP IIBB ARBA: padron_inserted=%s padron_updated=%s tiempo=%.2fs",
+            padron_inserted,
+            padron_updated,
+            time.monotonic() - t0,
+        )
+
+        # ==========================================================
+        # 6) Buscar partners por CUIT desde SQL, no desde Python
+        # ==========================================================
+        cr.execute("DROP TABLE IF EXISTS tmp_ar_padron_iibb_partner")
+        cr.execute("""
+            CREATE TEMP TABLE tmp_ar_padron_iibb_partner AS
+            SELECT
+                rp.id AS partner_id,
+                f.perception_arba,
+                f.retention_arba
+            FROM res_partner rp
+            JOIN tmp_ar_padron_iibb_final f
+            ON regexp_replace(COALESCE(rp.vat, ''), '\\D', '', 'g') = f.cuit
+            WHERE rp.vat IS NOT NULL
+            AND rp.active = TRUE
+            AND rp.type = 'contact'
+        """)
+
+        cr.execute("""
+            CREATE INDEX tmp_ar_padron_iibb_partner_idx
+            ON tmp_ar_padron_iibb_partner (partner_id)
+        """)
+        cr.execute("ANALYZE tmp_ar_padron_iibb_partner")
+
+        cr.execute("SELECT COUNT(*) FROM tmp_ar_padron_iibb_partner")
+        matched_partners = cr.fetchone()[0] or 0
+
+        if not matched_partners:
+            return {
+                'type': 'ir.actions.client',
+                'tag': 'display_notification',
+                'params': {
+                    'title': 'Sin coincidencias en contactos',
+                    'message': (
+                        "Se importó/actualizó el padrón ARBA, pero no se encontraron CUIT "
+                        "del padrón en contactos.\n"
+                        f"Padrón creados: {padron_inserted}\n"
+                        f"Padrón actualizados: {padron_updated}\n"
+                        f"Total padrón procesado: {padron_saved}"
+                    ),
+                    'type': 'warning',
+                    'sticky': True,
+                    'timeout': 20000,
+                    'next': {'type': 'ir.actions.act_window_close'}
+                }
+            }
+
+        # ==========================================================
+        # 7) Compañías temporales
+        # ==========================================================
+        cr.execute("DROP TABLE IF EXISTS tmp_ar_padron_iibb_company")
+        cr.execute("""
+            CREATE TEMP TABLE tmp_ar_padron_iibb_company (
+                company_id integer
+            ) ON COMMIT DROP
+        """)
+
+        execute_values(cr, """
+            INSERT INTO tmp_ar_padron_iibb_company (company_id)
             VALUES %s
-        """, sql_rows, page_size=10000)
+        """, [(cid,) for cid in COMPANY_IDS])
+
+        # ==========================================================
+        # 8) Preparar alícuotas por partner + compañía
+        # ==========================================================
+        cr.execute("DROP TABLE IF EXISTS tmp_ar_padron_iibb_arba_alicuot")
+        cr.execute("""
+            CREATE TEMP TABLE tmp_ar_padron_iibb_arba_alicuot AS
+            SELECT
+                p.partner_id,
+                %s::integer AS tag_id,
+                c.company_id,
+                %s::date AS from_date,
+                %s::date AS to_date,
+                p.perception_arba::numeric(16,6) AS alicuota_percepcion,
+                p.retention_arba::numeric(16,6) AS alicuota_retencion,
+                %s::integer AS create_uid,
+                %s::timestamp AS create_date,
+                %s::integer AS write_uid,
+                %s::timestamp AS write_date
+            FROM tmp_ar_padron_iibb_partner p
+            CROSS JOIN tmp_ar_padron_iibb_company c
+        """, (
+            tag_id.id,
+            from_date,
+            to_date,
+            uid,
+            now,
+            uid,
+            now,
+        ))
 
         cr.execute("""
             CREATE INDEX tmp_ar_padron_iibb_arba_alicuot_match_idx
@@ -789,7 +900,9 @@ class ImportAfipArbaWizard(models.TransientModel):
         """)
         cr.execute("ANALYZE tmp_ar_padron_iibb_arba_alicuot")
 
-        # 4) Actualizar alícuotas existentes
+        # ==========================================================
+        # 9) Actualizar alícuotas existentes UNA SOLA VEZ
+        # ==========================================================
         cr.execute("""
             UPDATE res_partner_arba_alicuot t
             SET
@@ -806,7 +919,9 @@ class ImportAfipArbaWizard(models.TransientModel):
         """)
         alicuotas_updated = cr.rowcount
 
-        # 5) Insertar alícuotas faltantes
+        # ==========================================================
+        # 10) Insertar alícuotas faltantes UNA SOLA VEZ
+        # ==========================================================
         cr.execute("""
             INSERT INTO res_partner_arba_alicuot
             (
@@ -848,11 +963,16 @@ class ImportAfipArbaWizard(models.TransientModel):
         alicuotas_inserted = cr.rowcount
 
         _logger.warning(
-            "AFIP IIBB ARBA: alicuotas_inserted=%s alicuotas_updated=%s padron_inserted=%s padron_updated=%s (%.2fs)",
-            alicuotas_inserted,
-            alicuotas_updated,
+            "AFIP IIBB ARBA: fin total lineas=%s final=%s partners=%s "
+            "padron_inserted=%s padron_updated=%s "
+            "alicuotas_inserted=%s alicuotas_updated=%s tiempo=%.2fs",
+            processed,
+            total_final,
+            matched_partners,
             padron_inserted,
             padron_updated,
+            alicuotas_inserted,
+            alicuotas_updated,
             time.monotonic() - t0,
         )
 
@@ -863,6 +983,9 @@ class ImportAfipArbaWizard(models.TransientModel):
                 'title': 'Importación completada',
                 'message': (
                     "Se importó el padrón ARBA de percepciones y retenciones.\n"
+                    f"Líneas leídas: {processed}\n"
+                    f"CUIT consolidados: {total_final}\n"
+                    f"Partners encontrados: {matched_partners}\n"
                     f"Padrón creados: {padron_inserted}\n"
                     f"Padrón actualizados: {padron_updated}\n"
                     f"Total padrón procesado: {padron_saved}\n"
