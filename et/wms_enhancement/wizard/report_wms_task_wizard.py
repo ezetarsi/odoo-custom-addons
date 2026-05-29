@@ -251,10 +251,12 @@ class ReportWmsTaskWizard(models.TransientModel):
             if line.task_id.partner_address_id:
                 partner_address_name = line.task_id.partner_address_id.name or ""
                 
-            state_digip = line.task_id.digip_state.dict().get(line.task_id.digip_state, '') # ejemplo
-            state_invoice = line.task_id.invoice_state.dict().get(line.task_id.invoice_state, '') # ejemplo 
-            state_preparation = line.task_id.state_preparation.dict().get(line.task_id.state_preparation, '') # ejemplo
-            type_task = line.task_id.type.dict().get(line.task_id.type, '') # ejemplo
+            task = line.task_id
+
+            state_digip = dict(task._fields['digip_state'].selection).get(task.digip_state, '')
+            state_invoice = dict(task._fields['invoice_state'].selection).get(task.invoice_state, '')
+            state_preparation = dict(task._fields['state_preparation'].selection).get(task.state_preparation, '')
+            type_task = dict(task._fields['type'].selection).get(task.type, '')
             
             worksheet.write(row, 0, wms_task_date, fmt_text2)
             worksheet.write(row, 1, line.task_id.name or '', fmt_text)
