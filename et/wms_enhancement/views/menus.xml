@@ -83,6 +83,12 @@
             action="action_report_wms_transfer_available_wizard"
             sequence="20"/>
 
+    <menuitem id="menu_report_wms_task_wizard"
+              name="Reporte de Tareas"
+              parent="wms_menu_reportes_tasks"
+              action="action_report_wms_task_wizard"
+              sequence="30"/>
+
     <!-- Auditoría -->
     <menuitem id="wms_menu_auditoría"
               name="Auditoría"

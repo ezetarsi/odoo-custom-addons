@@ -40,6 +40,7 @@
         'views/wizard/wms_merge_transfers_task_wizard_views.xml',
         'views/wizard/report_wms_transfer_wizard_views.xml',
         'views/wizard/report_wms_transfer_available_wizard_views.xml',
+        'views/wizard/report_wms_task_wizard_views.xml',
         'views/wizard/import_tms_roadmap_line_wizard_views.xml',
         #VIEWS
         'views/transfer_views.xml',
