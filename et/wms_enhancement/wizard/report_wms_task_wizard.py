@@ -64,6 +64,14 @@ class ReportWmsTaskWizard(models.TransientModel):
             }
         }
         
+    def _get_selection_label(self, record, field_name):
+        value = record[field_name]
+        if not value:
+            return ''
+
+        selection = record._fields[field_name]._description_selection(self.env)
+        return dict(selection).get(value, value)        
+        
     def action_generar_excel(self):
         if self.option == 'forline':
             self._generar_reporte_por_linea()
@@ -253,10 +261,10 @@ class ReportWmsTaskWizard(models.TransientModel):
                 
             task = line.task_id
 
-            state_digip = dict(task._fields['digip_state'].selection).get(task.digip_state, '')
-            state_invoice = dict(task._fields['invoice_state'].selection).get(task.invoice_state, '')
-            state_preparation = dict(task._fields['state_preparation'].selection).get(task.state_preparation, '')
-            type_task = dict(task._fields['type'].selection).get(task.type, '')
+            state_digip = self._get_selection_label(task, 'digip_state')
+            state_invoice = self._get_selection_label(task, 'invoice_state')
+            state_preparation = self._get_selection_label(task, 'state_preparation')
+            type_task = self._get_selection_label(task, 'type')
             
             worksheet.write(row, 0, wms_task_date, fmt_text2)
             worksheet.write(row, 1, line.task_id.name or '', fmt_text)
@@ -270,8 +278,8 @@ class ReportWmsTaskWizard(models.TransientModel):
             worksheet.write_number(row, 9, line.quantity, fmt_int)
             worksheet.write_number(row, 10, line.quantity_picked or 0.0, fmt_dec2)
             worksheet.write_number(row, 11, line.quantity_controlled, fmt_dec2)
-            worksheet.write_number(row, 12, state_digip, fmt_text)
-            worksheet.write_number(row, 13, state_invoice, fmt_text)
+            worksheet.write_number(row, 12, state_digip or '', fmt_text)
+            worksheet.write_number(row, 13, state_invoice or '', fmt_text)
             worksheet.write(row, 14, state_preparation or '', fmt_text2)
             row += 1
         workbook.close()
