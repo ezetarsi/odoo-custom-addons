@@ -37,8 +37,7 @@ class ReportWmsTransferWizard(models.TransientModel):
 
     @api.onchange('partner_ids')
     def _onchange_partner_ids(self):
-        self.parent_ids = [(5, 0, 0)]
-
+        self.parent_ids = [(5, 0, 0)] #ejemplo para limpiar la tabla intermedia
         domain_parent_ids = [
             ('company_type', '=', 'person'),
             ('parent_id', '!=', False),
@@ -50,9 +49,8 @@ class ReportWmsTransferWizard(models.TransientModel):
                 ('parent_id', 'in', self.partner_ids.ids),
             ]
 
-            parent_ids = self.env['res.partner'].search(domain_parent_ids)
-            self.parent_ids = [(6, 0, parent_ids.ids)]
-
+            #parent_ids = self.env['res.partner'].search(domain_parent_ids)
+            #self.parent_ids = [(6, 0, parent_ids.ids)]
         return {
             'domain': {
                 'parent_ids': domain_parent_ids
@@ -262,8 +260,8 @@ class ReportWmsTransferWizard(models.TransientModel):
             worksheet.write_number(row, 13, line.qty_preparation or 0.0, fmt_int)
             worksheet.write_number(row, 14, line.qty_done or 0.0, fmt_int)
             worksheet.write_number(row, 15, line.qty_invoiced or 0.0, fmt_int)
-            worksheet.write_number(row, 16, line.bultos_available or 0.0, fmt_int)
-            worksheet.write_number(row, 17, line.available_percent or 0.0, fmt_int)
+            worksheet.write_number(row, 16, line.bultos_available or 0.0, fmt_dec2)
+            worksheet.write_number(row, 17, line.available_percent or 0.0, fmt_dec2)
             worksheet.write(row, 18, task_names, fmt_text)
             worksheet.write(row, 19, state or '', fmt_text)
             worksheet.write(row, 20, state_invoice or '', fmt_text)
