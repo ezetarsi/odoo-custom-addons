@@ -327,8 +327,8 @@ class ReportWmsTransferWizard(models.TransientModel):
             worksheet.write(row, 18, task_names or '', fmt_text)
             worksheet.write(row, 19, state or '', fmt_text)
             worksheet.write(row, 20, state_invoice or '', fmt_text)
-
             row += 1
+        workbook.close()
         output.seek(0)
 
         archivo_excel   = base64.b64encode(output.read())
