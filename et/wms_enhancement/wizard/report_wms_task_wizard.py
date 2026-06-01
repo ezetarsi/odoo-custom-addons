@@ -346,36 +346,20 @@ class ReportWmsTaskWizard(models.TransientModel):
         # =========================
         # COLUMNAS
         # =========================
-        if self.option == 'fortask':
-            worksheet.set_column(0, 0, 15)  # FECHA
-            worksheet.set_column(1, 1, 15)  # Nro TAREAS
-            worksheet.set_column(2, 2, 40)  # CLIENTE
-            worksheet.set_column(3, 3, 30)  # DIRECCIÓN DE ENTREGA
-            worksheet.set_column(4, 4, 30)  # ETIQUETA
-            worksheet.set_column(5, 5, 30)  # TRANSFERENCIA
-            worksheet.set_column(6, 6, 30)  # PEDIDO VENTA
-            worksheet.set_column(7, 7, 30)  # CATEGORIAS PRODUCTO
-            worksheet.set_column(8, 8, 30)  # BULTOS
-            worksheet.set_column(9, 9, 30)  # BULTOS PREPARADOS
-            worksheet.set_column(10, 10, 15)  # COMPLETADO %
-            worksheet.set_column(11, 11, 15)  # TIPO
-            worksheet.set_column(12, 12, 80)  # DIGIP
-            worksheet.set_column(13, 13, 10)  # ESTADO
-        else:
-            worksheet.set_column(0, 0, 15)  # FECHA
-            worksheet.set_column(1, 1, 15)  # Nro TAREAS
-            worksheet.set_column(2, 2, 40)  # CLIENTE
-            worksheet.set_column(3, 3, 30)  # DIRECCIÓN DE ENTREGA
-            worksheet.set_column(4, 4, 30)  # ETIQUETA
-            worksheet.set_column(5, 5, 30)  # TRANSFERENCIA
-            worksheet.set_column(6, 6, 30)  # PEDIDO VENTA
-            worksheet.set_column(7, 7, 30)  # CATEGORIAS PRODUCTO
-            worksheet.set_column(8, 8, 30)  # BULTOS
-            worksheet.set_column(9, 9, 30)  # BULTOS PREPARADOS
-            worksheet.set_column(10, 10, 15)  # COMPLETADO %
-            worksheet.set_column(11, 11, 15)  # TIPO
-            worksheet.set_column(12, 12, 80)  # DIGIP
-            worksheet.set_column(13, 13, 10)  # ESTADO
+        worksheet.set_column(0, 0, 15)  # FECHA
+        worksheet.set_column(1, 1, 15)  # Nro TAREAS
+        worksheet.set_column(2, 2, 40)  # CLIENTE
+        worksheet.set_column(3, 3, 30)  # DIRECCIÓN DE ENTREGA
+        worksheet.set_column(4, 4, 20)  # ETIQUETA
+        worksheet.set_column(5, 5, 20)  # TRANSFERENCIA
+        worksheet.set_column(6, 6, 20)  # ORIGIN
+        worksheet.set_column(7, 7, 30)  # CATEGORIAS PRODUCTOS
+        worksheet.set_column(8, 8, 15)  # BULTOS
+        worksheet.set_column(9, 9, 15)  # BULTOS PREPARADOS
+        worksheet.set_column(10, 10, 15)  # COMPLETADO %
+        worksheet.set_column(11, 11, 15)  # TIPO
+        worksheet.set_column(12, 12, 15)  # DIGIP
+        worksheet.set_column(13, 13, 15)  # ESTADO FACTURA
         # Alto de filas de título/encabezado
         worksheet.set_row(0, 20)
         worksheet.set_row(1, 18)
@@ -405,14 +389,14 @@ class ReportWmsTaskWizard(models.TransientModel):
                 'DIRECCIÓN DE ENTREGA', 
                 'ETIQUETA',
                 'TRANSFERENCIA',
-                'PEDIDO VENTA',
-                'CATEGORIAS PRODUCTO',
+                'ORIGIN',
+                'CATEGORIAS PRODUCTOS',
                 'BULTOS',
                 'BULTOS PREPARADOS',
-                'COMPLETADO %',
+                'COMPLETADOS %',
                 'TIPO',
                 'DIGIP',
-                'ESTADO'
+                'ESTADO FACTURA',
             ]
 
         for col, h in enumerate(headers):
@@ -421,7 +405,7 @@ class ReportWmsTaskWizard(models.TransientModel):
         # =========================
         # DOMAIN
         # =========================
-        domain = [('state', '!=', 'cancel')]
+        domain = [('state_preparation', '!=', 'cancel')]
         if self.temporada == 't_nino_2026':
             domain += [('create_date', '>=', date(2026, 3, 1)), ('create_date', '<=', date(2026, 8, 31))]
         elif self.temporada == 't_nav_2026':
@@ -435,8 +419,14 @@ class ReportWmsTaskWizard(models.TransientModel):
             client_address_ids += self.parent_ids.ids
         if client_ids:
             domain += [('partner_id', 'in', client_ids)]
+        if self.category_ids:
+            domain += [('category_producto_ids', 'in', self.category_ids.ids)]
+        if self.type == 'delivered':
+            domain += [('digip_state', 'in', ['received', 'remitido', 'completed'])]
+        elif self.type == 'pending':
+            domain += [('digip_state', 'in', ['no', 'sent', 'pending', 'preparation'])]
 
-        wms_task_ids = self.env['wms.transfer'].search(domain)
+        wms_task_ids = self.env['wms.task'].search(domain)
         if not wms_task_ids:
             raise ValidationError("No se encontraron transferencias para los criterios seleccionados.")
 
@@ -444,67 +434,15 @@ class ReportWmsTaskWizard(models.TransientModel):
         # DATA OPTIMIZADA
         # =========================
         row = 2
-
-        # Buscar todas las líneas de transferencia de una vez
-        transfer_line_domain = [('transfer_id', 'in', wms_task_ids.ids), ('product_id', '!=', False)]
-        if self.category_ids:
-            transfer_line_domain += [
-                '|',
-                ('product_id.categ_id', 'in', self.category_ids.ids),
-                ('product_id.categ_id.parent_id', 'in', self.category_ids.ids),
-            ]
-
-        wms_transfer_lines = self.env['wms.transfer.line'].search(transfer_line_domain, order='transfer_id, id')
-        if not wms_transfer_lines:
-            raise ValidationError("No se encontraron líneas de transferencia para los criterios seleccionados.")
-
-        # Buscar todas las líneas de tarea de una vez
-        task_line_domain = [('transfer_line_id', 'in', wms_transfer_lines.ids), ('task_id.state_preparation', '!=', 'cancel')]
-        if self.type == 'delivered':
-            task_line_domain += [('task_id.digip_state', 'in', ['received', 'remitido', 'completed'])]
-        elif self.type == 'pending':
-            task_line_domain += [('task_id.digip_state', 'in', ['no', 'sent', 'pending', 'preparation'])]
-        
-        task_lines = self.env['wms.task.line'].search(task_line_domain)
-        # Agrupar tareas por línea de transferencia
-        task_line_map = defaultdict(lambda: {
-            'quantity': 0.0,
-            'quantity_picked': 0.0,
-            'task_names': set(),
-        })
-
-        for task_line in task_lines:
-            transfer_line_id                                    = task_line.transfer_line_id.id
-            task_line_map[transfer_line_id]['quantity']         += task_line.quantity or 0.0
-            task_line_map[transfer_line_id]['quantity_picked']  += task_line.quantity_picked or 0.0
-            if task_line.task_id and task_line.task_id.name:
-                task_line_map[transfer_line_id]['task_names'].add(task_line.task_id.name)
-
-        # Precargar UxB por producto
-        products        = wms_transfer_lines.mapped('product_id')
-        uxb_map         = {}
-        categoria_map   = {}
-        
-        for product in products:
-            uxb_map[product.id] = product.packaging_ids[:1].qty if product.packaging_ids else 0.0
-            if product.categ_id:
-                if product.categ_id.parent_id:
-                    categoria_map[product.id] = product.categ_id.parent_id.name
-                else:
-                    categoria_map[product.id] = product.categ_id.name
-            else:
-                categoria_map[product.id] = ''
-
         # Recorrer directamente líneas de transferencia
-        for transfer_line in wms_transfer_lines:
+        for wms_task in wms_task_ids:
 
-            wms_transfer    = transfer_line.transfer_id
-            product         = transfer_line.product_id
-            if not wms_transfer or not product:
+            wms_task    = wms_task.transfer_id
+            if not wms_task:
                 continue
 
-            wms_transfer_date   = wms_transfer.create_date.strftime('%d/%m/%Y') if wms_transfer.create_date else ''
-            partner             = wms_transfer.partner_id
+            wms_task_date   = wms_task.create_date.strftime('%d/%m/%Y') if wms_task.create_date else ''
+            partner             = wms_task.partner_id
             if partner:
                 parent_name = partner.parent_id.name or ""
                 child_name = partner.name or ""
@@ -514,71 +452,34 @@ class ReportWmsTaskWizard(models.TransientModel):
                     partner_name = child_name
             else:
                 partner_name = ""
+            partner_address_name = ""
+            if wms_task.partner_address_id:
+                partner_address_name = wms_task.partner_address_id.name or ""
+                
+            etiquet_name = wms_task.partner_tag_ids.mapped('name')
+            etiqueta = ', '.join(etiquet_name) if etiquet_name else ''
+            
+            categ_names = wms_task.category_producto_ids.mapped('name')
+            categoria = ', '.join(categ_names) if categ_names else ''
 
-            task_data = task_line_map.get(transfer_line.id)
-            if task_data:
-                unidades_entregadas = task_data['quantity_picked']
-                unidades_pendientes = task_data['quantity'] - unidades_entregadas
-                tareas_names        = ", ".join(sorted(task_data['task_names']))
-            else:
-                unidades_entregadas = 0.0
-                unidades_pendientes = transfer_line.qty_demand or 0.0
-                tareas_names = ''
+            type_task = self._get_selection_label(wms_task, 'type')
+            digip_state = self._get_selection_label(wms_task, 'digip_state')
+            invoice_state = self._get_selection_label(wms_task, 'invoice_state')
 
-            # Filtros finales según tipo de reporte
-            if self.type == 'delivered' and unidades_entregadas == 0.0:
-                continue
-
-            if self.type == 'pending' and unidades_pendientes == 0.0:
-                continue
-
-            estado = 'PENDIENTE'
-            if unidades_pendientes > 0 and unidades_entregadas > 0:
-                estado = 'PARCIAL'
-            elif unidades_entregadas > 0 and unidades_pendientes == 0:
-                estado = 'ENTREGADO'
-
-            uxb                 = uxb_map.get(product.id, 0.0)
-            bultos_pendientes   = unidades_pendientes / uxb if uxb else 0.0
-            bultos_entregados   = unidades_entregadas / uxb if uxb else 0.0
-            categoria           = categoria_map.get(product.id, '')
-
-            worksheet.write(row, 0, wms_transfer_date, fmt_text2)
-            worksheet.write(row, 1, partner_name, fmt_text)
-            worksheet.write(row, 2, wms_transfer.sale_id.name if wms_transfer.sale_id else '', fmt_text2)
-            worksheet.write(row, 3, product.default_code or '', fmt_text2)
-            worksheet.write(row, 4, product.name or '', fmt_text)
-            worksheet.write_number(row, 5, uxb, fmt_int)
-            worksheet.write_number(row, 6, transfer_line.qty_demand or 0.0, fmt_dec2)
-
-            if self.type == 'pending':
-                worksheet.write_number(row, 7, bultos_pendientes, fmt_dec2)
-                worksheet.write_number(row, 8, unidades_pendientes, fmt_int)
-                worksheet.write(row, 9, categoria, fmt_text)
-                worksheet.write(row, 10, wms_transfer.name or '', fmt_text)
-                worksheet.write(row, 11, tareas_names, fmt_text)
-                worksheet.write(row, 12, estado, fmt_text2)
-                worksheet.write(row, 13, wms_transfer.company_id.name or '', fmt_text2)
-
-            elif self.type == 'delivered':
-                worksheet.write_number(row, 7, bultos_entregados, fmt_dec2)
-                worksheet.write_number(row, 8, unidades_entregadas, fmt_int)
-                worksheet.write(row, 9, categoria, fmt_text)
-                worksheet.write(row, 10, wms_transfer.name or '', fmt_text)
-                worksheet.write(row, 11, tareas_names, fmt_text)
-                worksheet.write(row, 12, estado, fmt_text2)
-                worksheet.write(row, 13, wms_transfer.company_id.name or '', fmt_text2)
-
-            else:
-                worksheet.write_number(row, 7, bultos_pendientes, fmt_dec2)
-                worksheet.write_number(row, 8, unidades_pendientes, fmt_int)
-                worksheet.write_number(row, 9, bultos_entregados, fmt_dec2)
-                worksheet.write_number(row, 10, unidades_entregadas, fmt_int)
-                worksheet.write(row, 11, categoria, fmt_text)
-                worksheet.write(row, 12, wms_transfer.name or '', fmt_text)
-                worksheet.write(row, 13, tareas_names, fmt_text)
-                worksheet.write(row, 14, estado, fmt_text2)
-                worksheet.write(row, 15, wms_transfer.company_id.name or '', fmt_text2)
+            worksheet.write(row, 0, wms_task_date, fmt_text2)
+            worksheet.write(row, 1, wms_task.name or '', fmt_text)
+            worksheet.write(row, 2, partner_name, fmt_text)
+            worksheet.write(row, 3, partner_address_name, fmt_text)
+            worksheet.write(row, 4, etiqueta, fmt_text2)
+            worksheet.write(row, 5, wms_task.transfer_id.name if wms_task.transfer_id else '', fmt_text2)
+            worksheet.write(row, 6, wms_task.origin or '', fmt_text)
+            worksheet.write(row, 7, categoria, fmt_text)
+            worksheet.write_number(row, 8, wms_task.bultos_count, fmt_dec2)
+            worksheet.write_number(row, 9, wms_task.bultos_prepared, fmt_dec2)
+            worksheet.write_number(row, 10, wms_task.percent_complete, fmt_dec2)
+            worksheet.write(row, 11, type_task or '', fmt_text)
+            worksheet.write(row, 12, digip_state or '', fmt_text)
+            worksheet.write(row, 13, invoice_state or '', fmt_text2)
             row += 1
         workbook.close()
         output.seek(0)
@@ -586,10 +487,10 @@ class ReportWmsTaskWizard(models.TransientModel):
         archivo_excel   = base64.b64encode(output.read())
         partner_names   = "_".join(self.partner_ids.mapped('name')) if self.partner_ids else "todos"
         attachment      = self.env['ir.attachment'].create({
-            'name': f'Pendientes {partner_names.lower()} - {fields.Date.today()}.xlsx',
+            'name': f'Tareas {partner_names.lower()} - {fields.Date.today()}.xlsx',
             'type': 'binary',
             'datas': archivo_excel,
-            'store_fname': f'Pendientes {partner_names.lower()} - {fields.Date.today()}.xlsx',
+            'store_fname': f'Tareas {partner_names.lower()} - {fields.Date.today()}.xlsx',
             'mimetype': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
         })
 

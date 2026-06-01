@@ -239,7 +239,7 @@ class ReportWmsTransferWizard(models.TransientModel):
             if line.transfer_id.partner_address_id:
                 partner_address_name = line.transfer_id.partner_address_id.name or ""
                 
-            category_father_name = product.categ_id.parent_id.name if product.categ_id and product.categ_id.parent_id else ''
+            category_father_name = product.categ_id.parent_id.name if product.categ_id and product.categ_id.parent_id else product.categ_id.name
             state = self._get_selection_label(line, 'state')
             state_invoice = self._get_selection_label(line, 'invoice_state')
             type_transfer = self._get_selection_label(line.transfer_id, 'operation_type')
@@ -333,36 +333,20 @@ class ReportWmsTransferWizard(models.TransientModel):
         # =========================
         # COLUMNAS
         # =========================
-        if self.option == 'fortask':
-            worksheet.set_column(0, 0, 15)  # FECHA
-            worksheet.set_column(1, 1, 15)  # Nro TAREAS
-            worksheet.set_column(2, 2, 40)  # CLIENTE
-            worksheet.set_column(3, 3, 30)  # DIRECCIÓN DE ENTREGA
-            worksheet.set_column(4, 4, 30)  # ETIQUETA
-            worksheet.set_column(5, 5, 30)  # TRANSFERENCIA
-            worksheet.set_column(6, 6, 30)  # PEDIDO VENTA
-            worksheet.set_column(7, 7, 30)  # CATEGORIAS PRODUCTO
-            worksheet.set_column(8, 8, 30)  # BULTOS
-            worksheet.set_column(9, 9, 30)  # BULTOS PREPARADOS
-            worksheet.set_column(10, 10, 15)  # COMPLETADO %
-            worksheet.set_column(11, 11, 15)  # TIPO
-            worksheet.set_column(12, 12, 80)  # DIGIP
-            worksheet.set_column(13, 13, 10)  # ESTADO
-        else:
-            worksheet.set_column(0, 0, 15)  # FECHA
-            worksheet.set_column(1, 1, 15)  # Nro TAREAS
-            worksheet.set_column(2, 2, 40)  # CLIENTE
-            worksheet.set_column(3, 3, 30)  # DIRECCIÓN DE ENTREGA
-            worksheet.set_column(4, 4, 30)  # ETIQUETA
-            worksheet.set_column(5, 5, 30)  # TRANSFERENCIA
-            worksheet.set_column(6, 6, 30)  # PEDIDO VENTA
-            worksheet.set_column(7, 7, 30)  # CATEGORIAS PRODUCTO
-            worksheet.set_column(8, 8, 30)  # BULTOS
-            worksheet.set_column(9, 9, 30)  # BULTOS PREPARADOS
-            worksheet.set_column(10, 10, 15)  # COMPLETADO %
-            worksheet.set_column(11, 11, 15)  # TIPO
-            worksheet.set_column(12, 12, 80)  # DIGIP
-            worksheet.set_column(13, 13, 10)  # ESTADO
+        worksheet.set_column(0, 0, 15)  # FECHA
+        worksheet.set_column(1, 1, 15)  # Nro TAREAS
+        worksheet.set_column(2, 2, 40)  # CLIENTE
+        worksheet.set_column(3, 3, 30)  # DIRECCIÓN DE ENTREGA
+        worksheet.set_column(4, 4, 30)  # ETIQUETA
+        worksheet.set_column(5, 5, 30)  # TRANSFERENCIA
+        worksheet.set_column(6, 6, 30)  # PEDIDO VENTA
+        worksheet.set_column(7, 7, 30)  # CATEGORIAS PRODUCTO
+        worksheet.set_column(8, 8, 30)  # BULTOS
+        worksheet.set_column(9, 9, 30)  # BULTOS PREPARADOS
+        worksheet.set_column(10, 10, 15)  # COMPLETADO %
+        worksheet.set_column(11, 11, 15)  # TIPO
+        worksheet.set_column(12, 12, 80)  # DIGIP
+        worksheet.set_column(13, 13, 10)  # ESTADO
         # Alto de filas de título/encabezado
         worksheet.set_row(0, 20)
         worksheet.set_row(1, 18)
