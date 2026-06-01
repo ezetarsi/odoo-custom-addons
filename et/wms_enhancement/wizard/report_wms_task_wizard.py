@@ -436,8 +436,6 @@ class ReportWmsTaskWizard(models.TransientModel):
         row = 2
         # Recorrer directamente líneas de transferencia
         for wms_task in wms_task_ids:
-
-            wms_task    = wms_task.transfer_id
             if not wms_task:
                 continue
 
