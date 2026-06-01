@@ -211,7 +211,7 @@ class ReportWmsTransferWizard(models.TransientModel):
                 ('product_id.categ_id.parent_id', 'in', self.category_ids.ids),
             ]
 
-        wms_transfer_line_ids = self.env['wms.transfer.line'].search(transfer_line_domain, order='task_id, id')
+        wms_transfer_line_ids = self.env['wms.transfer.line'].search(transfer_line_domain, order='transfer_id, id')
         if not wms_transfer_line_ids:
             raise ValidationError("No se encontraron líneas de transferencia para los criterios seleccionados.")
  
@@ -234,6 +234,9 @@ class ReportWmsTransferWizard(models.TransientModel):
             else:
                 partner_name = ""
                 
+            task_relation_ids = self.env['wms.task.line'].search([('transfer_line_id', '=', line.id)])
+            task_names = ', '.join(task_relation_ids.mapped('task_id.name'))
+                
             partner_address_name = ""
             if line.transfer_id.partner_address_id:
                 partner_address_name = line.transfer_id.partner_address_id.name or ""
@@ -248,19 +251,20 @@ class ReportWmsTransferWizard(models.TransientModel):
             worksheet.write(row, 2, type_transfer or '', fmt_text)
             worksheet.write(row, 3, partner_name, fmt_text)
             worksheet.write(row, 4, partner_address_name, fmt_text)
-            worksheet.write(row, 6, wms_transfer.sale_id.name if wms_transfer.sale_id else wms_transfer.preselection_id.name if wms_transfer.preselection_id else '', fmt_text2)
-            worksheet.write(row, 7, product.default_code or '', fmt_text)
-            worksheet.write(row, 8, product.name or '', fmt_text)
-            worksheet.write(row, 9, category_father_name or '', fmt_text)
-            worksheet.write_number(row, 10, line.bultos, fmt_dec2)
-            worksheet.write_number(row, 11, line.uxb, fmt_int)
-            worksheet.write_number(row, 12, line.qty_demand, fmt_int)
-            worksheet.write_number(row, 13, line.qty_pending or 0.0, fmt_int)
-            worksheet.write_number(row, 14, line.qty_preparation or 0.0, fmt_int)
-            worksheet.write_number(row, 15, line.qty_done or 0.0, fmt_int)
-            worksheet.write_number(row, 16, line.qty_invoiced or 0.0, fmt_int)
-            worksheet.write_number(row, 17, line.bultos_available or 0.0, fmt_int)
-            worksheet.write_number(row, 18, line.available_percent or 0.0, fmt_int)
+            worksheet.write(row, 5, wms_transfer.sale_id.name if wms_transfer.sale_id else wms_transfer.preselection_id.name if wms_transfer.preselection_id else '', fmt_text2)
+            worksheet.write(row, 6, product.default_code or '', fmt_text)
+            worksheet.write(row, 7, product.name or '', fmt_text)
+            worksheet.write(row, 8, category_father_name or '', fmt_text)
+            worksheet.write_number(row, 9, line.bultos, fmt_dec2)
+            worksheet.write_number(row, 10, line.uxb, fmt_int)
+            worksheet.write_number(row, 11, line.qty_demand, fmt_int)
+            worksheet.write_number(row, 12, line.qty_pending or 0.0, fmt_int)
+            worksheet.write_number(row, 13, line.qty_preparation or 0.0, fmt_int)
+            worksheet.write_number(row, 14, line.qty_done or 0.0, fmt_int)
+            worksheet.write_number(row, 15, line.qty_invoiced or 0.0, fmt_int)
+            worksheet.write_number(row, 16, line.bultos_available or 0.0, fmt_int)
+            worksheet.write_number(row, 17, line.available_percent or 0.0, fmt_int)
+            worksheet.write(row, 18, task_names, fmt_text)
             worksheet.write(row, 19, state or '', fmt_text)
             worksheet.write(row, 20, state_invoice or '', fmt_text)
             row += 1

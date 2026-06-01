@@ -13,6 +13,7 @@
                         <field name="temporada"/>
                     </group>             
                     <group>
+                        <field name="option" widget="radio"/>
                     </group>
                 </group>
                 <footer>
@@ -30,12 +31,4 @@
         <field name="view_id" ref="view_report_wms_transfer_wizard_form"/>
         <field name="target">new</field>
     </record>
-
-    <!-- Menu de inventario / informes  -->
-    <menuitem id="menu_report_wms_transfer_wizard"
-              name="Reporte de Transferencias"
-              parent="stock.menu_warehouse_report"
-              action="action_report_wms_transfer_wizard"
-              sequence="150"/>
-    
 </odoo>
