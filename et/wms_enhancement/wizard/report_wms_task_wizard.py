@@ -436,9 +436,6 @@ class ReportWmsTaskWizard(models.TransientModel):
         row = 2
         # Recorrer directamente líneas de transferencia
         for wms_task in wms_task_ids:
-            if not wms_task:
-                continue
-
             wms_task_date   = wms_task.create_date.strftime('%d/%m/%Y') if wms_task.create_date else ''
             partner             = wms_task.partner_id
             if partner:

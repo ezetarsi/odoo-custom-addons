@@ -34,6 +34,11 @@ class ReportWmsTransferWizard(models.TransientModel):
         ('forline', 'Reporte por Línea de Transferencia'),
         ('fortask', 'Reporte Resumido por Transferencia'),
     ], required=True, default='forline', help='Seleccionar la opción de reporte')
+    type = fields.Selection(string='Tipo de Reporte', selection=[
+        ('pending', 'Pendientes de Envío'),
+        ('delivered', 'Entregadas'),
+        ('all', 'Todas'),
+    ], required=True, default='pending', help='Seleccionar el tipo de reporte')
 
     @api.onchange('partner_ids')
     def _onchange_partner_ids(self):
@@ -208,6 +213,10 @@ class ReportWmsTransferWizard(models.TransientModel):
                 ('product_id.categ_id', 'in', self.category_ids.ids),
                 ('product_id.categ_id.parent_id', 'in', self.category_ids.ids),
             ]
+        if self.type == 'pending':
+            transfer_line_domain += [('qty_pending', '>', 0)]
+        elif self.type == 'delivered':
+            transfer_line_domain += [('qty_done', '>', 0)]
 
         wms_transfer_line_ids = self.env['wms.transfer.line'].search(transfer_line_domain, order='transfer_id, id')
         if not wms_transfer_line_ids:
