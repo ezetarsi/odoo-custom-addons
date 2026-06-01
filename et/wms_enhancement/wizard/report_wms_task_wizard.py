@@ -153,20 +153,20 @@ class ReportWmsTaskWizard(models.TransientModel):
         # ENCABEZADOS
         # =========================
         worksheet.set_column(0, 0, 15)  # FECHA
-        worksheet.set_column(1, 1, 15)  # Nro TAREAS
+        worksheet.set_column(1, 1, 13)  # Nro TAREAS
         worksheet.set_column(2, 2, 15)  # TIPO        
         worksheet.set_column(3, 3, 40)  # CLIENTE
         worksheet.set_column(4, 4, 40)  # DIRECCION DE ENTREGA
-        worksheet.set_column(5, 5, 20)  # TRANSFERENCIA
-        worksheet.set_column(6, 6, 30)  # CODIGO DE PRODUCTO
-        worksheet.set_column(7, 7, 30)  # PRODUCTO
-        worksheet.set_column(8, 8, 30)  # CATEGORIAS PRODUCTO
-        worksheet.set_column(9, 9, 30)  # DEMANDA
-        worksheet.set_column(10, 10, 30)  # CANTIDAD PICKEADA
-        worksheet.set_column(11, 11, 30)  # CANTIDAD CONTROLADA
-        worksheet.set_column(13, 12, 30)  # DIGIP
-        worksheet.set_column(14, 13, 30)  # ESTADO FACTURA
-        worksheet.set_column(15, 14, 30)  # ESTADO
+        worksheet.set_column(5, 5, 15)  # TRANSFERENCIA
+        worksheet.set_column(6, 6, 10)  # CODIGO DE PRODUCTO
+        worksheet.set_column(7, 7, 60)  # PRODUCTO
+        worksheet.set_column(8, 8, 40)  # CATEGORIAS PRODUCTO
+        worksheet.set_column(9, 9, 15)  # DEMANDA
+        worksheet.set_column(10, 10, 15)  # CANTIDAD PICKEADA
+        worksheet.set_column(11, 11, 15)  # CANTIDAD CONTROLADA
+        worksheet.set_column(12, 12, 20)  # DIGIP
+        worksheet.set_column(13, 13, 20)  # ESTADO FACTURA
+        worksheet.set_column(14, 14, 20)  # ESTADO
         
         headers = [
             'FECHA',
@@ -175,7 +175,7 @@ class ReportWmsTaskWizard(models.TransientModel):
             'CLIENTE', 
             'DIRECCIÓN DE ENTREGA', 
             'TRANSFERENCIA',
-            'PEDIDO VENTA',
+            'PEDIDO VENTA/PRESELECCIÓN',
             'CODIGO',
             'PRODUCTO',
             'CATEGORIAS PRODUCTO',
@@ -261,7 +261,7 @@ class ReportWmsTaskWizard(models.TransientModel):
                 partner_address_name = line.task_id.partner_address_id.name or ""
                 
             task = line.task_id
-
+            category_father_name = product.categ_id.parent_id.name if product.categ_id and product.categ_id.parent_id else ''
             state_digip = self._get_selection_label(task, 'digip_state')
             state_invoice = self._get_selection_label(task, 'invoice_state')
             state_preparation = self._get_selection_label(task, 'state_preparation')
@@ -273,15 +273,16 @@ class ReportWmsTaskWizard(models.TransientModel):
             worksheet.write(row, 3, partner_name, fmt_text)
             worksheet.write(row, 4, partner_address_name, fmt_text)
             worksheet.write(row, 5, wms_transfer.name or '', fmt_text2)
-            worksheet.write(row, 6, wms_transfer.sale_id.name if wms_transfer.sale_id else '', fmt_text2)
+            worksheet.write(row, 6, wms_transfer.sale_id.name if wms_transfer.sale_id else wms_transfer.preselection_id.name if wms_transfer.preselection_id else '', fmt_text2)
             worksheet.write(row, 7, product.default_code or '', fmt_text)
             worksheet.write(row, 8, product.name or '', fmt_text)
-            worksheet.write_number(row, 9, line.quantity, fmt_int)
-            worksheet.write_number(row, 10, line.quantity_picked or 0.0, fmt_int)
-            worksheet.write_number(row, 11, line.quantity_controlled or 0.0, fmt_int)
-            worksheet.write(row, 12, state_digip or '', fmt_text)
-            worksheet.write(row, 13, state_invoice or '', fmt_text)
-            worksheet.write(row, 14, state_preparation or '', fmt_text)
+            worksheet.write(row, 9, category_father_name or '', fmt_text)
+            worksheet.write_number(row, 10, line.quantity, fmt_int)
+            worksheet.write_number(row, 11, line.quantity_picked or 0.0, fmt_int)
+            worksheet.write_number(row, 12, line.quantity_controlled or 0.0, fmt_int)
+            worksheet.write(row, 13, state_digip or '', fmt_text)
+            worksheet.write(row, 14, state_invoice or '', fmt_text)
+            worksheet.write(row, 15, state_preparation or '', fmt_text)
             row += 1
         workbook.close()
         output.seek(0)
