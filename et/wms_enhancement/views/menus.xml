@@ -55,19 +55,34 @@
               sequence="40"
     />
 
+    <!-- ================================= -->
+    <!-- Reportes Transferencias -->
+    <!-- ================================= -->
     <menuitem id="wms_menu_reportes_transfers"
+        name="Transferencias"
+        parent="wms_menu_reportes"
+        sequence="10"
+    />
+
+    <menuitem id="wms_menu_report_transfers_pending_delivered"
               name="Transferencias Pendientes/Entregadas"
-              parent="wms_menu_reportes"
-              sequence="5"
+              parent="wms_menu_reportes_transfers"
+              sequence="10"
               action="action_report_wms_transfer_wizard"
     />
+
+    <menuitem id="wms_menu_reportes_transfer_available"
+            name="Reporte de Transferencias Disponibles para envio"
+            parent="wms_menu_reportes_transfers"
+            action="action_report_wms_transfer_available_wizard"
+            sequence="20"/>
     <!-- ================================= -->
     <!-- Reportes Tareas -->
     <!-- ================================= -->
     <menuitem id="wms_menu_reportes_tasks"
         name="Tareas"
         parent="wms_menu_reportes"
-        sequence="10"
+        sequence="20"
     />
 
     <menuitem id="wms_menu_reportes_tasks_facturas"
@@ -77,17 +92,11 @@
         action="action_report_wms_task_factura_wizard"
     />
 
-    <menuitem id="wms_menu_reportes_transfer_available"
-            name="Reporte de Transferencias Disponibles para envio"
-            parent="wms_menu_reportes_tasks"
-            action="action_report_wms_transfer_available_wizard"
-            sequence="20"/>
-
     <menuitem id="menu_report_wms_task_wizard"
               name="Reporte de Tareas"
               parent="wms_menu_reportes_tasks"
               action="action_report_wms_task_wizard"
-              sequence="30"/>
+              sequence="20"/>
 
     <!-- Auditoría -->
     <menuitem id="wms_menu_auditoría"
