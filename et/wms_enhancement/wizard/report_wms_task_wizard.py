@@ -160,14 +160,13 @@ class ReportWmsTaskWizard(models.TransientModel):
         worksheet.set_column(5, 5, 20)  # PEDIDO VENTA/PRESELECCIÓN
         worksheet.set_column(6, 6, 15)  # TRANSFERENCIA
         worksheet.set_column(7, 7, 10)  # CODIGO DE PRODUCTO
-        worksheet.set_column(8, 8, 60)  # PRODUCTO
-        worksheet.set_column(9, 9, 40)  # CATEGORIAS PRODUCTO
+        worksheet.set_column(8, 8, 70)  # PRODUCTO
+        worksheet.set_column(9, 9, 30)  # CATEGORIAS PRODUCTO
         worksheet.set_column(10, 10, 15)  # DEMANDA
         worksheet.set_column(11, 11, 15)  # CANTIDAD PICKEADA
         worksheet.set_column(12, 12, 15)  # CANTIDAD CONTROLADA
-        worksheet.set_column(13, 13, 20)  # DIGIP
+        worksheet.set_column(13, 13, 15)  # DIGIP
         worksheet.set_column(14, 14, 20)  # ESTADO FACTURA
-        worksheet.set_column(15, 15, 20)  # ESTADO
         
         headers = [
             'FECHA',
