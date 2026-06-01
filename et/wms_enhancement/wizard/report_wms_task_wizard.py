@@ -182,7 +182,6 @@ class ReportWmsTaskWizard(models.TransientModel):
             'DEMANDA',
             'CANTIDAD PICKEADA',
             'CANTIDAD CONTROLADA',
-            'TIPO',
             'DIGIP',
             'ESTADO DE FACTURA',
             'ESTADO'
@@ -312,7 +311,8 @@ class ReportWmsTaskWizard(models.TransientModel):
                 }
             }
         }
-        
+
+
     def _generar_reporte_resumido_por_tarea(self):
         output = io.BytesIO()
         workbook = xlsxwriter.Workbook(output, {'constant_memory': True})
