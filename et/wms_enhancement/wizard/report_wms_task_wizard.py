@@ -123,7 +123,7 @@ class ReportWmsTaskWizard(models.TransientModel):
         worksheet.set_column(3, 3, 40)  # CLIENTE
         worksheet.set_column(4, 4, 40)  # DIRECCION DE ENTREGA
         worksheet.set_column(5, 5, 20)  # TRANSFERENCIA
-        worksheet.set_column(6, 6, 30)  # PRODUCTO
+        worksheet.set_column(6, 6, 60)  # PRODUCTO
         worksheet.set_column(7, 7, 30)  # CATEGORIAS PRODUCTO
         worksheet.set_column(8, 8, 30)  # DEMANDA
         worksheet.set_column(9, 9, 30)  # CANTIDAD PICKEADA
@@ -138,7 +138,7 @@ class ReportWmsTaskWizard(models.TransientModel):
         # =========================
         # TITULO
         # =========================
-        cantidad_col = 14
+        cantidad_col = 15
         if self.partner_ids:
             nombres_clientes = self.partner_ids.mapped('name')
             if len(nombres_clientes) <= 3:
@@ -157,16 +157,17 @@ class ReportWmsTaskWizard(models.TransientModel):
         worksheet.set_column(2, 2, 15)  # TIPO        
         worksheet.set_column(3, 3, 40)  # CLIENTE
         worksheet.set_column(4, 4, 40)  # DIRECCION DE ENTREGA
-        worksheet.set_column(5, 5, 15)  # TRANSFERENCIA
-        worksheet.set_column(6, 6, 10)  # CODIGO DE PRODUCTO
-        worksheet.set_column(7, 7, 60)  # PRODUCTO
-        worksheet.set_column(8, 8, 40)  # CATEGORIAS PRODUCTO
-        worksheet.set_column(9, 9, 15)  # DEMANDA
-        worksheet.set_column(10, 10, 15)  # CANTIDAD PICKEADA
-        worksheet.set_column(11, 11, 15)  # CANTIDAD CONTROLADA
-        worksheet.set_column(12, 12, 20)  # DIGIP
-        worksheet.set_column(13, 13, 20)  # ESTADO FACTURA
-        worksheet.set_column(14, 14, 20)  # ESTADO
+        worksheet.set_column(5, 5, 20)  # PEDIDO VENTA/PRESELECCIÓN
+        worksheet.set_column(6, 6, 15)  # TRANSFERENCIA
+        worksheet.set_column(7, 7, 10)  # CODIGO DE PRODUCTO
+        worksheet.set_column(8, 8, 60)  # PRODUCTO
+        worksheet.set_column(9, 9, 40)  # CATEGORIAS PRODUCTO
+        worksheet.set_column(10, 10, 15)  # DEMANDA
+        worksheet.set_column(11, 11, 15)  # CANTIDAD PICKEADA
+        worksheet.set_column(12, 12, 15)  # CANTIDAD CONTROLADA
+        worksheet.set_column(13, 13, 20)  # DIGIP
+        worksheet.set_column(14, 14, 20)  # ESTADO FACTURA
+        worksheet.set_column(15, 15, 20)  # ESTADO
         
         headers = [
             'FECHA',
