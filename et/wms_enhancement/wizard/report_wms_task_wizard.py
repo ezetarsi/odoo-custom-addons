@@ -462,9 +462,9 @@ class ReportWmsTaskWizard(models.TransientModel):
             categ_names = wms_task.category_producto_ids.mapped('name')
             categoria = ', '.join(categ_names) if categ_names else ''
 
-            type_task = self._get_selection_label(wms_task, 'type')
-            digip_state = self._get_selection_label(wms_task, 'digip_state')
-            invoice_state = self._get_selection_label(wms_task, 'invoice_state')
+            type_task = dict(wms_task._fields['type']._description_selection(self.env)).get(wms_task.type, '') if wms_task.type else ''
+            digip_state = dict(wms_task._fields['digip_state']._description_selection(self.env)).get(wms_task.digip_state, '') if wms_task.digip_state else ''
+            invoice_state = dict(wms_task._fields['invoice_state']._description_selection(self.env)).get(wms_task.invoice_state, '') if wms_task.invoice_state else ''
 
             worksheet.write(row, 0, wms_task_date, fmt_text2)
             worksheet.write(row, 1, wms_task.name or '', fmt_text)
