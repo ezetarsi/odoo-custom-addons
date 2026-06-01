@@ -30,7 +30,6 @@ class AccountMoveInherit(models.Model):
                 transfer_lines = move._get_invoice_transfer_lines()
                 if transfer_lines:
                     transfer_lines.update_qty_pending_done_invoiced_batch()
-                    transfer_lines.update_availability()
         return res
 
     def unlink(self):
