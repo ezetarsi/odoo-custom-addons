@@ -138,7 +138,7 @@ class ReportWmsTaskWizard(models.TransientModel):
         # =========================
         # TITULO
         # =========================
-        cantidad_col = 15
+        cantidad_col = 14
         if self.partner_ids:
             nombres_clientes = self.partner_ids.mapped('name')
             if len(nombres_clientes) <= 3:
@@ -161,13 +161,12 @@ class ReportWmsTaskWizard(models.TransientModel):
         worksheet.set_column(6, 6, 15)  # TRANSFERENCIA
         worksheet.set_column(7, 7, 10)  # CODIGO DE PRODUCTO
         worksheet.set_column(8, 8, 70)  # PRODUCTO
-        worksheet.set_column(9, 9, 30)  # CATEGORIAS PRODUCTO
+        worksheet.set_column(9, 9, 30)  # CATEGORÍA DE PRODUCTO
         worksheet.set_column(10, 10, 15)  # DEMANDA
         worksheet.set_column(11, 11, 15)  # CANTIDAD PICKEADA
         worksheet.set_column(12, 12, 15)  # CANTIDAD CONTROLADA
         worksheet.set_column(13, 13, 15)  # DIGIP
         worksheet.set_column(14, 14, 20)  # ESTADO FACTURA
-        
         headers = [
             'FECHA',
             'Nro TAREA', 
@@ -178,13 +177,12 @@ class ReportWmsTaskWizard(models.TransientModel):
             'PEDIDO VENTA/PRESELECCIÓN',
             'CODIGO',
             'PRODUCTO',
-            'CATEGORIAS PRODUCTO',
+            'CATEGORÍA DE PRODUCTO',
             'DEMANDA',
             'CANTIDAD PICKEADA',
             'CANTIDAD CONTROLADA',
             'DIGIP',
-            'ESTADO DE FACTURA',
-            'ESTADO'
+            'ESTADO DE FACTURA'
         ]
         for col, h in enumerate(headers):
             worksheet.write(1, col, h, fmt_header)
@@ -281,7 +279,7 @@ class ReportWmsTaskWizard(models.TransientModel):
             worksheet.write_number(row, 12, line.quantity_controlled or 0.0, fmt_int)
             worksheet.write(row, 13, state_digip or '', fmt_text)
             worksheet.write(row, 14, state_invoice or '', fmt_text)
-            worksheet.write(row, 15, state_preparation or '', fmt_text)
+            #worksheet.write(row, 15, state_preparation or '', fmt_text)
             row += 1
         workbook.close()
         output.seek(0)

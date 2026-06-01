@@ -4,8 +4,8 @@
         <field name="name">report.wms.transfer.wizard.form</field>
         <field name="model">report.wms.transfer.wizard</field>
         <field name="arch" type="xml">
-            <form string="Reporte de Transferencias Pendientes/Entregadas" create="false" edit="false">
-                <group name="reporte_wms_transfer" string="Reporte de Transferencias Pendientes/Entregadas">
+            <form string="Reporte de Transferencias" create="false" edit="false">
+                <group name="reporte_wms_transfer" string="Reporte de Transferencias">
                     <group>
                         <field name="partner_ids" options="{'no_create': True}" widget="many2many_tags"/>
                         <field name="parent_ids" options="{'no_create': True}" widget="many2many_tags"/>
@@ -13,7 +13,6 @@
                         <field name="temporada"/>
                     </group>             
                     <group>
-                        <field name="type" widget="radio"/>
                     </group>
                 </group>
                 <footer>
@@ -25,7 +24,7 @@
     </record>
 
     <record id="action_report_wms_transfer_wizard" model="ir.actions.act_window">
-        <field name="name">Reporte de Transferencias Pendientes/Entregadas</field>
+        <field name="name">Reporte de Transferencias</field>
         <field name="res_model">report.wms.transfer.wizard</field>
         <field name="view_mode">form</field>
         <field name="view_id" ref="view_report_wms_transfer_wizard_form"/>
@@ -34,7 +33,7 @@
 
     <!-- Menu de inventario / informes  -->
     <menuitem id="menu_report_wms_transfer_wizard"
-              name="Reporte de Transferencias Pendientes/Entregadas"
+              name="Reporte de Transferencias"
               parent="stock.menu_warehouse_report"
               action="action_report_wms_transfer_wizard"
               sequence="150"/>
