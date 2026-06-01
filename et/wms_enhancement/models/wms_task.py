@@ -1337,7 +1337,7 @@ class WMSTask(models.Model):
                 continue
 
             for line in record.task_line_ids:
-                qty = line.quantity_picked
+                qty = line.quantity
                 if not qty:
                     continue
                 default_code = line.product_id.default_code
@@ -1372,6 +1372,8 @@ class WMSTask(models.Model):
 
 
     # def consume_stock_gc(self):
+    #     for record in self:
+
     
 
 
