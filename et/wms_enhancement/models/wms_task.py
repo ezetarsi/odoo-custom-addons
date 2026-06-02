@@ -197,7 +197,11 @@ class WMSTask(models.Model):
         for record in self:
             total_quantity = sum(record.task_line_ids.mapped('quantity'))
             total_picked = sum(record.task_line_ids.mapped('quantity_picked'))
-            record.percent_complete = (total_picked / total_quantity) if total_quantity > 0 else 0
+            if total_quantity > 0 and total_picked > 0:
+                percent_complete = (total_picked / total_quantity) * 100
+                record.percent_complete = max(0.0, min(100.0, percent_complete))
+            else:
+                record.percent_complete = 0.0
 
     def assing_next_name(self):
         for record in self:
