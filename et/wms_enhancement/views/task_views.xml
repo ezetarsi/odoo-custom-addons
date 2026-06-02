@@ -144,9 +144,6 @@
                                 attrs="{'invisible': ['|', '|', ('digip_state', 'not in', ['received', 'remitido']), ('invoice_state', '=', 'invoiced'), ('state_preparation', '=', 'cancel')]}"/>
                     <button name="action_enviar_compartido" type="object" string="ENVIAR A COMPARTIDO" attrs="{'invisible': ['|', ('digip_state', '!=', 'sent'), ('state_preparation', '=', 'cancel')]}"/>     
                     <button name="crear_tms_stock_picking" type="object" string="CREAR RUTEO TMS" attrs="{'invisible': ['|', ('digip_state', '!=', 'sent'), ('state_preparation', '=', 'cancel')]}"/> 
-
-
-
                     <field name="state_preparation" widget="statusbar" statusbar_visible="pending,preparation,control,delivery"/>
                 </header>
                 <sheet>
@@ -277,7 +274,6 @@
                                     </group>
                                 </group>
                             </group>
-                            
                         </page>
                     </notebook>
                 </sheet>
