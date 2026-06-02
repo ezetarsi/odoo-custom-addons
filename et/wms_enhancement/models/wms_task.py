@@ -1309,6 +1309,10 @@ class WMSTask(models.Model):
             'res_id': self.id,
         }       
 
+    def write(self, vals):
+        _logger.warning("WMS TASK WRITE IDS=%s VALS=%s", self.ids, vals)
+        return super().write(vals)
+
     def action_undo_task(self):
         for record in self:
             if record.digip_state != 'no':
