@@ -1442,18 +1442,25 @@ class WMSTaskLine(models.Model):
                             record.lot = lot.lot_name
                     
     def write(self, vals):
+        _logger.warning("ANTES WRITE IDS=%s VALS=%s OLD_QTY=%s", self.ids, vals, self.mapped('quantity'))
+
+        if 'product_id' in vals:
+            raise ValidationError(_(
+                "No puede modificar el producto de una línea de tarea ya registrada. "
+                "Debe eliminar la línea y crear una nueva."
+            ))
+
         res = super().write(vals)
 
-        # Si cambia el producto, actualizamos el lote
-        if 'product_id' in vals:
-            self.get_lote_name()
+        _logger.warning("DESPUES SUPER IDS=%s NEW_QTY=%s", self.ids, self.mapped('quantity'))
 
-        # Solo recalcular WMS si cambia product_id o quantity
-        fields_to_recalc = {'product_id', 'quantity'}
-        if fields_to_recalc.intersection(vals.keys()):
+        if 'quantity' in vals and not self.env.context.get('skip_wms_recalc'):
             transfer_lines = self.mapped('transfer_line_id')
+
             if transfer_lines:
                 transfer_lines.update_qty_pending_done_invoiced_batch()
+        _logger.warning("DESPUES RECALC IDS=%s FINAL_QTY=%s", self.ids, self.mapped('quantity'))
+
         return res
 
     def unlink(self):
