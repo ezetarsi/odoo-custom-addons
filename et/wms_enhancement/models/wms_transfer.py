@@ -580,17 +580,8 @@ class WMSTransfer(models.Model):
 
 class WMSTransferLine(models.Model):
     _name = 'wms.transfer.line'
-    """_summary_
-
-    Raises:
-        UserError: _description_
-        UserError: _description_
-        ValidationError: _description_
-        ValidationError: _description_
-
-    Returns:
-        _type_: _description_
-    """
+    
+    
     name = fields.Char()
     transfer_id = fields.Many2one(string="Transferencia", comodel_name="wms.transfer")
     state = fields.Selection(string="Estado", selection=[
@@ -682,7 +673,6 @@ class WMSTransferLine(models.Model):
         if stock_erp:
             fisico_unidades = stock_erp.fisico_unidades
         else:
-
             raise UserError(f"No se encontró stock para el producto [{product.default_code}] {product.name}")
         
         demand = vals.get('qty_demand')
@@ -984,3 +974,5 @@ class WMSTransferLine(models.Model):
                     )
                 )
         return super().write(vals)
+    
+    

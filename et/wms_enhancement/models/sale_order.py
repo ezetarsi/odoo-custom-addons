@@ -26,45 +26,45 @@ class SaleOrderInherit(models.Model):
         }
     
     
-    def action_confirm(self):
-        res = super().action_confirm()
-        for record in self:          
-            ### TRANSFER CREATION
-            if record.transfer_id:
-                continue
+    # def action_confirm(self):
+    #     res = super().action_confirm()
+    #     for record in self:          
+    #         ### TRANSFER CREATION
+    #         if record.transfer_id:
+    #             continue
 
-            transfer_vals = {
-                'operation_type':'outgoing',
-                'partner_id':record.partner_id.id,
-                'partner_address_id':record.partner_shipping_id.id or False,
-                'sale_type':record.condicion_m2m.name,
-                'sale_id':record.id,
-                'state': 'pending',
-                'company_id': record.company_id.id,
-            }
+    #         transfer_vals = {
+    #             'operation_type':'outgoing',
+    #             'partner_id':record.partner_id.id,
+    #             'partner_address_id':record.partner_shipping_id.id or False,
+    #             'sale_type':record.condicion_m2m.name,
+    #             'sale_id':record.id,
+    #             'state': 'pending',
+    #             'company_id': record.company_id.id,
+    #         }
 
-            transfer_id = self.env['wms.transfer'].create(transfer_vals)
-            transfer_lines_list = []
-            for line in record.order_line:
-               qty_demand = line.product_uom_qty
-               if not line.is_compromised:
-                   qty_demand = 0
+    #         transfer_id = self.env['wms.transfer'].create(transfer_vals)
+    #         transfer_lines_list = []
+    #         for line in record.order_line:
+    #            qty_demand = line.product_uom_qty
+    #            if not line.is_compromised:
+    #                qty_demand = 0
                    
-               if line.product_id:
-                   transfer_line = {
-                       'transfer_id': transfer_id.id,
-                       'product_id': line.product_id.id,
-                       'state': 'pending',
-                       'invoice_state': 'no',
-                       'sale_line_id': line.id,
-                       'uxb': line.product_packaging_id.qty or False,
-                       'qty_demand': qty_demand,
-                    }
-                   transfer_lines_list.append(transfer_line)
+    #            if line.product_id:
+    #                transfer_line = {
+    #                    'transfer_id': transfer_id.id,
+    #                    'product_id': line.product_id.id,
+    #                    'state': 'pending',
+    #                    'invoice_state': 'no',
+    #                    'sale_line_id': line.id,
+    #                    'uxb': line.product_packaging_id.qty or False,
+    #                    'qty_demand': qty_demand,
+    #                 }
+    #                transfer_lines_list.append(transfer_line)
             
-            self.env['wms.transfer.line'].create(transfer_lines_list)
-            record.transfer_id = transfer_id.id
-        return res
+    #         self.env['wms.transfer.line'].create(transfer_lines_list)
+    #         record.transfer_id = transfer_id.id
+    #     return res
 
     @api.depends('partner_id')
     def _compute_is_fraction(self):
