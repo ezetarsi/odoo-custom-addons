@@ -490,7 +490,6 @@ class WMSTask(models.Model):
             })
             if affected_transfer_lines:
                 affected_transfer_lines.update_qty_pending_done_invoiced_batch()
-                affected_transfer_lines.update_availability()
         return True   
 
 
@@ -902,14 +901,14 @@ class WMSTask(models.Model):
     def action_create_invoice_from_picking(self):
         self.ensure_one()
 
-        if self.is_merge:
-            sale_ids = self.transfer_ids.mapped('sale_id') #ejemplo: transfer_ids = [transfer1, transfer2], sale_ids = [sale1, sale2]
-            invoice_user_id = sale_ids[0].user_id 
-        else:
-            sale_id = self.transfer_id.sale_id
-            invoice_user_id = sale_id.user_id
-            if not sale_id:
-                raise UserError("La transferencia no está vinculada a ningún pedido de venta.")
+        # if self.is_merge:
+        #     sale_ids = self.transfer_ids.mapped('sale_id') #ejemplo: transfer_ids = [transfer1, transfer2], sale_ids = [sale1, sale2]
+        #     invoice_user_id = sale_ids[0].user_id 
+        #else:
+        sale_id = self.transfer_id.sale_id
+        invoice_user_id = sale_id.user_id
+        if not sale_id:
+            raise UserError("La transferencia no está vinculada a ningún pedido de venta.")
 
         tipo = self.invoicing_type
         proportion_blanco, proportion_negro = {
@@ -1042,7 +1041,6 @@ class WMSTask(models.Model):
         #     #quitar los rubros duplicados
         #     rube_ids_final = list(set(rubros_ids))
         #     tms_stock.write({'account_line_ids': self.invoice_ids.ids, 'amount_totals': amount_total, 'amount_nc_totals': amount_nc_total, 'items_ids': rube_ids_final})
-        _logger.warning(f"Facturas creadas para la tarea {self.name}: {invoices.mapped('name')}")
         if len(self.invoice_ids) == 1:
             return {
                 'name': "Factura generada",
