@@ -96,7 +96,7 @@ class WMSTask(models.Model):
     percent_complete = fields.Float(string="Completado %", compute="_compute_percent_complete", tracking=True, store=True)
     bultos_count = fields.Float(string="Bultos", compute="_compute_bultos_count", tracking=True, store=True)
     bultos_prepared = fields.Float(string="Bultos Preparados", compute="_compute_bultos_prepared", tracking=True, store=True)
-    packages_count = fields.Float(string="Paquetes", compute="_compute_packages_count", tracking=True, store=True)
+    packages_count = fields.Float(string="Paquetes", tracking=True, store=True)
 
     # scheduled_at = fields.Datetime()
     date_start = fields.Datetime(string="Inicio", tracking=True)
@@ -180,16 +180,16 @@ class WMSTask(models.Model):
                         total_bultos += line_bultos
             record.bultos_prepared = total_bultos
 
-    @api.depends('task_line_ids.quantity_picked', 'task_line_ids.transfer_line_id.uxb', 'digip_state')            
-    def _compute_packages_count(self):
-        for record in self:
-            total_packages = 0
-            if record.digip_state in ('received', 'remitido', 'completed'):
-                for line in record.task_line_ids:
-                    if line.quantity_picked > 0 and line.transfer_line_id and line.transfer_line_id.uxb:
-                        line_packages = math.ceil(line.quantity_picked / line.transfer_line_id.uxb)
-                        total_packages += line_packages
-            record.packages_count = total_packages
+    # @api.depends('task_line_ids.quantity_picked', 'task_line_ids.transfer_line_id.uxb', 'digip_state')            
+    # def _compute_packages_count(self):
+    #     for record in self:
+    #         total_packages = 0
+    #         if record.digip_state in ('received', 'remitido', 'completed'):
+    #             for line in record.task_line_ids:
+    #                 if line.quantity_picked > 0 and line.transfer_line_id and line.transfer_line_id.uxb:
+    #                     line_packages = math.ceil(line.quantity_picked / line.transfer_line_id.uxb)
+    #                     total_packages += line_packages
+    #         record.packages_count = total_packages
             
     @api.depends('bultos_count', 'bultos_prepared')
     def _compute_percent_complete(self):

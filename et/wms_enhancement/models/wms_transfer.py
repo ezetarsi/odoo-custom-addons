@@ -580,7 +580,17 @@ class WMSTransfer(models.Model):
 
 class WMSTransferLine(models.Model):
     _name = 'wms.transfer.line'
+    """_summary_
 
+    Raises:
+        UserError: _description_
+        UserError: _description_
+        ValidationError: _description_
+        ValidationError: _description_
+
+    Returns:
+        _type_: _description_
+    """
     name = fields.Char()
     transfer_id = fields.Many2one(string="Transferencia", comodel_name="wms.transfer")
     state = fields.Selection(string="Estado", selection=[
