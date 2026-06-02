@@ -160,7 +160,7 @@ class WMSTask(models.Model):
 
         return super().create(vals)
 
-
+    @api.depends('task_line_ids.quantity', 'task_line_ids.transfer_line_id.uxb')
     def _compute_bultos_count(self):
         for record in self:
             total_bultos = 0
@@ -231,7 +231,6 @@ class WMSTask(models.Model):
                         line_bultos = line.quantity_picked / line.transfer_line_id.uxb
                         total_bultos += line_bultos
             record.bultos_prepared = total_bultos
-
 
     @api.depends('task_line_ids.has_pending')
     def _compute_pending_task_lines(self):
