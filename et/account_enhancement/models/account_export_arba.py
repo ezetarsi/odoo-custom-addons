@@ -120,11 +120,16 @@ class AccountExportArba(models.Model):
         letter = (doc.l10n_ar_letter or ' ').strip() or ' '
 
         # En la versión base de ARBA común, trabajamos sólo con A/B/C o blanco
-        if letter not in ['A', 'B', 'C']:
+        if letter not in ['A', 'B', 'C', 'E']:
             # para M, E, I, etc. mejor bloquear hasta definir regla
             raise ValidationError(_(
                 'El comprobante "%s" tiene letra "%s" y no está contemplado en la exportación ARBA común.'
             ) % (doc.display_name, letter))
+        
+        # FACTURA DE EXPORTACION
+        if letter == 'E':
+            letter = ' '
+            return 'F', letter
 
         # FACTURAS
         if internal_type == 'invoice':
