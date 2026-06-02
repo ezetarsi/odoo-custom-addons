@@ -157,7 +157,6 @@ class WMSTask(models.Model):
                 total_bultos += line_bultos
 
         vals['bultos_count'] = total_bultos
-
         return super().create(vals)
 
     @api.depends('task_line_ids.quantity', 'task_line_ids.transfer_line_id.uxb')
@@ -219,16 +218,6 @@ class WMSTask(models.Model):
                     line_bultos = line.quantity / line.transfer_line_id.uxb
                     total_bultos += line_bultos
             record.bultos_count = total_bultos
-            
-    def calculate_bultos_prepared(self):
-        for record in self:
-            total_bultos = 0
-            if record.digip_state in ('received', 'remitido'):
-                for line in record.task_line_ids:
-                    if line.quantity_picked > 0 and line.transfer_line_id and line.transfer_line_id.uxb:
-                        line_bultos = line.quantity_picked / line.transfer_line_id.uxb
-                        total_bultos += line_bultos
-            record.bultos_prepared = total_bultos
 
     @api.depends('task_line_ids.has_pending')
     def _compute_pending_task_lines(self):
@@ -332,14 +321,6 @@ class WMSTask(models.Model):
                     stock_move_erp.digip = 'sent'
                     stock_move_erp.task_id = record.id
 
-    def calculate_bultos_prepared(self):
-        total_bultos = 0
-        for line in self.task_line_ids:
-            if line.quantity_picked > 0 and line.transfer_line_id and line.transfer_line_id.uxb:
-                total_bultos += line.quantity_picked / line.transfer_line_id.uxb
-        self.bultos_prepared = total_bultos
-
-
     def get_product_list(self):
         for record in self:
             product_list = []
@@ -404,7 +385,6 @@ class WMSTask(models.Model):
                 continue
             task.get_digip()
             task.get_digip_preparations()
-            task.calculate_bultos_prepared()
             task.actualizar_tms_ruteo_hdr()
         return True
 
@@ -538,7 +518,6 @@ class WMSTask(models.Model):
         elif digip_state == 'Completo':
             self.get_digip()
             self.get_digip_preparations()
-            self.calculate_bultos_prepared()
 
     def get_digip_state2(self):
         url = self.env['ir.config_parameter'].sudo().get_param('digipwms-v2.url')
@@ -566,7 +545,6 @@ class WMSTask(models.Model):
         elif digip_state == 'Completo':
             self.get_digip()
             self.get_digip_preparations()
-            self.calculate_bultos_prepared()
         elif digip_state == 'RemitidoExterno':
             self.digip_state = 'remitido'
 
