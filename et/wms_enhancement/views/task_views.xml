@@ -64,10 +64,7 @@
                 <field name="container" optional="hide"/>
                 <field name="dispatch" optional="hide"/>
                 <field name="license" optional="hide" widget="badge"/>
-                
-                
-                <field name="percent_complete" widget="percentage"/> 
-
+                <field name="percent_complete" widget="progressbar" options="{'max_value': 100}" optional="show"/>
                 <field name="type" widget="badge" decoration-danger="type=='return'" decoration-info="type=='reception'" decoration-primary="type=='fraction'" decoration-success="type=='preparation'" decoration-warning="type=='replenish'" decoration-bf="type=='relocate'"/>
                 <field name="digip_state" widget="badge" decoration-warning="digip_state == 'sent'" decoration-success="digip_state == 'received'" decoration-info="digip_state == 'remitido'" decoration-danger="digip_state == 'pending'" decoration-primary="digip_state == 'preparation'"/>
                 <field name="invoice_state" widget="badge" decoration-success="invoice_state== 'invoiced'"/>
