@@ -18,4 +18,8 @@
         <field name="implied_ids" eval="[(4, ref('wms_enhancement.group_wms_user'))]"/>
     </record>
 
+    <record id="group_wms_edit_task_line_quantity" model="res.groups">
+        <field name="name">WMS / Editar demanda en líneas de tarea</field>
+    </record>
+
 </odoo>

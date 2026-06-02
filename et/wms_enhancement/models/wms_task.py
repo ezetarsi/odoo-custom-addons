@@ -1443,11 +1443,18 @@ class WMSTaskLine(models.Model):
                     
     def write(self, vals):
         res = super().write(vals)
-        for record in self:
-            if 'product_id' in vals:
-                record.get_lote_name()
-        return res
 
+        # Si cambia el producto, actualizamos el lote
+        if 'product_id' in vals:
+            self.get_lote_name()
+
+        # Solo recalcular WMS si cambia product_id o quantity
+        fields_to_recalc = {'product_id', 'quantity'}
+        if fields_to_recalc.intersection(vals.keys()):
+            transfer_lines = self.mapped('transfer_line_id')
+            if transfer_lines:
+                transfer_lines.update_qty_pending_done_invoiced_batch()
+        return res
 
     def unlink(self):
         transfer_lines = self.mapped('transfer_line_id')
