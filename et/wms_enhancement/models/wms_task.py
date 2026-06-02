@@ -195,11 +195,10 @@ class WMSTask(models.Model):
     @api.depends('task_line_ids.quantity', 'task_line_ids.quantity_picked')
     def _compute_percent_complete(self):
         for record in self:
-            if record.quantity:
-                record.percent_complete = record.quantity_picked / record.quantity
-            else:
-                record.percent_complete = 0
-                
+            total_quantity = sum(record.task_line_ids.mapped('quantity'))
+            total_picked = sum(record.task_line_ids.mapped('quantity_picked'))
+            record.percent_complete = (total_picked / total_quantity) if total_quantity > 0 else 0
+
     def assing_next_name(self):
         for record in self:
             record.name = self.env['ir.sequence'].next_by_code('wms.task')
