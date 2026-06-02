@@ -1469,10 +1469,11 @@ class WMSTaskLine(models.Model):
                 continue
 
             if record.quantity < 0:
-                raise ValidationError(_("La cantidad no puede ser negativa."))
-
+                raise ValidationError(_("La demanda no puede ser negativa."))
+            elif record.quantity == 0:
+                raise ValidationError(_("La demanda no puede ser cero. Si desea eliminar la línea, por favor use el botón de eliminar."))
+                
             old_quantity = 0
-
             if record._origin and record._origin.id:
                 old_quantity = record._origin.quantity or 0
 
