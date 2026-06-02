@@ -467,12 +467,6 @@ class SaleOrderInherit(models.Model):
         for record in self:
             company_letter = record._get_company_letter(record)
             record.name = f"{record.name} - {company_letter}"
-            for picking in record.picking_ids:
-                picking.origin = record.name
-            # STOCK ERP
-            up = record.check_unavailable_products()
-            if up:
-                record.clean_stock_moves(up)
             
         return res
 
@@ -485,26 +479,6 @@ class SaleOrderInherit(models.Model):
                 line.discount = 0
                 line._onchange_discount()
         self.show_update_pricelist = False
-
-    def check_unavailable_products(self):
-        for record in self:
-            up = []
-            if record.order_line:
-                for line in record.order_line:
-                    if not line.is_available:
-                        up.append(line.product_id.id)
-
-            return up
-
-    def clean_stock_moves(self, up):
-        for record in self:
-            for picking in record.picking_ids:
-                if picking.move_ids_without_package:
-                    for move in picking.move_ids_without_package:
-                        if move.product_id.id in up:
-                            move.state = 'draft'
-                            move.unlink()
-                picking.show_operations = False
 
     def check_partner_origin(self):
         for record in self:
