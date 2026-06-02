@@ -192,13 +192,11 @@ class WMSTask(models.Model):
                         total_packages += line_packages
             record.packages_count = total_packages
             
-    @api.depends('task_line_ids.quantity', 'task_line_ids.quantity_picked')
+    @api.depends('bultos_count', 'bultos_prepared')
     def _compute_percent_complete(self):
         for record in self:
-            total_quantity = sum(record.task_line_ids.mapped('quantity'))
-            total_picked = sum(record.task_line_ids.mapped('quantity_picked'))
-            if total_quantity > 0 and total_picked > 0:
-                percent_complete = (total_picked / total_quantity) * 100
+            if record.bultos_count > 0 and record.bultos_prepared > 0:
+                percent_complete = (record.bultos_prepared / record.bultos_count) * 100
                 record.percent_complete = max(0.0, min(100.0, percent_complete))
             else:
                 record.percent_complete = 0.0
