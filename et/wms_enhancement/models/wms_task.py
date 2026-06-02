@@ -320,7 +320,6 @@ class WMSTask(models.Model):
             record.post_digip(task)
             record.digip_state = 'sent'
             record.update_stock_move_erp_digip()
-            record.consume_stock()
             record.crear_tms_stock_picking(internal=True)
 
     def update_stock_move_erp_digip(self):
@@ -404,7 +403,8 @@ class WMSTask(models.Model):
                 continue
             task.get_digip()
             task.get_digip_preparations()
-            task.calculate_bultos_prepared()
+            task.calculate_bultos_prepared()            
+            task.consume_stock()
             task.actualizar_tms_ruteo_hdr()
         return True
 
@@ -1375,7 +1375,7 @@ class WMSTask(models.Model):
                 continue
 
             for line in record.task_line_ids:
-                qty = line.quantity
+                qty = line.quantity_picked
                 if not qty:
                     continue
                 default_code = line.product_id.default_code
