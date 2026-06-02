@@ -93,11 +93,11 @@ class WMSTask(models.Model):
     stock_move_erp = fields.Many2one(comodel_name="wms.task", string="Movimiento de Stock ERP", tracking=True)
 
     ## statistics
-    percent_complete = fields.Float(string="Completado %", tracking=True)
+    percent_complete = fields.Float(string="Completado %", compute="_compute_percent_complete", tracking=True, store=True)
 
-    bultos_count = fields.Float(string="Bultos", tracking=True)
-    bultos_prepared = fields.Float(string="Bultos Preparados", tracking=True)
-    packages_count = fields.Float(string="Paquetes", tracking=True)
+    bultos_count = fields.Float(string="Bultos", compute="_compute_bultos_count", tracking=True, store=True)
+    bultos_prepared = fields.Float(string="Bultos Preparados", compute="_compute_bultos_prepared", tracking=True, store=True)
+    packages_count = fields.Float(string="Paquetes", compute="_compute_packages_count", tracking=True, store=True)
 
     # scheduled_at = fields.Datetime()
     date_start = fields.Datetime(string="Inicio", tracking=True)
@@ -161,6 +161,41 @@ class WMSTask(models.Model):
 
         return super().create(vals)
 
+
+    def _compute_bultos_count(self):
+        for record in self:
+            total_bultos = 0
+            for line in record.task_line_ids:
+                if line.quantity > 0 and line.transfer_line_id and line.transfer_line_id.uxb:
+                    line_bultos = line.quantity / line.transfer_line_id.uxb
+                    total_bultos += line_bultos
+            record.bultos_count = total_bultos
+            
+    def _compute_bultos_prepared(self):
+        for record in self:
+            total_bultos = 0
+            if record.digip_state in ('received', 'remitido', 'completed'):
+                for line in record.task_line_ids:
+                    if line.quantity_picked > 0 and line.transfer_line_id and line.transfer_line_id.uxb:
+                        line_bultos = line.quantity_picked / line.transfer_line_id.uxb
+                        total_bultos += line_bultos
+            record.bultos_prepared = total_bultos
+            
+    def _compute_packages_count(self):
+        for record in self:
+            total_packages = 0
+            if record.digip_state in ('received', 'remitido', 'completed'):
+                for line in record.task_line_ids:
+                    if line.quantity_picked > 0 and line.transfer_line_id and line.transfer_line_id.uxb:
+                        line_packages = math.ceil(line.quantity_picked / line.transfer_line_id.uxb)
+                        total_packages += line_packages
+            record.packages_count = total_packages
+            
+    def _compute_percent_complete(self):
+        for record in self:
+            total_quantity = sum(record.task_line_ids.mapped('quantity'))
+            total_picked = sum(record.task_line_ids.mapped('quantity_picked'))
+            record.percent_complete = (total_picked / total_quantity * 100) if total_quantity > 0 else 0
 
     def assing_next_name(self):
         for record in self:
@@ -1309,10 +1344,6 @@ class WMSTask(models.Model):
             'res_id': self.id,
         }       
 
-    def write(self, vals):
-        _logger.warning("WMS TASK WRITE IDS=%s VALS=%s", self.ids, vals)
-        return super().write(vals)
-
     def action_undo_task(self):
         for record in self:
             if record.digip_state != 'no':
@@ -1446,24 +1477,17 @@ class WMSTaskLine(models.Model):
                             record.lot = lot.lot_name
                     
     def write(self, vals):
-        _logger.warning("ANTES WRITE IDS=%s VALS=%s OLD_QTY=%s", self.ids, vals, self.mapped('quantity'))
-
         if 'product_id' in vals:
             raise ValidationError(_(
                 "No puede modificar el producto de una línea de tarea ya registrada. "
                 "Debe eliminar la línea y crear una nueva."
             ))
-
+            
         res = super().write(vals)
-
-        _logger.warning("DESPUES SUPER IDS=%s NEW_QTY=%s", self.ids, self.mapped('quantity'))
-
         if 'quantity' in vals and not self.env.context.get('skip_wms_recalc'):
             transfer_lines = self.mapped('transfer_line_id')
-
             if transfer_lines:
                 transfer_lines.update_qty_pending_done_invoiced_batch()
-        _logger.warning("DESPUES RECALC IDS=%s FINAL_QTY=%s", self.ids, self.mapped('quantity'))
 
         return res
 
@@ -1496,7 +1520,6 @@ class WMSTaskLine(models.Model):
                 old_quantity = record._origin.quantity or 0
 
             available_qty = record.transfer_line_id.qty_pending + old_quantity
-
             if record.quantity > available_qty:
                 raise ValidationError(_(
                     "No puede asignar %(quantity)s unidades.\n\n"
