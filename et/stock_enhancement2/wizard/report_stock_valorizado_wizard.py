@@ -16,7 +16,7 @@ class ReportStockValorizadoWizard(models.TransientModel):
     _description = 'Wizard para Reporte de Stock Valorizado'
     
     #lista de precios
-    price_list_id = fields.Many2one('product.pricelist', string='Lista de Precios', help='Seleccionar una Lista de Precios para valorizar el stock', compute='_compute_default_price_list', required=True)
+    price_list_id = fields.Many2one('product.pricelist', string='Lista de Precios', help='Seleccionar una Lista de Precios para valorizar el stock', required=True)
     
 
     @api.model
@@ -155,7 +155,7 @@ class ReportStockValorizadoWizard(models.TransientModel):
         
         # Prearmar mapa de precios por template (lookup O(1))
         #PRECIO SETEADO TEMPORAL
-        price_list_id = self.env['product.pricelist'].browse(45)
+        price_list_id = self.price_list_id
         items = price_list_id.item_ids.filtered(lambda i: i.product_tmpl_id)
         items = items.sorted(key=lambda i: i.id)
         fixed_price_by_tmpl = {}
