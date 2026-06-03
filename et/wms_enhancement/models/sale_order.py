@@ -157,9 +157,16 @@ class SaleOrderInherit(models.Model):
                 record.id
             )
 
+            t4 = perf_counter()
             # NO recalcular disponibilidad acá.
             # Esto es lo que probablemente te está llevando la confirmación a 20s.
             created_lines.update_availability_sql()
+            _logger.warning(
+                "SALE CONFIRM - update_availability_sql tardó %.2fs - sale=%s lineas=%s",
+                perf_counter() - t4,
+                record.id,
+                len(created_lines)
+            )
 
         _logger.warning(
             "SALE CONFIRM - TOTAL tardó %.2fs - pedidos=%s",
