@@ -104,7 +104,7 @@ class SaleRefacturarWizard(models.TransientModel):
             if so_line.tax_id:
                 impuestos = self._asignacion_tax_invoice(so_line.tax_id)
             # Elegí tu política de cantidad:
-            qty_total = so_line.qty_to_invoice or so_line.qty_delivered or so_line.product_uom_qty
+            qty_total = so_line.product_uom_qty
             if qty_total <= 0:
                 continue
 
