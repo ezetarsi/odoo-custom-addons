@@ -207,10 +207,10 @@
                                         decoration-warning="availability == 'incoming'"
                                         decoration-muted="availability == 'partial'"
                                         decoration-danger="availability == 'no_stock'"/>
-                                    <field name="incoming_qty"/>
-                                    <field name="incoming_bultos"/>
-                                    <field name="incoming_eta"/>
-                                    <field name="incoming_license"/>
+                                    <field name="incoming_qty" optional="hide"/>
+                                    <field name="incoming_bultos" optional="hide"/>
+                                    <field name="incoming_eta" optional="hide"/>
+                                    <field name="incoming_license" optional="hide"/>
                                     <field name="sale_line_id" optional="hide"/>
                                     <field name="category_producto_id" optional="hide"/>
                                 </tree>
@@ -269,7 +269,17 @@
                                     <field name="qty_invoiced"/>
                                     <field name="bultos_available"/>
                                     <field name="available_percent"/>
-                                    <field name="availability"/>
+                                    <field name="availability"
+                                        widget="badge"
+                                        decoration-success="availability in ('completed', 'available')"
+                                        decoration-info="availability == 'arrives_today'"
+                                        decoration-warning="availability == 'incoming'"
+                                        decoration-muted="availability == 'partial'"
+                                        decoration-danger="availability == 'no_stock'"/>
+                                    <field name="incoming_qty" optional="hide"/>
+                                    <field name="incoming_bultos" optional="hide"/>
+                                    <field name="incoming_eta" optional="hide"/>
+                                    <field name="incoming_license" optional="hide"/>
                                     <field name="sale_line_id" optional="hide"/>
                                     <field name="category_producto_id" optional="hide"/>
                                 </tree>

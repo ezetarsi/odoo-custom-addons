@@ -113,12 +113,10 @@ class WMSTransfer(models.Model):
             if record.task_count > 0 and record.state == 'pending':
                 record.state = 'process'                
 
-
     @api.depends('task_ids')
     def _compute_task_count(self):
         for rec in self:
             rec.task_count = len(rec.task_ids)
-
 
     @api.depends('available_line_ids')
     def _compute_lines_count(self):
@@ -161,7 +159,6 @@ class WMSTransfer(models.Model):
                 record.total_available_percentage = sum(lines.mapped('available_percent')) / len(lines)
             else:
                 record.total_available_percentage = 0
-
 
     #--------------------------------------------
     # --------------- ACTIONS -------------------
@@ -291,6 +288,7 @@ class WMSTransfer(models.Model):
             lines.update_qty_pending_done_invoiced_batch()
             # Después de actualizar qty_pending, recalcula disponibilidad.
             record.update_availability()
+            record._compute_total_available_percentage()
 
         return {
             'type': 'ir.actions.act_window',
@@ -417,6 +415,7 @@ class WMSTransfer(models.Model):
             self.env['wms.task.line'].create(product_list)
             lines.update_qty_pending_done_invoiced_batch()
             record.update_availability()
+            record._compute_total_available_percentage()
 
         return {
             'type': 'ir.actions.act_window',
