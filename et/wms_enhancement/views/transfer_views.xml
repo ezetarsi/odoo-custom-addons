@@ -201,6 +201,11 @@
                                     <field name="bultos_available"/>                     
                                     <field name="available_percent"/>                   
                                     <field name="availability"/>
+                                    <field name="available_percent" string="Disp. Física" optional="hide"/>
+                                    <field name="expected_available_percent" string="Disp. c/Llegada" optional="hide"/>
+                                    <field name="incoming_qty" optional="hide"/>
+                                    <field name="incoming_eta" optional="hide"/>
+                                    <field name="incoming_container" optional="hide"/>
                                     <field name="sale_line_id" optional="hide"/>
                                     <field name="category_producto_id" optional="hide"/>
                                 </tree>

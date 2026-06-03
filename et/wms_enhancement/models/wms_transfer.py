@@ -169,10 +169,9 @@ class WMSTransfer(models.Model):
                 record.total_available_percentage = 0
 
     def update_availability(self):
-        for record in self:
-            if record.available_line_ids:
-                for line in record.available_line_ids:
-                    line.update_availability()        
+        lines = self.mapped('available_line_ids')
+        if lines:
+            lines.update_availability_sql()
 
 
     #--------------------------------------------
@@ -607,7 +606,6 @@ class WMSTransferLine(models.Model):
     qty_invoiced = fields.Integer(string="Facturado")
     available_percent = fields.Float(string="Disponible Preparación")
     is_available = fields.Boolean(string="Disponible Comercial", compute="_compute_is_available", store=True)
-
     bultos = fields.Float(string="Bultos", compute="_compute_bultos", store=True)
     bultos_available = fields.Float(string="Bultos Disponible")
     category_producto_id = fields.Many2one(
@@ -616,6 +614,10 @@ class WMSTransferLine(models.Model):
         compute='_compute_category_producto_id',
         store=True
     )
+    incoming_qty = fields.Integer(string="Por Llegar")
+    incoming_eta = fields.Date(string="Fecha Llegada")
+    incoming_container = fields.Char(string="Contenedor")
+    expected_available_percent = fields.Float(string="Disponible con Llegada")
 
     def name_get(self):
         result = []
@@ -976,3 +978,204 @@ class WMSTransferLine(models.Model):
         return super().write(vals)
     
     
+    def update_availability_sql(self):
+        records = self.filtered(lambda r: r.is_available and r.product_id)
+
+        if not records:
+            return
+
+        records.flush([
+            'product_id',
+            'qty_pending',
+            'uxb',
+            'is_available',
+        ])
+
+        self.env['stock.erp'].flush([
+            'product_id',
+            'fisico_unidades',
+        ])
+
+        self.env['container'].flush([
+            'eta',
+            'state',
+            'name',
+            'license',
+            'dispatch_number',
+        ])
+
+        self.env['container.line'].flush([
+            'container',
+            'product_id',
+            'quantity_send',
+            'quantity_picked',
+        ])
+
+        query = sql.SQL("""
+            WITH incoming_by_container AS (
+                SELECT
+                    cl.product_id,
+                    c.id AS container_id,
+                    c.eta,
+                    COALESCE(NULLIF(c.license, ''), NULLIF(c.dispatch_number, ''), c.name, '') AS container_ref,
+                    SUM(
+                        CASE
+                            WHEN COALESCE(cl.quantity_picked, 0) > 0
+                                THEN COALESCE(cl.quantity_picked, 0)
+                            ELSE COALESCE(cl.quantity_send, 0)
+                        END
+                    ) AS incoming_qty
+                FROM {container_line_table} cl
+                JOIN {container_table} c ON c.id = cl.container
+                WHERE c.state IN ('draft', 'sent', 'received')
+                AND c.eta IS NOT NULL
+                AND c.eta >= CURRENT_DATE
+                AND cl.product_id IS NOT NULL
+                GROUP BY
+                    cl.product_id,
+                    c.id,
+                    c.eta,
+                    c.license,
+                    c.dispatch_number,
+                    c.name
+            ),
+            incoming_total AS (
+                SELECT
+                    product_id,
+                    SUM(incoming_qty) AS incoming_qty
+                FROM incoming_by_container
+                GROUP BY product_id
+            ),
+            next_container AS (
+                SELECT DISTINCT ON (product_id)
+                    product_id,
+                    eta,
+                    container_ref
+                FROM incoming_by_container
+                WHERE incoming_qty > 0
+                ORDER BY product_id, eta ASC, container_id ASC
+            ),
+            vals AS (
+                SELECT
+                    wtl.id,
+                    COALESCE(se.fisico_unidades, 0) AS fisico_qty,
+                    COALESCE(it.incoming_qty, 0) AS incoming_qty,
+                    nc.eta AS incoming_eta,
+                    nc.container_ref AS incoming_container,
+
+                    CASE
+                        WHEN COALESCE(wtl.qty_pending, 0) > 0
+                            THEN LEAST(
+                                COALESCE(se.fisico_unidades, 0)::numeric
+                                / COALESCE(wtl.qty_pending, 0)::numeric
+                                * 100,
+                                100
+                            )
+                        ELSE 0
+                    END AS available_percent,
+
+                    CASE
+                        WHEN COALESCE(wtl.qty_pending, 0) > 0
+                            THEN LEAST(
+                                (
+                                    COALESCE(se.fisico_unidades, 0)
+                                    + COALESCE(it.incoming_qty, 0)
+                                )::numeric
+                                / COALESCE(wtl.qty_pending, 0)::numeric
+                                * 100,
+                                100
+                            )
+                        ELSE 0
+                    END AS expected_available_percent,
+
+                    CASE
+                        WHEN COALESCE(wtl.qty_pending, 0) <= 0
+                            THEN 'Sin pendiente'
+
+                        WHEN COALESCE(se.fisico_unidades, 0) >= COALESCE(wtl.qty_pending, 0)
+                            THEN 'Disponible ahora'
+
+                        WHEN COALESCE(se.fisico_unidades, 0) > 0
+                        AND COALESCE(se.fisico_unidades, 0) + COALESCE(it.incoming_qty, 0) >= COALESCE(wtl.qty_pending, 0)
+                        AND nc.eta IS NOT NULL
+                            THEN 'Parcial ahora: '
+                                || COALESCE(se.fisico_unidades, 0)::text
+                                || ' / Llega '
+                                || COALESCE(it.incoming_qty, 0)::text
+                                || ' el '
+                                || TO_CHAR(nc.eta, 'DD/MM/YYYY')
+
+                        WHEN COALESCE(se.fisico_unidades, 0) = 0
+                        AND COALESCE(it.incoming_qty, 0) > 0
+                        AND nc.eta IS NOT NULL
+                            THEN 'Por llegar: '
+                                || COALESCE(it.incoming_qty, 0)::text
+                                || ' el '
+                                || TO_CHAR(nc.eta, 'DD/MM/YYYY')
+
+                        WHEN COALESCE(se.fisico_unidades, 0) > 0
+                            THEN 'Parcial disponible: '
+                                || COALESCE(se.fisico_unidades, 0)::text
+
+                        ELSE 'Sin disponibilidad'
+                    END AS availability_text,
+
+                    CASE
+                        WHEN COALESCE(wtl.uxb, 0) > 0
+                            THEN COALESCE(se.fisico_unidades, 0)::numeric / wtl.uxb::numeric
+                        ELSE 0
+                    END AS bultos_available
+
+                FROM {transfer_line_table} wtl
+                LEFT JOIN {stock_table} se ON se.product_id = wtl.product_id
+                LEFT JOIN incoming_total it ON it.product_id = wtl.product_id
+                LEFT JOIN next_container nc ON nc.product_id = wtl.product_id
+                WHERE wtl.id = ANY(%s)
+                AND wtl.is_available IS TRUE
+            )
+            UPDATE {transfer_line_table} wtl
+            SET
+                available_percent = vals.available_percent,
+                expected_available_percent = vals.expected_available_percent,
+                incoming_qty = vals.incoming_qty,
+                incoming_eta = vals.incoming_eta,
+                incoming_container = vals.incoming_container,
+                availability = vals.availability_text,
+                bultos_available = vals.bultos_available,
+                write_uid = %s,
+                write_date = NOW()
+            FROM vals
+            WHERE wtl.id = vals.id
+            AND (
+                    wtl.available_percent IS DISTINCT FROM vals.available_percent
+                OR wtl.expected_available_percent IS DISTINCT FROM vals.expected_available_percent
+                OR wtl.incoming_qty IS DISTINCT FROM vals.incoming_qty
+                OR wtl.incoming_eta IS DISTINCT FROM vals.incoming_eta
+                OR wtl.incoming_container IS DISTINCT FROM vals.incoming_container
+                OR wtl.availability IS DISTINCT FROM vals.availability_text
+                OR wtl.bultos_available IS DISTINCT FROM vals.bultos_available
+            )
+            RETURNING wtl.id
+        """).format(
+            transfer_line_table=sql.Identifier(self._table),
+            stock_table=sql.Identifier(self.env['stock.erp']._table),
+            container_table=sql.Identifier(self.env['container']._table),
+            container_line_table=sql.Identifier(self.env['container.line']._table),
+        )
+
+        self.env.cr.execute(query, [records.ids, self.env.uid])
+        updated_ids = [row[0] for row in self.env.cr.fetchall()]
+
+        if updated_ids:
+            self.invalidate_cache(
+                fnames=[
+                    'available_percent',
+                    'expected_available_percent',
+                    'incoming_qty',
+                    'incoming_eta',
+                    'incoming_container',
+                    'availability',
+                    'bultos_available',
+                ],
+                ids=updated_ids,
+            )
