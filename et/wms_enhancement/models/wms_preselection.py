@@ -115,9 +115,9 @@ class WMSPreselection(models.Model):
 
                    transfer_lines_list.append(transfer_line)
             
-            self.env['wms.transfer.line'].create(transfer_lines_list)
-
+            created_lines = self.env['wms.transfer.line'].create(transfer_lines_list)
             record.transfer_id = transfer_id.id
+            created_lines.update_availability_sql()
             record.state = 'confirmed'
 
 
