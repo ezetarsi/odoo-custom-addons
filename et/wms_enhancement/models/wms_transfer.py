@@ -752,29 +752,6 @@ class WMSTransferLine(models.Model):
             else:
                 record.invoice_state = 'no'
 
-    def update_availability(self):
-        for record in self:
-            stock_erp = self.env['stock.erp'].search([('product_id', '=', record.product_id.id)], limit=1)
-            if stock_erp:
-                fisico_unidades = stock_erp.fisico_unidades
-            else:
-                raise UserError(f"No se encontró stock para el producto [{record.product_id.default_code}] {record.product_id.name}")
-            
-            pending = record.qty_pending
-            uxb = record.uxb
-            if pending > 0:
-                ratio = fisico_unidades / pending
-                available_percent = min(ratio * 100, 100)
-            else:
-                available_percent = 0
-
-            record.available_percent = available_percent
-            record.bultos_available = (
-                fisico_unidades / uxb 
-                if uxb and fisico_unidades > 0 
-                else 0
-            )   
-
     def _get_task_line_sum_by_transfer(self, domain, field_name):
         data = self.env['wms.task.line'].read_group(
             domain=domain,
@@ -1166,3 +1143,26 @@ class WMSTransferLine(models.Model):
                 ],
                 ids=updated_ids,
             )
+            
+    # def update_availability(self):
+    #     for record in self:
+    #         stock_erp = self.env['stock.erp'].search([('product_id', '=', record.product_id.id)], limit=1)
+    #         if stock_erp:
+    #             fisico_unidades = stock_erp.fisico_unidades
+    #         else:
+    #             raise UserError(f"No se encontró stock para el producto [{record.product_id.default_code}] {record.product_id.name}")
+            
+    #         pending = record.qty_pending
+    #         uxb = record.uxb
+    #         if pending > 0:
+    #             ratio = fisico_unidades / pending
+    #             available_percent = min(ratio * 100, 100)
+    #         else:
+    #             available_percent = 0
+
+    #         record.available_percent = available_percent
+    #         record.bultos_available = (
+    #             fisico_unidades / uxb 
+    #             if uxb and fisico_unidades > 0 
+    #             else 0
+    #         )   

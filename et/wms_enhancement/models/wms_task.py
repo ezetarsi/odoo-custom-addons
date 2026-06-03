@@ -1475,7 +1475,7 @@ class WMSTaskLine(models.Model):
         res = super().unlink()
         if transfer_lines and not self.env.context.get('skip_wms_recalc'):
             transfer_lines.update_qty_pending_done_invoiced_batch()
-            transfer_lines.update_availability()
+            transfer_lines.update_availability_sql()
         return res
 
     def unlink_task_line(self):
