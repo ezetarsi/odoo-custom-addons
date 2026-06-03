@@ -1068,7 +1068,7 @@ class WMSTransferLine(models.Model):
                     COALESCE(se.fisico_unidades, 0) AS fisico_qty,
                     COALESCE(it.incoming_qty, 0) AS incoming_qty,
                     nc.eta AS incoming_eta,
-                    nc.container_ref AS incoming_container,
+                    nc.container_ref AS incoming_license,
 
                     CASE
                         WHEN COALESCE(wtl.uxb, 0) > 0
@@ -1126,7 +1126,7 @@ class WMSTransferLine(models.Model):
                 incoming_qty = vals.incoming_qty,
                 incoming_bultos = vals.incoming_bultos,
                 incoming_eta = vals.incoming_eta,
-                incoming_container = vals.incoming_container,
+                incoming_license = vals.incoming_license,
                 available_percent = vals.available_percent,
                 bultos_available = vals.bultos_available,
                 write_uid = %s,
@@ -1138,7 +1138,7 @@ class WMSTransferLine(models.Model):
                 OR wtl.incoming_qty IS DISTINCT FROM vals.incoming_qty
                 OR wtl.incoming_bultos IS DISTINCT FROM vals.incoming_bultos
                 OR wtl.incoming_eta IS DISTINCT FROM vals.incoming_eta
-                OR wtl.incoming_container IS DISTINCT FROM vals.incoming_container
+                OR wtl.incoming_license IS DISTINCT FROM vals.incoming_license
                 OR wtl.available_percent IS DISTINCT FROM vals.available_percent
                 OR wtl.bultos_available IS DISTINCT FROM vals.bultos_available
             )
@@ -1160,7 +1160,7 @@ class WMSTransferLine(models.Model):
                     'incoming_qty',
                     'incoming_bultos',
                     'incoming_eta',
-                    'incoming_container',
+                    'incoming_license',
                     'available_percent',
                     'bultos_available',
                 ],
