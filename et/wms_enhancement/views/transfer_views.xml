@@ -210,7 +210,7 @@
                                     <field name="incoming_qty"/>
                                     <field name="incoming_bultos"/>
                                     <field name="incoming_eta"/>
-                                    <field name="incoming_container"/>
+                                    <field name="incoming_license"/>
                                     <field name="sale_line_id" optional="hide"/>
                                     <field name="category_producto_id" optional="hide"/>
                                 </tree>
