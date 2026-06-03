@@ -200,7 +200,7 @@ class WMSTransfer(models.Model):
     
     def write(self, vals):
         for rec in self:
-            _logger.warning(f"Intentando modificar línea de pedido {rec.id} con valores: {vals}")
+            _logger.warning(f"Intentando modificar transferencia {rec.id} con valores: {vals}")
         return super().write(vals)
     
     def update_availability(self):
@@ -933,7 +933,7 @@ class WMSTransferLine(models.Model):
                 )
 
     def write(self, vals):
-        _logger.warning(f"Intentando modificar línea de pedido {self.ids} con valores: {vals}")
+        _logger.warning(f"Intentando modificar línea de transferencia {self.ids} con valores: {vals}")
         if 'qty_pending' in vals and vals['qty_pending'] < 0:
             for record in self:
                 raise ValidationError(
