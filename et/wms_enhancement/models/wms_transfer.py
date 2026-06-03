@@ -168,11 +168,6 @@ class WMSTransfer(models.Model):
             else:
                 record.total_available_percentage = 0
 
-    def update_availability(self):
-        lines = self.mapped('available_line_ids')
-        if lines:
-            lines.update_availability_sql()
-
 
     #--------------------------------------------
     # --------------- ACTIONS -------------------
@@ -201,7 +196,12 @@ class WMSTransfer(models.Model):
             if preselection.exists():
                 vals['origin'] = preselection.name
         return super().create(vals)    
-    
+
+    def update_availability(self):
+        lines = self.mapped('available_line_ids')
+        if lines:
+            lines.update_availability_sql()
+
     def action_split_into_tasks(self, max_lines=30, max_bultos=30):
         """
         Crea tareas consumiendo qty_pending de las líneas disponibles.
