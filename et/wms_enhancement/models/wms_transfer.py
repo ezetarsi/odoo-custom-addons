@@ -4,6 +4,7 @@ from odoo.tools.float_utils import float_compare
 from odoo.osv import expression
 from psycopg2 import sql
 import logging
+from time import perf_counter
 _logger = logging.getLogger(__name__)
 
 
@@ -196,7 +197,12 @@ class WMSTransfer(models.Model):
             if preselection.exists():
                 vals['origin'] = preselection.name
         return super().create(vals)    
-
+    
+    def write(self, vals):
+        for rec in self:
+            _logger.warning(f"Intentando modificar línea de pedido {rec.id} con valores: {vals}")
+        return super().write(vals)
+    
     def update_availability(self):
         lines = self.mapped('available_line_ids')
         if lines:
@@ -927,6 +933,7 @@ class WMSTransferLine(models.Model):
                 )
 
     def write(self, vals):
+        _logger.warning(f"Intentando modificar línea de pedido {self.ids} con valores: {vals}")
         if 'qty_pending' in vals and vals['qty_pending'] < 0:
             for record in self:
                 raise ValidationError(
