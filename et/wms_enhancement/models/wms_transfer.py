@@ -598,7 +598,6 @@ class WMSTransferLine(models.Model):
     preselection_line_id = fields.Many2one(string="Línea de Preselección", comodel_name="wms.preselection.line")
     lot_name = fields.Char(string="Lote")
     uxb = fields.Integer(string="UxB")
-    availability = fields.Char(string="Disponibilidad")
     qty_demand = fields.Integer(string="Demanda Inicial")
     qty_pending = fields.Integer(string="Pendiente")
     qty_preparation = fields.Integer(string="Preparación")
@@ -614,10 +613,19 @@ class WMSTransferLine(models.Model):
         compute='_compute_category_producto_id',
         store=True
     )
-    incoming_qty = fields.Integer(string="Por Llegar")
-    incoming_eta = fields.Date(string="Fecha Llegada")
-    incoming_container = fields.Char(string="Contenedor")
-    expected_available_percent = fields.Float(string="Disponible con Llegada")
+    availability = fields.Selection([
+        ('completed', 'Completado'),
+        ('available', 'Disponible'),
+        ('partial', 'Parcial'),
+        ('arrives_today', 'Llega hoy'),
+        ('incoming', 'Por llegar'),
+        ('no_stock', 'Sin disponibilidad'),
+        ('no_verificado', 'No verificado'),
+    ], string="Disponibilidad", default='no_verificado', tracking=True)
+    incoming_qty = fields.Integer(string="Und. por llegar")
+    incoming_bultos = fields.Float(string="Bultos por llegar")
+    incoming_eta = fields.Date(string="Fecha llegada")
+    incoming_license = fields.Char(string="Licencia")
 
     def name_get(self):
         result = []
@@ -977,7 +985,6 @@ class WMSTransferLine(models.Model):
                 )
         return super().write(vals)
     
-    
     def update_availability_sql(self):
         records = self.filtered(lambda r: r.is_available and r.product_id)
 
@@ -1064,6 +1071,12 @@ class WMSTransferLine(models.Model):
                     nc.container_ref AS incoming_container,
 
                     CASE
+                        WHEN COALESCE(wtl.uxb, 0) > 0
+                            THEN COALESCE(it.incoming_qty, 0)::numeric / wtl.uxb::numeric
+                        ELSE 0
+                    END AS incoming_bultos,
+
+                    CASE
                         WHEN COALESCE(wtl.qty_pending, 0) > 0
                             THEN LEAST(
                                 COALESCE(se.fisico_unidades, 0)::numeric
@@ -1075,50 +1088,24 @@ class WMSTransferLine(models.Model):
                     END AS available_percent,
 
                     CASE
-                        WHEN COALESCE(wtl.qty_pending, 0) > 0
-                            THEN LEAST(
-                                (
-                                    COALESCE(se.fisico_unidades, 0)
-                                    + COALESCE(it.incoming_qty, 0)
-                                )::numeric
-                                / COALESCE(wtl.qty_pending, 0)::numeric
-                                * 100,
-                                100
-                            )
-                        ELSE 0
-                    END AS expected_available_percent,
-
-                    CASE
                         WHEN COALESCE(wtl.qty_pending, 0) <= 0
-                            THEN 'Sin pendiente'
+                            THEN 'completed'
 
                         WHEN COALESCE(se.fisico_unidades, 0) >= COALESCE(wtl.qty_pending, 0)
-                            THEN 'Disponible ahora'
+                            THEN 'available'
+
+                        WHEN COALESCE(it.incoming_qty, 0) > 0
+                        AND nc.eta = CURRENT_DATE
+                            THEN 'arrives_today'
+
+                        WHEN COALESCE(it.incoming_qty, 0) > 0
+                            THEN 'incoming'
 
                         WHEN COALESCE(se.fisico_unidades, 0) > 0
-                        AND COALESCE(se.fisico_unidades, 0) + COALESCE(it.incoming_qty, 0) >= COALESCE(wtl.qty_pending, 0)
-                        AND nc.eta IS NOT NULL
-                            THEN 'Parcial ahora: '
-                                || COALESCE(se.fisico_unidades, 0)::text
-                                || ' / Llega '
-                                || COALESCE(it.incoming_qty, 0)::text
-                                || ' el '
-                                || TO_CHAR(nc.eta, 'DD/MM/YYYY')
+                            THEN 'partial'
 
-                        WHEN COALESCE(se.fisico_unidades, 0) = 0
-                        AND COALESCE(it.incoming_qty, 0) > 0
-                        AND nc.eta IS NOT NULL
-                            THEN 'Por llegar: '
-                                || COALESCE(it.incoming_qty, 0)::text
-                                || ' el '
-                                || TO_CHAR(nc.eta, 'DD/MM/YYYY')
-
-                        WHEN COALESCE(se.fisico_unidades, 0) > 0
-                            THEN 'Parcial disponible: '
-                                || COALESCE(se.fisico_unidades, 0)::text
-
-                        ELSE 'Sin disponibilidad'
-                    END AS availability_text,
+                        ELSE 'no_stock'
+                    END AS availability_value,
 
                     CASE
                         WHEN COALESCE(wtl.uxb, 0) > 0
@@ -1135,24 +1122,24 @@ class WMSTransferLine(models.Model):
             )
             UPDATE {transfer_line_table} wtl
             SET
-                available_percent = vals.available_percent,
-                expected_available_percent = vals.expected_available_percent,
+                availability = vals.availability_value,
                 incoming_qty = vals.incoming_qty,
+                incoming_bultos = vals.incoming_bultos,
                 incoming_eta = vals.incoming_eta,
                 incoming_container = vals.incoming_container,
-                availability = vals.availability_text,
+                available_percent = vals.available_percent,
                 bultos_available = vals.bultos_available,
                 write_uid = %s,
                 write_date = NOW()
             FROM vals
             WHERE wtl.id = vals.id
             AND (
-                    wtl.available_percent IS DISTINCT FROM vals.available_percent
-                OR wtl.expected_available_percent IS DISTINCT FROM vals.expected_available_percent
+                    wtl.availability IS DISTINCT FROM vals.availability_value
                 OR wtl.incoming_qty IS DISTINCT FROM vals.incoming_qty
+                OR wtl.incoming_bultos IS DISTINCT FROM vals.incoming_bultos
                 OR wtl.incoming_eta IS DISTINCT FROM vals.incoming_eta
                 OR wtl.incoming_container IS DISTINCT FROM vals.incoming_container
-                OR wtl.availability IS DISTINCT FROM vals.availability_text
+                OR wtl.available_percent IS DISTINCT FROM vals.available_percent
                 OR wtl.bultos_available IS DISTINCT FROM vals.bultos_available
             )
             RETURNING wtl.id
@@ -1169,12 +1156,12 @@ class WMSTransferLine(models.Model):
         if updated_ids:
             self.invalidate_cache(
                 fnames=[
-                    'available_percent',
-                    'expected_available_percent',
+                    'availability',
                     'incoming_qty',
+                    'incoming_bultos',
                     'incoming_eta',
                     'incoming_container',
-                    'availability',
+                    'available_percent',
                     'bultos_available',
                 ],
                 ids=updated_ids,
