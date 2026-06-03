@@ -673,32 +673,8 @@ class WMSTransferLine(models.Model):
 
     @api.model
     def create(self, vals):
-        
-        product_id = vals.get('product_id')
-        product = self.env['product.product'].browse(product_id)
-        stock_erp = self.env['stock.erp'].search([
-            ('product_id', '=', product.id)
-        ], limit=1)
-
-        if stock_erp:
-            fisico_unidades = stock_erp.fisico_unidades
-        else:
-            raise UserError(f"No se encontró stock para el producto [{product.default_code}] {product.name}")
-        
         demand = vals.get('qty_demand')
-        uxb = stock_erp.uxb
-
-        if demand > 0:
-            ratio = fisico_unidades / demand
-            available_percent = min(ratio * 100, 100)
-        else:
-            available_percent = 0
-
         vals['qty_pending'] = demand
-        vals['available_percent'] = available_percent
-        vals['bultos_available'] = fisico_unidades / uxb if uxb and fisico_unidades > 0 else 0
-
-
         return super().create(vals)
     
 

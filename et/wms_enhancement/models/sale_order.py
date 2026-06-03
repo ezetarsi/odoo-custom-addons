@@ -64,6 +64,8 @@ class SaleOrderInherit(models.Model):
             
             self.env['wms.transfer.line'].create(transfer_lines_list)
             record.transfer_id = transfer_id.id
+            #actualizad disponibilidad
+            transfer_id.update_availability()
         return res
 
     @api.depends('partner_id')
