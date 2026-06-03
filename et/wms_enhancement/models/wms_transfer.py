@@ -34,18 +34,23 @@ class WMSTransfer(models.Model):
     purchase_id = fields.Many2one(string="Pedido de Compra", comodel_name="purchase.order", tracking=True)
     invoice_ids = fields.One2many(string="Facturas", comodel_name="account.move", inverse_name="transfer_id")
     line_ids = fields.One2many(string="Líneas de  Transferencia", comodel_name="wms.transfer.line", inverse_name="transfer_id")
-    available_line_ids = fields.One2many(string="Líneas de  Transferencia", comodel_name="wms.transfer.line", compute="_compute_available_line_ids")
+    available_line_ids = fields.One2many(
+        comodel_name='wms.transfer.line',
+        inverse_name='transfer_id',
+        string='Líneas de Transferencia Disponibles',
+        domain=[('is_available', '=', True)],
+    )
     task_ids = fields.One2many(string="Tareas", comodel_name="wms.task", inverse_name="transfer_id")
     task_count = fields.Integer(string="Tareas", compute="_compute_task_count")
     lines_count = fields.Integer(string="Cantidad de Líneas", compute="_compute_lines_count")
     origin = fields.Char(string="Documento", tracking=True)
     company_id = fields.Many2one(string="Compañía", comodel_name="res.company", tracking=True)
-    total_bultos = fields.Float(string="Bultos", compute="_compute_total_bultos", store=True, tracking=True)
-    total_bultos_entrega_inmediata = fields.Float(string="Bultos Entrega Inmediata", compute="_compute_total_bultos", store=True, tracking=True)
-    total_bultos_prepared = fields.Float(string="Bultos Preparados", compute="_compute_total_bultos_prepared", store=True, tracking=True)
-    total_bultos_invoiced = fields.Float(string="Bultos Facturados", compute="_compute_total_bultos_invoiced", store=True, tracking=True)
-    total_available_percentage = fields.Float(string="Porcentaje Disponible", compute="_compute_total_available_percentage", store=True, tracking=True)
-    is_merge = fields.Boolean(string="¿Es Transferencia Merge?", default=False, tracking=True)
+    total_bultos = fields.Float(string="Bultos", compute="_compute_total_bultos", store=True)
+    total_bultos_entrega_inmediata = fields.Float(string="Bultos Entrega Inmediata", compute="_compute_total_bultos", store=True)
+    total_bultos_prepared = fields.Float(string="Bultos Preparados", compute="_compute_total_bultos_prepared", store=True)
+    total_bultos_invoiced = fields.Float(string="Bultos Facturados", compute="_compute_total_bultos_invoiced", store=True)
+    total_available_percentage = fields.Float(string="Porcentaje Disponible", compute="_compute_total_available_percentage", store=True)
+    is_merge = fields.Boolean(string="¿Es Transferencia Merge?", default=False, store=True)
     
     # ETIQUETA
     partner_tag_ids = fields.Many2many(
@@ -121,25 +126,17 @@ class WMSTransfer(models.Model):
         for rec in self:
             rec.lines_count = len(rec.available_line_ids)
 
-
-    @api.depends('line_ids.is_available')
-    def _compute_available_line_ids(self):
-        for transfer in self:
-            transfer.available_line_ids = self.env['wms.transfer.line'].search([
-                ('transfer_id', '=', transfer.id),
-                ('is_available', '=', True)
-            ])
-    
-    @api.depends('available_line_ids.bultos')
+    @api.depends('line_ids.is_available', 'line_ids.bultos', 'line_ids.available_percent')
     def _compute_total_bultos(self):
         for record in self:
-            if record.available_line_ids:
-                record.total_bultos = sum(record.available_line_ids.mapped('bultos'))
-                record.total_bultos_entrega_inmediata = sum(record.available_line_ids.filtered(lambda l: l.available_percent == 100).mapped('bultos'))
-            else:
-                record.total_bultos = 0
+            lines = record.line_ids.filtered(lambda l: l.is_available)
+
+            record.total_bultos = sum(lines.mapped('bultos'))
+            record.total_bultos_entrega_inmediata = sum(
+                lines.filtered(lambda l: l.available_percent == 100).mapped('bultos')
+            )
     
-    @api.depends('available_line_ids.qty_done')
+    @api.depends('line_ids.is_available', 'line_ids.qty_done', 'line_ids.uxb')
     def _compute_total_bultos_prepared(self):
         for record in self:
             total = 0
@@ -148,24 +145,21 @@ class WMSTransfer(models.Model):
                     total += line.qty_done / line.uxb
             record.total_bultos_prepared = total
 
-    @api.depends('available_line_ids.qty_invoiced')
+    @api.depends('line_ids.is_available', 'line_ids.qty_invoiced', 'line_ids.uxb')
     def _compute_total_bultos_invoiced(self):
         for record in self:
-            if record.available_line_ids:
-                total_bultos_invoiced = 0
-                for line in record.available_line_ids:
-                    bultos_invoiced = line.qty_invoiced / line.uxb
-                    total_bultos_invoiced += bultos_invoiced                
-                record.total_bultos_invoiced = total_bultos_invoiced
-            else:
-                record.total_bultos_invoiced = 0
+            total = 0
+            for line in record.line_ids.filtered(lambda l: l.is_available):
+                if line.uxb:
+                    total += line.qty_invoiced / line.uxb
+            record.total_bultos_invoiced = total
 
-    @api.depends('available_line_ids.available_percent')
+    @api.depends('line_ids.is_available', 'line_ids.available_percent')
     def _compute_total_available_percentage(self):
         for record in self:
-            if record.available_line_ids:
-                total = sum(record.available_line_ids.mapped('available_percent'))
-                record.total_available_percentage = total / len(record.available_line_ids)
+            lines = record.line_ids.filtered(lambda l: l.is_available)
+            if lines:
+                record.total_available_percentage = sum(lines.mapped('available_percent')) / len(lines)
             else:
                 record.total_available_percentage = 0
 
