@@ -22,12 +22,12 @@ class ReportStockValorizadoWizard(models.TransientModel):
     @api.model
     def default_get(self, fields_list):
         res = super().default_get(fields_list)
-        default_pricelist = self.env['product.pricelist'].browse(45)
+        default_pricelist = self.env['product.pricelist'].browse(82)
         res['price_list_id'] = default_pricelist.id if default_pricelist else False
         return res    
 
     def _compute_default_price_list(self):
-        default_pricelist = self.env['product.pricelist'].browse(45)
+        default_pricelist = self.env['product.pricelist'].browse(82)
         if not default_pricelist:
             raise ValidationError("No se encontró una lista de precios por defecto. Por favor, configure una lista de precios como predeterminada.")
         self.price_list_id = default_pricelist
@@ -155,7 +155,7 @@ class ReportStockValorizadoWizard(models.TransientModel):
         
         # Prearmar mapa de precios por template (lookup O(1))
         #PRECIO SETEADO TEMPORAL
-        price_list_id = self.env['product.pricelist'].browse(45)
+        price_list_id = self.env['product.pricelist'].browse(82)
         items = price_list_id.item_ids.filtered(lambda i: i.product_tmpl_id)
         items = items.sorted(key=lambda i: i.id)
         fixed_price_by_tmpl = {}
