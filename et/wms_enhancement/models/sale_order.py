@@ -70,33 +70,13 @@ class SaleOrderInherit(models.Model):
     #     return res
     
     def action_confirm(self):
-        t0 = perf_counter()
-
         res = super().action_confirm()
 
-        _logger.warning(
-            "SALE CONFIRM - super action_confirm tardó %.2fs - pedidos=%s",
-            perf_counter() - t0,
-            self.ids
-        )
-
-        Transfer = self.env['wms.transfer'].with_context(
-            tracking_disable=True,
-            mail_notrack=True,
-            mail_create_nosubscribe=True,
-        )
-
-        TransferLine = self.env['wms.transfer.line'].with_context(
-            tracking_disable=True,
-            mail_notrack=True,
-            mail_create_nosubscribe=True,
-        )
-
+        Transfer = self.env['wms.transfer']
+        TransferLine = self.env['wms.transfer.line']
         for record in self:
             if record.transfer_id:
                 continue
-
-            t1 = perf_counter()
 
             transfer_vals = {
                 'operation_type': 'outgoing',
@@ -109,21 +89,9 @@ class SaleOrderInherit(models.Model):
             }
 
             transfer_id = Transfer.create(transfer_vals)
-
-            _logger.warning(
-                "SALE CONFIRM - crear transferencia tardó %.2fs - sale=%s transfer=%s",
-                perf_counter() - t1,
-                record.id,
-                transfer_id.id
-            )
-
-            t2 = perf_counter()
-
             transfer_lines_list = []
-
             for line in record.order_line.filtered(lambda l: l.product_id and not l.display_type):
                 qty_demand = line.product_uom_qty if line.is_compromised else 0
-
                 transfer_lines_list.append({
                     'transfer_id': transfer_id.id,
                     'product_id': line.product_id.id,
@@ -133,47 +101,9 @@ class SaleOrderInherit(models.Model):
                     'uxb': line.product_packaging_id.qty if line.product_packaging_id else False,
                     'qty_demand': qty_demand,
                 })
-
             created_lines = TransferLine.create(transfer_lines_list)
-
-            _logger.warning(
-                "SALE CONFIRM - crear lineas transferencia tardó %.2fs - sale=%s lineas=%s",
-                perf_counter() - t2,
-                record.id,
-                len(created_lines)
-            )
-
-            t3 = perf_counter()
-
-            record.with_context(
-                tracking_disable=True,
-                mail_notrack=True,
-                mail_create_nosubscribe=True,
-            ).transfer_id = transfer_id.id
-
-            _logger.warning(
-                "SALE CONFIRM - asignar transfer_id tardó %.2fs - sale=%s",
-                perf_counter() - t3,
-                record.id
-            )
-
-            t4 = perf_counter()
-            # NO recalcular disponibilidad acá.
-            # Esto es lo que probablemente te está llevando la confirmación a 20s.
+            record.transfer_id = transfer_id.id
             created_lines.update_availability_sql()
-            _logger.warning(
-                "SALE CONFIRM - update_availability_sql tardó %.2fs - sale=%s lineas=%s",
-                perf_counter() - t4,
-                record.id,
-                len(created_lines)
-            )
-
-        _logger.warning(
-            "SALE CONFIRM - TOTAL tardó %.2fs - pedidos=%s",
-            perf_counter() - t0,
-            self.ids
-        )
-
         return res
 
     @api.depends('partner_id')
