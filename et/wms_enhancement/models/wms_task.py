@@ -1384,9 +1384,22 @@ class WMSTask(models.Model):
 
             record.stock_consumed = True
 
-
-    # def consume_stock_gc(self):
-    #     for record in self:
+    def action_cancel_shipment_digip(self):
+        """ ANULAR ENVIO A DIGIP """
+        for record in self:
+            if record.digip_state != 'remitido':
+                message = _(
+                    "La Tarea %s sera anulada y se le asignara un nuevo nombre."
+                ) % record.name
+                record.message_post(
+                    body=message,
+                    message_type='comment',
+                    subtype_xmlid='mail.mt_note',
+                )
+                record['digip_state'] = 'no'
+                record.assing_next_name()
+            else:
+                raise UserError('No puede anular un pedido remitido')
 
     
 
