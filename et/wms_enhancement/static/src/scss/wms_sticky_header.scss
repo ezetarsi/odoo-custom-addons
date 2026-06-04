@@ -1,12 +1,26 @@
-.wms_sticky_x2many_header {
-    .o_list_table {
-        thead {
-            th {
-                position: sticky !important;
-                top: 0;
-                z-index: 20;
-                background: white;
-            }
-        }
-    }
+.o_form_view .wms_sticky_x2many_header {
+    display: block;
+}
+
+/* Contenedor que va a scrollear */
+.o_form_view .wms_sticky_x2many_header .o_x2many_field,
+.o_form_view .wms_sticky_x2many_header .o_field_x2many_list,
+.o_form_view .wms_sticky_x2many_header .o_list_view {
+    max-height: 650px;
+    overflow-y: auto !important;
+    overflow-x: auto !important;
+}
+
+/* Bootstrap/Odoo mete table-responsive, a veces rompe sticky */
+.o_form_view .wms_sticky_x2many_header .table-responsive {
+    overflow: visible !important;
+}
+
+/* Encabezado fijo */
+.o_form_view .wms_sticky_x2many_header .o_list_table thead th {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 100 !important;
+    background-color: #fff !important;
+    box-shadow: 0 1px 0 #dee2e6;
 }
