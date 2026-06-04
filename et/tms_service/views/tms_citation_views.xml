@@ -148,7 +148,7 @@
                             <field name="total_bulk_verified" readonly="1"/>
                             <field name="percentage_verified" widget="progressbar" options="{'max_value': 100}" readonly="1"/>
                             <field name="amount_service"/>
-                            <field name="extra_hours"/>
+                            <field name="extra_hours" widget="float_time"/>
                             <field name="tolls_quantity"/>
                             <field name="tolls_amount"/>
                         </group>

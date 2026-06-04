@@ -158,6 +158,8 @@ class ImportTmsRoadmapLineWizard(models.TransientModel):
             pedido = self._clean_text(self._get_cell(ws, row, col_tarea))
             ind_ruta = self._clean_text(self._get_cell(ws, row, col_ind_vuelta))
             cliente = self._clean_text(self._get_cell(ws, row, col_cliente))
+            if cliente and "," in cliente:
+                cliente = cliente.split(",")[0].strip()
             direccion = self._clean_text(self._get_cell(ws, row, col_direccion))
             bulk_defendant = self._to_float(self._get_cell(ws, row, col_bultos_demandados))
             bulk_picking = self._to_float(self._get_cell(ws, row, col_bultos_pickeados))
