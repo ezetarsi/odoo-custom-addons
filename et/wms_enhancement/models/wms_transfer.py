@@ -45,7 +45,7 @@ class WMSTransfer(models.Model):
     origin = fields.Char(string="Documento", tracking=True)
     company_id = fields.Many2one(string="Compañía", comodel_name="res.company", tracking=True)
     total_bultos = fields.Float(string="Bultos", compute="_compute_total_bultos", store=True)
-    total_bultos_entrega_inmediata = fields.Float(string="Bultos Entrega Inmediata", compute="_compute_total_bultos", store=True)
+    total_bultos_entrega_inmediata = fields.Float(string="Bultos Entrega Inmediata", compute="_compute_total_bultos")
     total_bultos_prepared = fields.Float(string="Bultos Preparados", compute="_compute_total_bultos_prepared", store=True)
     total_bultos_invoiced = fields.Float(string="Bultos Facturados", compute="_compute_total_bultos_invoiced", store=True)
     total_available_percentage = fields.Float(string="Porcentaje Disponible", compute="_compute_total_available_percentage", store=True)
