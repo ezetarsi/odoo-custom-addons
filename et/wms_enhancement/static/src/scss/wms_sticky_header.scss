@@ -1,26 +1,37 @@
 .o_form_view .wms_sticky_x2many_header {
-    display: block;
+    display: block !important;
 }
 
-/* Contenedor que va a scrollear */
-.o_form_view .wms_sticky_x2many_header .o_x2many_field,
-.o_form_view .wms_sticky_x2many_header .o_field_x2many_list,
-.o_form_view .wms_sticky_x2many_header .o_list_view {
-    max-height: 650px;
+/* El one2many tiene que tener altura fija */
+.o_form_view .wms_sticky_x2many_header.o_field_one2many,
+.o_form_view .wms_sticky_x2many_header .o_field_one2many,
+.o_form_view .wms_sticky_x2many_header .o_field_x2many,
+.o_form_view .wms_sticky_x2many_header .o_field_x2many_list {
+    max-height: 650px !important;
+    overflow-y: auto !important;
+    overflow-x: auto !important;
+    display: block !important;
+}
+
+/* En Odoo 15 muchas veces el scroll real queda en estos contenedores */
+.o_form_view .wms_sticky_x2many_header .o_list_view,
+.o_form_view .wms_sticky_x2many_header .o_list_renderer,
+.o_form_view .wms_sticky_x2many_header .table-responsive {
+    max-height: 650px !important;
     overflow-y: auto !important;
     overflow-x: auto !important;
 }
 
-/* Bootstrap/Odoo mete table-responsive, a veces rompe sticky */
-.o_form_view .wms_sticky_x2many_header .table-responsive {
-    overflow: visible !important;
-}
-
-/* Encabezado fijo */
-.o_form_view .wms_sticky_x2many_header .o_list_table thead th {
+/* Header fijo */
+.o_form_view .wms_sticky_x2many_header table.o_list_table thead th {
     position: sticky !important;
     top: 0 !important;
-    z-index: 100 !important;
-    background-color: #fff !important;
-    box-shadow: 0 1px 0 #dee2e6;
+    z-index: 50 !important;
+    background: #ffffff !important;
+    box-shadow: 0 1px 0 #d8dadd !important;
+}
+
+/* Para que no se tape el texto del header */
+.o_form_view .wms_sticky_x2many_header table.o_list_table thead {
+    z-index: 50 !important;
 }
