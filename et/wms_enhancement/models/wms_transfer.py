@@ -568,6 +568,13 @@ class WMSTransfer(models.Model):
             }   
         }
 
+    def action_update_availability(self):
+        for record in self:
+            lines = record.mapped('available_line_ids')
+            if lines:
+                lines.update_availability_sql()
+            record._compute_total_available_percentage()
+        
 
 
 class WMSTransferLine(models.Model):
