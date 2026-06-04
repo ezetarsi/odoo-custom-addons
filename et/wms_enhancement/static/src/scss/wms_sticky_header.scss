@@ -13,11 +13,10 @@
     display: block !important;
 }
 
-/* En Odoo 15 muchas veces el scroll real queda en estos contenedores */
 .o_form_view .wms_sticky_x2many_header .o_list_view,
 .o_form_view .wms_sticky_x2many_header .o_list_renderer,
 .o_form_view .wms_sticky_x2many_header .table-responsive {
-    max-height: 650px !important;
+    max-height: 520px !important;
     overflow-y: auto !important;
     overflow-x: auto !important;
 }
