@@ -1,0 +1,12 @@
+.wms_sticky_x2many_header {
+    .o_list_table {
+        thead {
+            th {
+                position: sticky !important;
+                top: 0;
+                z-index: 20;
+                background: white;
+            }
+        }
+    }
+}

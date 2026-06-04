@@ -60,6 +60,7 @@
             'wms_enhancement/static/src/js/selection_sum_list_transfer.js',
             'wms_enhancement/static/src/js/selection_sum_list_task.js',
             'wms_enhancement/static/src/js/confirm_one2many_delete.js',
+            'wms_enhancement/static/src/scss/wms_sticky_header.scss',
         ],
     },
     # only loaded in demonstration mode
