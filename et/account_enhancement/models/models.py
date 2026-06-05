@@ -4,8 +4,8 @@ from collections import OrderedDict
 from dateutil.relativedelta import relativedelta
 from odoo.exceptions import AccessError, UserError, ValidationError
 import logging, json
-from datetime import date, datetime
-from odoo.tools.misc import format_date, format_amount
+from datetime import date, datetime, timedelta
+from odoo.tools.misc import format_date, format_amount, formatLang
 from odoo.tools.float_utils import float_round, float_is_zero
 import base64
 import unicodedata
@@ -817,7 +817,115 @@ class AccountMoveInherit(models.Model):
 
         return lines
     
+    #---------------------------
+    # BANNER DE FACTURAS DE PROVEEDOR PRÓXIMAS A VENCER
+    #---------------------------
+    def _get_vendor_due_banner_payload(self):
+        """
+        Devuelve el mensaje activo para la barra superior.
+        Busca facturas de proveedor publicadas, no pagadas,
+        con vencimiento entre hoy y los próximos X días.
+        """
+        today = fields.Date.context_today(self)
 
+        days_before = 2 # ejemplo: mostrar facturas que vencen en los próximos 2 días
+
+        date_to = today + timedelta(days=days_before)
+        bills = self.env['account.move'].sudo().search([
+            ('move_type', '=', 'in_invoice'),
+            ('state', '=', 'posted'),
+            ('payment_state', 'not in', ['paid', 'reversed']),
+            ('amount_residual', '>', 0),
+            ('invoice_date_due', '>=', today),
+            ('invoice_date_due', '<=', date_to),
+        ], order='invoice_date_due asc, id asc')
+
+        if not bills:
+            return {
+                'show': False,
+                'message': '',
+            }
+
+        bill_parts = []
+
+        for bill in bills[:8]:
+            due_date = ''
+            if bill.invoice_date_due:
+                due_date = bill.invoice_date_due.strftime('%d/%m/%Y')
+
+            amount = formatLang(
+                self.env,
+                bill.amount_residual,
+                currency_obj=bill.currency_id
+            )
+
+            bill_parts.append('%s - %s - vence %s - pendiente %s' % (
+                bill.name or bill.ref or 'Factura sin número',
+                bill.partner_id.name or 'Proveedor sin nombre',
+                due_date,
+                amount,
+            ))
+
+        message = _(
+            'ATENCIÓN: Hay %(qty)s factura(s) de proveedor próximas a vencer '
+            'entre %(date_from)s y %(date_to)s.'
+        ) % {
+            'qty': len(bills),
+            'date_from': today.strftime('%d/%m/%Y'),
+            'date_to': date_to.strftime('%d/%m/%Y'),
+        }
+
+        message += '  |  '
+        message += '  /  '.join(bill_parts)
+
+        if len(bills) > 8:
+            message += _('  /  y %(qty)s factura(s) más...') % {
+                'qty': len(bills) - 8,
+            }
+
+        return {
+            'show': True,
+            'message': message,
+        }
+
+    def _cron_vendor_bills_due_banner(self):
+        """
+        Acción planificada.
+        Manda la barra a todos los usuarios del grupo Especiales.
+        """
+        payload = self._get_vendor_due_banner_payload()
+        self._send_vendor_due_banner_to_special_group(payload)
+        return True
+
+    def _send_vendor_due_banner_to_special_group(self, payload):
+        group = self.env.ref(
+            'vendor_due_banner.group_special_vendor_due_notifications',
+            raise_if_not_found=False
+        )
+
+        if not group:
+            return True
+
+        users = group.users.filtered(lambda user: user.active and not user.share)
+
+        if not users:
+            return True
+
+        Bus = self.env['bus.bus'].sudo()
+
+        for user in users:
+            channel = 'vendor_due_banner_%s_%s' % (
+                self.env.cr.dbname,
+                user.id,
+            )
+
+            Bus._sendone(
+                channel,
+                'vendor_due_banner',
+                payload,
+            )
+
+        return True
 
 
 
