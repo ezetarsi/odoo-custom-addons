@@ -893,8 +893,11 @@ class AccountMoveInherit(models.Model):
         Acción planificada.
         Manda la barra a todos los usuarios del grupo Especiales.
         """
+        _logger.warning("Ejecutando cron de banner de facturas de proveedor próximas a vencer...")
         payload = self._get_vendor_due_banner_payload()
+        _logger.warning("Payload generado para banner: %s", payload)
         self._send_vendor_due_banner_to_special_group(payload)
+        _logger.warning("Cron de banner de facturas de proveedor próximas a vencer finalizado.")
         return True
 
     def _send_vendor_due_banner_to_special_group(self, payload):
