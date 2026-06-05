@@ -115,7 +115,7 @@ class ReportWmsTransferWizard(models.TransientModel):
         # =========================
         # TITULO
         # =========================
-        cantidad_col = 21
+        cantidad_col = 26
         if self.partner_ids:
             nombres_clientes = self.partner_ids.mapped('name')
             if len(nombres_clientes) <= 3:
@@ -151,6 +151,12 @@ class ReportWmsTransferWizard(models.TransientModel):
         worksheet.set_column(19, 19, 15)  # TAREAS
         worksheet.set_column(20, 20, 15)  # ESTADO
         worksheet.set_column(21, 21, 20)  # ESTADO FACTURA
+        worksheet.set_column(22, 22, 20)  # DISPONIBILIDAD
+        worksheet.set_column(23, 23, 20)  # UND. POR LLEGAR
+        worksheet.set_column(24, 24, 20)  # BULTOS POR LLEGAR
+        worksheet.set_column(25, 25, 20)  # FECHA DE LLEGADA
+        worksheet.set_column(26, 26, 20)  # LICENCIA
+
         headers = [
             'FECHA',
             'Nro TRANSFERENCIA', 
@@ -338,10 +344,11 @@ class ReportWmsTransferWizard(models.TransientModel):
             worksheet.write(row, 19, task_names or '', fmt_text)
             worksheet.write(row, 20, state or '', fmt_text)
             worksheet.write(row, 21, state_invoice or '', fmt_text)
-            worksheet.write(row, 22, line.incoming_qty, fmt_text)
-            worksheet.write(row, 23, line.incoming_bultos or '', fmt_text)
-            worksheet.write(row, 24, date_llegada or '', fmt_text)
-            worksheet.write(row, 25, line.incoming_license or '', fmt_text)
+            worksheet.write(row, 22, availability or '', fmt_text)
+            worksheet.write_number(row, 23, line.incoming_qty or 0.0, fmt_int)
+            worksheet.write_number(row, 24, line.incoming_bultos or 0.0, fmt_dec2)
+            worksheet.write(row, 25, date_llegada or '', fmt_text)
+            worksheet.write(row, 26, line.incoming_license or '', fmt_text)
             row += 1
         workbook.close()
         output.seek(0)
