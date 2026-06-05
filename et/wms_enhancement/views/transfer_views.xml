@@ -48,6 +48,7 @@
                 <field name="partner_id" optional="hide"/>
                 <field name="partner_tag_ids" widget="many2many_tags" options="{'color_field':'color'}" optional="show"/>
                 <field name="partner_address_id" optional="show"/>
+                <field name="province_partner_address_id" optional="show"/>
                 <!-- <field name="partner_tag"/>
                 <field name="partner_tag"/> -->
                 <field name="category_producto_ids" widget="many2many_tags" string="Categorías Producto" optional="show"/>
@@ -85,6 +86,7 @@
                     <filter string="Cliente" name="group_partner" context="{'group_by':'partner_id'}"/>
                     <filter string="Pedido" name="group_origin" context="{'group_by':'origin'}"/>
                     <filter string="Fecha" name="group_date" context="{'group_by':'create_date:month'}"/>
+                    <filter string="Provincia" name="group_province" context="{'group_by':'province_partner_address_id'}"/>
                     <filter string="Etiqueta" name="group_partner_tag" context="{'group_by':'partner_tag_ids'}"/>
                     <filter string="Categoría Producto" name="group_category_producto" context="{'group_by':'category_producto_ids'}"/>
                 </group>
@@ -163,6 +165,7 @@
                         <group string="Cliente / Entrega">
                             <field name="partner_id" readonly="1"/>
                             <field name="partner_address_id" readonly="1"/>
+                            <field name="province_partner_address_id" readonly="1"/>
                         </group>
 
                         <group string="Operación">
