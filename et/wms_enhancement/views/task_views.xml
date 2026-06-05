@@ -189,7 +189,7 @@
                         <!-- TMS.ROADMAP-->
                     </div>
                     <!-- No Enviado -->
-                    <widget name="web_ribbon" title="No Enviado" bg_color="bg-secondary"
+                    <widget name="web_ribbon" title="No Enviado" bg_color="bg-info"
                         attrs="{'invisible': ['|', ('digip_state','!=','no'), ('state_preparation','=','cancel')]}"/>
                     <!-- Enviado -->
                     <widget name="web_ribbon" title="Enviado" bg_color="bg-warning"
