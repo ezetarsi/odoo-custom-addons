@@ -14,6 +14,7 @@ class WMSTransfer(models.Model):
     name = fields.Char()
     partner_id = fields.Many2one(string="Cliente", comodel_name="res.partner", tracking=True)
     partner_address_id = fields.Many2one(string="Dirección de Entrega", comodel_name="res.partner", tracking=True)
+    province_partner_address_id = fields.Many2one(string="Provincia", comodel_name="res.country.state", related="partner_address_id.state_id", store=True)
     operation_type = fields.Selection(string="Tipo de Operación", selection=[
         ('incoming', 'Ingreso'),
         ('return', 'Devolución'),
