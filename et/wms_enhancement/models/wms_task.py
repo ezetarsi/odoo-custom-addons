@@ -1396,6 +1396,7 @@ class WMSTask(models.Model):
                     message_type='comment',
                     subtype_xmlid='mail.mt_note',
                 )
+                record['shared_route'] = 'no'
                 record['digip_state'] = 'no'
                 record.assing_next_name()
             else:
