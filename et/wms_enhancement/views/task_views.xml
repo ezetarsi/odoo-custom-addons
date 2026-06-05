@@ -190,25 +190,25 @@
                     </div>
                     <!-- No Enviado -->
                     <widget name="web_ribbon" title="No Enviado" bg_color="bg-secondary"
-                        attrs="{'invisible': [('digip_state','!=','no'), ('state_preparation','=','cancel')]}"/>
+                        attrs="{'invisible': ['|', ('digip_state','!=','no'), ('state_preparation','=','cancel')]}"/>
                     <!-- Enviado -->
                     <widget name="web_ribbon" title="Enviado" bg_color="bg-warning"
-                        attrs="{'invisible': [('digip_state','!=','sent'), ('state_preparation','=','cancel')]}"/>
+                        attrs="{'invisible': ['|', ('digip_state','!=','sent'), ('state_preparation','=','cancel')]}"/>
                     <!-- Pendiente -->
                     <widget name="web_ribbon" title="Pendiente" bg_color="bg-warning"
-                        attrs="{'invisible': [('digip_state','!=','pending'), ('state_preparation','=','cancel')]}"/>
+                        attrs="{'invisible': ['|', ('digip_state','!=','pending'), ('state_preparation','=','cancel')]}"/>
                     <!-- En Preparacion -->
                     <widget name="web_ribbon" title="En Preparación" bg_color="bg-warning"
-                        attrs="{'invisible': [('digip_state','!=','preparation'), ('state_preparation','=','cancel')]}"/>
+                        attrs="{'invisible': ['|', ('digip_state','!=','preparation'), ('state_preparation','=','cancel')]}"/>
                     <!-- Recibido -->
                     <widget name="web_ribbon" title="Recibido" bg_color="bg-success"
-                        attrs="{'invisible': [('digip_state','!=','received'), ('state_preparation','=','cancel')]}"/>
+                        attrs="{'invisible': ['|', ('digip_state','!=','received'), ('state_preparation','=','cancel')]}"/>
                     <!-- Remitido -->
                     <widget name="web_ribbon" title="Remitido" bg_color="bg-success"
-                        attrs="{'invisible': [('digip_state','!=','remitido'), ('state_preparation','=','cancel')]}"/>
+                        attrs="{'invisible': ['|', ('digip_state','!=','remitido'), ('state_preparation','=','cancel')]}"/>
                     <!-- Completado -->
                     <widget name="web_ribbon" title="Completado" bg_color="bg-success"
-                        attrs="{'invisible': [('digip_state','!=','completed'), ('state_preparation','=','cancel')]}"/>
+                        attrs="{'invisible': ['|', ('digip_state','!=','completed'), ('state_preparation','=','cancel')]}"/>
 
                     <!-- Cancelado -->
                     <widget name="web_ribbon" title="Cancelado" bg_color="bg-danger"
