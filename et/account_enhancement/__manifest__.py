@@ -37,7 +37,8 @@
     },
     # any module necessary for this one to work correctly
         'depends': ['base', 
-                    'web', 
+                    'web',
+                    'bus', 
                     'account', 
                     'web_refresher', 
                     'account_check_printing', 

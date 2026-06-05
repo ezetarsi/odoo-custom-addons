@@ -5,8 +5,27 @@ odoo.define('account_enhancement.vendor_due_banner', function (require) {
     const session = require('web.session');
     const bus = require('bus.bus').bus;
 
+    function getDbName() {
+        if (session.db) {
+            return session.db;
+        }
+
+        if (session.session_info && session.session_info.db) {
+            return session.session_info.db;
+        }
+
+        if (odoo.session_info && odoo.session_info.db) {
+            return odoo.session_info.db;
+        }
+
+        return false;
+    }
+
     function getChannel() {
-        const dbName = session.db || session.session_info.db;
+        const dbName = getDbName();
+
+        console.log('Vendor Due Banner DB detectada:', dbName);
+
         return 'vendor_due_banner_' + dbName + '_' + session.uid;
     }
 
@@ -52,7 +71,7 @@ odoo.define('account_enhancement.vendor_due_banner', function (require) {
             console.log('Vendor Due Banner current:', result);
             renderBanner(result);
         }).guardedCatch(function (error) {
-            console.error('Error cargando vendor_due_banner/current:', error);
+            console.error('Error cargando /vendor_due_banner/current:', error);
         });
     }
 
@@ -70,12 +89,6 @@ odoo.define('account_enhancement.vendor_due_banner', function (require) {
                 let notifChannel = false;
                 let notifType = false;
                 let payload = false;
-
-                /*
-                    Formatos posibles en Odoo 15:
-                    1) [channel, {type: 'vendor_due_banner', payload: {...}}]
-                    2) [channel, 'vendor_due_banner', {...}]
-                */
 
                 if (Array.isArray(notification)) {
                     notifChannel = notification[0];
@@ -108,7 +121,7 @@ odoo.define('account_enhancement.vendor_due_banner', function (require) {
     }
 
     $(document).ready(function () {
-        console.log('Vendor Due Banner JS cargado correctamente');
+        console.log('Vendor Due Banner JS cargado correctamente desde account_enhancement');
         loadCurrentBanner();
         startBus();
     });

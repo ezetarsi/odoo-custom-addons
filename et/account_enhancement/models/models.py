@@ -907,9 +907,15 @@ class AccountMoveInherit(models.Model):
         )
 
         if not group:
+            _logger.warning("No existe el grupo account_enhancement.group_special_vendor_due_notifications")
             return True
 
         users = group.users.filtered(lambda user: user.active and not user.share)
+
+        _logger.warning(
+            "Vendor Due Banner - Usuarios a notificar: %s",
+            users.mapped('login')
+        )
 
         if not users:
             return True
@@ -920,6 +926,13 @@ class AccountMoveInherit(models.Model):
             channel = 'vendor_due_banner_%s_%s' % (
                 self.env.cr.dbname,
                 user.id,
+            )
+
+            _logger.warning(
+                "Vendor Due Banner - Enviando a usuario=%s canal=%s payload=%s",
+                user.login,
+                channel,
+                payload
             )
 
             Bus._sendone(
