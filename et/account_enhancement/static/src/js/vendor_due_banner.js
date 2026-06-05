@@ -1,104 +1,115 @@
 odoo.define('vendor_due_banner.vendor_due_banner', function (require) {
     "use strict";
 
-    const AbstractService = require('web.AbstractService');
-    const core = require('web.core');
-    const session = require('web.session');
     const ajax = require('web.ajax');
+    const session = require('web.session');
+    const bus = require('bus.bus').bus;
 
-    const VendorDueBannerService = AbstractService.extend({
-        dependencies: ['bus_service'],
+    function getChannel() {
+        const dbName = session.db || session.session_info.db;
+        return 'vendor_due_banner_' + dbName + '_' + session.uid;
+    }
 
-        start: function () {
-            this._super.apply(this, arguments);
+    function removeBanner() {
+        $('.o_vendor_due_top_banner').remove();
+        $('body').removeClass('o_vendor_due_top_banner_visible');
+    }
 
-            const dbName = session.db || session.session_info.db;
-            this.channel = 'vendor_due_banner_' + dbName + '_' + session.uid;
+    function renderBanner(payload) {
+        console.log('Vendor Due Banner payload:', payload);
 
-            this.call('bus_service', 'addChannel', this.channel);
-            this.call('bus_service', 'onNotification', this, this._onNotification);
-            this.call('bus_service', 'startPolling');
+        if (!payload || !payload.show || !payload.message) {
+            removeBanner();
+            return;
+        }
 
-            this._loadCurrentBanner();
-        },
+        let $banner = $('.o_vendor_due_top_banner');
 
-        _loadCurrentBanner: function () {
-            const self = this;
-
-            ajax.jsonRpc('/vendor_due_banner/current', 'call', {}).then(function (result) {
-                self._renderBanner(result);
+        if (!$banner.length) {
+            $banner = $('<div/>', {
+                class: 'o_vendor_due_top_banner',
             });
-        },
 
-        _onNotification: function (notifications) {
-            const self = this;
+            $('body').prepend($banner);
+        }
+
+        $banner.html(
+            $('<div/>', {
+                class: 'o_vendor_due_marquee',
+            }).append(
+                $('<span/>', {
+                    class: 'o_vendor_due_marquee_text',
+                    text: payload.message,
+                })
+            )
+        );
+
+        $('body').addClass('o_vendor_due_top_banner_visible');
+    }
+
+    function loadCurrentBanner() {
+        ajax.jsonRpc('/vendor_due_banner/current', 'call', {}).then(function (result) {
+            console.log('Vendor Due Banner current:', result);
+            renderBanner(result);
+        }).guardedCatch(function (error) {
+            console.error('Error cargando vendor_due_banner/current:', error);
+        });
+    }
+
+    function startBus() {
+        const channel = getChannel();
+
+        console.log('Vendor Due Banner channel:', channel);
+
+        bus.add_channel(channel);
+
+        bus.on('notification', null, function (notifications) {
+            console.log('Vendor Due Banner notifications:', notifications);
 
             notifications.forEach(function (notification) {
-                let channel;
-                let type;
-                let payload;
+                let notifChannel = false;
+                let notifType = false;
+                let payload = false;
+
+                /*
+                    Formatos posibles en Odoo 15:
+                    1) [channel, {type: 'vendor_due_banner', payload: {...}}]
+                    2) [channel, 'vendor_due_banner', {...}]
+                */
 
                 if (Array.isArray(notification)) {
-                    channel = notification[0];
+                    notifChannel = notification[0];
 
-                    const message = notification[1] || {};
-                    type = message.type;
-                    payload = message.payload || message;
-                } else {
-                    channel = notification.channel;
-                    type = notification.type;
-                    payload = notification.payload || {};
+                    if (notification.length === 2) {
+                        const message = notification[1] || {};
+                        notifType = message.type;
+                        payload = message.payload || message;
+                    }
+
+                    if (notification.length === 3) {
+                        notifType = notification[1];
+                        payload = notification[2];
+                    }
                 }
 
-                if (channel !== self.channel) {
+                if (notifChannel !== channel) {
                     return;
                 }
 
-                if (type !== 'vendor_due_banner') {
+                if (notifType !== 'vendor_due_banner') {
                     return;
                 }
 
-                self._renderBanner(payload);
+                renderBanner(payload);
             });
-        },
+        });
 
-        _renderBanner: function (payload) {
-            if (!payload || !payload.show || !payload.message) {
-                this._removeBanner();
-                return;
-            }
+        bus.start_polling();
+    }
 
-            let $banner = $('.o_vendor_due_top_banner');
-
-            if (!$banner.length) {
-                $banner = $('<div/>', {
-                    class: 'o_vendor_due_top_banner',
-                });
-
-                $('body').prepend($banner);
-            }
-
-            $banner.html(
-                $('<div/>', {
-                    class: 'o_vendor_due_marquee',
-                }).append(
-                    $('<span/>', {
-                        class: 'o_vendor_due_marquee_text',
-                        text: payload.message,
-                    })
-                )
-            );
-
-            $('body').addClass('o_vendor_due_top_banner_visible');
-        },
-
-        _removeBanner: function () {
-            $('.o_vendor_due_top_banner').remove();
-            $('body').removeClass('o_vendor_due_top_banner_visible');
-        },
+    $(document).ready(function () {
+        console.log('Vendor Due Banner JS cargado correctamente');
+        loadCurrentBanner();
+        startBus();
     });
-
-    core.serviceRegistry.add('vendor_due_banner_service', VendorDueBannerService);
-
-    return VendorDueBannerService;
 });
