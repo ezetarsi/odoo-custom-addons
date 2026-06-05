@@ -2,6 +2,7 @@
 from odoo import api, fields, models, _
 from odoo.exceptions import UserError
 import math
+import re
 from datetime import timedelta
 import logging
 _logger = logging.getLogger(__name__)
@@ -70,15 +71,22 @@ class SaleOrderTipoVentaWizard(models.TransientModel):
         if not warehouse:
             raise UserError(_('No se encontró un almacén para la compañía %s. Verifique su configuración de Almacenes.') % self.company_id.name)
 
+        old_sale_name = sale.name
+        new_sale_name = self._get_new_sale_name(sale, self.company_id)
+
         sale.write({
             'company_default': self.company_id.id,
             'condicion_m2m': self.condicion_m2m_id.id,
             'pricelist_id': self.pricelist_id.id,
             'company_id': self.company_id.id,
             'warehouse_id': warehouse.id,
+            'name': new_sale_name,
         })
         # agregar en el chat del pedido la modificación realizada y quien la hizo
-        sale.message_post(body=_('Tipo de venta modificado a "%s", Compañía a "%s", Lista de Precios a "%s" por el usuario %s desde el asistente de modificación de tipo de venta.') % (
+        sale.message_post(body=_(
+            'Pedido Modificado: de "%s" a "%s", Tipo de venta modificado a "%s", Compañía a "%s", Lista de Precios a "%s" por el usuario %s desde el asistente de modificación de tipo de venta.') % (
+            old_sale_name,
+            new_sale_name,
             self.condicion_m2m_id.name,
             self.company_id.name,
             self.pricelist_id.name,
@@ -88,4 +96,41 @@ class SaleOrderTipoVentaWizard(models.TransientModel):
         sale._compute_tax_id()
         sale.update_prices()
         return {'type': 'ir.actions.act_window_close'}
-    
+
+    def _get_sale_suffix_by_company(self, company):
+        """
+        Ajustá estos IDs según tus compañías reales.
+        Ejemplo:
+        Sebigus  -> S
+        Bechar   -> B
+        Fun Toys -> F
+        Producción B -> P
+        """
+        suffix_by_company_id = {
+            1: 'P',  # Producción B
+            2: 'S',  # Sebigus
+            3: 'B',  # Bechar
+            4: 'F',  # Fun Toys
+            5: 'K',  # Kanda Group SRL
+            6: 'SM', # SMILE
+            7: 'W',  # WAREHOUSE 
+        }
+
+        suffix = suffix_by_company_id.get(company.id)
+        if not suffix:
+            raise UserError(_('No hay sufijo configurado para la compañía %s.') % company.name)
+
+        return suffix
+
+    def _get_new_sale_name(self, sale, company):
+        suffix = self._get_sale_suffix_by_company(company)
+
+        old_name = sale.name or ''
+
+        # Caso normal: S54948 - S
+        match = re.match(r'^(.*?)(\s*-\s*)([A-Za-z])$', old_name)
+        if match:
+            return '%s%s%s' % (match.group(1), match.group(2), suffix)
+
+        # Caso sin sufijo: S54948
+        return '%s - %s' % (old_name, suffix)
