@@ -6,7 +6,7 @@ odoo.define('account_enhancement.vendor_due_banner', function (require) {
     const bus = require('bus.bus').bus;
 
     function getChannel() {
-        const dbName = 'testv9';
+        const dbName = session.db || session.session_info.db;
         return 'vendor_due_banner_' + dbName + '_' + session.uid;
     }
 
