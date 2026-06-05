@@ -902,7 +902,7 @@ class AccountMoveInherit(models.Model):
 
     def _send_vendor_due_banner_to_special_group(self, payload):
         group = self.env.ref(
-            'vendor_due_banner.group_special_vendor_due_notifications',
+            'account_enhancement.group_special_vendor_due_notifications',
             raise_if_not_found=False
         )
 
