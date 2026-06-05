@@ -1,4 +1,4 @@
-odoo.define('vendor_due_banner.vendor_due_banner', function (require) {
+odoo.define('account_enhancement.vendor_due_banner', function (require) {
     "use strict";
 
     const ajax = require('web.ajax');
