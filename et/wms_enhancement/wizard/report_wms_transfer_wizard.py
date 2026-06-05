@@ -115,7 +115,7 @@ class ReportWmsTransferWizard(models.TransientModel):
         # =========================
         # TITULO
         # =========================
-        cantidad_col = 20
+        cantidad_col = 26
         if self.partner_ids:
             nombres_clientes = self.partner_ids.mapped('name')
             if len(nombres_clientes) <= 3:
@@ -134,28 +134,36 @@ class ReportWmsTransferWizard(models.TransientModel):
         worksheet.set_column(2, 2, 15)  # TIPO        
         worksheet.set_column(3, 3, 40)  # CLIENTE
         worksheet.set_column(4, 4, 40)  # DIRECCIÓN DE ENTREGA
-        worksheet.set_column(5, 5, 20)  # PEDIDO VENTA/PRESELECCIÓN
-        worksheet.set_column(6, 6, 10)  # CODIGO DE PRODUCTO
-        worksheet.set_column(7, 7, 70)  # PRODUCTO
-        worksheet.set_column(8, 8, 30)  # CATEGORÍA DE PRODUCTO
-        worksheet.set_column(9, 9, 15)  # BULTO DEMANDA
-        worksheet.set_column(10, 10, 10)  # UXB
-        worksheet.set_column(11, 11, 15)  # DEMANDA INCIAL
-        worksheet.set_column(12, 12, 15)  # PENDIENTE
-        worksheet.set_column(13, 13, 15)  # PREPARACION
-        worksheet.set_column(14, 14, 15)  # PREPARADO
-        worksheet.set_column(15, 15, 15)  # FACTURADO
-        worksheet.set_column(16, 16, 15)  # BULTOS DISPONIBLE
-        worksheet.set_column(17, 17, 15)  # DISPONIBLE PREPARACION
-        worksheet.set_column(18, 18, 15)  # TAREAS
-        worksheet.set_column(19, 19, 15)  # ESTADO
-        worksheet.set_column(20, 20, 20)  # ESTADO FACTURA
+        worksheet.set_column(5, 5, 25)  # PROVINCIA
+        worksheet.set_column(6, 6, 20)  # PEDIDO VENTA/PRESELECCIÓN
+        worksheet.set_column(7, 7, 10)  # CODIGO DE PRODUCTO
+        worksheet.set_column(8, 8, 70)  # PRODUCTO
+        worksheet.set_column(9, 9, 30)  # CATEGORÍA DE PRODUCTO
+        worksheet.set_column(10, 10, 15)  # BULTO DEMANDA
+        worksheet.set_column(11, 11, 10)  # UXB
+        worksheet.set_column(12, 12, 15)  # DEMANDA INCIAL
+        worksheet.set_column(13, 13, 15)  # PENDIENTE
+        worksheet.set_column(14, 14, 15)  # PREPARACION
+        worksheet.set_column(15, 15, 15)  # PREPARADO
+        worksheet.set_column(16, 16, 15)  # FACTURADO
+        worksheet.set_column(17, 17, 15)  # BULTOS DISPONIBLE
+        worksheet.set_column(18, 18, 15)  # DISPONIBLE PREPARACION
+        worksheet.set_column(19, 19, 15)  # TAREAS
+        worksheet.set_column(20, 20, 15)  # ESTADO
+        worksheet.set_column(21, 21, 20)  # ESTADO FACTURA
+        worksheet.set_column(22, 22, 20)  # DISPONIBILIDAD
+        worksheet.set_column(23, 23, 20)  # UND. POR LLEGAR
+        worksheet.set_column(24, 24, 20)  # BULTOS POR LLEGAR
+        worksheet.set_column(25, 25, 20)  # FECHA DE LLEGADA
+        worksheet.set_column(26, 26, 20)  # LICENCIA
+
         headers = [
             'FECHA',
             'Nro TRANSFERENCIA', 
             'TIPO',
             'CLIENTE', 
             'DIRECCIÓN DE ENTREGA', 
+            'PROVINCIA',
             'PEDIDO VENTA/PRESELECCIÓN',
             'CODIGO',
             'PRODUCTO',
@@ -171,7 +179,12 @@ class ReportWmsTransferWizard(models.TransientModel):
             'DISPONIBLE PREPARACION',
             'TAREAS',
             'ESTADO',
-            'ESTADO DE FACTURA'
+            'ESTADO DE FACTURA',
+            'DISPONIBILIDAD',
+            'UND. POR LLEGAR',
+            'BULTOS POR LLEGAR',
+            'FECHA DE LLEGADA',
+            'LICENCIA',
         ]
         for col, h in enumerate(headers):
             worksheet.write(1, col, h, fmt_header)
@@ -251,6 +264,7 @@ class ReportWmsTransferWizard(models.TransientModel):
         # =========================
         line_state_selection = dict(self.env['wms.transfer.line']._fields['state']._description_selection(self.env))
         line_invoice_state_selection = dict(self.env['wms.transfer.line']._fields['invoice_state']._description_selection(self.env))
+        line_availability_selection = dict(self.env['wms.transfer.line']._fields['availability']._description_selection(self.env))
         transfer_type_selection = dict(self.env['wms.transfer']._fields['operation_type']._description_selection(self.env))
 
         # =========================
@@ -290,6 +304,7 @@ class ReportWmsTransferWizard(models.TransientModel):
 
             state = line_state_selection.get(line.state, line.state or '')
             state_invoice = line_invoice_state_selection.get(line.invoice_state, line.invoice_state or '')
+            availability = line_availability_selection.get(line.availability, line.availability or '')
             type_transfer = transfer_type_selection.get(
                 wms_transfer.operation_type,
                 wms_transfer.operation_type or ''
@@ -303,30 +318,37 @@ class ReportWmsTransferWizard(models.TransientModel):
                 origen_name = ''
 
             task_names = task_names_by_line.get(line.id, '')
+            
+            date_llegada = line.incoming_eta.strftime('%d/%m/%Y') if line.incoming_eta else ''
 
             worksheet.write(row, 0, wms_transfer_date, fmt_text2)
             worksheet.write(row, 1, wms_transfer.name or '', fmt_text)
             worksheet.write(row, 2, type_transfer or '', fmt_text)
             worksheet.write(row, 3, partner_name, fmt_text)
             worksheet.write(row, 4, partner_address_name, fmt_text)
-            worksheet.write(row, 5, origen_name, fmt_text2)
-            worksheet.write(row, 6, product.default_code or '', fmt_text)
-            worksheet.write(row, 7, product.name or '', fmt_text)
-            worksheet.write(row, 8, category_father_name or '', fmt_text)
+            worksheet.write(row, 5, wms_transfer.province_partner_address_id.name if wms_transfer.province_partner_address_id else '', fmt_text)
+            worksheet.write(row, 6, origen_name, fmt_text2)
+            worksheet.write(row, 7, product.default_code or '', fmt_text)
+            worksheet.write(row, 8, product.name or '', fmt_text)
+            worksheet.write(row, 9, category_father_name or '', fmt_text)
 
-            worksheet.write_number(row, 9, line.bultos or 0.0, fmt_dec2)
-            worksheet.write_number(row, 10, line.uxb or 0.0, fmt_int)
-            worksheet.write_number(row, 11, line.qty_demand or 0.0, fmt_int)
-            worksheet.write_number(row, 12, line.qty_pending or 0.0, fmt_int)
-            worksheet.write_number(row, 13, line.qty_preparation or 0.0, fmt_int)
-            worksheet.write_number(row, 14, line.qty_done or 0.0, fmt_int)
-            worksheet.write_number(row, 15, line.qty_invoiced or 0.0, fmt_int)
-            worksheet.write_number(row, 16, line.bultos_available or 0.0, fmt_dec2)
-            worksheet.write_number(row, 17, line.available_percent or 0.0, fmt_dec2)
-
-            worksheet.write(row, 18, task_names or '', fmt_text)
-            worksheet.write(row, 19, state or '', fmt_text)
-            worksheet.write(row, 20, state_invoice or '', fmt_text)
+            worksheet.write_number(row, 10, line.bultos or 0.0, fmt_dec2)
+            worksheet.write_number(row, 11, line.uxb or 0.0, fmt_int)
+            worksheet.write_number(row, 12, line.qty_demand or 0.0, fmt_int)
+            worksheet.write_number(row, 13, line.qty_pending or 0.0, fmt_int)
+            worksheet.write_number(row, 14, line.qty_preparation or 0.0, fmt_int)
+            worksheet.write_number(row, 15, line.qty_done or 0.0, fmt_int)
+            worksheet.write_number(row, 16, line.qty_invoiced or 0.0, fmt_int)
+            worksheet.write_number(row, 17, line.bultos_available or 0.0, fmt_dec2)
+            worksheet.write_number(row, 18, line.available_percent or 0.0, fmt_dec2)
+            worksheet.write(row, 19, task_names or '', fmt_text)
+            worksheet.write(row, 20, state or '', fmt_text)
+            worksheet.write(row, 21, state_invoice or '', fmt_text)
+            worksheet.write(row, 22, availability or '', fmt_text)
+            worksheet.write_number(row, 23, line.incoming_qty or 0.0, fmt_int)
+            worksheet.write_number(row, 24, line.incoming_bultos or 0.0, fmt_dec2)
+            worksheet.write(row, 25, date_llegada or '', fmt_text)
+            worksheet.write(row, 26, line.incoming_license or '', fmt_text)
             row += 1
         workbook.close()
         output.seek(0)
