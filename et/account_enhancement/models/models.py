@@ -902,12 +902,12 @@ class AccountMoveInherit(models.Model):
 
     def _send_vendor_due_banner_to_special_group(self, payload):
         group = self.env.ref(
-            'account_enhancement.group_special_vendor_due_notifications',
+            'account_enhancement.group_vendor_due_banner',
             raise_if_not_found=False
         )
 
         if not group:
-            _logger.warning("No existe el grupo account_enhancement.group_special_vendor_due_notifications")
+            _logger.warning("No existe el grupo account_enhancement.group_vendor_due_banner, no se enviará el banner.")
             return True
 
         users = group.users.filtered(lambda user: user.active and not user.share)

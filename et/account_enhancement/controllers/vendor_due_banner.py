@@ -20,9 +20,9 @@ class VendorDueBannerController(http.Controller):
             user.id
         )
 
-        if not user.has_group('account_enhancement.group_special_vendor_due_notifications'):
+        if not user.has_group('account_enhancement.group_vendor_due_banner'):
             _logger.warning(
-                "Usuario %s NO tiene grupo account_enhancement.group_special_vendor_due_notifications",
+                "Usuario %s NO tiene grupo account_enhancement.group_vendor_due_banner",
                 user.name
             )
             return {
