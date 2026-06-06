@@ -156,8 +156,19 @@ class StockERP(models.Model):
             if stock_erp:
                 stock_digip = record['stock']['disponible'] + record['stock']['enPreparacion'] + record['stock']['bloqueados'] 
                 stock_erp.digip_unidades = stock_digip
-                # stock_erp.fisico_unidades = stock_digip
-                stock_erp.entregable_unidades = record['stock']['disponible']
+
+                
+    def update_stock_fisico(self):
+
+        stock_digip = self.get_digip_stock()        
+        
+        for record in stock_digip:
+            stock_erp = self.env['stock.erp'].search([('product_id.default_code', '=', record['codigo'])], limit=1)
+            if stock_erp:
+                stock_digip = record['stock']['disponible'] + record['stock']['enPreparacion'] + record['stock']['bloqueados'] 
+                stock_erp.digip_unidades = stock_digip
+                stock_erp.fisico_unidades = stock_digip
+
 
     def action_update_comprometido_unidades(self):
         self.ensure_one()

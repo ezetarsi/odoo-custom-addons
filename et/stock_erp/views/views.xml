@@ -8,6 +8,7 @@
             <tree>
                 <header>
                     <button name="update_digip_stock" type="object" string="Actualizar Stock"/>
+                    <button name="update_stock_fisico" type="object" string="Actualizar Stock Fisico" invisible="1"/>
                     <button name="update_uxb" type="object" string="Actualizar UXB"/>
                 </header>
                 <field name="product_id" invisible="1"/>
@@ -20,7 +21,7 @@
                 <field name="total_unidades" optional="hide"/>
                 <field name="comprometido_unidades" optional="show"/>
                 <field name="disponible_unidades" optional="show"/>
-                <field name="oversold" string="No comprometido" optional="show"/>
+                <field name="oversold" string="No comprometido" optional="hide"/>
                 <!-- <field name="entregable_unidades" optional="show"/> -->
                 <field name="fisico_bultos" optional="hide"/>
                 <field name="enelagua_bultos" optional="hide"/>
