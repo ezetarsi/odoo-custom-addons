@@ -935,12 +935,8 @@ class AccountMoveInherit(models.Model):
                 payload
             )
 
-            Bus._sendone(
-                channel,
-                'vendor_due_banner',
-                payload,
-            )
-
+            Bus._sendone(channel, 'vendor_due_banner', payload) #ejemplo: channel='vendor_due_banner_mi_basededatos_7' message='vendor_due_banner' payload={'show': True, 'message': 'ATENCIÓN: Hay 3 factura(s) de proveedor próximas a vencer entre 01/01/2024 y 03/01/2024.  |  Factura1 - Proveedor1 - vence 02/01/2024 - pendiente $100.00  /  Factura2 - Proveedor2 - vence 03/01/2024 - pendiente $200.00  /  Factura3 - Proveedor3 - vence 03/01/2024 - pendiente $300.00'})
+            
         return True
 
 

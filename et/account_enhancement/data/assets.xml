@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <template id="assets_backend_vendor_due_banner" inherit_id="web.assets_backend" name="Vendor Due Banner Assets">
+        <xpath expr="." position="inside">
+            <script type="text/javascript" src="/account_enhancement/static/src/js/vendor_due_banner.js"/>
+            <link rel="stylesheet" type="text/scss" href="/account_enhancement/static/src/scss/vendor_due_banner.scss"/>
+        </xpath>
+    </template>
+
+</odoo>
