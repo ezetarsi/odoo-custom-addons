@@ -60,6 +60,7 @@
     'data': [
         'security/ir.model.access.csv',
         # Data
+        'data/assets.xml',
         'data/group_pago.xml',
         'data/ir_cron.xml',
         'views/mail_template_invoice_facture_client.xml',
