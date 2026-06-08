@@ -28,8 +28,8 @@
             'account_enhancement/static/src/js/list_row_number.js',
             'account_enhancement/static/src/js/move_line_footer_balance.js',
             'account_enhancement/static/src/js/monetary_expr.js',
-            #'account_enhancement/static/src/js/vendor_due_banner.js',
-            #'account_enhancement/static/src/scss/vendor_due_banner.scss',
+            'account_enhancement/static/src/js/vendor_due_banner.js',
+            'account_enhancement/static/src/scss/vendor_due_banner.scss',
         ],
         'web.assets_qweb': [
             'account_enhancement/static/src/xml/**/*',
@@ -60,7 +60,6 @@
     'data': [
         'security/ir.model.access.csv',
         # Data
-        'data/assets.xml',
         'data/group_pago.xml',
         'data/ir_cron.xml',
         'views/mail_template_invoice_facture_client.xml',
