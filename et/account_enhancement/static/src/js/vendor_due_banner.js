@@ -1,8 +1,6 @@
 odoo.define('account_enhancement.vendor_due_banner', function (require) {
     "use strict";
 
-    console.log('BANNER JS CARGADO DESDE account_enhancement');
-
     const ajax = require('web.ajax');
 
     function removeBanner() {
@@ -25,7 +23,17 @@ odoo.define('account_enhancement.vendor_due_banner', function (require) {
                 class: 'o_vendor_due_top_banner',
             });
 
-            $('body').prepend($banner);
+            /*
+                Lo ponemos DESPUÉS del navbar de Odoo,
+                no arriba de todo el body.
+            */
+            const $navbar = $('.o_main_navbar');
+
+            if ($navbar.length) {
+                $navbar.after($banner);
+            } else {
+                $('body').prepend($banner);
+            }
         }
 
         $banner.html(
@@ -40,16 +48,22 @@ odoo.define('account_enhancement.vendor_due_banner', function (require) {
         );
 
         $('body').addClass('o_vendor_due_top_banner_visible');
+        setTimeout(function () {
+            removeBanner();
+        }, 36000);
     }
 
-    $(document).ready(function () {
-        console.log('BANNER document ready ejecutado');
-
+    function loadCurrentBanner() {
         ajax.jsonRpc('/vendor_due_banner/current', 'call', {}).then(function (result) {
             console.log('Respuesta /vendor_due_banner/current:', result);
             renderBanner(result);
         }).guardedCatch(function (error) {
             console.error('Error llamando /vendor_due_banner/current:', error);
         });
+    }
+
+    $(document).ready(function () {
+        console.log('BANNER JS CARGADO DESDE account_enhancement');
+        loadCurrentBanner();
     });
 });
