@@ -50,7 +50,7 @@ odoo.define('account_enhancement.vendor_due_banner', function (require) {
         $('body').addClass('o_vendor_due_top_banner_visible');
         setTimeout(function () {
             removeBanner();
-        }, 36000);
+        }, 60000);
     }
 
     function loadCurrentBanner() {
