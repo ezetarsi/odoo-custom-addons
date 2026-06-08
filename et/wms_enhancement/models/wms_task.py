@@ -3,6 +3,7 @@ from io import BytesIO
 from tkinter import Canvas
 from odoo import models, fields, api, _
 from odoo.exceptions import UserError, ValidationError
+from requests.structures import CaseInsensitiveDict
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 import requests
@@ -278,7 +279,6 @@ class WMSTask(models.Model):
         for record in self:
             note = ""
             codigo_envio = ""
-
             if record.digip_state != 'no':
                 continue            
             #IS MERGE
@@ -290,10 +290,13 @@ class WMSTask(models.Model):
                     note = record.name
             else:
                 codigo_envio = record.name
-            
             #convertir a texto normal porque trae html
             note = note.replace('<p>', '').replace('</p>', '').replace('<br>', '\n')
-            
+
+            #VERIFICAR CLIENTE
+            record.create_update_cliente()
+            record.create_update_ubicacion()
+                
             task = {
                 "codigo": record.name,
                 "clienteUbicacionCodigo": "u"+str(record.partner_address_id.id),
@@ -1400,8 +1403,47 @@ class WMSTask(models.Model):
             else:
                 raise UserError('No puede anular un pedido remitido')
 
-    
+    def create_update_cliente(self):
+        self.ensure_one()
+        p = self.partner_id
+        url = self.env['ir.config_parameter'].sudo().get_param('digipwms.url')
+        headers = CaseInsensitiveDict()
+        headers["X-API-KEY"] = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')
+        respGet = requests.get('%s/v1/Clientes/%s' % (url,'o'+str(p.id)), headers=headers)
+        _logger.info(('---GET----cliente--->',respGet))
+        if respGet.status_code not in [200,201] or respGet.content.strip() == b'null':
+          new = {}
+          new["Codigo"]= 'o' + str(p.id)
+          new["Descripcion"]= p.name
+          new["IdentificadorFiscal"]= p.vat
+          new["Activo"]= p.active
+          respPost = requests.post('%s/v1/Clientes' % url, headers=headers, json=new)
+          _logger.info(('----POST---cliente--->',respPost))
+        return True
 
+    def create_update_ubicacion(self):
+        self.ensure_one()
+        p = self.partner_address_id
+        url = self.env['ir.config_parameter'].sudo().get_param('digipwms.url')
+        headers = CaseInsensitiveDict()
+        headers["X-API-KEY"] = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')
+        respGet = requests.get('%s/v1/Clientes/%s/ClientesUbicaciones' % (url,'u'+str(p.id)), headers=headers)
+        _logger.info(('---GET--create ubicacion----->',respGet))
+        if respGet.status_code != 200 and respGet.status_code != 201:
+            new = {}
+            new["Codigo"]= 'u' + str(p.id)
+            new["Descripcion"]= p.name
+            new["Direccion"]= str(p.street)
+            if p.street2:
+                new["Direccion"] += ' ' + str(p.street2)
+            new["Localidad"]= p.city
+            new["Email"]= p.email
+            if p.state_id:
+                new["Provincia"]= p.state_id.name
+            new["Activo"]= p.active
+            respPost = requests.post('%s/v1/Cliente/%s/ClientesUbicaciones' % (url,'o'+str(p.id)), headers=headers, json=new)
+            _logger.info(('----POST----ubicacion-->', respPost))
+        return True
 
 
 class WMSTaskLine(models.Model):
