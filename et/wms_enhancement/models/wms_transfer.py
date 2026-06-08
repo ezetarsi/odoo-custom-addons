@@ -813,7 +813,7 @@ class WMSTransferLine(models.Model):
                 JOIN {task_table} task ON task.id = tl.task_id
 
                 WHERE tl.transfer_line_id = ANY(%s)
-                AND COALESCE(task.state_preparation, '') != 'cancel'
+                AND COALESCE(task.state_preparation, '') NOT IN ('cancel', 'undone')
 
                 GROUP BY tl.transfer_line_id
             ),
