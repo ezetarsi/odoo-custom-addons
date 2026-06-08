@@ -23,6 +23,7 @@ class WMSTask(models.Model):
         ('preparation', 'En Preparación'),
         ('control', 'Control'),
         ('delivery', 'Entregado'),
+        ('undone', 'Deshecho'),
         ('cancel', 'Cancelado'),
     ], default='pending', tracking=True)
     state_reception = fields.Selection(string="Estado", selection=[
@@ -317,8 +318,12 @@ class WMSTask(models.Model):
     def update_stock_move_erp_digip(self):
         for record in self:
             for line in record.task_line_ids:
-                stock_move_erp = self.env['stock.moves.erp'].search([('sale_line_id', '=', line.sale_line_id.id)], limit=1)
-
+                domain = [('product_id', '=', line.product_id.id)]
+                if line.sale_line_id:
+                    domain += [('sale_line_id', '=', line.sale_line_id.id)]
+                else:
+                    domain += [('preselection_id', '=', line.preselection_line_id.preselection_id.id)]
+                stock_move_erp = self.env['stock.moves.erp'].search(domain, limit=1)
                 if stock_move_erp:
                     stock_move_erp.digip = 'sent'
                     stock_move_erp.task_id = record.id
@@ -1310,10 +1315,12 @@ class WMSTask(models.Model):
                     new_qty_demand = line.transfer_line_id.qty_demand - line.quantity
                     line.transfer_line_id.write({'qty_demand': new_qty_demand})
                     line.sale_line_id.write({'product_uom_qty': line.sale_line_id.product_uom_qty - line.quantity})
-                    stock_move_erp = self.env['stock.moves.erp'].search([
-                        ('product_id', '=', line.product_id.id),
-                        ('sale_line_id', '=', line.sale_line_id.id),
-                    ], limit=1)
+                    domain = [('product_id', '=', line.product_id.id)]
+                    if line.sale_line_id:
+                        domain += [('sale_line_id', '=', line.sale_line_id.id)]
+                    else:
+                        domain += [('preselection_id', '=', line.preselection_line_id.preselection_id.id)]
+                    stock_move_erp = self.env['stock.moves.erp'].search(domain, limit=1)
                     if stock_move_erp:
                         stock_delivered = stock_move_erp.quantity_delivered - line.quantity
                         if stock_delivered < 0:
@@ -1344,19 +1351,21 @@ class WMSTask(models.Model):
             if record.digip_state != 'no':
                 raise ValidationError(_("Esta Tarea %s no se puede deshacer porque ya fue enviada a DIGIP. Debe anular en DIGIP primero.") % record.name)
             
-            if record.state_preparation == 'cancel':
-                raise ValidationError(_("Esta Tarea %s ya está cancelada.") % record.name)
+            if record.state_preparation == 'undone':
+                raise ValidationError(_("Esta Tarea %s ya está deshecha.") % record.name)
 
-            record.write({'state_preparation': 'cancel'})
+            record.write({'state_preparation': 'undone'})
             if record.tms_stock_picking_id:
                 record.tms_stock_picking_id.write({'estado_despacho': 'void'})
                 
             #STOCK MOVE ERP 
             for line in record.task_line_ids:
-                stock_move_erp = self.env['stock.moves.erp'].search([
-                    ('product_id', '=', line.product_id.id),
-                    ('sale_line_id', '=', line.sale_line_id.id),
-                ], limit=1)
+                domain = [('product_id', '=', line.product_id.id)]
+                if line.sale_line_id:
+                    domain += [('sale_line_id', '=', line.sale_line_id.id)]
+                else:
+                    domain += [('preselection_id', '=', line.preselection_line_id.preselection_id.id)]
+                stock_move_erp = self.env['stock.moves.erp'].search(domain, limit=1)
                 if stock_move_erp:
                     stock_move_erp.write({'task_id': False, 'digip': 'no'})
             record.mapped('task_line_ids.transfer_line_id').update_qty_pending_done_invoiced_batch()
@@ -1398,10 +1407,12 @@ class WMSTask(models.Model):
                         else:
                             stock_erp.comprometido_unidades = 0
 
-                stock_move_erp = self.env['stock.moves.erp'].search([
-                    ('product_id', '=', line.product_id.id),
-                    ('sale_line_id', '=', line.sale_line_id.id),
-                ], limit=1)
+                domain = [('product_id', '=', line.product_id.id)]
+                if line.sale_line_id:
+                    domain += [('sale_line_id', '=', line.sale_line_id.id)]
+                else:
+                    domain += [('preselection_id', '=', line.preselection_line_id.preselection_id.id)]
+                stock_move_erp = self.env['stock.moves.erp'].search(domain, limit=1)
 
                 if stock_move_erp:
                     stock_move_erp.quantity_delivered += qty
@@ -1416,7 +1427,7 @@ class WMSTask(models.Model):
         for record in self:
             if record.digip_state != 'remitido':
                 message = _(
-                    "La Tarea %s sera anulada y se le asignara un nuevo nombre."
+                    "La Tarea %s fue anulada y se le asignara una nueva secuencia."
                 ) % record.name
                 record.message_post(
                     body=message,

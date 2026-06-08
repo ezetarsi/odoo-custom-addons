@@ -209,6 +209,9 @@
                     <!-- Completado -->
                     <widget name="web_ribbon" title="Completado" bg_color="bg-success"
                         attrs="{'invisible': ['|', ('digip_state','!=','completed'), ('state_preparation','=','cancel')]}"/>
+                    <!-- Deshecho -->
+                    <widget name="web_ribbon" title="Deshecho" bg_color="bg-warning"
+                        attrs="{'invisible': ['|', ('digip_state','!=','undone'), ('state_preparation','=','cancel')]}"/>
 
                     <!-- Cancelado -->
                     <widget name="web_ribbon" title="Cancelado" bg_color="bg-danger"
