@@ -199,7 +199,7 @@ class ReportWmsTransferAvailableWizard(models.TransientModel):
 
         # Buscar todas las líneas de tarea de una vez
         task_line_domain = [('transfer_line_id', 'in', wms_transfer_lines.ids), 
-                            ('task_id.state_preparation', '!=', 'cancel'),
+                            ('task_id.state_preparation', 'not in', ['cancel', 'undone']),
                             ('task_id.digip_state', 'in', ['no', 'sent', 'pending', 'preparation'])]
         
         task_lines = self.env['wms.task.line'].search(task_line_domain)

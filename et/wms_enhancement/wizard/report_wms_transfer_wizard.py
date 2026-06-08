@@ -513,7 +513,7 @@ class ReportWmsTransferWizard(models.TransientModel):
             raise ValidationError("No se encontraron líneas de transferencia para los criterios seleccionados.")
 
         # Buscar todas las líneas de tarea de una vez
-        task_line_domain = [('transfer_line_id', 'in', wms_transfer_lines.ids), ('task_id.state_preparation', '!=', 'cancel')]
+        task_line_domain = [('transfer_line_id', 'in', wms_transfer_lines.ids), ('task_id.state_preparation', 'not in', ['cancel', 'undone'])]
         if self.type == 'delivered':
             task_line_domain += [('task_id.digip_state', 'in', ['received', 'remitido', 'completed'])]
         elif self.type == 'pending':

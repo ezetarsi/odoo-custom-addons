@@ -26,6 +26,18 @@ class ReportSaleOrderTbl(models.Model):
         string='Fecha',
         readonly=True,
     )
+    
+    payment_term_id = fields.Many2one(
+        'account.payment.term',
+        string='Condición de Pago',
+        readonly=True,
+    )
+    
+    pricelist_id = fields.Many2one(
+        'product.pricelist',
+        string='Lista de Precios',
+        readonly=True,
+    )
 
     currency_id = fields.Many2one(
         'res.currency',
