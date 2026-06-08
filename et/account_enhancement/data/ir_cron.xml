@@ -2,28 +2,15 @@
 <odoo noupdate="1">
     <!--IR CRON PARA NOTIFICAR FECHA DE PAGO-->
     <data noupdate="1">
-        <record id="ir_cron_notify_date_paid" model="ir.cron">
-            <field name="name">Notificar fecha de pago (mañana)</field>
-            <field name="active">True</field>
+        <record id="ir_cron_vendor_bills_due_banner" model="ir.cron">
+            <field name="name">Notificación facturas proveedor por vencer</field>
+            <field name="model_id" ref="account.model_account_move"/>
+            <field name="state">code</field>
+            <field name="code">model._cron_vendor_bills_due_banner()</field>
             <field name="interval_number">1</field>
             <field name="interval_type">days</field>
             <field name="numbercall">-1</field>
-            <field name="model_id" ref="account.model_account_move"/>
-            <field name="state">code</field>
-            <field name="code">model.cron_notify_date_paid()</field>
+            <field name="active">True</field>
         </record>
     </data>
-
-    <record id="ir_cron_arba_iibb_desde_padron" model="ir.cron">
-        <field name="name">ARBA IIBB desde padrón</field>
-        <field name="model_id" ref="model_res_partner_arba_alicuot"/>
-        <field name="state">code</field>
-        <field name="code">model.cron_consultar_arba_iibb_desde_padron()</field>
-        <field name="user_id" ref="base.user_root"/>
-        <field name="interval_number">2</field>
-        <field name="interval_type">minutes</field>
-        <field name="numbercall">-1</field>
-        <field name="doall" eval="False"/>
-        <field name="active" eval="True"/>
-    </record>
 </odoo>

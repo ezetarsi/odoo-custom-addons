@@ -28,6 +28,8 @@
             'account_enhancement/static/src/js/list_row_number.js',
             'account_enhancement/static/src/js/move_line_footer_balance.js',
             'account_enhancement/static/src/js/monetary_expr.js',
+            'account_enhancement/static/src/js/vendor_due_banner.js',
+            'account_enhancement/static/src/scss/vendor_due_banner.scss',
         ],
         'web.assets_qweb': [
             'account_enhancement/static/src/xml/**/*',
@@ -35,7 +37,8 @@
     },
     # any module necessary for this one to work correctly
         'depends': ['base', 
-                    'web', 
+                    'web',
+                    'bus', 
                     'account', 
                     'web_refresher', 
                     'account_check_printing', 

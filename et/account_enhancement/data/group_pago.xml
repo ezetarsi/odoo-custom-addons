@@ -11,4 +11,10 @@
         <field name="name">Excepción Bloqueo Periodo</field>
         <field name="category_id" ref="base.module_category_accounting_accounting"/>
     </record>
+
+    <!-- Agregar grupo especial de notificaciones de facturas próximas a vencer -->
+    <record id="group_vendor_due_banner" model="res.groups">
+        <field name="name">Notificaciones de facturas próximas a vencer</field>
+        <field name="category_id" ref="base.module_category_accounting_accounting"/>
+    </record>
 </odoo>

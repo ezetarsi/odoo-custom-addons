@@ -1,0 +1,41 @@
+.o_vendor_due_top_banner {
+    height: 30px;
+    line-height: 30px;
+    background: #d60000;
+    color: #ffffff;
+    z-index: 1000;
+    overflow: hidden;
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
+    width: 100%;
+}
+
+.o_vendor_due_marquee {
+    width: 100%;
+    height: 30px;
+    overflow: hidden;
+    position: relative;
+    white-space: nowrap;
+}
+
+.o_vendor_due_marquee_text {
+    display: inline-block;
+    white-space: nowrap;
+    padding-left: 100%;
+    animation: vendor_due_marquee 35s linear 2;
+}
+
+.o_vendor_due_marquee_text:hover {
+    animation-play-state: paused;
+}
+
+@keyframes vendor_due_marquee {
+    0% {
+        transform: translateX(0);
+    }
+
+    100% {
+        transform: translateX(-100%);
+    }
+}
