@@ -1019,9 +1019,6 @@ class WMSTask(models.Model):
         self.invoice_ids = [(6, 0, invoices.ids)]
         self.invoice_state = 'invoiced'
 
-        for line in self.task_line_ids.filtered(lambda m: m.sale_line_id):
-            line.sale_line_id.qty_invoiced += line.quantity_picked
-            line.transfer_line_id.qty_invoiced += line.quantity_picked
             
         #sacar todas las facturas
         #Enviar el invoice_id al tms_stock_picking
@@ -1381,7 +1378,9 @@ class WMSTask(models.Model):
 
                 if stock_move_erp:
                     stock_move_erp.quantity_delivered += qty
-                    stock_move_erp.is_compromised = False
+
+                    if stock_move_erp.quantity == stock_move_erp.quantity_delivered:
+                        stock_move_erp.is_compromised = False
 
             record.stock_consumed = True
 
