@@ -1305,6 +1305,24 @@ class WMSTask(models.Model):
                     #poner qty_demand en 0 para que no quede pendiente en la transferencia
                     line.sale_line_id.action_release_stock() #desreserva el stock en caso de que la línea ya haya sido reservada
                     line.transfer_line_id.write({'qty_demand': 0, 'qty_pending': 0, 'is_available': False})
+                else:
+                    #si la cantidad de la línea es menor a la demandada, se actualiza la cantidad demandada para que refleje la cancelación
+                    new_qty_demand = line.transfer_line_id.qty_demand - line.quantity
+                    line.transfer_line_id.write({'qty_demand': new_qty_demand})
+                    line.sale_line_id.write({'product_uom_qty': line.sale_line_id.product_uom_qty - line.quantity})
+                    stock_move_erp = self.env['stock.moves.erp'].search([
+                        ('product_id', '=', line.product_id.id),
+                        ('sale_line_id', '=', line.sale_line_id.id),
+                    ], limit=1)
+                    if stock_move_erp:
+                        stock_delivered = stock_move_erp.quantity_delivered - line.quantity
+                        if stock_delivered < 0:
+                            stock_delivered = 0
+                        stock_move_erp.write({'quantity': stock_move_erp.quantity - line.quantity,
+                                                'quantity_delivered': stock_delivered,
+                                                'task_id': False,
+                                                'digip': 'no'
+                                            })
             # PRIMERO QUITAMOS LAS LINEAS DE STOCK_MOVE_ERP PARA QUE NO QUEDEN MOVIMIENTOS DE STOCK PENDIENTES CON REFERENCIA A ESTA TAREA
             record.write({'state_preparation': 'cancel', 'digip_state': 'no'})
             #cancelar el ruteo de inventario asociado
@@ -1332,6 +1350,15 @@ class WMSTask(models.Model):
             record.write({'state_preparation': 'cancel'})
             if record.tms_stock_picking_id:
                 record.tms_stock_picking_id.write({'estado_despacho': 'void'})
+                
+            #STOCK MOVE ERP 
+            for line in record.task_line_ids:
+                stock_move_erp = self.env['stock.moves.erp'].search([
+                    ('product_id', '=', line.product_id.id),
+                    ('sale_line_id', '=', line.sale_line_id.id),
+                ], limit=1)
+                if stock_move_erp:
+                    stock_move_erp.write({'task_id': False, 'digip': 'no'})
             record.mapped('task_line_ids.transfer_line_id').update_qty_pending_done_invoiced_batch()
 
         return {
