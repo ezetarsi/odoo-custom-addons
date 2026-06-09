@@ -170,7 +170,7 @@ class SaleOrderLineInherit(models.Model):
             active_task_lines = line_tasks.filtered(lambda t: t.task_id.state_preparation not in ['undone', 'cancel'])
             sent_task_lines = active_task_lines.filtered(lambda t: t.task_digip_state != 'no')
             if sent_task_lines:
-                task_names = ', '.join(sent_task_lines.mapped('name'))
+                task_names = ', '.join(sent_task_lines.task_id.mapped('name'))
                 raise ValidationError(_(
                     "No se puede modificar la cantidad de la línea de pedido "
                     "porque ya tiene tarea %s enviada a DIGIP."
@@ -259,13 +259,13 @@ class SaleOrderLineInherit(models.Model):
 
             sent_task_lines = task_lines.filtered(lambda t: t.task_digip_state != 'no')
             if sent_task_lines:
-                task_names = ', '.join(sent_task_lines.mapped('name'))
+                task_names = ', '.join(sent_task_lines.task_id.mapped('name'))
                 raise UserError(_(
                     "No puede eliminar la línea de pedido porque tiene tareas "
                     "enviadas a DIGIP: %s."
                 ) % task_names)
 
-            task_names = ', '.join(task_lines.mapped('name'))
+            task_names = ', '.join(task_lines.task_id.mapped('name'))
             raise UserError(_(
                 "No puede eliminar la línea de pedido porque tiene tareas WMS "
                 "asociadas: %s.\n\n"
