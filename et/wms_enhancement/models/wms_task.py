@@ -1473,7 +1473,6 @@ class WMSTask(models.Model):
 
         codigo_cliente = 'o%s' % self.partner_id.id
         codigo_ubicacion = 'u%s' % p.id
-
         base_url = self.env['ir.config_parameter'].sudo().get_param('digipwms.url')
         api_key = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')
 
@@ -1484,7 +1483,6 @@ class WMSTask(models.Model):
             raise UserError(_("No está configurado el parámetro digipwms.key."))
 
         base_url = base_url.rstrip('/')
-
         headers = CaseInsensitiveDict()
         headers["X-API-KEY"] = api_key
         headers["Accept"] = "application/json"
@@ -1493,21 +1491,10 @@ class WMSTask(models.Model):
         codigo_cliente_url = quote(str(codigo_cliente).strip(), safe='')
         codigo_ubicacion_url = quote(str(codigo_ubicacion).strip(), safe='')
 
-        # IMPORTANTE:
-        # Para v2, digipwms.url debe ser:
-        # https://api.v2.digipwms.com/api/v2
-        #
-        # NO debe tener /v1 al final.
-
-        url_get = '%s/Cliente/ClientesUbicaciones/%s' % (
+        url_get = '%s/v1/Cliente/ClientesUbicaciones/%s' % (
             base_url,
             codigo_ubicacion_url,
         )
-
-        _logger.warning("DIGIP GET UBICACION URL: %s", url_get)
-        _logger.warning("DIGIP CODIGO CLIENTE: %s", codigo_cliente)
-        _logger.warning("DIGIP CODIGO UBICACION: %s", codigo_ubicacion)
-
         try:
             resp_get = requests.get(
                 url_get,
@@ -1516,13 +1503,6 @@ class WMSTask(models.Model):
             )
         except requests.exceptions.RequestException as e:
             raise UserError(_("Error conectando con DigiP al consultar ubicación: %s") % e)
-
-        _logger.warning(
-            "DIGIP GET UBICACION STATUS=%s URL=%s BODY=%s",
-            resp_get.status_code,
-            resp_get.url,
-            resp_get.text[:1000],
-        )
 
         if resp_get.status_code in (200, 201):
             return True
@@ -1542,14 +1522,7 @@ class WMSTask(models.Model):
         if p.state_id:
             new["Provincia"] = p.state_id.name
 
-        url_post = '%s/Cliente/%s/ClientesUbicaciones' % (
-            base_url,
-            codigo_cliente_url,
-        )
-
-        _logger.warning("DIGIP POST UBICACION URL: %s", url_post)
-        _logger.warning("DIGIP POST UBICACION PAYLOAD: %s", new)
-
+        url_post = '%s/v1/Cliente/%s/ClientesUbicaciones' % (base_url, codigo_cliente_url)
         try:
             resp_post = requests.post(
                 url_post,
@@ -1559,13 +1532,6 @@ class WMSTask(models.Model):
             )
         except requests.exceptions.RequestException as e:
             raise UserError(_("Error conectando con DigiP al crear ubicación: %s") % e)
-
-        _logger.warning(
-            "DIGIP POST UBICACION STATUS=%s URL=%s BODY=%s",
-            resp_post.status_code,
-            resp_post.url,
-            resp_post.text[:1000],
-        )
 
         if resp_post.status_code not in (200, 201):
             raise UserError(_(
@@ -1582,7 +1548,6 @@ class WMSTask(models.Model):
                 "ubicacion": codigo_ubicacion,
                 "body": resp_post.text,
             })
-
         return True
 
 class WMSTaskLine(models.Model):
