@@ -1471,10 +1471,7 @@ class WMSTask(models.Model):
         if not p:
             raise UserError(_("La tarea no tiene dirección/ubicación asignada."))
 
-        # Cliente principal, NO dirección.
-        cliente = self.partner_id.commercial_partner_id if self.partner_id else p.commercial_partner_id
-
-        codigo_cliente = 'o%s' % cliente.id
+        codigo_cliente = 'o%s' % self.partner_id.id
         codigo_ubicacion = 'u%s' % p.id
 
         base_url = self.env['ir.config_parameter'].sudo().get_param('digipwms.url')
@@ -1532,10 +1529,10 @@ class WMSTask(models.Model):
 
         new = {
             "Codigo": codigo_ubicacion,
-            "Descripcion": p.name or cliente.name or codigo_ubicacion,
+            "Descripcion": p.name or self.partner_id.name or codigo_ubicacion,
             "Direccion": p.street or "",
             "Localidad": p.city or "",
-            "Email": p.email or cliente.email or "",
+            "Email": p.email or self.partner_id.email or "",
             "Activo": bool(p.active),
         }
 
