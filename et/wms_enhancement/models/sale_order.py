@@ -1,6 +1,6 @@
 from odoo import _, models, fields, api
 from time import perf_counter
-from odoo.exceptions import ValidationError, UserError
+from odoo.exceptions import ValidationError
 from odoo.tools.float_utils import float_compare
 import logging
 _logger = logging.getLogger(__name__)
@@ -230,7 +230,7 @@ class SaleOrderLineInherit(models.Model):
 
         invoiced_lines = self.sudo().filtered(lambda line: line.state in ('sale', 'done') and line.invoice_lines)
         if invoiced_lines:
-            raise UserError(_(
+            raise ValidationError(_(
                 "No puede eliminar una línea de pedido que ya fue facturada."
             ))
 
@@ -239,7 +239,7 @@ class SaleOrderLineInherit(models.Model):
             and line.move_ids.filtered(lambda move: move.state == 'done')
         )
         if delivered_lines:
-            raise UserError(_(
+            raise ValidationError(_(
                 "No puede eliminar una línea de pedido que ya fue entregada."
             ))
 
@@ -260,13 +260,13 @@ class SaleOrderLineInherit(models.Model):
             sent_task_lines = task_lines.filtered(lambda t: t.task_digip_state != 'no')
             if sent_task_lines:
                 task_names = ', '.join(sent_task_lines.task_id.mapped('name'))
-                raise UserError(_(
+                raise ValidationError(_(
                     "No puede eliminar la línea de pedido porque tiene tareas "
                     "enviadas a DIGIP: %s."
                 ) % task_names)
 
             task_names = ', '.join(task_lines.task_id.mapped('name'))
-            raise UserError(_(
+            raise ValidationError(_(
                 "No puede eliminar la línea de pedido porque tiene tareas WMS "
                 "asociadas: %s.\n\n"
                 "Primero debe deshacer la tarea."
@@ -281,7 +281,7 @@ class SaleOrderLineInherit(models.Model):
             transfer_lines = self.env['wms.transfer.line'].search([('sale_line_id', '=', line.id)])
             for transfer_line in transfer_lines:
                 if transfer_line.qty_done or transfer_line.qty_invoiced:
-                    raise UserError(_(
+                    raise ValidationError(_(
                         "No puede eliminar la línea porque la línea WMS ya tiene "
                         "cantidad hecha o facturada."
                     ))
