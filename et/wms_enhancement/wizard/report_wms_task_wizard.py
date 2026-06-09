@@ -188,7 +188,7 @@ class ReportWmsTaskWizard(models.TransientModel):
         # =========================
         # DOMAIN
         # =========================
-        domain = [('state_preparation', '!=', 'cancel')]
+        domain = [('state_preparation', 'not in', ['cancel', 'undone'])]
         if self.temporada == 't_nino_2026':
             domain += [('create_date', '>=', date(2026, 3, 1)), ('create_date', '<=', date(2026, 8, 31))]
         elif self.temporada == 't_nav_2026':
@@ -405,7 +405,7 @@ class ReportWmsTaskWizard(models.TransientModel):
         # =========================
         # DOMAIN
         # =========================
-        domain = [('state_preparation', '!=', 'cancel')]
+        domain = [('state_preparation', 'not in', ['cancel', 'undone'])]
         if self.temporada == 't_nino_2026':
             domain += [('create_date', '>=', date(2026, 3, 1)), ('create_date', '<=', date(2026, 8, 31))]
         elif self.temporada == 't_nav_2026':

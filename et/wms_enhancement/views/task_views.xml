@@ -39,7 +39,7 @@
         <field name="name">wms.task.tree</field>
         <field name="model">wms.task</field>
         <field name="arch" type="xml">
-            <tree string="Tareas WMS" default_order="create_date desc" decoration-muted="state_preparation=='cancel'" js_class="selection_sum_list_task">
+            <tree string="Tareas WMS" default_order="create_date desc" decoration-muted="state_preparation in ['cancel', 'undone']" js_class="selection_sum_list_task">
                 <header>
                     <button name="send_and_receive_digip" type="object" string="Enviar y Recibir Digip"/>   
                     <button name="action_enviar_compartido" type="object" string="Enviar a Compartido"/>
@@ -68,7 +68,7 @@
                 <field name="type" widget="badge" decoration-danger="type=='return'" decoration-info="type=='reception'" decoration-primary="type=='fraction'" decoration-success="type=='preparation'" decoration-warning="type=='replenish'" decoration-bf="type=='relocate'"/>
                 <field name="digip_state" widget="badge" decoration-warning="digip_state == 'sent'" decoration-success="digip_state == 'received'" decoration-info="digip_state == 'remitido'" decoration-danger="digip_state == 'pending'" decoration-primary="digip_state == 'preparation'"/>
                 <field name="invoice_state" widget="badge" decoration-success="invoice_state== 'invoiced'"/>
-                <field name="state_preparation" widget="badge" decoration-danger="state_preparation=='cancel'" 
+                <field name="state_preparation" widget="badge" decoration-danger="state_preparation in ['cancel', 'undone']" 
                         decoration-success="state_preparation=='delivery'" decoration-warning="state_preparation=='pending'" 
                         decoration-info="state_preparation=='preparation'" optional="hide"/>
             </tree>
@@ -132,15 +132,15 @@
                 <header>
                     <field name="invoice_state" invisible="1"/>
                     <button name="action_send_task_to_digip" type="object" string="Enviar a Digip" 
-                                attrs="{'invisible': ['|', ('digip_state', '!=', 'no'), ('state_preparation', '=', 'cancel')]}"/>
+                                attrs="{'invisible': ['|', ('digip_state', '!=', 'no'), ('state_preparation', 'in', ['cancel', 'undone'])]}"/>
                     <button name="action_receive_task_digip" type="object" string="Recibir en Digip" 
-                                attrs="{'invisible': ['|', ('digip_state', 'not in', ['sent', 'pending', 'preparation']), ('state_preparation', '=', 'cancel')]}"/>
+                                attrs="{'invisible': ['|', ('digip_state', 'not in', ['sent', 'pending', 'preparation']), ('state_preparation', 'in', ['cancel', 'undone'])]}"/>
                     <button name="action_print_remito" class="oe_highlight" type="object" string="IMPRIMIR REMITO" 
-                                attrs="{'invisible': ['|', ('digip_state', 'not in', ['received', 'remitido']), ('state_preparation', '=', 'cancel')]}"/>
+                                attrs="{'invisible': ['|', ('digip_state', 'not in', ['received', 'remitido']), ('state_preparation', 'in', ['cancel', 'undone'])]}"/>
                     <button name="action_create_invoice_from_picking" class="oe_highlight" type="object" string="CREAR FACTURA" 
-                                attrs="{'invisible': ['|', '|', ('digip_state', 'not in', ['received', 'remitido']), ('invoice_state', '=', 'invoiced'), ('state_preparation', '=', 'cancel')]}"/>
-                    <button name="action_enviar_compartido" type="object" string="ENVIAR A COMPARTIDO" attrs="{'invisible': ['|', ('digip_state', '!=', 'sent'), ('state_preparation', '=', 'cancel')]}"/>     
-                    <button name="crear_tms_stock_picking" type="object" string="CREAR RUTEO TMS" attrs="{'invisible': ['|', ('digip_state', '!=', 'sent'), ('state_preparation', '=', 'cancel')]}"/> 
+                                attrs="{'invisible': ['|', '|', ('digip_state', 'not in', ['received', 'remitido']), ('invoice_state', '=', 'invoiced'), ('state_preparation', 'in', ['cancel', 'undone'])]}"/>
+                    <button name="action_enviar_compartido" type="object" string="ENVIAR A COMPARTIDO" attrs="{'invisible': ['|', ('digip_state', '!=', 'sent'), ('state_preparation', 'in', ['cancel', 'undone'])]}"/>     
+                    <button name="crear_tms_stock_picking" type="object" string="CREAR RUTEO TMS" attrs="{'invisible': ['|', ('digip_state', '!=', 'sent'), ('state_preparation', 'in', ['cancel', 'undone'])]}"/> 
                     <field name="state_preparation" widget="statusbar" statusbar_visible="pending,preparation,control,delivery"/>
                 </header>
                 <sheet>
@@ -190,25 +190,25 @@
                     </div>
                     <!-- No Enviado -->
                     <widget name="web_ribbon" title="No Enviado" bg_color="bg-info"
-                        attrs="{'invisible': ['|', ('digip_state','!=','no'), ('state_preparation','=','cancel')]}"/>
+                        attrs="{'invisible': ['|', ('digip_state','!=','no'), ('state_preparation','in',['cancel','undone'])]}"/>
                     <!-- Enviado -->
                     <widget name="web_ribbon" title="Enviado" bg_color="bg-warning"
-                        attrs="{'invisible': ['|', ('digip_state','!=','sent'), ('state_preparation','=','cancel')]}"/>
+                        attrs="{'invisible': ['|', ('digip_state','!=','sent'), ('state_preparation','in',['cancel','undone'])]}"/>
                     <!-- Pendiente -->
                     <widget name="web_ribbon" title="Pendiente" bg_color="bg-warning"
-                        attrs="{'invisible': ['|', ('digip_state','!=','pending'), ('state_preparation','=','cancel')]}"/>
+                        attrs="{'invisible': ['|', ('digip_state','!=','pending'), ('state_preparation','in',['cancel','undone'])]}"/>
                     <!-- En Preparacion -->
                     <widget name="web_ribbon" title="En Preparación" bg_color="bg-warning"
-                        attrs="{'invisible': ['|', ('digip_state','!=','preparation'), ('state_preparation','=','cancel')]}"/>
+                        attrs="{'invisible': ['|', ('digip_state','!=','preparation'), ('state_preparation','in',['cancel','undone'])]}"/>
                     <!-- Recibido -->
                     <widget name="web_ribbon" title="Recibido" bg_color="bg-success"
-                        attrs="{'invisible': ['|', ('digip_state','!=','received'), ('state_preparation','=','cancel')]}"/>
+                        attrs="{'invisible': ['|', ('digip_state','!=','received'), ('state_preparation','in',['cancel','undone'])]}"/>
                     <!-- Remitido -->
                     <widget name="web_ribbon" title="Remitido" bg_color="bg-success"
-                        attrs="{'invisible': ['|', ('digip_state','!=','remitido'), ('state_preparation','=','cancel')]}"/>
+                        attrs="{'invisible': ['|', ('digip_state','!=','remitido'), ('state_preparation','in',['cancel','undone'])]}"/>
                     <!-- Completado -->
                     <widget name="web_ribbon" title="Completado" bg_color="bg-success"
-                        attrs="{'invisible': ['|', ('digip_state','!=','completed'), ('state_preparation','=','cancel')]}"/>
+                        attrs="{'invisible': ['|', ('digip_state','!=','completed'), ('state_preparation','in',['cancel','undone'])]}"/>
                     <!-- Deshecho -->
                     <widget name="web_ribbon" title="Deshecho" bg_color="bg-danger"
                         attrs="{'invisible': [('state_preparation','!=','undone')]}"/>
@@ -257,7 +257,6 @@
                                     <field name="quantity_picked" readonly="1"/>
                                     <field name="quantity_controlled" readonly="1"/>
                                     <field name="lot" optional="hide" readonly="1"/>
-                                    <!-- <field name="quantity_controlled" attrs="{'column_invisible': [('state_preparation', 'in', ('no', 'pending', 'preparation'))]}"/> -->                         
                                 </tree>
 
                                 <form string="Línea de Tarea">

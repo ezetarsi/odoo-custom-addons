@@ -193,13 +193,13 @@ class SaleOrderLineInherit(models.Model):
 
         editable_task_lines = taskLine.search([
             ('transfer_line_id', '=', transfer_line.id),
-            ('task_id.state_preparation', '!=', 'cancel'),
+            ('task_id.state_preparation', 'not in', ['cancel', 'undone']),
             ('task_id.digip_state', '=', 'no'),
         ], order='id asc')
 
         processed_task_lines = taskLine.search([
             ('transfer_line_id', '=', transfer_line.id),
-            ('task_id.state_preparation', '!=', 'cancel'),
+            ('task_id.state_preparation', 'not in', ['cancel', 'undone']),
             ('task_id.digip_state', '!=', 'no'),
         ])
 

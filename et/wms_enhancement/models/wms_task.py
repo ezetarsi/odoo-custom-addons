@@ -1351,8 +1351,8 @@ class WMSTask(models.Model):
             if record.digip_state != 'no':
                 raise ValidationError(_("Esta Tarea %s no se puede deshacer porque ya fue enviada a DIGIP. Debe anular en DIGIP primero.") % record.name)
             
-            if record.state_preparation == 'undone':
-                raise ValidationError(_("Esta Tarea %s ya está deshecha.") % record.name)
+            if record.state_preparation == 'undone' or record.state_preparation == 'cancel':
+                raise ValidationError(_("Esta Tarea %s ya está deshecha o cancelada.") % record.name)
 
             record.write({'state_preparation': 'undone'})
             if record.tms_stock_picking_id:
