@@ -6,6 +6,7 @@ from odoo.exceptions import UserError, ValidationError
 from requests.structures import CaseInsensitiveDict
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
+from urllib.parse import quote
 import requests
 import math
 import logging
@@ -1465,30 +1466,126 @@ class WMSTask(models.Model):
 
     def create_update_ubicacion(self):
         self.ensure_one()
+
         p = self.partner_address_id
-        url = self.env['ir.config_parameter'].sudo().get_param('digipwms.url')
+        if not p:
+            raise UserError(_("La tarea no tiene dirección/ubicación asignada."))
+
+        # Cliente principal, NO dirección.
+        cliente = self.partner_id.commercial_partner_id if self.partner_id else p.commercial_partner_id
+
+        codigo_cliente = 'o%s' % cliente.id
+        codigo_ubicacion = 'u%s' % p.id
+
+        base_url = self.env['ir.config_parameter'].sudo().get_param('digipwms.url')
+        api_key = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')
+
+        if not base_url:
+            raise UserError(_("No está configurado el parámetro digipwms.url."))
+
+        if not api_key:
+            raise UserError(_("No está configurado el parámetro digipwms.key."))
+
+        base_url = base_url.rstrip('/')
+
         headers = CaseInsensitiveDict()
-        headers["X-API-KEY"] = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')
-        respGet = requests.get('%s/v1/Cliente/ClientesUbicaciones/%s' % (url,'u'+str(p.id)), headers=headers)
-        _logger.info(('---GET--create ubicacion----->',respGet))
-        if respGet.status_code != 200 and respGet.status_code != 201:
-            new = {}
-            new["Codigo"]= 'u' + str(p.id)
-            new["Descripcion"]= p.name
-            new["Direccion"]= str(p.street)
-            if p.street2:
-                new["Direccion"] += ' ' + str(p.street2)
-            new["Localidad"]= p.city
-            new["Email"]= p.email
-            if p.state_id:
-                new["Provincia"]= p.state_id.name
-            new["Activo"]= p.active
-            try:
-                respPost = requests.post('%s/v1/Cliente/%s/ClientesUbicaciones' % (url,'o'+str(p.id)), headers=headers, json=new)
-                _logger.info(('----POST----ubicacion-->', respPost))
-            except requests.exceptions.RequestException as e:
-                _logger.info('Error al enviar la ubicación a Digip: %s' % str(e))
-            _logger.info('Error de cliente ubicacion: %s - %s' % (respGet.status_code, respGet.text))
+        headers["X-API-KEY"] = api_key
+        headers["Accept"] = "application/json"
+        headers["Content-Type"] = "application/json"
+
+        codigo_cliente_url = quote(str(codigo_cliente).strip(), safe='')
+        codigo_ubicacion_url = quote(str(codigo_ubicacion).strip(), safe='')
+
+        # IMPORTANTE:
+        # Para v2, digipwms.url debe ser:
+        # https://api.v2.digipwms.com/api/v2
+        #
+        # NO debe tener /v1 al final.
+
+        url_get = '%s/Cliente/ClientesUbicaciones/%s' % (
+            base_url,
+            codigo_ubicacion_url,
+        )
+
+        _logger.warning("DIGIP GET UBICACION URL: %s", url_get)
+        _logger.warning("DIGIP CODIGO CLIENTE: %s", codigo_cliente)
+        _logger.warning("DIGIP CODIGO UBICACION: %s", codigo_ubicacion)
+
+        try:
+            resp_get = requests.get(
+                url_get,
+                headers=headers,
+                timeout=30,
+            )
+        except requests.exceptions.RequestException as e:
+            raise UserError(_("Error conectando con DigiP al consultar ubicación: %s") % e)
+
+        _logger.warning(
+            "DIGIP GET UBICACION STATUS=%s URL=%s BODY=%s",
+            resp_get.status_code,
+            resp_get.url,
+            resp_get.text[:1000],
+        )
+
+        if resp_get.status_code in (200, 201):
+            return True
+
+        new = {
+            "Codigo": codigo_ubicacion,
+            "Descripcion": p.name or cliente.name or codigo_ubicacion,
+            "Direccion": p.street or "",
+            "Localidad": p.city or "",
+            "Email": p.email or cliente.email or "",
+            "Activo": bool(p.active),
+        }
+
+        if p.street2:
+            new["Direccion"] = "%s %s" % (new["Direccion"], p.street2)
+
+        if p.state_id:
+            new["Provincia"] = p.state_id.name
+
+        url_post = '%s/Cliente/%s/ClientesUbicaciones' % (
+            base_url,
+            codigo_cliente_url,
+        )
+
+        _logger.warning("DIGIP POST UBICACION URL: %s", url_post)
+        _logger.warning("DIGIP POST UBICACION PAYLOAD: %s", new)
+
+        try:
+            resp_post = requests.post(
+                url_post,
+                headers=headers,
+                json=new,
+                timeout=30,
+            )
+        except requests.exceptions.RequestException as e:
+            raise UserError(_("Error conectando con DigiP al crear ubicación: %s") % e)
+
+        _logger.warning(
+            "DIGIP POST UBICACION STATUS=%s URL=%s BODY=%s",
+            resp_post.status_code,
+            resp_post.url,
+            resp_post.text[:1000],
+        )
+
+        if resp_post.status_code not in (200, 201):
+            raise UserError(_(
+                "Error creando ubicación en DigiP.\n\n"
+                "Status: %(status)s\n"
+                "URL: %(url)s\n"
+                "Cliente: %(cliente)s\n"
+                "Ubicación: %(ubicacion)s\n"
+                "Respuesta: %(body)s"
+            ) % {
+                "status": resp_post.status_code,
+                "url": resp_post.url,
+                "cliente": codigo_cliente,
+                "ubicacion": codigo_ubicacion,
+                "body": resp_post.text,
+            })
+
         return True
 
 class WMSTaskLine(models.Model):
