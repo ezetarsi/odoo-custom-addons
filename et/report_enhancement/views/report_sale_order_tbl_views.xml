@@ -54,6 +54,8 @@
                 <group expand="0" string="Agrupar por">
                     <filter string="Cliente" name="group_partner" context="{'group_by':'partner'}"/>
                     <!-- <filter string="Estado" name="group_state" context="{'group_by':'state'}"/> -->
+                    <filter string="Lista de Precios" name="group_pricelist" context="{'group_by':'pricelist_id'}"/>
+                    <filter string="Condición de Pago" name="group_payment_term" context="{'group_by':'payment_term_id'}"/>
                     <filter string="Compañía" name="group_company" context="{'group_by':'company_id'}"/>
                     <filter string="Fecha" name="group_date" context="{'group_by':'fecha:month'}"/>
                     <filter string="Comercial" name="group_user" context="{'group_by':'user_id'}"/> <!-- Nuevo filtro para agrupar por comercial -->
