@@ -169,15 +169,18 @@ class SaleOrderLineInherit(models.Model):
             line_tasks = self.env['wms.task.line'].search([('sale_line_id', '=', line.id)])
             active_task_lines = line_tasks.filtered(lambda t: t.task_id.state_preparation not in ['undone', 'cancel'])
             sent_task_lines = active_task_lines.filtered(lambda t: t.task_digip_state != 'no')
+            precision = line.product_uom.rounding or 0.01
             if sent_task_lines:
-                task_names = ', '.join(sent_task_lines.task_id.mapped('name'))
-                raise ValidationError(_(
-                    "No se puede modificar la cantidad de la línea de pedido "
-                    "porque ya tiene tarea %s enviada a DIGIP."
-                ) % task_names)
+                qty_task_sent = sum(sent_task_lines.mapped('quantity'))
+                #qty_task_sent debe ser menor o igual a la cantidad de la línea, si no, no se puede modificar la cantidad
+                if float_compare(line.product_uom_qty, qty_task_sent, precision_rounding=precision) < 0:
+                    task_names = ', '.join(sent_task_lines.task_id.mapped('name'))
+                    raise ValidationError(_(
+                        "No se puede modificar la cantidad de la línea de pedido "
+                        "porque ya tiene tarea %s enviada a DIGIP."
+                    ) % task_names)
 
             qty_task = sum(active_task_lines.mapped('quantity'))
-            precision = line.product_uom.rounding or 0.01
             if float_compare(line.product_uom_qty, qty_task, precision_rounding=precision) < 0:
                 raise ValidationError(_(
                     "No se puede reducir la cantidad de la línea de pedido.\n\n"
