@@ -1448,7 +1448,7 @@ class WMSTask(models.Model):
         headers["X-API-KEY"] = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')
         respGet = requests.get('%s/v1/Clientes/%s' % (url,'o'+str(p.id)), headers=headers)
         _logger.info(('---GET----cliente--->',respGet))
-        if respGet.status_code not in [200,201] or respGet.content.strip() == b'null':
+        if respGet.status not in [200,201] or respGet.content.strip() == b'null':
             new = {}
             new["Codigo"]= 'o' + str(p.id)
             new["Descripcion"]= p.name
@@ -1460,7 +1460,7 @@ class WMSTask(models.Model):
                 _logger.info(('----POST----Cliente-->', respPost))
             except requests.exceptions.RequestException as e:
                 _logger.info('Error al enviar la ubicación a Digip: %s' % str(e))
-            _logger.info('Error de cliente ubicacion: %s - %s' % (respGet.status_code, respGet.text))
+            _logger.info('Error de cliente ubicacion: %s - %s' % (respGet.status, respGet.text))
         return True
 
     def create_update_ubicacion(self):
@@ -1469,9 +1469,9 @@ class WMSTask(models.Model):
         url = self.env['ir.config_parameter'].sudo().get_param('digipwms.url')
         headers = CaseInsensitiveDict()
         headers["X-API-KEY"] = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')
-        respGet = requests.get('%s/v1/Clientes/%s/ClientesUbicaciones' % (url,'u'+str(p.id)), headers=headers)
+        respGet = requests.get('%s/v1/Cliente/%s/ClientesUbicaciones' % (url,'u'+str(p.id)), headers=headers)
         _logger.info(('---GET--create ubicacion----->',respGet))
-        if respGet.status_code != 200 and respGet.status_code != 201:
+        if respGet.status != 200 and respGet.status != 201:
             new = {}
             new["Codigo"]= 'u' + str(p.id)
             new["Descripcion"]= p.name
@@ -1483,13 +1483,12 @@ class WMSTask(models.Model):
             if p.state_id:
                 new["Provincia"]= p.state_id.name
             new["Activo"]= p.active
-
             try:
                 respPost = requests.post('%s/v1/Cliente/%s/ClientesUbicaciones' % (url,'o'+str(p.id)), headers=headers, json=new)
                 _logger.info(('----POST----ubicacion-->', respPost))
             except requests.exceptions.RequestException as e:
                 _logger.info('Error al enviar la ubicación a Digip: %s' % str(e))
-            _logger.info('Error de cliente ubicacion: %s - %s' % (respGet.status_code, respGet.text))
+            _logger.info('Error de cliente ubicacion: %s - %s' % (respGet.status, respGet.text))
         return True
 
 class WMSTaskLine(models.Model):
