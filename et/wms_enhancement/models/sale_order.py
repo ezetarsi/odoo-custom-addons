@@ -1,6 +1,7 @@
 from odoo import _, models, fields, api
 from time import perf_counter
 from odoo.exceptions import ValidationError
+from odoo.tools.float_utils import float_compare
 import logging
 _logger = logging.getLogger(__name__)
 
@@ -157,95 +158,64 @@ class SaleOrderLineInherit(models.Model):
 
     def update_wms_transfer_line(self):
         for line in self:
-            transfer_lines = self.env['wms.transfer.line'].search([('sale_line_id', '=', line.id)])
-            if transfer_lines:
-                transfer_lines.write({
+            transfer = line.order_id.transfer_id
+
+            if not transfer:
+                continue
+
+            if line.display_type:
+                continue
+
+            line_tasks = self.env['wms.task.line'].search([('sale_line_id', '=', line.id)])
+            active_task_lines = line_tasks.filtered(lambda t: t.state_preparation not in ['undone', 'cancel'])
+            sent_task_lines = active_task_lines.filtered(lambda t: t.digip_state != 'no')
+            if sent_task_lines:
+                task_names = ', '.join(sent_task_lines.mapped('name'))
+                raise ValidationError(_(
+                    "No se puede modificar la cantidad de la línea de pedido "
+                    "porque ya tiene tarea %s enviada a DIGIP."
+                ) % task_names)
+
+            qty_task = sum(active_task_lines.mapped('quantity'))
+            precision = line.product_uom.rounding or 0.01
+            if float_compare(line.product_uom_qty, qty_task, precision_rounding=precision) < 0:
+                raise ValidationError(_(
+                    "No se puede reducir la cantidad de la línea de pedido.\n\n"
+                    "Cantidad nueva: %s\n"
+                    "Cantidad ya asignada en tareas: %s"
+                ) % (
+                    line.product_uom_qty,
+                    qty_task,
+                ))
+
+            transfer_line = self.env['wms.transfer.line'].search([
+                ('sale_line_id', '=', line.id),
+                ('transfer_id', '=', transfer.id),
+                ('transfer_id.state', '!=', 'cancel'),
+            ], limit=1)
+
+            uxb = line.product_packaging_id.qty or 0
+            if transfer_line:
+                transfer_line.write({
                     'qty_demand': line.product_uom_qty,
                     'bultos': line.product_packaging_qty,
-                    'uxb': line.product_packaging_id.qty,
+                    'uxb': uxb,
                 })
-                #modificar las lineas de lineas de tareas asociadas a esta línea de transferencia
-                for transfer_line in transfer_lines:
-                    #solo actualizar las lineas de tarea que no han sido procesadas
-                    line_task_lines = self.env['wms.task.line'].search([('transfer_line_id', '=', transfer_line.id),
-                                                                        ('task_id.digip_state', '=', 'no'),
-                                                                        ('task_id.state_preparation', 'not in', ['cancel', 'undone'])
-                                                                    ])
-                    if line_task_lines:
-                        line_task_lines.write({'quantity': line.product_uom_qty})
-                    transfer_line.update_qty_pending_done_invoiced()
+                transfer_line.update_qty_pending_done_invoiced()
             else:
-                #crear linea de transferencia si no existe y el pedido ya tiene una transferencia creada
-                if line.order_id.transfer_id:
-                    vals = {
-                        'transfer_id': line.order_id.transfer_id.id,
-                        'product_id': line.product_id.id,
-                        'state': 'pending',
-                        'invoice_state': 'no',
-                        'sale_line_id': line.id,
-                        'uxb': line.product_packaging_id.qty or False,
-                        'qty_demand': line.product_uom_qty,
-                    }
-                    self.env['wms.transfer.line'].create(vals)
+                # Si la línea se está anulando con cantidad 0, no crear línea WMS nueva
+                if not line.product_uom_qty:
+                    continue
 
-    def _redistribute_unprocessed_task_lines(self, transfer_line, new_qty):
-        taskLine = self.env['wms.task.line']
-
-        editable_task_lines = taskLine.search([
-            ('transfer_line_id', '=', transfer_line.id),
-            ('task_id.state_preparation', 'not in', ['cancel', 'undone']),
-            ('task_id.digip_state', '=', 'no'),
-        ], order='id asc')
-
-        processed_task_lines = taskLine.search([
-            ('transfer_line_id', '=', transfer_line.id),
-            ('task_id.state_preparation', 'not in', ['cancel', 'undone']),
-            ('task_id.digip_state', '!=', 'no'),
-        ])
-
-        processed_qty = sum(processed_task_lines.mapped('quantity'))
-
-        # Caso especial: venta en 0
-        if new_qty <= 0:
-            if processed_qty > 0:
-                raise ValidationError(_(
-                    "No puede poner la línea de venta en 0 porque ya existen "
-                    "%s unidades en tareas procesadas."
-                ) % processed_qty)
-
-            if editable_task_lines:
-                editable_task_lines.write({
-                    'quantity': 0,
-                    'quantity_picked': 0,
-                    'quantity_controlled': 0,
+                transfer_line = self.env['wms.transfer.line'].create({
+                    'transfer_id': transfer.id,
+                    'product_id': line.product_id.id,
+                    'state': 'pending',
+                    'invoice_state': 'no',
+                    'sale_line_id': line.id,
+                    'uxb': uxb,
+                    'qty_demand': line.product_uom_qty,
+                    'bultos': line.product_packaging_qty,
                 })
-            return
-
-        qty_to_assign = new_qty - processed_qty
-
-        if qty_to_assign < 0:
-            raise ValidationError(_(
-                "No puede reducir la cantidad de la venta a %(new_qty)s.\n\n"
-                "Ya existen %(processed_qty)s unidades en tareas procesadas."
-            ) % {
-                'new_qty': new_qty,
-                'processed_qty': processed_qty,
-            })
-
-        if not editable_task_lines:
-            return
-
-        remaining_qty = qty_to_assign
-        last_line = editable_task_lines[-1] #ejemplo
-
-        for task_line in editable_task_lines:
-            if task_line == last_line:
-                qty = remaining_qty
-            else:
-                qty = min(task_line.quantity, remaining_qty)
-
-            task_line.write({
-                'quantity': qty,
-            })
-
-            remaining_qty -= qty
+                transfer_line.update_availability_sql()
+                transfer_line.update_qty_pending_done_invoiced()

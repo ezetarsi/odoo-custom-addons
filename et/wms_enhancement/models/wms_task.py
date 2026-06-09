@@ -1449,13 +1449,18 @@ class WMSTask(models.Model):
         respGet = requests.get('%s/v1/Clientes/%s' % (url,'o'+str(p.id)), headers=headers)
         _logger.info(('---GET----cliente--->',respGet))
         if respGet.status_code not in [200,201] or respGet.content.strip() == b'null':
-          new = {}
-          new["Codigo"]= 'o' + str(p.id)
-          new["Descripcion"]= p.name
-          new["IdentificadorFiscal"]= p.vat
-          new["Activo"]= p.active
-          respPost = requests.post('%s/v1/Clientes' % url, headers=headers, json=new)
-          _logger.info(('----POST---cliente--->',respPost))
+            new = {}
+            new["Codigo"]= 'o' + str(p.id)
+            new["Descripcion"]= p.name
+            new["IdentificadorFiscal"]= p.vat
+            new["Activo"]= p.active
+
+            try:
+                respPost = requests.post('%s/v1/Clientes' % url, headers=headers, json=new)
+                _logger.info(('----POST----Cliente-->', respPost))
+            except requests.exceptions.RequestException as e:
+                _logger.info('Error al enviar la ubicación a Digip: %s' % str(e))
+            _logger.info('Error de cliente ubicacion: %s - %s' % (respGet.status_code, respGet.text))
         return True
 
     def create_update_ubicacion(self):
@@ -1478,10 +1483,14 @@ class WMSTask(models.Model):
             if p.state_id:
                 new["Provincia"]= p.state_id.name
             new["Activo"]= p.active
-            respPost = requests.post('%s/v1/Cliente/%s/ClientesUbicaciones' % (url,'o'+str(p.id)), headers=headers, json=new)
-            _logger.info(('----POST----ubicacion-->', respPost))
-        return True
 
+            try:
+                respPost = requests.post('%s/v1/Cliente/%s/ClientesUbicaciones' % (url,'o'+str(p.id)), headers=headers, json=new)
+                _logger.info(('----POST----ubicacion-->', respPost))
+            except requests.exceptions.RequestException as e:
+                _logger.info('Error al enviar la ubicación a Digip: %s' % str(e))
+            _logger.info('Error de cliente ubicacion: %s - %s' % (respGet.status_code, respGet.text))
+        return True
 
 class WMSTaskLine(models.Model):
     _name = 'wms.task.line'
