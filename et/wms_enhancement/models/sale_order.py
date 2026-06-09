@@ -168,7 +168,7 @@ class SaleOrderLineInherit(models.Model):
 
             line_tasks = self.env['wms.task.line'].search([('sale_line_id', '=', line.id)])
             active_task_lines = line_tasks.filtered(lambda t: t.state_preparation not in ['undone', 'cancel'])
-            sent_task_lines = active_task_lines.filtered(lambda t: t.digip_state != 'no')
+            sent_task_lines = active_task_lines.filtered(lambda t: t.task_digip_state != 'no')
             if sent_task_lines:
                 task_names = ', '.join(sent_task_lines.mapped('name'))
                 raise ValidationError(_(
