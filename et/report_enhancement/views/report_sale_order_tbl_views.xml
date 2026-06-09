@@ -3,7 +3,7 @@
         <field name="name">report.sale.order.tbl.tree</field>
         <field name="model">report.sale.order.tbl</field>
         <field name="arch" type="xml">
-            <tree string="Reporte de Pedidos de Venta 2026">
+            <tree string="Reporte de Pedidos de Venta 2026" order_by="fecha desc">
                 <field name="order_id" optional="show"/>
                 <field name="partner" optional="show"/>
                 <field name="fecha" optional="show"/>
