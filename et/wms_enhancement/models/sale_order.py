@@ -313,9 +313,9 @@ class SaleOrderLineInherit(models.Model):
                     ))
 
                 transfer_line.unlink()
-
-            for picking in related_pickings:
-                if not picking.move_ids_without_package:
-                    picking.unlink()
+            
+            line.order_id.message_post(body=_(
+                "La línea de pedido '%s' ha sido eliminada."
+            ) % line.name)
 
         return super().unlink()
