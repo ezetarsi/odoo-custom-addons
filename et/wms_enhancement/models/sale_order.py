@@ -257,7 +257,7 @@ class SaleOrderLineInherit(models.Model):
             if not task_lines:
                 continue
 
-            sent_task_lines = task_lines.filtered(lambda t: t.digip_state != 'no')
+            sent_task_lines = task_lines.filtered(lambda t: t.task_id.digip_state != 'no')
             if sent_task_lines:
                 task_names = ', '.join(sent_task_lines.mapped('name'))
                 raise UserError(_(
@@ -269,7 +269,7 @@ class SaleOrderLineInherit(models.Model):
             raise UserError(_(
                 "No puede eliminar la línea de pedido porque tiene tareas WMS "
                 "asociadas: %s.\n\n"
-                "Primero debe deshacer o cancelar la tarea."
+                "Primero debe deshacer la tarea."
             ) % task_names)
 
     def unlink(self):
