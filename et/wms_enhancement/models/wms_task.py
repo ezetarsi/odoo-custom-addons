@@ -1469,7 +1469,7 @@ class WMSTask(models.Model):
         url = self.env['ir.config_parameter'].sudo().get_param('digipwms.url')
         headers = CaseInsensitiveDict()
         headers["X-API-KEY"] = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')
-        respGet = requests.get('%s/v1/Cliente/%s/ClientesUbicaciones' % (url,'u'+str(p.id)), headers=headers)
+        respGet = requests.get('%s/v1/Cliente/ClientesUbicaciones/%s' % (url,'u'+str(p.id)), headers=headers)
         _logger.info(('---GET--create ubicacion----->',respGet))
         if respGet.status_code != 200 and respGet.status_code != 201:
             new = {}
