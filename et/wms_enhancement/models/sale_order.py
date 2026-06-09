@@ -222,18 +222,13 @@ class SaleOrderLineInherit(models.Model):
 
     def _check_line_unlink(self):
         non_removable_lines = super()._check_line_unlink()
-
         removable_lines = self.filtered(
             lambda line: line.state in ('sale', 'done')
             and not line.invoice_lines
             and not line.move_ids.filtered(lambda move: move.state == 'done')
         )
 
-        invoiced_lines = self.sudo().filtered(
-            lambda line: line.state in ('sale', 'done')
-            and line.invoice_lines
-        )
-
+        invoiced_lines = self.sudo().filtered(lambda line: line.state in ('sale', 'done') and line.invoice_lines)
         if invoiced_lines:
             raise UserError(_(
                 "No puede eliminar una línea de pedido que ya fue facturada."
@@ -243,42 +238,34 @@ class SaleOrderLineInherit(models.Model):
             lambda line: line.state in ('sale', 'done')
             and line.move_ids.filtered(lambda move: move.state == 'done')
         )
-
         if delivered_lines:
             raise UserError(_(
                 "No puede eliminar una línea de pedido que ya fue entregada."
             ))
 
         self._check_wms_line_unlink()
-
         return non_removable_lines - removable_lines
 
     def _check_wms_line_unlink(self):
         WmsTaskLine = self.env['wms.task.line']
-
         for line in self:
             task_lines = WmsTaskLine.search([
                 ('sale_line_id', '=', line.id),
-                ('state_preparation', 'not in', ['undone', 'cancel']),
+                ('task_id.state_preparation', 'not in', ['undone', 'cancel']),
             ])
 
             if not task_lines:
                 continue
 
-            sent_task_lines = task_lines.filtered(
-                lambda t: t.digip_state != 'no'
-            )
-
+            sent_task_lines = task_lines.filtered(lambda t: t.digip_state != 'no')
             if sent_task_lines:
                 task_names = ', '.join(sent_task_lines.mapped('name'))
-
                 raise UserError(_(
                     "No puede eliminar la línea de pedido porque tiene tareas "
                     "enviadas a DIGIP: %s."
                 ) % task_names)
 
             task_names = ', '.join(task_lines.mapped('name'))
-
             raise UserError(_(
                 "No puede eliminar la línea de pedido porque tiene tareas WMS "
                 "asociadas: %s.\n\n"
@@ -287,24 +274,11 @@ class SaleOrderLineInherit(models.Model):
 
     def unlink(self):
         non_removable_lines = self._check_line_unlink()
-
         removable_lines = self - non_removable_lines
-
         for line in removable_lines:
-            related_pickings = line.move_ids.mapped('picking_id')
-
-            line.move_ids.filtered(
-                lambda move: move.state not in ('done', 'cancel')
-            )._action_cancel()
-
-            line.move_ids.filtered(
-                lambda move: move.state != 'done'
-            ).unlink()
-
-            transfer_lines = self.env['wms.transfer.line'].search([
-                ('sale_line_id', '=', line.id),
-            ])
-
+            line.move_ids.filtered(lambda move: move.state not in ('done', 'cancel'))._action_cancel()
+            line.move_ids.filtered(lambda move: move.state != 'done').unlink()
+            transfer_lines = self.env['wms.transfer.line'].search([('sale_line_id', '=', line.id)])
             for transfer_line in transfer_lines:
                 if transfer_line.qty_done or transfer_line.qty_invoiced:
                     raise UserError(_(
@@ -317,5 +291,4 @@ class SaleOrderLineInherit(models.Model):
             line.order_id.message_post(body=_(
                 "La línea de pedido '%s' ha sido eliminada."
             ) % line.name)
-
         return super().unlink()
