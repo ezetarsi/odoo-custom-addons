@@ -20,7 +20,7 @@ class SaleOrderInherit(models.Model):
     def _compute_is_pre_sale(self):
         for record in self:
             if record.partner_id:
-                if record.partner_id.category_id.filtered(lambda c: c.name == 'GC'):
+                if record.partner_id.category_id.filtered(lambda c: c.name == 'PRE'):
                     record.is_preselection_sale = True
                 else:
                     record.is_preselection_sale = False
@@ -111,7 +111,9 @@ class SaleOrderLineInherit(models.Model):
             if not record.order_id.is_preselection_sale:  
                 stock_erp = self.env['stock.erp'].search([('product_id', '=', record.product_id.id)])
                 if stock_erp and record.product_uom_qty <= stock_erp.disponible_unidades:
-                    record.is_available = True    
+                    record.is_available = True
+            else:
+                record.is_available = True
 
 
     def create_stock_move_erp(self):
