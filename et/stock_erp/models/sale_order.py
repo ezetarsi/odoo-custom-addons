@@ -10,6 +10,7 @@ import math
 import requests
 from itertools import groupby
 from datetime import timedelta
+__logger = logging.getLogger(__name__)
 
 class SaleOrderInherit(models.Model):
     _inherit = 'sale.order'
@@ -69,7 +70,8 @@ class SaleOrderLineInherit(models.Model):
     
     def create(self, vals):        
         response = super().create(vals)
-
+        __logger.warning(f"Creando línea de pedido con valores: {vals}")
+        __logger.warning(f"Línea de pedido creada: {response}")
         for record in response:
             record.create_stock_move_erp()
             record.update_disponible_unidades()
