@@ -143,7 +143,7 @@ class SaleOrderLineInherit(models.Model):
     wms_qty_invoiced = fields.Float(string="Cantidad Facturada", copy=False)
     wms_qty_antigued = fields.Float(string="Cantidad Anterior", copy=False)
     wms_line_state = fields.Selection([
-            ('inactive', 'Inactivo'),
+            ('cancel', 'Cancelado'),
             ('active', 'Activo')
         ],
         string="Estado Línea venta", 
