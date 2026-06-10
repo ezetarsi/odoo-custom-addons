@@ -131,7 +131,7 @@
         <field name="model">account.move</field>
         <field name="inherit_id" ref="account.view_account_invoice_filter"/>
         <field name="arch" type="xml">
-            <xpath expr="//filter[@name='invoice_user_id']" position="before">
+            <xpath expr="//field[@name='invoice_user_id']" position="before">
                 <filter name="temp_day_child_2026"
                         string="Temp. Dia del Niño 2026"
                         domain="[('invoice_date', '&gt;=', '2026-03-01'), 
