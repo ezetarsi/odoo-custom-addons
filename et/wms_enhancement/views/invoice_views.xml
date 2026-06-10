@@ -24,4 +24,15 @@
         </field>
     </record>
 
+        <!-- FILTRO EN FACTURAS DE CLIENTE-->
+    <record id="account_invoice_filter_inherit_wms" model="ir.ui.view">
+        <field name="name">account.invoice.filter.inherit.wms</field>
+        <field name="model">account.move</field>
+        <field name="inherit_id" ref="account.view_account_invoice_filter"/>
+        <field name="arch" type="xml">
+            <xpath expr="//filter[@name='journal_id']" position="before">
+                <field name="task_id"/>
+            </xpath>
+        </field>
+    </record>
 </odoo>
