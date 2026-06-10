@@ -88,7 +88,9 @@
                 <filter name="cancel_archived" string="Cancelados y Archivados" domain="['|', ('state','=', 'cancel'), ('archived','=',True)]"/>                
                 <separator/>
                 <separator/>
-                <field name="payment_date" string="Fecha de Pago" filter_domain="[('payment_date', '=', self)]"/>
+                <filter string="Fecha de Pago"
+                        name="filter_payment_date"
+                        date="payment_date"/>
                 <filter string="No cancelado y archivado" name="not_cancelled_archived" domain="[('state', '!=', 'cancelled'),('archived','=',False)]"/>
                 <separator/>
                 <filter name="payment_methods" string="Métodos de Pago" domain="[]" context="{'groupby': 'payment_methods'}"/>
