@@ -64,7 +64,7 @@ class StockMovesERP(models.Model):
                 if record.quantity <= record.stock_erp.disponible_unidades:
                     record.update_compromised(record.quantity)
                     #message_post 
-                    record.stock_erp.message_post(body=_("Se ha comprometido el stock de la Venta/Preselección %s en la cantidad de %s unidades.") % (record.origin, record.quantity))
+                    record.stock_erp.message_post(body=_("Se ha comprometido el stock del pedido: %s, en la cantidad de %s unidades.") % (record.origin, record.quantity))
                 else:
                     raise UserError(_("No hay suficiente stock disponible para comprometer esta cantidad. Disponible: %s, Intentado comprometer: %s") % (record.stock_erp.disponible_unidades, record.quantity))
 
@@ -75,7 +75,7 @@ class StockMovesERP(models.Model):
                 record.is_compromised = False
                 record.sale_line_id.is_compromised = False
                 #message_post 
-                record.stock_erp.message_post(body=_("Se ha liberado el stock comprometido de la Venta/Preselección %s en la cantidad de %s unidades.") % (record.origin, record.quantity))
+                record.stock_erp.message_post(body=_("Se ha liberado el stock comprometido del pedido: %s, en la cantidad de %s unidades.") % (record.origin, record.quantity))
 
     @api.depends('quantity')
     def _compute_bultos(self):
