@@ -46,8 +46,8 @@ class StockMovesERPInherit(models.Model):
             domain = []
             if record.sale_line_id:
                 domain = [('sale_line_id', '=', record.sale_line_id.id)]
-            elif record.preselection_line_id:
-                domain = [('preselection_line_id', '=', record.preselection_line_id.id)]
+            #elif record.preselection_id:
+            #    domain = [('preselection_line_id', '=', record.preselection_line_id.id)]
 
             if not domain:
                 continue
