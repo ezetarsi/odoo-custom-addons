@@ -27,6 +27,7 @@ class StockMovesERPInherit(models.Model):
     
     origin = fields.Char(string="Pedido", compute="_compute_origin", store=True)
     preselection_id = fields.Many2one('wms.preselection')
+    preselection_line_id = fields.Many2one('wms.preselection.line')
 
     task_id = fields.Many2one(string="Tarea", comodel_name="wms.task")
 
@@ -46,8 +47,8 @@ class StockMovesERPInherit(models.Model):
             domain = []
             if record.sale_line_id:
                 domain = [('sale_line_id', '=', record.sale_line_id.id)]
-            #elif record.preselection_id:
-            #    domain = [('preselection_line_id', '=', record.preselection_line_id.id)]
+            elif record.preselection_line_id:
+                domain = [('preselection_line_id', '=', record.preselection_line_id.id)]
 
             if not domain:
                 continue
