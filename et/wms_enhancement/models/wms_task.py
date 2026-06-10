@@ -1428,7 +1428,7 @@ class WMSTask(models.Model):
         for record in self:
             if record.digip_state != 'remitido':
                 message = _(
-                    "La Tarea %s fue anulada y se le asignara una nueva secuencia."
+                    "La Tarea %s fue anulada y deshecha en DIGIP."
                 ) % record.name
                 record.message_post(
                     body=message,
@@ -1437,7 +1437,7 @@ class WMSTask(models.Model):
                 )
                 record['shared_route'] = 'no'
                 record['digip_state'] = 'no'
-                record.assing_next_name()
+                record.action_undo_task()
             else:
                 raise UserError('No puede anular un pedido remitido')
 
