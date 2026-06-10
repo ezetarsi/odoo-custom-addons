@@ -192,7 +192,7 @@ class SaleOrderLineInherit(models.Model):
             uxb = line.product_packaging_id.qty or 0
 
             # Si la línea está inactiva, WMS debe quedar en 0
-            if line.wms_line_state == 'inactive':
+            if line.wms_line_state == 'cancel':
                 if transfer_line:
                     transfer_line.write({
                         'qty_demand': 0,
@@ -255,96 +255,26 @@ class SaleOrderLineInherit(models.Model):
                 transfer_line.update_availability_sql()
                 transfer_line.update_qty_pending_done_invoiced()
 
-    def _check_line_can_be_inactivated(self):
-        for line in self:
-            if line.wms_line_state == 'inactive':
-                raise ValidationError(_("La línea ya está inactiva."))
 
-            if line.invoice_lines:
-                raise ValidationError(_("No puede inactivar la línea porque ya fue facturada."))
 
-            delivered_moves = line.move_ids.filtered(lambda move: move.state == 'done')
-            if delivered_moves:
-                raise ValidationError(_("No puede inactivar la línea porque ya fue entregada."))
 
-            task_lines = self.env['wms.task.line'].search([
-                ('sale_line_id', '=', line.id),
-                ('task_id.state_preparation', 'not in', ['undone', 'cancel']),
-            ])
-
-            if task_lines:
-                sent_task_lines = task_lines.filtered(lambda t: t.task_digip_state != 'no')
-                if sent_task_lines:
-                    task_names = ', '.join(sent_task_lines.mapped('task_id.name'))
-
-                    raise ValidationError(_(
-                        "No puede inactivar la línea porque tiene tareas enviadas "
-                        "a DIGIP: %s."
-                    ) % task_names)
-
-                task_names = ', '.join(task_lines.mapped('task_id.name'))
-
-                raise ValidationError(_(
-                    "No puede inactivar la línea porque tiene tareas WMS asociadas: %s.\n\n"
-                    "Primero debe deshacer o cancelar la tarea."
-                ) % task_names)
-
-    def action_inactivate_line(self):
+    def action_cancel_line(self):
         for line in self:
             if line.display_type:
                 continue
 
-            line._check_line_can_be_inactivated()
-
-            pending_moves = line.move_ids.filtered(
-                lambda move: move.state not in ('done', 'cancel')
-            )
-
-            if pending_moves:
-                pending_moves._action_cancel() 
-
-            wms_qty_antigued = line.product_uom_qty
-            line.with_context(skip_wms_update=True).write({
-                'wms_qty_antigued': wms_qty_antigued,
-                'wms_line_state': 'inactive',
-                'product_uom_qty': 0,
-                'product_packaging_qty': 0,
-            })
-
-            line.order_id.message_post(body=_(
-                "La línea de pedido '%s' fue marcada como Inactiva."
-            ) % line.name)
-
-        return True
-
-    def action_reactivate_line(self):
-        for line in self:
-            if line.display_type:
-                continue
-
-            if line.wms_line_state == 'active':
-                continue
-
-            line.with_context(skip_wms_update=True).write({'wms_line_state': 'active'})
-            line.order_id.message_post(body=_(
-                "La línea de pedido '%s' fue marcada como Activa."
-            ) % line.name)
-        return True
-    
-    def action_cancel_remaining_qty(self):
-        for line in self:
-            if line.display_type:
-                continue
+            if line.wms_line_state == 'cancel':
+                raise ValidationError(_("La línea ya está cancelada."))
 
             transfer = line.order_id.transfer_id
-            if not transfer:
-                continue
 
-            transfer_line = self.env['wms.transfer.line'].search([
-                ('sale_line_id', '=', line.id),
-                ('transfer_id', '=', transfer.id),
-                ('transfer_id.state', '!=', 'cancel'),
-            ], limit=1)
+            transfer_line = False
+            if transfer:
+                transfer_line = self.env['wms.transfer.line'].search([
+                    ('sale_line_id', '=', line.id),
+                    ('transfer_id', '=', transfer.id),
+                    ('transfer_id.state', '!=', 'cancel'),
+                ], limit=1)
 
             active_task_lines = self.env['wms.task.line'].search([
                 ('sale_line_id', '=', line.id),
@@ -358,6 +288,7 @@ class SaleOrderLineInherit(models.Model):
             qty_sent_digip = sum(sent_task_lines.mapped('quantity'))
             qty_invoiced = line.qty_invoiced or 0
             qty_delivered = line.qty_delivered or 0
+
             qty_done_wms = transfer_line.qty_done if transfer_line else 0
             qty_invoiced_wms = transfer_line.qty_invoiced if transfer_line else 0
 
@@ -369,24 +300,62 @@ class SaleOrderLineInherit(models.Model):
                 qty_invoiced_wms,
             )
 
-            if qty_to_keep <= 0:
-                line.action_inactivate_line()
-                continue
+            qty_current = line.product_uom_qty or 0
 
-            if line.product_uom_qty <= qty_to_keep:
+            if qty_to_keep >= qty_current:
                 raise ValidationError(_(
                     "No hay saldo pendiente para cancelar.\n\n"
                     "Cantidad actual: %s\n"
                     "Cantidad mínima a conservar: %s"
                 ) % (
-                    line.product_uom_qty,
+                    qty_current,
                     qty_to_keep,
                 ))
 
-            qty_to_cancel = line.product_uom_qty - qty_to_keep
-            # Cancelar tareas WMS no enviadas
+            qty_to_cancel = qty_current - qty_to_keep
+
+            # Cancela o reduce tareas WMS NO enviadas a DIGIP
             line._cancel_not_sent_wms_task_qty(qty_to_cancel)
-            # Reducir la línea de venta hasta lo facturado/entregado/enviado
+
+            # Cancela movimientos de stock pendientes de Odoo
+            pending_moves = line.move_ids.filtered(
+                lambda move: move.state not in ('done', 'cancel')
+            )
+            if pending_moves:
+                pending_moves._action_cancel()
+
+            # CASO 1: no hay nada firme, se cancela toda la línea
+            if qty_to_keep <= 0:
+                old_qty = line.product_uom_qty
+
+                line.with_context(skip_wms_update=True).write({
+                    'wms_qty_antigued': old_qty,
+                    'wms_line_state': 'cancel',
+                    'product_uom_qty': 0,
+                    'product_packaging_qty': 0,
+                })
+
+                if transfer_line:
+                    transfer_line.write({
+                        'qty_demand': 0,
+                        'qty_pending': 0,
+                        'qty_preparation': 0,
+                        'bultos': 0,
+                        'is_available': False,
+                    })
+                    transfer_line.update_qty_pending_done_invoiced()
+
+                line.order_id.message_post(body=_(
+                    "La línea de pedido '%s' fue cancelada completamente. "
+                    "Cantidad anterior: %s."
+                ) % (
+                    line.name,
+                    old_qty,
+                ))
+
+                continue
+
+            # CASO 2: hay parte firme, se conserva esa cantidad
             line.with_context(skip_wms_update=True).write({
                 'product_uom_qty': qty_to_keep,
                 'wms_line_state': 'active',
@@ -395,17 +364,17 @@ class SaleOrderLineInherit(models.Model):
             if transfer_line:
                 transfer_line.write({
                     'qty_demand': qty_to_keep,
-                    'qty_pending': max(transfer_line.qty_pending - qty_to_cancel, 0),
                 })
                 transfer_line.update_qty_pending_done_invoiced()
 
             line.order_id.message_post(body=_(
                 "Se canceló el saldo pendiente de la línea '%s'. "
-                "Cantidad anterior: %s. Nueva cantidad: %s."
+                "Cantidad anterior: %s. Nueva cantidad: %s. Cantidad cancelada: %s."
             ) % (
                 line.name,
-                line.product_uom_qty + qty_to_cancel,
+                qty_current,
                 qty_to_keep,
+                qty_to_cancel,
             ))
 
         return True
@@ -414,6 +383,7 @@ class SaleOrderLineInherit(models.Model):
         self.ensure_one()
 
         remaining_qty = qty_to_cancel
+
         task_lines = self.env['wms.task.line'].search([
             ('sale_line_id', '=', self.id),
             ('task_id.state_preparation', 'not in', ['undone', 'cancel']),
@@ -426,21 +396,60 @@ class SaleOrderLineInherit(models.Model):
 
             task = task_line.task_id
             line_qty = task_line.quantity or 0
+
             if line_qty <= 0:
                 continue
+
+            if task_line.quantity_picked or task_line.quantity_controlled:
+                raise ValidationError(_(
+                    "No se puede cancelar la tarea '%s' porque ya tiene cantidad "
+                    "preparada o controlada."
+                ) % task.name)
 
             if line_qty <= remaining_qty:
                 remaining_qty -= line_qty
                 task_line.unlink()
             else:
-                task_line.write({'quantity': line_qty - remaining_qty})
+                task_line.write({
+                    'quantity': line_qty - remaining_qty,
+                })
                 remaining_qty = 0
 
             if task and not task.task_line_ids:
-                task.write({'state_preparation': 'cancel'})
+                task.write({
+                    'state_preparation': 'cancel',
+                })
 
-        if remaining_qty > 0:
-            # No pasa nada grave si no había tareas por todo el saldo.
-            # El resto se descuenta de qty_pending en transfer_line.
-            return True
+        return True
+    
+    def action_reactivate_line(self):
+        for line in self:
+            if line.display_type:
+                continue
+
+            if line.wms_line_state == 'active':
+                continue
+
+            qty_restore = line.wms_qty_antigued or 0
+
+            if not qty_restore:
+                raise ValidationError(_(
+                    "No se puede activar la línea porque no tiene cantidad anterior guardada."
+                ))
+
+            line.with_context(skip_wms_update=True).write({
+                'wms_line_state': 'active',
+                'product_uom_qty': qty_restore,
+            })
+
+            line.update_wms_transfer_line()
+
+            line.order_id.message_post(body=_(
+                "La línea de pedido '%s' fue marcada como Activa. "
+                "Cantidad restaurada: %s."
+            ) % (
+                line.name,
+                qty_restore,
+            ))
+
         return True

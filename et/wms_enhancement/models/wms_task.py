@@ -1423,8 +1423,8 @@ class WMSTask(models.Model):
 
             record.stock_consumed = True
 
-    def action_cancel_shipment_digip(self):
-        """ ANULAR ENVIO A DIGIP """
+    def action_cancel_shipment_and_undone_digip(self):
+        """ ANULAR ENVIO y DESHACER EN DIGIP """
         for record in self:
             if record.digip_state != 'remitido':
                 message = _(
@@ -1437,7 +1437,26 @@ class WMSTask(models.Model):
                 )
                 record['shared_route'] = 'no'
                 record['digip_state'] = 'no'
+                #cambiar la secuencia para que no se pierda el orden de las tareas
                 record.action_undo_task()
+            else:
+                raise UserError('No puede anular un pedido remitido')
+
+    def action_cancel_shipment_digip(self):
+        """ ANULAR ENVIO A DIGIP """
+        for record in self:
+            if record.digip_state != 'remitido':
+                message = _(
+                    "La Tarea %s fue anulada y se le asignara una nueva secuencia."
+                ) % record.name
+                record.message_post(
+                    body=message,
+                    message_type='comment',
+                    subtype_xmlid='mail.mt_note',
+                )
+                record['shared_route'] = 'no'
+                record['digip_state'] = 'no'
+                record.assing_next_name()
             else:
                 raise UserError('No puede anular un pedido remitido')
 
