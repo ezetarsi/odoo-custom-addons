@@ -9,7 +9,7 @@
                 <sheet>
                     <group>
                         <field name="partner_id"/>
-                        <field name="blocked"/>
+                        <field name="cuit"/>
                         <field name="is_blocked"/>
                         <field name="is_not_receive"/>
                     </group>
@@ -25,7 +25,7 @@
         <field name="arch" type="xml">
             <tree string="Clientes Bloqueados" editable="bottom">
                 <field name="partner_id"/>
-                <field name="blocked"/>
+                <field name="cuit"/>
                 <field name="is_blocked"/>
                 <field name="is_not_receive"/>
             </tree>
@@ -41,11 +41,11 @@
                 <field name="partner_id"/>
                 <field name="cuit"/>
                 <separator/>
-                <filter string="Clientes Bloqueados" name="blocked" domain="[('blocked', '=', True)]"/>
+                <filter string="Clientes Bloqueados" name="blocked" domain="[('is_blocked', '=', True)]"/>
                 <filter string="Clientes No Reciben" name="is_not_receive" domain="[('is_not_receive', '=', True)]"/>
                 <separator/>
                 <group expand="0" string="Agrupar por">
-                    <filter string="Bloqueados" name="group_blocked" context="{'group_by':'blocked'}"/>
+                    <filter string="Bloqueados" name="group_blocked" context="{'group_by':'is_blocked'}"/>
                     <filter string="No Reciben" name="group_not_receive" context="{'group_by':'is_not_receive'}"/>
                 </group>
             </search>
