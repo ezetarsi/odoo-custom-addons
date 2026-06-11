@@ -43,7 +43,7 @@
         'views/wizard/report_wms_task_wizard_views.xml',
         'views/wizard/import_tms_roadmap_line_wizard_views.xml',
         #VIEWS
-        'views/res_partner_blocked_views.xml',
+        'views/wms_partner_blocked_views.xml',
         'views/transfer_views.xml',
         'views/task_views.xml',
         'views/sale_order_views.xml',
