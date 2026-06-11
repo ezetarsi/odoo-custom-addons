@@ -2,7 +2,8 @@ from odoo import models, fields, api, _
 
 
 class WmsPartnerBlocked(models.Model):
-    _inherit = 'wms.partner.blocked'
+    _name = 'wms.partner.blocked'
+    _description = 'Clientes Bloqueados para WMS'
 
     partner_id = fields.Many2one(string="Cliente", comodel_name="res.partner", index=True)
     cuit = fields.Char(string="CUIT", related="partner_id.vat", store=True)
