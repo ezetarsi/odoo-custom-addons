@@ -7,24 +7,58 @@ class WmsPartnerBlocked(models.Model):
 
     partner_id = fields.Many2one(string="Cliente", comodel_name="res.partner", index=True)
     cuit = fields.Char(string="CUIT", related="partner_id.vat", store=True)
-    is_blocked = fields.Boolean(string="Bloqueado", store=True)
+    is_debtor = fields.Boolean(string="Deudor", store=True)
     is_not_receive = fields.Boolean(string="No recibe", store=True)
+    
+    SQL_CONSTRAINTS = [
+        ('partner_id_uniq', 'UNIQUE(partner_id)', 'El cliente ya está registrado.'),
+    ]
 
     @api.onchange('partner_id')
     def _onchange_partner_id(self):
         if self.partner_id:
             self.cuit = self.partner_id.vat
             
-    @api.onchange('is_blocked')
-    def onchange_is_blocked(self):
+    @api.onchange('is_debtor')
+    def onchange_is_debtor(self):
         for record in self:
-            if record.is_blocked:
+            if record.is_debtor:
                 record.is_not_receive = False
                 
     @api.onchange('is_not_receive')
     def onchange_is_not_receive(self):
         for record in self:
             if record.is_not_receive:
-                record.is_blocked = False
+                record.is_debtor = False
             
-
+            
+    @api.model
+    def create(self, vals):
+        record = super(WmsPartnerBlocked, self).create(vals)
+        record.update_transfer_task_blocked_receive()
+        return record 
+    
+    def update_transfer_task_blocked_receive(self):
+        for record in self:
+            if record.partner_id:
+                # Buscar tareas de transferencia relacionadas con el cliente
+                if record.is_debtor or record.is_not_receive:
+                    sql = """
+                        UPDATE wms_task
+                        SET is_debtor = %s, is_not_receive = %s
+                        WHERE partner_id = %s
+                    """
+                    self.env.cr.execute(sql, (record.is_debtor, record.is_not_receive, record.partner_id.id))
+                    
+                    sql = """
+                        UPDATE wms_transfer
+                        SET is_debtor = %s, is_not_receive = %s
+                        WHERE partner_id = %s
+                    """
+                    self.env.cr.execute(sql, (record.is_debtor, record.is_not_receive, record.partner_id.id))
+        return True
+                    
+    def write(self, vals):
+        res = super(WmsPartnerBlocked, self).write(vals)
+        self.update_transfer_task_blocked_receive()
+        return res

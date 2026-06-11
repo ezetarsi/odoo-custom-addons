@@ -26,7 +26,7 @@
             <tree string="Clientes Bloqueados" editable="bottom">
                 <field name="partner_id"/>
                 <field name="cuit"/>
-                <field name="is_blocked"/>
+                <field name="is_debtor"/>
                 <field name="is_not_receive"/>
             </tree>
         </field>
@@ -41,11 +41,11 @@
                 <field name="partner_id"/>
                 <field name="cuit"/>
                 <separator/>
-                <filter string="Clientes Bloqueados" name="blocked" domain="[('is_blocked', '=', True)]"/>
+                <filter string="Clientes Deudores" name="debtor" domain="[('is_debtor', '=', True)]"/>
                 <filter string="Clientes No Reciben" name="is_not_receive" domain="[('is_not_receive', '=', True)]"/>
                 <separator/>
                 <group expand="0" string="Agrupar por">
-                    <filter string="Bloqueados" name="group_blocked" context="{'group_by':'is_blocked'}"/>
+                    <filter string="Deudores" name="group_debtor" context="{'group_by':'is_debtor'}"/>
                     <filter string="No Reciben" name="group_not_receive" context="{'group_by':'is_not_receive'}"/>
                 </group>
             </search>
