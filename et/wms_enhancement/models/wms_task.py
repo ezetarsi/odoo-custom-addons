@@ -1305,6 +1305,8 @@ class WMSTask(models.Model):
     #ACTION PARA CANCELAR LA TAREA
     def action_cancel_task(self):
         for record in self:
+            if record.state_preparation == 'undone' or record.state_preparation == 'cancel':
+                raise ValidationError(_("Esta Tarea %s ya está deshecha o cancelada.") % record.name)
             #Primero verifica las lineas
             for line in record.task_line_ids:
                 if line.quantity == line.transfer_line_id.qty_demand:

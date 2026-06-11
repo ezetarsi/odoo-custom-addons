@@ -383,7 +383,6 @@ class SaleOrderLineInherit(models.Model):
         self.ensure_one()
 
         remaining_qty = qty_to_cancel
-
         task_lines = self.env['wms.task.line'].search([
             ('sale_line_id', '=', self.id),
             ('task_id.state_preparation', 'not in', ['undone', 'cancel']),
