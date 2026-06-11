@@ -10,7 +10,7 @@
                     <group>
                         <field name="partner_id"/>
                         <field name="cuit"/>
-                        <field name="is_blocked"/>
+                        <field name="is_debtor"/>
                         <field name="is_not_receive"/>
                     </group>
                 </sheet>
@@ -32,7 +32,7 @@
         </field>
     </record>
 
-    <!-- filtro para mostrar solo los clientes bloqueados -->
+    <!-- filtro para mostrar solo los clientes deudores -->
     <record id="wms_partner_blocked_filter" model="ir.ui.view">
         <field name="name">wms.partner.blocked.filter</field>
         <field name="model">wms.partner.blocked</field>
