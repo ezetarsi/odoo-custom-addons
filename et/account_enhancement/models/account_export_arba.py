@@ -128,7 +128,7 @@ class AccountExportArba(models.Model):
         
         # FACTURA DE EXPORTACION
         if letter == 'E':
-            letter = ' '
+            letter = 'A'
             return 'F', letter
 
         # FACTURAS
