@@ -139,7 +139,17 @@ class WMSTask(models.Model):
         store=True
     )
     
+    #CLIENTE BLOQUEADO
+    is_blocked = fields.Boolean(string="Cliente Bloqueado", compute="_compute_is_partner_blocked", store=True)
+    is_not_receive = fields.Boolean(string="Cliente No Recibe", compute="_compute_is_partner_blocked", store=True)
+    
+    @api.depends('partner_id')
+    def _compute_is_partner_blocked(self):
+        for record in self:
+            record.is_blocked = False
+            record.is_not_receive = False
 
+    
     
     @api.model
     def create(self, vals):

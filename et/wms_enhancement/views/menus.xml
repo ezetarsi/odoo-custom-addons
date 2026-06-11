@@ -117,8 +117,7 @@
     <menuitem id="wms_menu_config_almacenes"
               name="Almacenes"
               parent="wms_menu_config"
-              sequence="10"
-    />
+              sequence="10"/>
               <!-- action="action_wms_warehouse"/> -->
 
     <!-- Áreas -->
@@ -152,6 +151,12 @@
               parent="wms_menu_config"
               sequence="50"    
               action="action_wms_product_lot"/>    
+
+    <menuitem id="wms_menu_partner_blocked"
+              name="Clientes Bloqueados"
+              parent="wms_menu_config"
+              sequence="60"    
+              action="wms_partner_blocked_action"/>
 
 
     <!-- VENTAS -->

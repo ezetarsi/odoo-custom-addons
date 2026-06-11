@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="wms_partner_blocked_form" model="ir.ui.view">
+        <field name="name">wms.partner.blocked.form</field>
+        <field name="model">wms.partner.blocked</field>
+        <field name="arch" type="xml">
+            <form string="Bloqueo de Cliente">
+                <sheet>
+                    <group>
+                        <field name="partner_id"/>
+                        <field name="blocked"/>
+                        <field name="is_blocked"/>
+                        <field name="is_not_receive"/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <!-- Vista Tree para mostrar los clientes bloqueados -->
+    <record id="wms_partner_blocked_tree" model="ir.ui.view">
+        <field name="name">wms.partner.blocked.tree</field>
+        <field name="model">wms.partner.blocked</field>
+        <field name="arch" type="xml">
+            <tree string="Clientes Bloqueados" editable="bottom">
+                <field name="partner_id"/>
+                <field name="blocked"/>
+                <field name="is_blocked"/>
+                <field name="is_not_receive"/>
+            </tree>
+        </field>
+    </record>
+
+    <!-- filtro para mostrar solo los clientes bloqueados -->
+    <record id="wms_partner_blocked_filter" model="ir.ui.view">
+        <field name="name">wms.partner.blocked.filter</field>
+        <field name="model">wms.partner.blocked</field>
+        <field name="arch" type="xml">
+            <search string="Buscar Clientes Bloqueados">
+                <field name="partner_id"/>
+                <field name="cuit"/>
+                <separator/>
+                <filter string="Clientes Bloqueados" name="blocked" domain="[('blocked', '=', True)]"/>
+                <filter string="Clientes No Reciben" name="is_not_receive" domain="[('is_not_receive', '=', True)]"/>
+                <separator/>
+                <group expand="0" string="Agrupar por">
+                    <filter string="Bloqueados" name="group_blocked" context="{'group_by':'blocked'}"/>
+                    <filter string="No Reciben" name="group_not_receive" context="{'group_by':'is_not_receive'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="wms_partner_blocked_action" model="ir.actions.act_window">
+        <field name="name">Clientes Bloqueados</field>
+        <field name="res_model">wms.partner.blocked</field>
+        <field name="view_mode">tree,form</field>
+        <field name="view_id" ref="wms_partner_blocked_tree"/>
+        <field name="search_view_id" ref="wms_partner_blocked_filter"/>
+    </record>
+</odoo>

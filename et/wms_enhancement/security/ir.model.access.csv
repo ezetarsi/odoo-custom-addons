@@ -14,6 +14,8 @@ access_report_wms_transfer_available_wizard,report.wms.transfer.available.wizard
 access_import_tms_roadmap_line_wizard,import.tms.roadmap.line.wizard,model_import_tms_roadmap_line_wizard,base.group_user,1,1,1,1
 access_report_wms_task_wizard,report.wms.task.wizard,model_report_wms_task_wizard,base.group_user,1,1,1,1
 
+access_wms_partner_blocked_user,wms.partner.blocked usuario,model_wms_partner_blocked,wms_enhancement.group_wms_user,1,1,1,0
+access_wms_partner_blocked_admin,wms.partner.blocked administrador,model_wms_partner_blocked,wms_enhancement.group_wms_admin,1,1,1,1
 access_wms_task_user,wms.task usuario,model_wms_task,wms_enhancement.group_wms_user,1,1,1,0
 access_wms_task_admin,wms.task administrador,model_wms_task,wms_enhancement.group_wms_admin,1,1,1,1
 access_wms_transfer_user,wms.transfer usuario,model_wms_transfer,wms_enhancement.group_wms_user,1,1,1,0
