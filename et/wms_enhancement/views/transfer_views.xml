@@ -8,7 +8,7 @@
         <field name="name">Transferencias</field>
         <field name="res_model">wms.transfer</field>
         <field name="view_mode">tree,form</field>
-        <field name="context">{}</field>
+        <field name="context">{'default_not_cancel': True}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
                 Creá tu primera Transferencia WMS
@@ -81,6 +81,7 @@
                 <field name="category_producto_ids"/>
                 <filter string="Ingreso" name="incoming" domain="[('operation_type','=','incoming')]"/>
                 <filter string="Entrega" name="outgoing" domain="[('operation_type','=','outgoing')]"/>
+                <filter string="No Cancelados" name="not_cancel" domain="[('state','not in', ['cancel', 'finished'])]"/>
 
                 <group expand="0" string="Agrupar por">
                     <filter string="Tipo" name="group_operation" context="{'group_by':'operation_type'}"/>
