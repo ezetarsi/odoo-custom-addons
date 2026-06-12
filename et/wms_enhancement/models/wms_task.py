@@ -1173,9 +1173,9 @@ class WMSTask(models.Model):
                 wms_partner_blocked = self.env['wms.partner.blocked'].search([('partner_id', '=', record.partner_id.id)], limit=1)
                 if wms_partner_blocked:
                     if wms_partner_blocked.is_debtor:
-                        raise ValidationError(_("El cliente de esta tarea está marcado como deudor, No se puede continuar con el proceso."))
+                        raise ValidationError(_("El cliente: %s, de esta tarea tiene deudas pendientes, No se puede continuar con el proceso.") % record.partner_id.name)
                     elif wms_partner_blocked.is_not_receive:
-                        raise ValidationError(_("El cliente de esta tarea está marcado como no puede recibir, No se puede continuar con el proceso."))
+                        raise ValidationError(_("El cliente: %s, de esta tarea no recibe, No se puede continuar con el proceso.") % record.partner_id.name)
 
     ### TITO CODIGO COMPARTIDO ###
     def _fmt_dt_local(self, dt):

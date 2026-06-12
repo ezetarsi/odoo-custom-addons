@@ -596,9 +596,9 @@ class WMSTransfer(models.Model):
                 wms_partner_blocked = self.env['wms.partner.blocked'].search([('partner_id', '=', record.partner_id.id)], limit=1)
                 if wms_partner_blocked:
                     if wms_partner_blocked.is_debtor:
-                        raise ValidationError(_("El cliente de esta Transferencia está marcado como deudor, no se puede enviar."))
+                        raise ValidationError(_("El cliente: %s, de esta Transferencia tiene deudas pendientes, no se puede enviar.") % record.partner_id.name)
                     elif wms_partner_blocked.is_not_receive:
-                        raise ValidationError(_("El cliente de esta Transferencia está marcado como no puede recibir, no se puede enviar."))
+                        raise ValidationError(_("El cliente: %s, de esta Transferencia no recibe, no se puede enviar.") % record.partner_id.name)
                     
 
 
