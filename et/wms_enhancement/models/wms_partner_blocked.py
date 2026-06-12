@@ -46,7 +46,7 @@ class WmsPartnerBlocked(models.Model):
                     sql = """
                         UPDATE wms_task
                         SET is_debtor = %s, is_not_receive = %s
-                        WHERE partner_id = %s and digip_state != 'remitido'
+                        WHERE partner_id = %s and digip_state not in ('remitido', 'received')
                     """
                     self.env.cr.execute(sql, (record.is_debtor, record.is_not_receive, record.partner_id.id))
                     
