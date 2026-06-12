@@ -16,6 +16,7 @@
                 <field name="product_name"/>
                 <field name="uxb"/>
                 <field name="digip_unidades" optional="hide"/>
+                <field name="enviado_digip_unidades" optional="hide"/>
                 <field name="fisico_unidades" optional="show"/>
                 <field name="enelagua_unidades" optional="show"/>
                 <field name="total_unidades" optional="hide"/>
@@ -45,7 +46,7 @@
                             <field name="product_category"/>
                             <field name="digip_unidades"/>
                             <field name="fisico_unidades"/>
-                            <!-- <field name="entregable_unidades"/> -->
+                            <field name="enviado_digip_unidades"/>
                             <field name="enelagua_unidades" readonly="1"/>
                             <field name="uxb"/>
                             <field name="comprometido_unidades"/>
