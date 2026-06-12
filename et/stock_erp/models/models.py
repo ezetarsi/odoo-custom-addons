@@ -29,6 +29,9 @@ class StockERP(models.Model):
     uxb = fields.Integer('UxB', default=0)
 
     fisico_unidades = fields.Integer('Físico Unidades')
+
+    enviado_digip_unidades = fields.Integer('Enviado a Digip')
+
     enelagua_unidades = fields.Integer('En el Agua Unidades')
     total_unidades = fields.Integer('Total Unidades', compute="_compute_total", store=True)
     comprometido_unidades = fields.Integer('Comprometido Unidades', store=True)
