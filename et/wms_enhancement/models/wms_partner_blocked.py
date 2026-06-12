@@ -46,14 +46,14 @@ class WmsPartnerBlocked(models.Model):
                     sql = """
                         UPDATE wms_task
                         SET is_debtor = %s, is_not_receive = %s
-                        WHERE partner_id = %s
+                        WHERE partner_id = %s and digip_state != 'remitido'
                     """
                     self.env.cr.execute(sql, (record.is_debtor, record.is_not_receive, record.partner_id.id))
                     
                     sql = """
                         UPDATE wms_transfer
                         SET is_debtor = %s, is_not_receive = %s
-                        WHERE partner_id = %s
+                        WHERE partner_id = %s and state not in ('finished', 'cancel')
                     """
                     self.env.cr.execute(sql, (record.is_debtor, record.is_not_receive, record.partner_id.id))
         return True

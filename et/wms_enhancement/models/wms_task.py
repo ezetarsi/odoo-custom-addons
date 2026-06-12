@@ -143,13 +143,8 @@ class WMSTask(models.Model):
     is_debtor = fields.Boolean(string="Deudor", compute="_compute_is_partner_blocked", store=True)
     is_not_receive = fields.Boolean(string="No Recibe", compute="_compute_is_partner_blocked", store=True)
     
-    @api.depends('partner_id')
-    def _compute_is_partner_blocked(self):
-        for record in self:
-            record.is_debtor = False
-            record.is_not_receive = False
 
-    
+
     
     @api.model
     def create(self, vals):
@@ -170,6 +165,10 @@ class WMSTask(models.Model):
                 total_bultos += line_bultos
 
         vals['bultos_count'] = total_bultos
+        wms_partner_blocked = self.env['wms.partner.blocked'].search([('partner_id', '=', vals.get('partner_id')), ('is_debtor', '=', True)], limit=1)
+        if wms_partner_blocked:
+            vals['is_debtor'] = wms_partner_blocked.is_debtor
+            vals['is_not_receive'] = wms_partner_blocked.is_not_receive
         return super().create(vals)
 
     @api.depends('task_line_ids.quantity', 'task_line_ids.transfer_line_id.uxb')
@@ -289,6 +288,8 @@ class WMSTask(models.Model):
     # def lanzar_pedido(self):
     def action_send_task_to_digip(self):    
         for record in self:
+            if record.state_preparation in ['cancel', 'undone']:
+                raise UserError(_("No se puede enviar la tarea a Digip porque su estado es '%s'.") % record.state_preparation)
             note = ""
             codigo_envio = ""
             if record.digip_state != 'no':
@@ -399,6 +400,9 @@ class WMSTask(models.Model):
 
     def action_receive_task_digip(self):
         for task in self:
+            if task.state_preparation in ['cancel', 'undone']:
+                raise UserError(_("No se puede enviar la tarea a Digip porque su estado es '%s'.") % task.state_preparation)
+
             if task.digip_state not in ('sent','pending', 'preparation'):
                 continue
             task.get_digip()
@@ -612,6 +616,9 @@ class WMSTask(models.Model):
 
         for record in self:
             try:
+                if record.state_preparation in ['cancel', 'undone']:
+                    continue
+
                 with self.env.cr.savepoint():
                     if record.digip_state == 'no':
                         record.action_send_task_to_digip()

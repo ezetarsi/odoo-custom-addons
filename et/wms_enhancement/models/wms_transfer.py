@@ -139,12 +139,11 @@ class WMSTransfer(models.Model):
     def _compute_total_bultos(self):
         for record in self:
             lines = record.line_ids.filtered(lambda l: l.is_available)
-
             record.total_bultos = sum(lines.mapped('bultos'))
-            record.total_bultos_entrega_inmediata = sum(
-                lines.filtered(lambda l: l.available_percent == 100).mapped('bultos')
-            )
-    
+            #ENTREGAS INMEDIATAS
+            entrega_inmediata_lines = lines.dfiltered(lambda l: l.available_percent >= 100 and l.qty_pending > 0)
+            record.total_bultos_entrega_inmeiata = sum((line.qty_pending or 0) / (line.uxb or 1) for line in entrega_inmediata_lines)
+
     @api.depends('line_ids.is_available', 'line_ids.qty_done', 'line_ids.uxb')
     def _compute_total_bultos_prepared(self):
         for record in self:
@@ -198,6 +197,11 @@ class WMSTransfer(models.Model):
             preselection = self.env['wms.preselection'].browse(preselection_id)
             if preselection.exists():
                 vals['origin'] = preselection.name
+
+        wms_partner_blocked = self.env['wms.partner.blocked'].search([('partner_id', '=', vals.get('partner_id')), ('is_debtor', '=', True)], limit=1)
+        if wms_partner_blocked:
+            vals['is_debtor'] = wms_partner_blocked.is_debtor
+            vals['is_not_receive'] = wms_partner_blocked.is_not_receive
         return super().create(vals)    
     
     def update_availability(self):
@@ -605,6 +609,7 @@ class WMSTransferLine(models.Model):
         ('partial', 'Parcial'),
         ('total', 'Facturado'),
     ], compute="_compute_invoice_state", store=True)
+    state_transfer = fields.Selection(string="Estado Transferencia", related="transfer_id.state", store=True)
     product_id = fields.Many2one(string="Producto", comodel_name="product.product")
     sale_line_id = fields.Many2one(string="Línea del Pedido de Venta", comodel_name="sale.order.line")
     preselection_line_id = fields.Many2one(string="Línea de Preselección", comodel_name="wms.preselection.line")
