@@ -321,12 +321,29 @@ class WMSTask(models.Model):
                 "codigoDeEnvio": codigo_envio,
             }
 
+            record.check_eviado_digip()
+
             product_list = record.get_product_list()
             task["items"] = product_list
             record.post_digip(task)
             record.digip_state = 'sent'
             record.update_stock_move_erp_digip()
             record.crear_tms_stock_picking(internal=True)
+
+    def check_eviado_digip(self):
+        for record in self:
+            if record.task_line_ids:
+                for line in record.task_line_ids:
+                    stock_erp = self.env['stock.erp'].search([('product_id', '=', line.product_id.id)], limit=1)
+                    
+                    disponible_de_envio = stock_erp.fisico_unidades - stock_erp.enviado_digip_unidades
+
+                    if line.quantity > disponible_de_envio:
+                        raise UserError('No se puede enviar la tarea porque no hay disponibilidad de stock para prepararla.')
+                    else:
+                        stock_erp.enviado_digip_unidades += line.quantity
+
+
 
     def update_stock_move_erp_digip(self):
         for record in self:
