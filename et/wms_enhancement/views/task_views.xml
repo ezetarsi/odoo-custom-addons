@@ -9,7 +9,7 @@
         <field name="res_model">wms.task</field>
         <field name="view_mode">tree,form</field>
         <field name="search_view_id" ref="view_wms_task_search"/>
-        <field name="context">{}</field>
+        <field name="context">{'default_not_cancel': True}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
                 Creá tu primera Tarea WMS
@@ -107,6 +107,7 @@
                 <filter string="Desarmar" name="tp_undo" domain="[('type','=','undo')]"/>
                 <filter string="Fraccionado" name="tp_fraction" domain="[('type','=','fraction')]"/>
                 <filter string="Reposición" name="tp_replenish" domain="[('type','=','replenish')]"/>
+                <filter string="No cancelados" name="not_cancel" domain="[('state_preparation','not in', ['cancel', 'undone'])]"/>
 
                 <group expand="0" string="Agrupar por">
                     <filter string="Tipo" name="group_type" context="{'group_by':'type'}"/>
