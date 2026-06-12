@@ -213,6 +213,9 @@ class WMSTransfer(models.Model):
         - Usa pending_by_line en memoria.
         - Al final recalcula cantidades desde wms.task.line con batch.
         """
+        # VALIDAR CLIENTE BLOQUEADO
+        self.action_validate_partner()
+        
         total_created_tasks = self.env['wms.task']
         for record in self:
             if record.state in ['finished', 'cancel']:
@@ -394,6 +397,7 @@ class WMSTransfer(models.Model):
         
     def action_create_task(self):
         task = False
+        self.action_validate_partner()
         for record in self:
             lines = record.available_line_ids.filtered(lambda l: l.qty_pending > 0)
             if not lines:
@@ -438,6 +442,7 @@ class WMSTransfer(models.Model):
         
     #ACTION PARA DIVIDIR LAS LINEAS DE TAREGAS QUE QUIERO GENERAR EN BASE A LA CANTIDAD DE BULTOS O LA CANTIDAD DE LÍNEAS DISTINTAS
     def action_wizard_split_tasks(self):
+        self.action_validate_partner()
         for record in self:
             if record.state in ['finished', 'cancel']:
                 raise UserError('No se pueden crear tareas para una transferencia finalizada o cancelada.')
@@ -585,6 +590,16 @@ class WMSTransfer(models.Model):
                 lines.update_availability_sql()
             record._compute_total_available_percentage()
         
+    def action_validate_partner(self):
+        for record in self:
+            if record.partner_id:
+                wms_partner_blocked = self.env['wms.partner.blocked'].search([('partner_id', '=', record.partner_id.id)], limit=1)
+                if wms_partner_blocked:
+                    if wms_partner_blocked.is_debtor:
+                        raise ValidationError(_("El cliente de esta Transferencia está marcado como deudor, no se puede enviar."))
+                    elif wms_partner_blocked.is_not_receive:
+                        raise ValidationError(_("El cliente de esta Transferencia está marcado como no puede recibir, no se puede enviar."))
+                    
 
 
 class WMSTransferLine(models.Model):

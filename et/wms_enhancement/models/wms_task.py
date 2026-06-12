@@ -142,9 +142,8 @@ class WMSTask(models.Model):
     #CLIENTE BLOQUEADO
     is_debtor = fields.Boolean(string="Deudor", store=True)
     is_not_receive = fields.Boolean(string="No Recibe", store=True)
+
     
-
-
     
     @api.model
     def create(self, vals):
@@ -286,7 +285,9 @@ class WMSTask(models.Model):
     # OMITIR CODIGO durante el picking
     # def omitir_codigo(self):
     # def lanzar_pedido(self):
-    def action_send_task_to_digip(self):    
+    def action_send_task_to_digip(self):   
+        #VALIDAR CLIENTE BLOQUEADO
+        self.action_validate_partner()
         for record in self:
             if record.state_preparation in ['cancel', 'undone']:
                 raise UserError(_("No se puede enviar la tarea a Digip porque su estado es '%s'.") % record.state_preparation)
@@ -399,6 +400,8 @@ class WMSTask(models.Model):
     
 
     def action_receive_task_digip(self):
+        #VALIDAR CLIENTE BLOQUEADO
+        self.action_validate_partner()
         for task in self:
             if task.state_preparation in ['cancel', 'undone']:
                 raise UserError(_("No se puede enviar la tarea a Digip porque su estado es '%s'.") % task.state_preparation)
@@ -613,6 +616,7 @@ class WMSTask(models.Model):
     def send_and_receive_digip(self):
         ok = []
         errores = []
+        self.action_validate_partner()
 
         for record in self:
             try:
@@ -1163,6 +1167,15 @@ class WMSTask(models.Model):
         new_date = today + timedelta(days=x)
         return new_date
 
+    def action_validate_partner(self):
+        for record in self:
+            if record.partner_id:
+                wms_partner_blocked = self.env['wms.partner.blocked'].search([('partner_id', '=', record.partner_id.id)], limit=1)
+                if wms_partner_blocked:
+                    if wms_partner_blocked.is_debtor:
+                        raise ValidationError(_("El cliente de esta tarea está marcado como deudor, No se puede continuar con el proceso."))
+                    elif wms_partner_blocked.is_not_receive:
+                        raise ValidationError(_("El cliente de esta tarea está marcado como no puede recibir, No se puede continuar con el proceso."))
 
     ### TITO CODIGO COMPARTIDO ###
     def _fmt_dt_local(self, dt):

@@ -163,7 +163,20 @@
                             <field name="name" placeholder="TRF/..." />
                         </h1>
                     </div>
+                    <field name="is_debtor" invisible="1"/>
+                    <field name="is_not_receive" invisible="1"/>
 
+                    <div class="alert alert-danger text-center"
+                        attrs="{'invisible': [('is_debtor', '=', False)]}"
+                        style="font-size: 22px; font-weight: bold; margin-bottom: 12px;">
+                        🚫 EL CLIENTE SE ENCUENTRA BLOQUEADO 🚫
+                    </div>
+
+                    <div class="alert alert-warning text-center"
+                        attrs="{'invisible': [('is_not_receive', '=', False)]}"
+                        style="font-size: 22px; font-weight: bold; margin-bottom: 12px;">
+                        ⚠️ EL CLIENTE SE ENCUENTRA SIN RECEPCIÓN ⚠️
+                    </div>
                     <group>
                         <group string="Cliente / Entrega">
                             <field name="partner_id" readonly="1"/>
