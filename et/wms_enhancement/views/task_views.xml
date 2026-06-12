@@ -9,7 +9,7 @@
         <field name="res_model">wms.task</field>
         <field name="view_mode">tree,form</field>
         <field name="search_view_id" ref="view_wms_task_search"/>
-        <field name="context">{'default_not_cancel': True}</field>
+        <field name="context">{'search_default_not_cancel': True}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
                 Creá tu primera Tarea WMS
