@@ -27,7 +27,7 @@ class WMSTransfer(models.Model):
         ('pending', 'Pendiente'),
         ('process', 'En Proceso'),
         ('finished', 'Finalizada')
-    ], default='no', tracking=True)
+    ], default='no', compute="_compute_state", tracking=True, store=True)
     sale_type = fields.Char(string="TIPO", tracking=True)
     preselection_id = fields.Many2one(string="Preselección", comodel_name="wms.preselection", tracking=True)
     sale_id = fields.Many2one(string="Pedido de Venta", comodel_name="sale.order", tracking=True)
@@ -101,6 +101,47 @@ class WMSTransfer(models.Model):
             record.available_pending_line_ids = record.available_line_ids.filtered(
                 lambda line: line.qty_pending > 0
             )
+            
+    @api.depends(
+        'line_ids.is_available',
+        'line_ids.qty_demand',
+        'line_ids.qty_pending',
+        'line_ids.qty_preparation',
+        'line_ids.qty_done',
+        'line_ids.qty_invoiced',
+    )
+    def _compute_state(self):
+        for record in self:
+            # Si fue cancelada manualmente, no la recalculamos
+            if record.state == 'cancel':
+                record.state = 'cancel'
+                continue
+
+            lines = record.line_ids.filtered(lambda l: l.is_available)
+            if not lines:
+                record.state = 'no'
+                continue
+
+            total_demand = sum(lines.mapped('qty_demand'))
+            total_pending = sum(lines.mapped('qty_pending'))
+            total_preparation = sum(lines.mapped('qty_preparation'))
+            total_done = sum(lines.mapped('qty_done'))
+
+            if total_demand <= 0:
+                record.state = 'no'
+
+            elif total_done >= total_demand:
+                record.state = 'finished'
+
+            elif total_preparation > 0 or total_done > 0:
+                record.state = 'process'
+
+            elif total_pending > 0:
+                record.state = 'pending'
+
+            else:
+                record.state = 'pending'
+                
 
     @api.depends('available_line_ids.product_id')
     def _compute_product_ids(self):
@@ -302,6 +343,7 @@ class WMSTransfer(models.Model):
             # Después de actualizar qty_pending, recalcula disponibilidad.
             record.update_availability()
             record._compute_total_available_percentage()
+            record._compute_state()
 
         return {
             'type': 'ir.actions.act_window',
@@ -612,12 +654,12 @@ class WMSTransferLine(models.Model):
         ('pending', 'Pendiente'),
         ('preparation', 'En Preparación'),
         ('done', 'Hecho'),
-    ], compute="_compute_state", store=True)
+    ], store=True)
     invoice_state = fields.Selection(string="Estado de Facturación", selection=[
         ('no', 'No Facturado'),
         ('partial', 'Parcial'),
         ('total', 'Facturado'),
-    ], compute="_compute_invoice_state", store=True)
+    ], store=True)
     state_transfer = fields.Selection(string="Estado Transferencia", related="transfer_id.state", store=True)
     product_id = fields.Many2one(string="Producto", comodel_name="product.product")
     sale_line_id = fields.Many2one(string="Línea del Pedido de Venta", comodel_name="sale.order.line")
@@ -732,28 +774,6 @@ class WMSTransferLine(models.Model):
             else:
                 record.bultos = 0
 
-    @api.depends('qty_demand', 'qty_pending', 'qty_preparation', 'qty_done')
-    def _compute_state(self):
-        for record in self:
-            if record.qty_demand > 0 and record.qty_done >= record.qty_demand:
-                record.state = 'done'
-
-            elif record.qty_preparation > 0 or record.qty_done > 0:
-                record.state = 'preparation'
-
-            else:
-                record.state = 'pending'
-                
-    @api.depends('qty_invoiced', 'qty_demand')
-    def _compute_invoice_state(self):
-        for record in self:
-            if record.qty_invoiced > 0 and record.qty_invoiced < record.qty_demand:
-                record.invoice_state = 'partial'
-            elif record.qty_demand > 0 and record.qty_invoiced == record.qty_demand:
-                record.invoice_state = 'total'
-            else:
-                record.invoice_state = 'no'
-
     def _get_task_line_sum_by_transfer(self, domain, field_name):
         data = self.env['wms.task.line'].read_group(
             domain=domain,
@@ -788,6 +808,8 @@ class WMSTransferLine(models.Model):
             'qty_preparation',
             'qty_done',
             'qty_invoiced',
+            'state',
+            'invoice_state',
         ])
 
         self.env['wms.task.line'].flush([
@@ -859,6 +881,21 @@ class WMSTransferLine(models.Model):
                 qty_done = vals.qty_done,
                 qty_invoiced = vals.qty_invoiced,
                 qty_pending = COALESCE(wtl.qty_demand, 0) - vals.qty_preparation - vals.qty_done,
+
+                state = CASE
+                    WHEN COALESCE(wtl.qty_demand, 0) <= 0 THEN 'pending'
+                    WHEN vals.qty_done >= COALESCE(wtl.qty_demand, 0) THEN 'done'
+                    WHEN vals.qty_preparation > 0 THEN 'preparation'
+                    ELSE 'pending'
+                END,
+
+                invoice_state = CASE
+                    WHEN COALESCE(wtl.qty_demand, 0) <= 0 THEN 'no'
+                    WHEN vals.qty_invoiced >= COALESCE(wtl.qty_demand, 0) THEN 'total'
+                    WHEN vals.qty_invoiced > 0 THEN 'partial'
+                    ELSE 'no'
+                END,
+
                 write_uid = %s,
                 write_date = NOW()
             FROM vals
@@ -870,6 +907,22 @@ class WMSTransferLine(models.Model):
                 OR wtl.qty_pending IS DISTINCT FROM (
                         COALESCE(wtl.qty_demand, 0) - vals.qty_preparation - vals.qty_done
                     )
+                OR wtl.state IS DISTINCT FROM (
+                    CASE
+                        WHEN COALESCE(wtl.qty_demand, 0) <= 0 THEN 'pending'
+                        WHEN vals.qty_done >= COALESCE(wtl.qty_demand, 0) THEN 'done'
+                        WHEN vals.qty_preparation > 0 THEN 'preparation'
+                        ELSE 'pending'
+                    END
+                )
+                OR wtl.invoice_state IS DISTINCT FROM (
+                    CASE
+                        WHEN COALESCE(wtl.qty_demand, 0) <= 0 THEN 'no'
+                        WHEN vals.qty_invoiced >= COALESCE(wtl.qty_demand, 0) THEN 'total'
+                        WHEN vals.qty_invoiced > 0 THEN 'partial'
+                        ELSE 'no'
+                    END
+                )
             )
             RETURNING wtl.id
         """).format(
@@ -897,6 +950,8 @@ class WMSTransferLine(models.Model):
                     'qty_preparation',
                     'qty_done',
                     'qty_invoiced',
+                    'state',
+                    'invoice_state',
                 ],
                 ids=updated_ids,
             )
