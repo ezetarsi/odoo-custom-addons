@@ -136,7 +136,7 @@ class WMSTransfer(models.Model):
             record.total_bultos = sum(lines.mapped('bultos'))
             #ENTREGAS INMEDIATAS
             entrega_inmediata_lines = lines.filtered(lambda l: l.available_percent >= 100 and l.qty_pending > 0)
-            record.total_bultos_entrega_inmeiata = sum((line.qty_pending or 0) / (line.uxb or 1) for line in entrega_inmediata_lines)
+            record.total_bultos_entrega_inmediata = sum((line.qty_pending or 0) / (line.uxb or 1) for line in entrega_inmediata_lines)
 
     @api.depends('line_ids.is_available', 'line_ids.qty_done', 'line_ids.uxb')
     def _compute_total_bultos_prepared(self):
