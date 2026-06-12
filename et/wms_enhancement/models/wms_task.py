@@ -140,8 +140,8 @@ class WMSTask(models.Model):
     )
     
     #CLIENTE BLOQUEADO
-    is_debtor = fields.Boolean(string="Deudor", compute="_compute_is_partner_blocked", store=True)
-    is_not_receive = fields.Boolean(string="No Recibe", compute="_compute_is_partner_blocked", store=True)
+    is_debtor = fields.Boolean(string="Deudor", store=True)
+    is_not_receive = fields.Boolean(string="No Recibe", store=True)
     
 
 
