@@ -10,8 +10,12 @@ class WmsPartnerBlocked(models.Model):
     is_debtor = fields.Boolean(string="Deudor", store=True)
     is_not_receive = fields.Boolean(string="No recibe", store=True)
     
-    SQL_CONSTRAINTS = [
-        ('partner_id_uniq', 'UNIQUE(partner_id)', 'El cliente ya está registrado.'),
+    _sql_constraints = [
+        (
+            'partner_id_uniq',
+            'unique(partner_id)',
+            'El cliente ya está registrado.'
+        ),
     ]
 
     @api.onchange('partner_id')
