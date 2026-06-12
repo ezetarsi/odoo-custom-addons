@@ -114,6 +114,7 @@ class SaleOrderLineInherit(models.Model):
                     record.is_available = True
             else:
                 record.is_available = True
+                record.is_compromised = True
 
 
     def create_stock_move_erp(self):
