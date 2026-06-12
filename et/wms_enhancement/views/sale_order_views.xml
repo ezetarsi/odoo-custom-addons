@@ -38,10 +38,10 @@
             <xpath expr="//field[@name='order_line']/tree" position="inside">
                 <field name="wms_qty_antigued" string="Cant. Antig." readonly="1"/>
                 <field name="wms_line_state" optional="hide" readonly="1" widget="badge" 
-                    decoration-success="wms_line_state == 'active'" decoration-danger="wms_line_state == 'inactive'"/>
+                    decoration-success="wms_line_state == 'active'" decoration-danger="wms_line_state == 'cancel'"/>
             </xpath>
             <xpath expr="//field[@name='order_line']/tree" position="attributes">
-                <attribute name="decoration-muted">wms_line_state == 'inactive'</attribute>
+                <attribute name="decoration-muted">wms_line_state == 'cancel'</attribute>
             </xpath>
         </field>
     </record>
