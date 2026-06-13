@@ -337,10 +337,11 @@ class WMSTask(models.Model):
 
                     stock_erp = self.env['stock.erp'].search([('product_id', '=', line.product_id.id)], limit=1)                    
                     disponible_de_envio = stock_erp.fisico_unidades - stock_erp.enviado_digip_unidades
-                    #if record.partner_tag_ids.filtered(lambda t: t.name != 'PRE'):
-                    #    if line.quantity > disponible_de_envio:
-                    #        raise UserError('No se puede enviar la tarea porque no hay disponibilidad de stock para prepararla.')
-                    #else:
+
+                    if record.partner_tag_ids.filtered(lambda t: t.name != 'PRE'):
+                       if line.quantity > disponible_de_envio:
+                           raise UserError(f'No se puede enviar la tarea {record.name} porque el producto [{line.product_id.default_code}] {line.product_id.name} no tiene disponibilidad de stock para prepararla. Borre la línea para que vuelva al pendiente y vuelva a enviar.')
+                    
                     stock_erp.enviado_digip_unidades += line.quantity
 
 
