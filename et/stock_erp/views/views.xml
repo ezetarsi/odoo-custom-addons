@@ -63,12 +63,14 @@
                             <tree string="Return Items" decoration-danger="not is_compromised" default_order="is_compromised desc, id asc">
                                 <field name="id" invisible="1"/>
                                 <field name="partner_id" string="Cliente" optional="show"/>
-                                <field name="quantity" string="Cantidad Comprometida" sum="Total" optional="show"/>
+                                <field name="quantity" string="Comprometido Inicial" sum="Total" optional="show"/>
+                                <field name="quantity" string="Comprometido Actual" sum="Total" optional="show"/>
                                 <field name="quantity_delivered" string="Cantidad Entregada" sum="Total" optional="show"/>
                                 <field name="uxb" string="UxB" optional="show"/>
                                 <field name="bultos" string="Bultos" sum="Total" optional="show"/>      
                                 <field name="is_compromised" optional="show"/>
                                 <field name="digip" widget="badge" decoration-success="digip == 'sent'"/>
+                                <field name="task_id" optional="hide"/>
                                 <button name="unreserve_stock" type="object" string="Liberar" attrs="{'invisible': [('is_compromised', '=', False)]}"/>   
                                 <button name="compromised_stock" type="object" string="Comprometer" attrs="{'invisible': [('is_compromised', '=', True)]}"/>
                             </tree>
