@@ -70,7 +70,6 @@
                                 <field name="bultos" string="Bultos" sum="Total" optional="show"/>      
                                 <field name="is_compromised" optional="show"/>
                                 <field name="digip" widget="badge" decoration-success="digip == 'sent'"/>
-                                <field name="task_id" optional="hide"/>
                                 <button name="unreserve_stock" type="object" string="Liberar" attrs="{'invisible': [('is_compromised', '=', False)]}"/>   
                                 <button name="compromised_stock" type="object" string="Comprometer" attrs="{'invisible': [('is_compromised', '=', True)]}"/>
                             </tree>
