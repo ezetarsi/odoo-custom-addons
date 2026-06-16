@@ -1471,6 +1471,7 @@ class WMSTask(models.Model):
 
                 if stock_move_erp:
                     stock_move_erp.quantity_delivered += qty
+                    stock_move_erp.quantity_compromising -= qty
 
                     if stock_move_erp.quantity == stock_move_erp.quantity_delivered:
                         stock_move_erp.is_compromised = False
