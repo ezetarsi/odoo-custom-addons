@@ -34,7 +34,7 @@
                 <field name="preselection_id" attrs="{'invisible': [('is_fraction', '=', False)]}"/>
             </xpath>
             <xpath expr="//field[@name='order_line']/tree" position="inside">
-                <field name="wms_qty_antigued" string="Cant. Antig." readonly="1"/>
+                <field name="wms_qty_antigued" string="Cant. Antig." readonly="1" optional="hide"/>
                 <field name="wms_line_state" optional="hide" readonly="1" widget="badge" 
                     decoration-success="wms_line_state == 'active'" decoration-danger="wms_line_state == 'cancel'"/>
             </xpath>
