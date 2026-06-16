@@ -27,7 +27,7 @@
                         type="object"
                         string="Cancelar"
                         icon="fa-ban"
-                        attrs="{'invisible': [('wms_line_state', '=', 'cancel')]}"
+                        attrs="{'invisible': [('wms_line_state', '=', 'cancel'), ('state', 'in', ['sale', 'done'])]}"
                         group="wms_enhancement.group_wms_admin"
                         confirm="¿Está seguro de cancelar en la linea o la demanda pendiente en su totalidad?"/>
             </xpath>
