@@ -68,7 +68,7 @@ class SaleOrderInherit(models.Model):
     def _compute_is_fraction(self):
         for record in self:
             tags = record.partner_id.category_id.mapped('name')
-            record.is_fraction = 'Fraccionado' in tags
+            record.is_fraction = 'PRE' in tags
 
     def cancel_order(self):
         """
