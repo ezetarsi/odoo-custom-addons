@@ -152,7 +152,23 @@ class SaleOrderLineInherit(models.Model):
     )
 
 
+    def _get_qty_to_keep_from_wms_tasks(self, task_lines):
+        qty_to_keep = 0
 
+        done_states = ['remitido', 'received', 'completed']
+
+        for task_line in task_lines:
+            digip_state = task_line.task_digip_state or task_line.task_id.digip_state
+
+            if digip_state == 'no':
+                continue
+
+            if digip_state in done_states:
+                qty_to_keep += task_line.quantity_picked or 0
+            else:
+                qty_to_keep += task_line.quantity or 0
+
+        return qty_to_keep
 
     def _action_launch_stock_rule(self, previous_product_uom_qty=False):
         return
@@ -285,7 +301,7 @@ class SaleOrderLineInherit(models.Model):
                 lambda t: t.task_digip_state != 'no'
             )
 
-            qty_sent_digip = sum(sent_task_lines.mapped('quantity'))
+            qty_sent_digip = line._get_qty_to_keep_from_wms_tasks(sent_task_lines)
             qty_invoiced = line.qty_invoiced or 0
             qty_delivered = line.qty_delivered or 0
 
