@@ -332,15 +332,32 @@ class WMSTask(models.Model):
 
     def check_eviado_digip(self):
         for record in self:
+            is_pre = bool(record.partner_tag_ids.filtered(
+                lambda t: (t.name or '').strip().upper() == 'PRE'
+            ))
             if record.task_line_ids:
                 for line in record.task_line_ids:
-
-                    stock_erp = self.env['stock.erp'].search([('product_id', '=', line.product_id.id)], limit=1)                    
+                    stock_erp = self.env['stock.erp'].search([('product_id', '=', line.product_id.id)], limit=1)     
+                    if not stock_erp:
+                        raise UserError(
+                            'No existe stock ERP para el producto %s.'
+                            % line.product_id.display_name
+                        )               
                     disponible_de_envio = stock_erp.fisico_unidades - stock_erp.enviado_digip_unidades
-                    #if record.partner_tag_ids.filtered(lambda t: t.name != 'PRE'):
-                    #    if line.quantity > disponible_de_envio:
-                    #        raise UserError('No se puede enviar la tarea porque no hay disponibilidad de stock para prepararla.')
-                    #else:
+                    if not is_pre and line.quantity > disponible_de_envio:
+                       if line.quantity > disponible_de_envio:
+                            raise UserError(
+                                'No se puede enviar la tarea porque no hay disponibilidad '
+                                'de stock para prepararla.\n\n'
+                                'Producto: [%s]\n'
+                                'Cantidad tarea: %s\n'
+                                'Disponible de envío: %s'
+                                % (
+                                    line.product_id.default_code,
+                                    line.quantity,
+                                    disponible_de_envio,
+                                )
+                            )
                     stock_erp.enviado_digip_unidades += line.quantity
 
 
