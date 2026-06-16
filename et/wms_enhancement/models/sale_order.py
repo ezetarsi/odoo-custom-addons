@@ -362,7 +362,9 @@ class SaleOrderLineInherit(models.Model):
                 'product_uom_qty': qty_to_keep,
                 'wms_line_state': 'active',
             })
-
+            
+            # Actualizar el stock por la reducción de cantidad
+            line.update_stock_erp()
             if transfer_line:
                 transfer_line.write({
                     'qty_demand': qty_to_keep,
@@ -444,6 +446,7 @@ class SaleOrderLineInherit(models.Model):
             })
 
             line.update_wms_transfer_line()
+            line.update_stock_erp()
 
             line.order_id.message_post(body=_(
                 "La línea de pedido '%s' fue marcada como Activa. "
