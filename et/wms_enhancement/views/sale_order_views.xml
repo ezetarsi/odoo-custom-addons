@@ -28,6 +28,7 @@
                         string="Cancelar"
                         icon="fa-ban"
                         attrs="{'invisible': [('wms_line_state', '=', 'cancel')]}"
+                        group="wms_enhancement.group_wms_admin"
                         confirm="¿Está seguro de cancelar en la linea o la demanda pendiente en su totalidad?"/>
             </xpath>
             <xpath expr="//field[@name='validity_date']" position="before">
@@ -39,7 +40,7 @@
                     decoration-success="wms_line_state == 'active'" decoration-danger="wms_line_state == 'cancel'"/>
             </xpath>
             <xpath expr="//field[@name='order_line']/tree" position="attributes">
-                <atribute name="domain">[('wms_line_state', '!=', 'cancel')]</attribute>
+                <attribute name="domain">[('wms_line_state', '!=', 'cancel')]</attribute>
                 <attribute name="decoration-muted">wms_line_state == 'cancel'</attribute>
             </xpath>
         </field>
