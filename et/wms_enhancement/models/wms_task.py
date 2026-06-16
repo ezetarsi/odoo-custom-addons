@@ -345,19 +345,7 @@ class WMSTask(models.Model):
                         )               
                     disponible_de_envio = stock_erp.fisico_unidades - stock_erp.enviado_digip_unidades
                     if not is_pre and line.quantity > disponible_de_envio:
-                       if line.quantity > disponible_de_envio:
-                            raise UserError(
-                                'No se puede enviar la tarea porque no hay disponibilidad '
-                                'de stock para prepararla.\n\n'
-                                'Producto: [%s]\n'
-                                'Cantidad tarea: %s\n'
-                                'Disponible de envío: %s'
-                                % (
-                                    line.product_id.default_code,
-                                    line.quantity,
-                                    disponible_de_envio,
-                                )
-                            )
+                           raise UserError(f'No se puede enviar la tarea {record.name} porque el producto [{line.product_id.default_code}] {line.product_id.name} no tiene disponibilidad de stock para prepararla. Borre la línea para que vuelva al pendiente y vuelva a enviar.')
                     stock_erp.enviado_digip_unidades += line.quantity
 
 
