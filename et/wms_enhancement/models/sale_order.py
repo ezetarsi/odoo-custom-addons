@@ -334,6 +334,8 @@ class SaleOrderLineInherit(models.Model):
                     'product_uom_qty': 0,
                     'product_packaging_qty': 0,
                 })
+                #quitar el stock
+                line.action_release_stock()
 
                 if transfer_line:
                     transfer_line.write({

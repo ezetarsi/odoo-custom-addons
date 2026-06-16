@@ -1035,6 +1035,7 @@ class WMSTransferLine(models.Model):
         self.env['stock.erp'].flush([
             'product_id',
             'fisico_unidades',
+            'enviado_digip_unidades',
         ])
 
         self.env['container'].flush([
@@ -1096,10 +1097,23 @@ class WMSTransferLine(models.Model):
                 WHERE incoming_qty > 0
                 ORDER BY product_id, eta ASC, container_id ASC
             ),
+            stock_available AS (
+                SELECT
+                    product_id,
+                    SUM(
+                        GREATEST(
+                            COALESCE(fisico_unidades, 0) - COALESCE(enviado_digip_unidades, 0),
+                            0
+                        )
+                    ) AS fisico_qty
+                FROM {stock_table}
+                WHERE product_id IS NOT NULL
+                GROUP BY product_id
+            ),
             vals AS (
                 SELECT
                     wtl.id,
-                    COALESCE(se.fisico_unidades, 0) AS fisico_qty,
+                    COALESCE(sa.fisico_qty, 0) AS fisico_qty,
                     COALESCE(it.incoming_qty, 0) AS incoming_qty,
                     nc.eta AS incoming_eta,
                     nc.container_ref AS incoming_license,
@@ -1113,7 +1127,7 @@ class WMSTransferLine(models.Model):
                     CASE
                         WHEN COALESCE(wtl.qty_pending, 0) > 0
                             THEN LEAST(
-                                COALESCE(se.fisico_unidades, 0)::numeric
+                                COALESCE(sa.fisico_qty, 0)::numeric
                                 / COALESCE(wtl.qty_pending, 0)::numeric
                                 * 100,
                                 100
@@ -1125,7 +1139,7 @@ class WMSTransferLine(models.Model):
                         WHEN COALESCE(wtl.qty_pending, 0) <= 0
                             THEN 'completed'
 
-                        WHEN COALESCE(se.fisico_unidades, 0) >= COALESCE(wtl.qty_pending, 0)
+                        WHEN COALESCE(sa.fisico_qty, 0) >= COALESCE(wtl.qty_pending, 0)
                             THEN 'available'
 
                         WHEN COALESCE(it.incoming_qty, 0) > 0
@@ -1135,7 +1149,7 @@ class WMSTransferLine(models.Model):
                         WHEN COALESCE(it.incoming_qty, 0) > 0
                             THEN 'incoming'
 
-                        WHEN COALESCE(se.fisico_unidades, 0) > 0
+                        WHEN COALESCE(sa.fisico_qty, 0) > 0
                             THEN 'no_stock'
 
                         ELSE 'no_stock'
@@ -1143,12 +1157,12 @@ class WMSTransferLine(models.Model):
 
                     CASE
                         WHEN COALESCE(wtl.uxb, 0) > 0
-                            THEN COALESCE(se.fisico_unidades, 0)::numeric / wtl.uxb::numeric
+                            THEN COALESCE(sa.fisico_qty, 0)::numeric / wtl.uxb::numeric
                         ELSE 0
                     END AS bultos_available
 
                 FROM {transfer_line_table} wtl
-                LEFT JOIN {stock_table} se ON se.product_id = wtl.product_id
+                LEFT JOIN stock_available sa ON sa.product_id = wtl.product_id
                 LEFT JOIN incoming_total it ON it.product_id = wtl.product_id
                 LEFT JOIN next_container nc ON nc.product_id = wtl.product_id
                 WHERE wtl.id = ANY(%s)
@@ -1201,25 +1215,3 @@ class WMSTransferLine(models.Model):
                 ids=updated_ids,
             )
             
-    # def update_availability(self):
-    #     for record in self:
-    #         stock_erp = self.env['stock.erp'].search([('product_id', '=', record.product_id.id)], limit=1)
-    #         if stock_erp:
-    #             fisico_unidades = stock_erp.fisico_unidades
-    #         else:
-    #             raise UserError(f"No se encontró stock para el producto [{record.product_id.default_code}] {record.product_id.name}")
-            
-    #         pending = record.qty_pending
-    #         uxb = record.uxb
-    #         if pending > 0:
-    #             ratio = fisico_unidades / pending
-    #             available_percent = min(ratio * 100, 100)
-    #         else:
-    #             available_percent = 0
-
-    #         record.available_percent = available_percent
-    #         record.bultos_available = (
-    #             fisico_unidades / uxb 
-    #             if uxb and fisico_unidades > 0 
-    #             else 0
-    #         )   
