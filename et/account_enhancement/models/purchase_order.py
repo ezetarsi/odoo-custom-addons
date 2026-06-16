@@ -6,7 +6,7 @@ _logger = logging.getLogger(__name__)
 class PurchaseOrderInherit(models.Model):
     _inherit = "purchase.order"
 
-    period_cut_locked = fields.Boolean(string="Período de Corte Bloqueado", default=False, tracking=True)
+    period_cut_locked = fields.Boolean(string="Período de Corte Bloqueado", default=False, tracking=True, copy=False)
 
     @api.model_create_multi
     def create(self, vals_list):

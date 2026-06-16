@@ -14,7 +14,7 @@ _logger = logging.getLogger(__name__)
 class SaleOrderInherit(models.Model):
     _inherit = "sale.order"
 
-    period_cut_locked = fields.Boolean(string="Período de Corte Bloqueado", default=False, tracking=True)
+    period_cut_locked = fields.Boolean(string="Período de Corte Bloqueado", default=False, tracking=True, copy=False)
 
 
 

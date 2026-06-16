@@ -52,7 +52,7 @@ class AccountMoveInherit(models.Model):
     balance_diff = fields.Float(string="Diferencia Debe - Haber", compute="_compute_balance_diff")
     fiscal_period_config_id = fields.Many2one("account.fiscal.period.config", string="Ejercicio de Cierre/Apertura", copy=False, readonly=True)
     #bloqueo de contabilidad para evitar modificaciones en líneas de asiento relacionadas a los movimientos de cierre y apertura generados por el módulo
-    period_cut_locked = fields.Boolean(string="Período de Corte Bloqueado", store=True, tracking=True)
+    period_cut_locked = fields.Boolean(string="Período de Corte Bloqueado", store=True, tracking=True, copy=False)
     #Pago Automatico Configuracion por Factura Proveedor
     payment_automatic_bool = fields.Boolean(string="Pago Automático", store=True, readonly=True)
     daily_to_pay = fields.Many2one('account.journal', string='Diario de Pago', domain="[('company_id', '=', company_id)]",
