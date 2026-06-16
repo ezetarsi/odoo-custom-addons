@@ -23,12 +23,13 @@
 
             </xpath>
             <xpath expr="//field[@name='order_line']/tree/field[@name='product_id']" position="before">
+                <field name="state" invisible="1"/>
                 <button name="action_cancel_line"
                         type="object"
                         string="Cancelar"
                         icon="fa-ban"
-                        attrs="{'invisible': [('wms_line_state', '=', 'cancel'), ('state', 'in', ['sale', 'done'])]}"
-                        group="wms_enhancement.group_wms_admin"
+                        attrs="{'invisible': ['|', ('state', 'not in', ['sale', 'done']), ('wms_line_state', '=', 'cancel')]}"
+                        groups="wms_enhancement.group_wms_admin"
                         confirm="¿Está seguro de cancelar en la linea o la demanda pendiente en su totalidad?"/>
             </xpath>
             <xpath expr="//field[@name='validity_date']" position="before">
