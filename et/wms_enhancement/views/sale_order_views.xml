@@ -6,11 +6,10 @@
         <field name="model">sale.order</field>
         <field name="inherit_id" ref="sale.view_order_form"/>
         <field name="arch" type="xml">
-            <xpath expr="//sheet/div[@name='button_box']" position="inside">
 
+            <xpath expr="//sheet/div[@name='button_box']" position="inside">
                 <field name="transfer_id" invisible="1"/>
                 <field name="is_fraction" invisible="1"/>
-
                 <button type="object"
                         name="action_open_wms_transfer"
                         class="oe_stat_button"
@@ -20,9 +19,13 @@
                         <span class="o_stat_text">Transferencia</span>
                     </div>
                 </button>
-
             </xpath>
-            <xpath expr="//field[@name='order_line']/tree/field[@name='product_id']" position="before">
+
+            <xpath expr="//field[@name='validity_date']" position="before">
+                <field name="preselection_id" attrs="{'invisible': [('is_fraction', '=', False)]}"/>
+            </xpath>
+
+            <xpath expr="//field[@name='order_line']/tree/field[@name='price_subtotal']" position="after">
                 <field name="state" invisible="1"/>
                 <button name="action_cancel_line"
                         type="object"
@@ -30,20 +33,59 @@
                         icon="fa-ban"
                         attrs="{'invisible': ['|', ('state', 'not in', ['sale', 'done']), ('wms_line_state', '=', 'cancel')]}"
                         groups="wms_enhancement.group_wms_admin"
-                        confirm="¿Está seguro de cancelar en la linea o la demanda pendiente en su totalidad?"/>
+                        confirm="¿Está seguro de cancelar en la línea o la demanda pendiente en su totalidad?"/>
+                <field name="wms_line_state"
+                       optional="show"
+                       readonly="1"
+                       widget="badge"
+                       decoration-success="wms_line_state == 'active'"
+                       decoration-danger="wms_line_state == 'cancel'"/>
             </xpath>
-            <xpath expr="//field[@name='validity_date']" position="before">
-                <field name="preselection_id" attrs="{'invisible': [('is_fraction', '=', False)]}"/>
+
+            <xpath expr="//field[@name='order_line']/tree/field[@name='product_uom_qty']" position="after">
+                <field name="wms_qty_antigued"
+                       string="Cant. Antig."
+                       readonly="1"
+                       optional="hide"/>
             </xpath>
-            <xpath expr="//field[@name='order_line']/tree" position="inside">
-                <field name="wms_qty_antigued" string="Cant. Antig." readonly="1" optional="hide"/>
-                <field name="wms_line_state" optional="hide" readonly="1" widget="badge" 
-                    decoration-success="wms_line_state == 'active'" decoration-danger="wms_line_state == 'cancel'"/>
-            </xpath>
+
+            <!-- Línea gris si está cancelada -->
             <xpath expr="//field[@name='order_line']/tree" position="attributes">
                 <attribute name="decoration-muted">wms_line_state == 'cancel'</attribute>
             </xpath>
+
+            <!-- Campos readonly si línea cancelada -->
+            <xpath expr="//field[@name='order_line']/tree/field[@name='product_id']" position="attributes">
+                <attribute name="attrs">{'readonly': [('wms_line_state', '=', 'cancel')]}</attribute>
+            </xpath>
+
+            <xpath expr="//field[@name='order_line']/tree/field[@name='product_uom_qty']" position="attributes">
+                <attribute name="attrs">{'readonly': [('wms_line_state', '=', 'cancel')]}</attribute>
+            </xpath>
+
+            <xpath expr="//field[@name='order_line']/tree/field[@name='product_uom']" position="attributes">
+                <attribute name="attrs">{'readonly': [('wms_line_state', '=', 'cancel')]}</attribute>
+            </xpath>
+
+            <xpath expr="//field[@name='order_line']/tree/field[@name='price_unit']" position="attributes">
+                <attribute name="attrs">{'readonly': [('wms_line_state', '=', 'cancel')]}</attribute>
+            </xpath>
+
+            <xpath expr="//field[@name='order_line']/tree/field[@name='discount']" position="attributes">
+                <attribute name="attrs">{'readonly': [('wms_line_state', '=', 'cancel')]}</attribute>
+            </xpath>
+
+            <xpath expr="//field[@name='order_line']/tree/field[@name='tax_id']" position="attributes">
+                <attribute name="attrs">{'readonly': [('wms_line_state', '=', 'cancel')]}</attribute>
+            </xpath>
+
+            <xpath expr="//field[@name='order_line']/tree/field[@name='product_packaging_id']" position="attributes">
+                <attribute name="attrs">{'readonly': [('wms_line_state', '=', 'cancel')]}</attribute>
+            </xpath>
+
+            <xpath expr="//field[@name='order_line']/tree/field[@name='product_packaging_qty']" position="attributes">
+                <attribute name="attrs">{'readonly': [('wms_line_state', '=', 'cancel')]}</attribute>
+            </xpath>
         </field>
     </record>
-
 </odoo>
