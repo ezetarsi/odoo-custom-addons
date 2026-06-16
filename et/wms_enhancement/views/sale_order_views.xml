@@ -39,9 +39,8 @@
                 <field name="wms_line_state" optional="hide" readonly="1" widget="badge" 
                     decoration-success="wms_line_state == 'active'" decoration-danger="wms_line_state == 'cancel'"/>
             </xpath>
-            <xpath expr="//field[@name='order_line']/tree" position="attributes">
+            <xpath expr="//field[@name='order_line']" position="attributes">
                 <attribute name="domain">['|', ('wms_line_state', '=', False), ('wms_line_state', '!=', 'cancel')]</attribute>
-                <attribute name="decoration-muted">wms_line_state == 'cancel'</attribute>
             </xpath>
         </field>
     </record>
