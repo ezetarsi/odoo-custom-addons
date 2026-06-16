@@ -304,7 +304,7 @@ class SaleOrderLineInherit(models.Model):
 
             if qty_to_keep >= qty_current:
                 raise ValidationError(_(
-                    "No hay saldo pendiente para cancelar.\n\n"
+                    "No se puede cancelar la línea porque hay una Tarea o movimiento que impide la cancelación.\n\n"
                     "Cantidad actual: %s\n"
                     "Cantidad mínima a conservar: %s"
                 ) % (

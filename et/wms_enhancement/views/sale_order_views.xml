@@ -28,7 +28,7 @@
                         string="Cancelar"
                         icon="fa-ban"
                         attrs="{'invisible': [('wms_line_state', '=', 'cancel')]}"
-                        confirm="¿Está seguro de cancelar en la linea, la demanda pendiente o en su totalidad?"/>
+                        confirm="¿Está seguro de cancelar en la linea o la demanda pendiente en su totalidad?"/>
             </xpath>
             <xpath expr="//field[@name='validity_date']" position="before">
                 <field name="preselection_id" attrs="{'invisible': [('is_fraction', '=', False)]}"/>
