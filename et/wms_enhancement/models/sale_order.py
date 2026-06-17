@@ -303,7 +303,7 @@ class SaleOrderLineInherit(models.Model):
                     'product_packaging_qty': 0,
                 })
                 #quitar el stock
-                line.action_release_stock(qty_to_cancel)
+                line.action_release_stock()
 
                 if transfer_line:
                     transfer_line.write({
