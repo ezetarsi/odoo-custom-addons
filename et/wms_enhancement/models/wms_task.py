@@ -491,7 +491,6 @@ class WMSTask(models.Model):
             affected_transfer_lines = self.env['wms.transfer.line']
             for code, qty_picked in picked_by_code.items():
                 line = line_by_code.get(code)
-
                 # Si Digip trae el producto con pickeado 0, eliminar la línea
                 if qty_picked <= 0:
                     if line:

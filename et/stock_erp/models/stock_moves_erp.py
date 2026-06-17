@@ -115,3 +115,4 @@ class StockMovesERP(models.Model):
                 'sticky': True,
             }
         }
+        
