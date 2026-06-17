@@ -211,12 +211,12 @@ class SaleOrderLineInherit(models.Model):
             if sent_task_lines:
                 qty_task_sent = sum(sent_task_lines.mapped('quantity'))
 
-                if float_compare(line.product_uom_qty, qty_task_sent, precision_rounding=precision) < 0:
-                    task_names = ', '.join(sent_task_lines.mapped('task_id.name'))
-                    raise ValidationError(_(
-                        "No se puede modificar la cantidad de la línea de pedido "
-                        "porque ya tiene tarea enviada a DIGIP: %s."
-                    ) % task_names)
+                # if float_compare(line.product_uom_qty, qty_task_sent, precision_rounding=precision) < 0:
+                #     task_names = ', '.join(sent_task_lines.mapped('task_id.name'))
+                #     raise ValidationError(_(
+                #         "No se puede modificar la cantidad de la línea de pedido "
+                #         "porque ya tiene tarea enviada a DIGIP: %s."
+                #     ) % task_names)
 
             qty_task = sum(active_task_lines.mapped('quantity'))
             if float_compare(line.product_uom_qty, qty_task, precision_rounding=precision) < 0:
