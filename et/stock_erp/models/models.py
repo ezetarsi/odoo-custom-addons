@@ -129,6 +129,16 @@ class StockERP(models.Model):
                 'sticky': False,
             }
         }
+    
+    def corregir_comprometido_total(self):
+        for record in self:
+            record.comprometido_unidades = 0
+            record.oversold = 0
+            for line in record.move_lines_reserved:
+                if line.is_compromised:
+                    record.comprometido_unidades += line.quantity_compromising
+                elif not line.is_compromised and line.quantity_delivered == 0:
+                    record.oversold += line.quantity
 
     def update_comprometido_line(self):
         for record in self:
