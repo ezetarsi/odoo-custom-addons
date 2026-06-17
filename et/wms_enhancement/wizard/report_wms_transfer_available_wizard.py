@@ -37,7 +37,7 @@ class ReportWmsTransferAvailableWizard(models.TransientModel):
         ('marketing', 'Marketing'),
     ], required=True, default='general', help='Seleccionar el tipo de cliente para el reporte')
     province_partner_address_ids = fields.Many2many('res.country.state', string='Provincias de Dirección de Entrega', 
-                                                    domain=[('country_id', '=', 'AR')], help='Filtrar por provincias de las direcciones de entrega')
+                                                    domain=[('country_id.code', '=', 'AR')], help='Filtrar por provincias de las direcciones de entrega')
 
     @api.onchange('partner_ids')
     def _onchange_partner_ids(self):
