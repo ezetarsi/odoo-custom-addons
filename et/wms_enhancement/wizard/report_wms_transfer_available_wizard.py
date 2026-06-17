@@ -105,15 +105,16 @@ class ReportWmsTransferAvailableWizard(models.TransientModel):
         worksheet.set_column(5, 5, 15)  # CODIGO
         worksheet.set_column(6, 6, 80)  # DESCRIPCION
         worksheet.set_column(7, 7, 20)  # BULTOS DEMANDADOS
-        worksheet.set_column(8, 8, 10)  # UxB
-        worksheet.set_column(9, 9, 20)  # DEMANDA INICIAL
-        worksheet.set_column(10, 10, 20)  # BULTOS DISPONIBLES
-        worksheet.set_column(11, 11, 20)  # DISPONIBLE PREPARACION
-        worksheet.set_column(12, 12, 20)  # RUBRO
-        worksheet.set_column(13, 13, 20)  # Nro TRANSFERENCIA
-        worksheet.set_column(14, 14, 40)  # Nro TAREAS
-        worksheet.set_column(15, 15, 20)  # ESTADO
-        worksheet.set_column(16, 16, 20)  # COMPAÑIA
+        worksheet.set_column(8, 8, 20)  # BULTOS PENDIENTES
+        worksheet.set_column(9, 9, 10)  # UxB
+        worksheet.set_column(10, 10, 20)  # DEMANDA INICIAL
+        worksheet.set_column(11, 11, 20)  # DEMANDA PENDIENTE
+        worksheet.set_column(12, 12, 20)  # BULTOS DISPONIBLES
+        worksheet.set_column(13, 13, 20)  # DISPONIBLE PREPARACION
+        worksheet.set_column(14, 14, 20)  # RUBRO
+        worksheet.set_column(15, 15, 20)  # Nro TRANSFERENCIA
+        worksheet.set_column(16, 16, 20)  # ESTADO
+        worksheet.set_column(17, 17, 20)  # COMPAÑIA
         
 
         # Alto de filas de título/encabezado
