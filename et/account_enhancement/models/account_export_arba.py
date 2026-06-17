@@ -290,7 +290,8 @@ class AccountExportArba(models.Model):
         #BASE DE PAGO
         base_amount = move.payment_id.withholdable_base_amount if move.payment_id else 0.00
         base_amount = float_round(base_amount, precision_digits=2)
-        alicuota = self._get_alicuota_arba(tax, partner, line.date)
+        importe_retencion = abs(line.balance)
+        alicuota = self._get_alicuota_usada_en_factura(base_amount, importe_retencion)
         content = ''
         content += nro_transaccion_agente
         content += cuit
