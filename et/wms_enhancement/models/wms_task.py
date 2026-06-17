@@ -1426,7 +1426,7 @@ class WMSTask(models.Model):
             record.mapped('task_line_ids.transfer_line_id').update_qty_pending_done_invoiced_batch()
 
         return {
-            'name': "Tarea descartada", 
+            'name': "Tarea anulada", 
             'type': 'ir.actions.act_window',
             'res_model': 'wms.task',
             'view_mode': 'form',
@@ -1481,7 +1481,7 @@ class WMSTask(models.Model):
     def action_cancel_shipment_and_undone_digip(self):
         """ ANULAR ENVIO y DESHACER EN DIGIP """
         for record in self:
-            if record.digip_state != 'remitido':
+            if record.digip_state == 'sent':
                 message = _(
                     "La Tarea %s fue anulada y deshecha en DIGIP."
                 ) % record.name
@@ -1493,7 +1493,8 @@ class WMSTask(models.Model):
                 record['shared_route'] = 'no'
                 record['digip_state'] = 'no'
                 #cambiar la secuencia para que no se pierda el orden de las tareas
-                record.action_undo_task()
+                record.action_undo_task()                
+                record.restore_digip_sent()
             else:
                 raise UserError('No puede anular un pedido remitido')
 
@@ -1512,6 +1513,7 @@ class WMSTask(models.Model):
                 record['shared_route'] = 'no'
                 record['digip_state'] = 'no'
                 record.assing_next_name()
+                record.action_undo_task()
                 record.restore_digip_sent()
             else:
                 raise UserError('No puede anular un pedido remitido/recibido')
