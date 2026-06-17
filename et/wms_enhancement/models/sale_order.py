@@ -164,10 +164,11 @@ class SaleOrderLineInherit(models.Model):
     def write(self, vals):
         res = super().write(vals)
         _logger.warning("WRITE SALE ORDER LINE, vals: %s, context: %s", vals, self.env.context)
-        if (not self.env.context.get('skip_wms_update') and
+        if (not self.env.context.get('skip_wms_update') and 
             ('product_uom_qty' in vals or 'product_packaging_qty' in vals or 'product_packaging_id' in vals 
             or 'wms_line_state' in vals)
         ):
+            _logger.warning("Updating WMS transfer line for sale order line %s", self.ids)
             self.update_wms_transfer_line()
         return res
 
