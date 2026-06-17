@@ -185,7 +185,7 @@ class ReportWmsTransferAvailableWizard(models.TransientModel):
         row = 2
 
         # Buscar todas las líneas de transferencia de una vez
-        transfer_line_domain = [('transfer_id', 'in', wms_transfers.ids), ('product_id', '!=', False), ('available_percent', '=', 100)]
+        transfer_line_domain = [('is_available', '=', True), ('transfer_id', 'in', wms_transfers.ids), ('product_id', '!=', False), ('available_percent', '=', 100)]
         if self.category_ids:
             transfer_line_domain += [
                 '|',
