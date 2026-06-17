@@ -59,6 +59,14 @@
                 <attribute name="attrs">{'readonly': [('wms_line_state', '=', 'cancel')]}</attribute>
             </xpath>
 
+            <xpath expr="//field[@name='order_line']/tree/field[@name='name']" position="attributes">
+                <attribute name="attrs">{'readonly': [('wms_line_state', '=', 'cancel')]}</attribute>
+            </xpath>
+
+            <xpath expr="//field[@name='order_line']/tree/field[@name='product_template_id']" position="attributes">
+                <attribute name="attrs">{'readonly': [('wms_line_state', '=', 'cancel')]}</attribute>
+            </xpath>
+
             <xpath expr="//field[@name='order_line']/tree/field[@name='product_uom_qty']" position="attributes">
                 <attribute name="attrs">{'readonly': [('wms_line_state', '=', 'cancel')]}</attribute>
             </xpath>
