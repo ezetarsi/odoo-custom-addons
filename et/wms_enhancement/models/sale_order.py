@@ -324,13 +324,18 @@ class SaleOrderLineInherit(models.Model):
                     old_qty,
                 ))
 
+                stock_erp = self.env['stock.erp'].search([('product_id', '=', line.product_id.id)], limit=1)
+                if stock_erp:
+                    stock_erp.corregir_comprometido_total()
                 continue
 
             # CASO 2: hay parte entregada, se conserva esa cantidad
             line.with_context(skip_wms_update=True).write({
                 'product_uom_qty': qty_product_uom,
             })
-            
+            stock_erp = self.env['stock.erp'].search([('product_id', '=', line.product_id.id)], limit=1)
+            if stock_erp:
+                stock_erp.corregir_comprometido_total()
             # Actualizar el stock por la reducción de cantidad
             line.update_stock_erp_from_cancel(qty_product_uom)
             if transfer_line:
