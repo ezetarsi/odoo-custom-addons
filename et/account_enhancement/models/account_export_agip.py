@@ -149,7 +149,7 @@ class AccountExportAgip(models.Model):
                 importe = float_round(-line.balance, precision_digits=2)
                 # Alícuota realmente usada en la factura
                 alicuota = self._get_alicuota_usada_en_factura(base_amount, importe)
-                _logger.waring('Es percepción, base: %s, importe: %s, alícuota: %s', base_amount, importe, alicuota)
+                _logger.warning('Es percepción, base: %s, importe: %s, alícuota: %s', base_amount, importe, alicuota)
             elif tax.type_tax_use in ['customer', 'supplier']:
                 content = '1'
                 ret_perc_applied = True
@@ -157,7 +157,7 @@ class AccountExportAgip(models.Model):
                 base_amount = float_round(base_amount, precision_digits=2)
                 importe_retencion = abs(line.balance)
                 alicuota = self._get_alicuota_usada_en_factura(base_amount, importe_retencion)
-                _logger.waring('Es retención, base: %s, importe: %s, alícuota: %s', base_amount, importe_retencion, alicuota)
+                _logger.warning('Es retención, base: %s, importe: %s, alícuota: %s', base_amount, importe_retencion, alicuota)
 
             # notas de credito
             if internal_type == 'credit_note':
