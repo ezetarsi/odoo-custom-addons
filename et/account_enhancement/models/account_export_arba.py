@@ -104,6 +104,15 @@ class AccountExportArba(models.Model):
             return alicuot_line.alicuota_percepcion
         return alicuot_line.alicuota_retencion
 
+    def _get_alicuota_usada_en_factura(self, base_amount, importe):
+        base = abs(float_round(base_amount or 0.0, precision_digits=2))
+        imp = abs(float_round(importe or 0.0, precision_digits=2))
+
+        if not base:
+            return 0.0
+
+        return float_round((imp / base) * 100.0, precision_digits=2)
+
     def _get_arba_tipo_comp_y_letra_percepciones(self, move):
         """
         Devuelve:
@@ -425,14 +434,12 @@ class AccountExportArba(models.Model):
         tipo_comp, letra = self._get_arba_tipo_comp_y_letra_percepciones(move)
         sucursal, emision = self._split_arba_document_number_percepciones(move)
         base_amount = float_round(line.tax_base_amount or 0.0, precision_digits=2)
-        alicuota = self._get_alicuota_arba_percepciones(tax, partner, line.date)
 
-        # Importe practicado
-        if line.currency_id and line.currency_id != line.company_id.currency_id:
-            importe = float_round(base_amount * alicuota / 100.0, precision_digits=2) if alicuota else 0.0
-        else:
-            importe = float_round(-line.balance, precision_digits=2)
+        # Importe realmente contabilizado en la factura
+        importe = float_round(-line.balance, precision_digits=2)
 
+        # Alícuota realmente usada en la factura
+        alicuota = self._get_alicuota_usada_en_factura(base_amount, importe)
         # Nota de crédito: base e importe negativos
         if move.l10n_latam_document_type_id.internal_type == 'credit_note':
             base_amount = -abs(base_amount)
@@ -461,7 +468,7 @@ class AccountExportArba(models.Model):
         return content + '\r\n'
 
         
-        
+
         
         
         
