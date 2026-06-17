@@ -217,3 +217,13 @@ class SaleOrderLineInherit(models.Model):
             stock_erp = self.env['stock.erp'].search([('product_id', '=', record.product_id.id)], limit=1)
             if stock_erp:
                 record.disponible_unidades = stock_erp.disponible_unidades
+                
+    def update_stock_erp_from_cancel(self, qty_product_uom):
+        for record in self:
+            if not record.order_id.is_preselection_sale:
+                stock_move_erp = self.env['stock.moves.erp'].search([('sale_line_id', '=', record.id)], limit=1)
+                if stock_move_erp:
+                    stock_move_erp.write({
+                        'quantity': qty_product_uom,
+                        'quantity_compromising': 0,
+                    })
