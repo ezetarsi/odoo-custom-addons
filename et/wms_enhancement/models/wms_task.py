@@ -1499,7 +1499,7 @@ class WMSTask(models.Model):
     def action_cancel_shipment_digip(self):
         """ ANULAR ENVIO A DIGIP """
         for record in self:
-            if record.digip_state != 'remitido':
+            if record.digip_state == 'sent':
                 message = _(
                     "La Tarea %s fue anulada y se le asignara una nueva secuencia."
                 ) % record.name
@@ -1511,8 +1511,20 @@ class WMSTask(models.Model):
                 record['shared_route'] = 'no'
                 record['digip_state'] = 'no'
                 record.assing_next_name()
+                record.restore_digip_sent()
             else:
-                raise UserError('No puede anular un pedido remitido')
+                raise UserError('No puede anular un pedido remitido/recibido')
+            
+    
+    def restore_digip_sent(self):
+        for record in self:
+
+            for line in record.task_line_ids:                
+                stock_erp = self.env['stock.erp'].search([('product_id', '=', line.product_id.id)], limit=1)
+
+                if stock_erp:
+                    stock_erp.enviado_digip_unidades -= line.quantity
+
 
     def create_update_cliente(self):
         self.ensure_one()
