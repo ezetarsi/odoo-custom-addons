@@ -115,7 +115,6 @@ class ReportWmsTransferAvailableWizard(models.TransientModel):
         worksheet.set_column(15, 15, 20)  # Nro TRANSFERENCIA
         worksheet.set_column(16, 16, 20)  # ESTADO
         worksheet.set_column(17, 17, 20)  # COMPAÑIA
-        
 
         # Alto de filas de título/encabezado
         worksheet.set_row(0, 20)
@@ -150,7 +149,7 @@ class ReportWmsTransferAvailableWizard(models.TransientModel):
                 'BULTOS PENDIENTES', 
                 'UxB', 
                 'DEMANDA INICIAL',
-                'DEMANDA PENDIENTE'
+                'DEMANDA PENDIENTE',
                 'BULTOS DISPONIBLES', 
                 'DISPONIBLE PREPARACION', 
                 'RUBRO', 
