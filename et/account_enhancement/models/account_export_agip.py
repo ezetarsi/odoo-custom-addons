@@ -76,6 +76,13 @@ class AccountExportAgip(models.Model):
         retencion_ids = self.get_lines_of_group(type_tax_use='supplier', group='iibb')
         return retencion_ids
 
+    def _get_alicuota_usada_en_factura(self, base_amount, importe):
+        base = abs(float_round(base_amount or 0.0, precision_digits=2))
+        imp = abs(float_round(importe or 0.0, precision_digits=2))
+
+        if not base:
+            return 0.0
+        return float_round((imp / base) * 100.0, precision_digits=2)
 
     #def iibb_aplicado_agip_files_values(self, move_lines):
     def compute_agip_data(self):
@@ -135,14 +142,20 @@ class AccountExportAgip(models.Model):
             es_percepcion       = False
             # 1 - Tipo de Operación
             if tax.type_tax_use in ['sale', 'purchase']:
-                    # tax.amount_type == 'partner_tax':
                 es_percepcion = True
                 content = '2'
-                alicuot = alicuot_line.alicuota_percepcion if alicuot_line else 0.0
+                base_amount = float_round(line.tax_base_amount or 0.0, precision_digits=2)
+                # Importe realmente contabilizado en la factura
+                importe = float_round(-line.balance, precision_digits=2)
+                # Alícuota realmente usada en la factura
+                alicuota = self._get_alicuota_usada_en_factura(base_amount, importe)
             elif tax.type_tax_use in ['customer', 'supplier']:
-                    # tax.withholding_type == 'partner_tax':
                 content = '1'
-                alicuot = alicuot_line.alicuota_retencion if alicuot_line else 0.0
+                ret_perc_applied = True
+                base_amount = move.payment_id.withholdable_base_amount if move.payment_id else 0.00
+                base_amount = float_round(base_amount, precision_digits=2)
+                importe_retencion = abs(line.balance)
+                alicuota = self._get_alicuota_usada_en_factura(base_amount, importe_retencion)
 
             # notas de credito
             if internal_type == 'credit_note':
@@ -205,12 +218,12 @@ class AccountExportAgip(models.Model):
                 # se calcule aplicando la alícuota sobre la base imponible en la moneda de la compañía
                 if line.currency_id and line.currency_id != line.company_id.currency_id:
                     if alicuot_line:
-                        ret_perc_applied = float_round((taxable_amount*alicuot/100), precision_digits=2)
+                        ret_perc_applied = float_round((taxable_amount*alicuota/100), precision_digits=2)
                     else:
                         ret_perc_applied = 0.0
                 content += format_amount((line.balance if not ret_perc_applied else ret_perc_applied), 16, 2, ',')
                 # 13 - Alícuota
-                content += format_amount(alicuot, 5, 2, ',')
+                content += format_amount(alicuota, 5, 2, ',')
                 content += '\r\n'
                 credito += content
                 continue
@@ -343,13 +356,13 @@ class AccountExportAgip(models.Model):
             # 18 - Monto Sujeto a Retención/ Percepción
             content += format_amount(taxable_amount, 16, 2, ',')
             # 19 - Alícuota
-            content += format_amount(alicuot, 5, 2, ',')
+            content += format_amount(alicuota, 5, 2, ',')
             # 20 - Retención/Percepción Practicada
             # si la línea tiene moneda diferente de la moneda de la compañía queremos que la ret/perc
             # se calcule aplicando la alícuota sobre la base imponible en la moneda de la compañía
             if line.currency_id and line.currency_id != line.company_id.currency_id:
                 if alicuot_line:
-                    ret_perc_applied = float_round((taxable_amount*alicuot/100), precision_digits=2)
+                    ret_perc_applied = float_round((taxable_amount*alicuota/100), precision_digits=2)
                 else:
                     ret_perc_applied = 0.0
             content += format_amount((-line.balance if not ret_perc_applied else ret_perc_applied), 16, 2, ',')
