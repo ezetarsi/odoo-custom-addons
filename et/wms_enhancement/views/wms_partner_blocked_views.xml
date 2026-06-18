@@ -9,7 +9,9 @@
                 <sheet>
                     <group>
                         <field name="partner_id"/>
+                        <field name="partner_type"/>
                         <field name="cuit"/>
+                        <field name="is_priority"/>
                         <field name="is_debtor"/>
                         <field name="is_not_receive"/>
                     </group>
@@ -24,10 +26,14 @@
         <field name="model">wms.partner.blocked</field>
         <field name="arch" type="xml">
             <tree string="Clientes Bloqueados" editable="bottom">
-                <field name="partner_id"/>
-                <field name="cuit"/>
-                <field name="is_debtor"/>
-                <field name="is_not_receive"/>
+                <field name="partner_id" optional="show"/>
+                <field name="partner_type" optional="show"/>
+                <field name="cuit" optional="show"/>
+                <field name="is_priority" optional="show"/>
+                <field name="is_debtor" optional="show"/>
+                <field name="is_not_receive" optional="show"/>
+                <field name="create_uid" widget="badge" optional="hide"/>
+                <field name="write_uid" widget="badge" optional="hide"/>
             </tree>
         </field>
     </record>
@@ -43,10 +49,13 @@
                 <separator/>
                 <filter string="Clientes Deudores" name="debtor" domain="[('is_debtor', '=', True)]"/>
                 <filter string="Clientes No Reciben" name="is_not_receive" domain="[('is_not_receive', '=', True)]"/>
+                <filter string="Clientes Prioritarios" name="is_priority" domain="[('is_priority', '=', True)]"/>
                 <separator/>
                 <group expand="0" string="Agrupar por">
                     <filter string="Deudores" name="group_debtor" context="{'group_by':'is_debtor'}"/>
                     <filter string="No Reciben" name="group_not_receive" context="{'group_by':'is_not_receive'}"/>
+                    <filter string="Prioritarios" name="group_priority" context="{'group_by':'is_priority'}"/>
+                    <filter string="Tipo de Cliente" name="group_partner_type" context="{'group_by':'partner_type'}"/>
                 </group>
             </search>
         </field>

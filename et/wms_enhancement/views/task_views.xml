@@ -39,7 +39,9 @@
         <field name="name">wms.task.tree</field>
         <field name="model">wms.task</field>
         <field name="arch" type="xml">
-            <tree string="Tareas WMS" default_order="create_date desc" decoration-warning="is_not_receive==True" decoration-danger="is_debtor==True" decoration-muted="state_preparation in ['cancel', 'undone']" js_class="selection_sum_list_task">
+            <tree string="Tareas WMS" decoration-warning="is_not_receive==True" decoration-danger="is_debtor==True" 
+                                    decoration-success="is_priority==True" decoration-muted="state_preparation in ['cancel', 'undone']" 
+                                    js_class="selection_sum_list_task" default_order="create_date desc">
                 <header>
                     <button name="send_and_receive_digip" type="object" string="Enviar y Recibir Digip"/>   
                     <button name="action_enviar_compartido" type="object" string="Enviar a Compartido"/>
@@ -73,6 +75,7 @@
                         decoration-info="state_preparation=='preparation'" optional="hide"/>
                 <field name="is_debtor" optional="hide"/>
                 <field name="is_not_receive" optional="hide"/>
+                <field name="is_priority" optional="hide"/>
             </tree>
         </field>
     </record>

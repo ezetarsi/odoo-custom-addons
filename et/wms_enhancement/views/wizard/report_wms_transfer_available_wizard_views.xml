@@ -11,7 +11,11 @@
                         <field name="parent_ids" options="{'no_create': True}" widget="many2many_tags"/>
                         <field name="category_ids" options="{'no_create': True}" widget="many2many_tags"/>
                         <field name="temporada"/>
-                    </group>             
+                    </group>     
+                    <group>
+                        <field name="type_partner" widget="selection"/>
+                        <field name="province_partner_address_ids" options="{'no_create': True}" widget="many2many_tags"/>
+                    </group>        
                 </group>
                 <footer>
                     <button name="action_generar_excel" type="object" string="Generar Excel" class="btn-primary"/>

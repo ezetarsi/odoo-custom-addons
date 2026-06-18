@@ -30,8 +30,14 @@ class ReportWmsTransferAvailableWizard(models.TransientModel):
     parent_ids = fields.Many2many('res.partner', string='Cliente Relacionado', help='Filtrar por empresa padre y los que pertenecen a ella',
                                 domain=[('company_type', '=', 'person'), ('parent_id', '!=', False)])
     category_ids = fields.Many2many('product.category', string='Categorías de Producto', help='Filtrar por categorías de producto', domain=[('parent_id', '=', False)])
-
-
+    type_partner = fields.Selection(string='Tipo de Cliente', selection=[
+        ('all', 'Todos'),
+        ('general', 'General'),
+        ('gc', 'Grandes Cadenas'),
+        ('marketing', 'Marketing'),
+    ], required=True, default='general', help='Seleccionar el tipo de cliente para el reporte')
+    province_partner_address_ids = fields.Many2many('res.country.state', string='Provincias de Dirección de Entrega', 
+                                                    domain=[('country_id.code', '=', 'AR')], help='Filtrar por provincias de las direcciones de entrega')
 
     @api.onchange('partner_ids')
     def _onchange_partner_ids(self):
@@ -99,16 +105,16 @@ class ReportWmsTransferAvailableWizard(models.TransientModel):
         worksheet.set_column(5, 5, 15)  # CODIGO
         worksheet.set_column(6, 6, 80)  # DESCRIPCION
         worksheet.set_column(7, 7, 20)  # BULTOS DEMANDADOS
-        worksheet.set_column(8, 8, 10)  # UxB
-        worksheet.set_column(9, 9, 20)  # DEMANDA INICIAL
-        worksheet.set_column(10, 10, 20)  # BULTOS DISPONIBLES
-        worksheet.set_column(11, 11, 20)  # DISPONIBLE PREPARACION
-        worksheet.set_column(12, 12, 20)  # RUBRO
-        worksheet.set_column(13, 13, 20)  # Nro TRANSFERENCIA
-        worksheet.set_column(14, 14, 40)  # Nro TAREAS
-        worksheet.set_column(15, 15, 20)  # ESTADO
-        worksheet.set_column(16, 16, 20)  # COMPAÑIA
-        
+        worksheet.set_column(8, 8, 20)  # BULTOS PENDIENTES
+        worksheet.set_column(9, 9, 10)  # UxB
+        worksheet.set_column(10, 10, 20)  # DEMANDA INICIAL
+        worksheet.set_column(11, 11, 20)  # DEMANDA PENDIENTE
+        worksheet.set_column(12, 12, 20)  # BULTOS DISPONIBLES
+        worksheet.set_column(13, 13, 20)  # DISPONIBLE PREPARACION
+        worksheet.set_column(14, 14, 20)  # RUBRO
+        worksheet.set_column(15, 15, 20)  # Nro TRANSFERENCIA
+        worksheet.set_column(16, 16, 20)  # ESTADO
+        worksheet.set_column(17, 17, 20)  # COMPAÑIA
 
         # Alto de filas de título/encabezado
         worksheet.set_row(0, 20)
@@ -117,7 +123,7 @@ class ReportWmsTransferAvailableWizard(models.TransientModel):
         # =========================
         # TITULO
         # =========================
-        cantidad_col = 16
+        cantidad_col = 17
         if self.partner_ids:
             nombres_clientes = self.partner_ids.mapped('name')
             if len(nombres_clientes) <= 3:
@@ -139,14 +145,15 @@ class ReportWmsTransferAvailableWizard(models.TransientModel):
                 'Nro PEDIDO', 
                 'CODIGO', 
                 'DESCRIPCION',
-                'BULTOS DEMANDADOS', 
+                'BULTOS DEMANDADOS',
+                'BULTOS PENDIENTES', 
                 'UxB', 
                 'DEMANDA INICIAL',
+                'DEMANDA PENDIENTE',
                 'BULTOS DISPONIBLES', 
                 'DISPONIBLE PREPARACION', 
                 'RUBRO', 
                 'Nro TRANSFERENCIA', 
-                'Nro TAREAS',
                 'ESTADO',  
                 'COMPAÑIA']
         for col, h in enumerate(headers):
@@ -159,6 +166,7 @@ class ReportWmsTransferAvailableWizard(models.TransientModel):
         
         clientes_ids = []
         direccion_entrega_ids = []
+        provincias_ids = []
         if self.temporada == 't_nino_2026':
             domain += [('create_date', '>=', date(2026, 3, 1)), ('create_date', '<=', date(2026, 8, 31))]
         elif self.temporada == 't_nav_2026':
@@ -174,6 +182,35 @@ class ReportWmsTransferAvailableWizard(models.TransientModel):
             domain += [('partner_id', 'in', clientes_ids)]
         if direccion_entrega_ids:
             domain += [('partner_address_id', 'in', direccion_entrega_ids)]
+        if self.province_partner_address_ids:
+            provincias_ids += self.province_partner_address_ids.ids
+            domain += [('province_partner_address_id', 'in', provincias_ids)]
+            
+            
+        tag_gc = self.env['res.partner.category'].search([
+            ('name', '=', 'GC')
+        ], limit=1)
+
+        tag_marketing = self.env['res.partner.category'].search([
+            ('name', '=', 'Marketing')
+        ], limit=1)
+
+        gc_marketing_tag_ids = (tag_gc | tag_marketing).ids
+        if self.type_partner:
+            if self.type_partner == 'general':
+                domain += [('partner_tag_ids', 'not in', gc_marketing_tag_ids)]
+
+            elif self.type_partner == 'gc':
+                if tag_gc:
+                    domain += [('partner_tag_ids', 'in', tag_gc.ids)]
+                else:
+                    domain += [('id', '=', False)]
+
+            elif self.type_partner == 'marketing':
+                if tag_marketing:
+                    domain += [('partner_tag_ids', 'in', tag_marketing.ids)]
+                else:
+                    domain += [('id', '=', False)]
 
         wms_transfers = self.env['wms.transfer'].search(domain)
         if not wms_transfers:
@@ -185,7 +222,7 @@ class ReportWmsTransferAvailableWizard(models.TransientModel):
         row = 2
 
         # Buscar todas las líneas de transferencia de una vez
-        transfer_line_domain = [('transfer_id', 'in', wms_transfers.ids), ('product_id', '!=', False), ('available_percent', '=', 100)]
+        transfer_line_domain = [('is_available', '=', True), ('transfer_id', 'in', wms_transfers.ids), ('product_id', '!=', False), ('available_percent', '=', 100)]
         if self.category_ids:
             transfer_line_domain += [
                 '|',
@@ -196,27 +233,7 @@ class ReportWmsTransferAvailableWizard(models.TransientModel):
         wms_transfer_lines = self.env['wms.transfer.line'].search(transfer_line_domain, order='transfer_id, id')
         if not wms_transfer_lines:
             raise ValidationError("No se encontraron líneas de transferencia para los criterios seleccionados.")
-
-        # Buscar todas las líneas de tarea de una vez
-        task_line_domain = [('transfer_line_id', 'in', wms_transfer_lines.ids), 
-                            ('task_id.state_preparation', 'not in', ['cancel', 'undone']),
-                            ('task_id.digip_state', 'in', ['no', 'sent', 'pending', 'preparation'])]
         
-        task_lines = self.env['wms.task.line'].search(task_line_domain)
-        # Agrupar tareas por línea de transferencia
-        task_line_map = defaultdict(lambda: {
-            'quantity': 0.0,
-            'quantity_picked': 0.0,
-            'task_names': set(),
-        })
-
-        for task_line in task_lines:
-            transfer_line_id                                    = task_line.transfer_line_id.id
-            task_line_map[transfer_line_id]['quantity']         += task_line.quantity or 0.0
-            task_line_map[transfer_line_id]['quantity_picked']  += task_line.quantity_picked or 0.0
-            if task_line.task_id and task_line.task_id.name:
-                task_line_map[transfer_line_id]['task_names'].add(task_line.task_id.name)
-
         # Precargar UxB por producto
         products        = wms_transfer_lines.mapped('product_id')
         uxb_map         = {}
@@ -256,16 +273,10 @@ class ReportWmsTransferAvailableWizard(models.TransientModel):
             if partner_address:
                 partner_address_name = f"{partner_address.name or ''}"
 
-            task_data = task_line_map.get(transfer_line.id)
-            if task_data:
-                unidades_entregadas = task_data['quantity_picked']
-                unidades_pendientes = task_data['quantity'] - unidades_entregadas
-                tareas_names        = ", ".join(sorted(task_data['task_names']))
-            else:
-                unidades_entregadas = 0.0
-                unidades_pendientes = transfer_line.qty_demand or 0.0
-                tareas_names = ''
-
+            unidades_pendientes = transfer_line.qty_pending
+            unidades_demandadas = transfer_line.qty_demand
+            unidades_entregadas = transfer_line.qty_preparation or transfer_line.qty_done
+            
             estado = 'PENDIENTE'
             if unidades_pendientes > 0 and unidades_entregadas > 0:
                 estado = 'PARCIAL'
@@ -274,7 +285,8 @@ class ReportWmsTransferAvailableWizard(models.TransientModel):
 
             uxb                 = uxb_map.get(product.id, 0.0)
             categoria           = categoria_map.get(product.id, '')
-
+            
+            bultos_pendientes = float_round(unidades_pendientes / uxb, 2) if uxb else 0.0
             worksheet.write(row, 0, wms_transfer_date, fmt_text2)
             worksheet.write(row, 1, partner_name, fmt_text)
             worksheet.write(row, 2, partner_address_name, fmt_text)
@@ -283,15 +295,16 @@ class ReportWmsTransferAvailableWizard(models.TransientModel):
             worksheet.write(row, 5, product.default_code or '', fmt_text2)
             worksheet.write(row, 6, product.name or '', fmt_text)
             worksheet.write_number(row, 7, transfer_line.bultos, fmt_dec2)
-            worksheet.write_number(row, 8, uxb, fmt_int)
-            worksheet.write_number(row, 9, transfer_line.qty_demand, fmt_int)
-            worksheet.write_number(row, 10, transfer_line.bultos_available, fmt_dec2)
-            worksheet.write_number(row, 11, transfer_line.available_percent, fmt_int)
-            worksheet.write(row, 12, categoria, fmt_text)
-            worksheet.write(row, 13, wms_transfer.name or '', fmt_text)
-            worksheet.write(row, 14, tareas_names, fmt_text)
-            worksheet.write(row, 15, estado, fmt_text2)
-            worksheet.write(row, 16, wms_transfer.company_id.name or '', fmt_text2)
+            worksheet.write_number(row, 8, bultos_pendientes, fmt_dec2)
+            worksheet.write_number(row, 9, uxb, fmt_int)
+            worksheet.write_number(row, 10, unidades_demandadas, fmt_int)
+            worksheet.write_number(row, 11, unidades_pendientes, fmt_int)
+            worksheet.write_number(row, 12, transfer_line.bultos_available, fmt_dec2)
+            worksheet.write_number(row, 13, transfer_line.available_percent, fmt_int)
+            worksheet.write(row, 14, categoria, fmt_text)
+            worksheet.write(row, 15, wms_transfer.name or '', fmt_text)
+            worksheet.write(row, 16, estado, fmt_text2)
+            worksheet.write(row, 17, wms_transfer.company_id.name or '', fmt_text2)
             row += 1
         workbook.close()
         output.seek(0)

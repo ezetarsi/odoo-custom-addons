@@ -142,6 +142,7 @@ class WMSTask(models.Model):
     #CLIENTE BLOQUEADO
     is_debtor = fields.Boolean(string="Deudor", store=True)
     is_not_receive = fields.Boolean(string="No Recibe", store=True)
+    is_priority = fields.Boolean(string="Prioritario", store=True)
 
     
     
@@ -168,6 +169,7 @@ class WMSTask(models.Model):
         if wms_partner_blocked:
             vals['is_debtor'] = wms_partner_blocked.is_debtor
             vals['is_not_receive'] = wms_partner_blocked.is_not_receive
+            vals['is_priority'] = wms_partner_blocked.is_priority
         return super().create(vals)
 
     @api.depends('task_line_ids.quantity', 'task_line_ids.transfer_line_id.uxb')
