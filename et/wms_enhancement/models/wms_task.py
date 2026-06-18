@@ -367,18 +367,28 @@ class WMSTask(models.Model):
 
     def get_product_list(self):
         for record in self:
-            product_list = []
-            if record.task_line_ids:
-                for line in record.task_line_ids:
-                    product_info = {}
-                    product_info['articuloCodigo'] = str(line.product_id.default_code)
-                    product_info['unidades'] = line.quantity
-                    product_info['linea'] = ""
-                    product_info['lote'] = None
-                    product_info['fechaVencimiento'] = None
-                    product_info['minimoDiasVencimiento'] = 0
-                    product_list.append(product_info)
-            return product_list
+            grouped = {}
+            for line in record.task_line_ids:
+                if not line.quantity or line.quantity <= 0:
+                    continue
+
+                code = (line.product_id.default_code or '').strip()
+                if not code:
+                    raise UserError(_(
+                        "El producto %s no tiene código interno."
+                    ) % line.product_id.display_name)
+
+                if code not in grouped:
+                    grouped[code] = {
+                        'articuloCodigo': code,
+                        'unidades': 0,
+                        'linea': "",
+                        'lote': None,
+                        'fechaVencimiento': None,
+                        'minimoDiasVencimiento': 0,
+                    }
+                grouped[code]['unidades'] += int(line.quantity)
+            return list(grouped.values())
         
 
     def post_digip(self, task):

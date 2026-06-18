@@ -113,6 +113,7 @@
 
                     <button name="action_split_into_tasks" type="object" string="Crear Tareas" attrs="{'invisible': [('state', 'in', ['finished', 'cancel'])]}"/>
                     <button name="action_create_task" type="object" string="Crear Tarea Total" groups="wms_enhancement.group_wms_admin" attrs="{'invisible': [('state', 'in', ['finished', 'cancel'])]}"/>
+                    <button name="action_merge" type="object" string="merge test" groups="wms_enhancement.group_wms_admin" attrs="{'invisible': [('state', 'in', ['finished', 'cancel'])]}"/>
                     <!--IMPORTAR CONTENEDORES DESDE EXCEL COMO TAREAS-->
                     <button name="action_open_import_container_excel_task_wizard" type="object" string="Crear Tareas" class="oe_secondary" attrs="{'invisible': ['|', ('operation_type', '!=', 'incoming'), ('state', 'in', ['finished', 'cancel'])]}"/>
                     <button name="action_open_split_transfer_task_wizard" type="object" string="Dividir" class="oe_secondary" attrs="{'invisible': [('state', 'in', ['finished', 'cancel'])]}"/>

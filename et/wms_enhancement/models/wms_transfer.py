@@ -649,367 +649,350 @@ class WMSTransfer(models.Model):
     #   FUNCIONALIDAD INTELIGENTE MERGE
     #
     # --------------------------------------
-
-    def action_smart_create_task(self):
+    def action_smart_create_tasks(self, max_bultos=30, max_lines=30):
         """
-        Acción inteligente desde el tree de transferencias.
-
-        - Si seleccionan 1 transferencia: crea tarea normal.
-        - Si seleccionan N transferencias: intenta crear 1 tarea mergeada.
+        Acción inteligente:
+        - Agrupa transferencias compatibles.
+        - Si una transferencia no puede agruparse, crea tarea normal.
+        - Si varias son compatibles, crea tarea mergeada.
+        - Todas las tareas respetan máximo 30 bultos.
         """
         if not self:
             raise UserError(_("Debe seleccionar al menos una transferencia."))
 
-        if len(self) == 1:
-            return self.action_create_task()
+        created_tasks = self.env['wms.task']
+        skipped = []
 
-        return self.action_merge()
+        valid_transfers = self.env['wms.transfer']
+
+        for transfer in self:
+            reason = transfer._smart_skip_reason()
+            if reason:
+                skipped.append("%s: %s" % (transfer.name, reason))
+                continue
+            valid_transfers |= transfer
+
+        if not valid_transfers:
+            raise UserError(_("No hay transferencias válidas para crear tareas.\n\n%s") % "\n".join(skipped))
+
+        grouped = {}
+        normal_transfers = self.env['wms.transfer']
+        lines_by_transfer = {}
+
+        for transfer in valid_transfers:
+            lines = transfer._smart_get_taskable_lines()
+
+            if not lines:
+                skipped.append("%s: no tiene líneas pendientes con disponibilidad completa." % transfer.name)
+                continue
+
+            lines_by_transfer[transfer.id] = lines
+
+            key = transfer._smart_merge_key()
+
+            if not key:
+                normal_transfers |= transfer
+                continue
+
+            grouped.setdefault(key, self.env['wms.transfer'])
+            grouped[key] |= transfer
+
+        # Transferencias que no tienen criterios completos para merge:
+        # igual crean tarea normal.
+        for transfer in normal_transfers:
+            lines = lines_by_transfer.get(transfer.id)
+            if lines:
+                created_tasks |= transfer._smart_create_tasks_from_lines(
+                    lines=lines,
+                    max_bultos=max_bultos,
+                    max_lines=max_lines,
+                )
+
+        # Grupos compatibles.
+        for key, transfers in grouped.items():
+            group_lines = self.env['wms.transfer.line']
+
+            for transfer in transfers:
+                group_lines |= lines_by_transfer.get(transfer.id, self.env['wms.transfer.line'])
+
+            if not group_lines:
+                continue
+
+            created_tasks |= transfers._smart_create_tasks_from_lines(
+                lines=group_lines,
+                max_bultos=max_bultos,
+                max_lines=max_lines,
+            )
+
+        if not created_tasks:
+            raise UserError(_("No se creó ninguna tarea.\n\n%s") % "\n".join(skipped))
+
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Tareas WMS creadas'),
+            'res_model': 'wms.task',
+            'view_mode': 'tree,form',
+            'domain': [('id', 'in', created_tasks.ids)],
+            'target': 'current',
+        }
 
 
     def action_merge(self):
         """
-        Crea una sola tarea WMS a partir de varias transferencias compatibles.
-        No usa wizard.
+        Mantengo este nombre por compatibilidad, pero ahora llama a la acción inteligente.
         """
-        transfers = self
+        return self.action_smart_create_tasks(max_bultos=30, max_lines=30)
+    
+    
+    #---------------------------------------
+    #
+    #       HELPERS PARA MERGE INTELIGENTE
+    #
+    #---------------------------------------
 
-        transfers._validate_smart_merge()
+    def _smart_skip_reason(self):
+        self.ensure_one()
 
-        lines = transfers._get_smart_merge_lines()
+        if self.state in ('cancel', 'finished', 'no'):
+            return _("estado no válido: %s") % self.state
 
-        transfers._validate_smart_merge_products(lines)
+        active_tasks = self.task_ids.filtered(
+            lambda task: task.state_preparation not in ('cancel', 'undone')
+        )
+        if active_tasks:
+            return _("ya tiene tareas activas: %s") % ", ".join(active_tasks.mapped('name'))
 
-        base = transfers[0]
+        if self.partner_id:
+            wms_partner_blocked = self.env['wms.partner.blocked'].search([
+                ('partner_id', '=', self.partner_id.id)
+            ], limit=1)
 
-        task = self.env['wms.task'].create({
+            if wms_partner_blocked:
+                if wms_partner_blocked.is_debtor:
+                    return _("cliente con deudas pendientes")
+                if wms_partner_blocked.is_not_receive:
+                    return _("cliente marcado como no recibe")
+
+        return False
+
+
+    def _smart_merge_key(self):
+        """
+        Criterio para agrupar transferencias.
+        Si falta un dato, devuelve False y la transferencia va como tarea normal.
+        """
+        self.ensure_one()
+
+        sale = self.sale_id
+
+        if not sale:
+            return False
+
+        values = [
+            self.partner_id.id,
+            self.partner_address_id.id,
+            self.company_id.id,
+            self.sale_type,
+            sale.payment_term_id.id,
+            sale.pricelist_id.id,
+            sale.partner_invoice_id.id,
+            sale.currency_id.id,
+        ]
+
+        if any(not value for value in values):
+            return False
+
+        return (
+            self.partner_id.id,
+            self.partner_address_id.id,
+            self.company_id.id,
+            self.sale_type,
+            sale.payment_term_id.id,
+            sale.pricelist_id.id,
+            sale.partner_invoice_id.id,
+            sale.currency_id.id,
+        )
+
+
+    def _smart_get_taskable_lines(self):
+        self.ensure_one()
+
+        return self.available_line_ids.filtered(lambda line:
+            line.product_id
+            and line.product_id.default_code
+            and line.is_available
+            and line.qty_pending > 0
+            and line.uxb
+            and line.uxb > 0
+            and float_compare(line.available_percent or 0.0, 100.0, precision_digits=6) >= 0
+        )
+        
+    def _smart_create_tasks_from_lines(self, lines, max_bultos=30, max_lines=30):
+        created_tasks = self.env['wms.task']
+
+        if not lines:
+            return created_tasks
+
+        pending_by_line = {
+            line.id: int(line.qty_pending or 0)
+            for line in lines
+        }
+
+        bucket = []
+        bucket_bultos = 0.0
+        bucket_distinct_lines = set()
+
+        def close_bucket():
+            nonlocal bucket, bucket_bultos, bucket_distinct_lines, created_tasks
+
+            if not bucket:
+                return
+
+            task = self._smart_create_task_from_bucket(bucket)
+            created_tasks |= task
+
+            bucket = []
+            bucket_bultos = 0.0
+            bucket_distinct_lines = set()
+
+        for line in lines.sorted(lambda l: (l.transfer_id.id, l.id)):
+            if not line.uxb or line.uxb <= 0:
+                raise UserError(_(
+                    "La línea %s (%s) no tiene UxB válido."
+                ) % (line.id, line.product_id.display_name))
+
+            while pending_by_line.get(line.id, 0) > 0:
+                if len(bucket_distinct_lines) >= max_lines and line.id not in bucket_distinct_lines:
+                    close_bucket()
+
+                remaining_bucket_bultos = max_bultos - bucket_bultos
+
+                if float_compare(remaining_bucket_bultos, 0.0, precision_digits=6) <= 0:
+                    close_bucket()
+                    remaining_bucket_bultos = max_bultos
+
+                pending_units = pending_by_line[line.id]
+                pending_bultos = pending_units / float(line.uxb)
+
+                take_bultos = min(pending_bultos, remaining_bucket_bultos)
+                take_units = int(take_bultos * line.uxb)
+                take_units = min(take_units, pending_units)
+
+                if take_units <= 0:
+                    close_bucket()
+                    continue
+
+                real_take_bultos = take_units / float(line.uxb)
+
+                bucket.append({
+                    'line': line,
+                    'qty': take_units,
+                    'bultos': real_take_bultos,
+                })
+
+                bucket_bultos += real_take_bultos
+                bucket_distinct_lines.add(line.id)
+                pending_by_line[line.id] -= take_units
+
+                reached_bultos = float_compare(bucket_bultos, max_bultos, precision_digits=6) >= 0
+                reached_lines = len(bucket_distinct_lines) >= max_lines
+
+                if reached_bultos or reached_lines:
+                    close_bucket()
+
+        close_bucket()
+
+        affected_lines = lines
+        affected_transfers = affected_lines.mapped('transfer_id')
+
+        affected_lines.update_qty_pending_done_invoiced_batch()
+
+        for transfer in affected_transfers:
+            transfer.update_availability()
+            transfer._compute_total_available_percentage()
+            transfer._compute_state()
+
+        return created_tasks
+
+
+    def _smart_create_task_from_bucket(self, bucket):
+        TransferLine = self.env['wms.transfer.line']
+        bucket_lines = TransferLine
+
+        for item in bucket:
+            bucket_lines |= item['line']
+
+        bucket_transfers = bucket_lines.mapped('transfer_id')
+        base_transfer = bucket_transfers[0]
+
+        is_merge_task = len(bucket_transfers) > 1
+
+        vals = {
             'type': 'preparation',
-            'invoicing_type': base.sale_type,
+            'invoicing_type': base_transfer.sale_type,
             'state_preparation': 'pending',
             'digip_state': 'no',
+            'partner_id': base_transfer.partner_id.id,
+            'partner_address_id': base_transfer.partner_address_id.id,
+            'company_id': base_transfer.company_id.id,
+            'origin': bucket_transfers._smart_origin(),
+            'is_merge': is_merge_task,
+        }
 
-            # Merge
-            'is_merge': True,
-            'transfer_id': False,
-            'transfer_ids': [(6, 0, transfers.ids)],
+        if is_merge_task:
+            vals.update({
+                'transfer_id': False,
+                'transfer_ids': [(6, 0, bucket_transfers.ids)],
+            })
+        else:
+            vals.update({
+                'transfer_id': base_transfer.id,
+                'transfer_ids': [(6, 0, [])],
+            })
 
-            # Datos comunes
-            'partner_id': base.partner_id.id,
-            'partner_address_id': base.partner_address_id.id,
-            'company_id': base.company_id.id,
+        task = self.env['wms.task'].create(vals)
 
-            # Documento combinado
-            'origin': transfers._get_smart_merge_origin(),
-        })
+        grouped = {}
+
+        for item in bucket:
+            line = item['line']
+            grouped.setdefault(line.id, {
+                'line': line,
+                'qty': 0,
+            })
+            grouped[line.id]['qty'] += int(item['qty'])
 
         vals_list = []
 
-        for line in lines:
+        for data in grouped.values():
+            line = data['line']
+            qty = data['qty']
+
             vals_list.append({
                 'task_id': task.id,
                 'transfer_line_id': line.id,
                 'sale_line_id': line.sale_line_id.id or False,
                 'preselection_line_id': line.preselection_line_id.id or False,
                 'product_id': line.product_id.id,
-                'quantity': int(line.qty_pending or 0),
+                'quantity': qty,
                 'lot': line.lot_name,
             })
 
         self.env['wms.task.line'].create(vals_list)
 
-        # Recalcula pendientes/preparación/hecho/facturado desde las task lines.
-        lines.update_qty_pending_done_invoiced_batch()
-
-        # Recalcula disponibilidad y estado de cada transferencia afectada.
-        for transfer in transfers:
-            transfer.update_availability()
-            transfer._compute_total_available_percentage()
-            transfer._compute_state()
-
-        transfers.write({'is_merge': True})
-
         task.calculate_bultos_demand()
 
-        return {
-            'type': 'ir.actions.act_window',
-            'name': _('Tarea Mergeada WMS'),
-            'res_model': 'wms.task',
-            'view_mode': 'form',
-            'res_id': task.id,
-            'target': 'current',
-        }
+        if is_merge_task:
+            bucket_transfers.write({'is_merge': True})
+
+        return task
 
 
-    def _validate_smart_merge(self):
-        """
-        Valida si las transferencias seleccionadas pueden juntarse en una sola tarea.
-        """
-        transfers = self
-
-        if len(transfers) < 2:
-            raise UserError(_("Debe seleccionar al menos 2 transferencias para hacer merge."))
-
-        # Cliente bloqueado / no recibe.
-        transfers.action_validate_partner()
-
-        # Estados no permitidos.
-        bad_state = transfers.filtered(lambda t: t.state in ('cancel', 'finished', 'no'))
-        if bad_state:
-            raise UserError(_(
-                "No se pueden mergear transferencias canceladas, finalizadas o sin aplicación:\n%s"
-            ) % '\n'.join(bad_state.mapped('name')))
-
-        # Todas deben venir de venta.
-        transfers_without_sale = transfers.filtered(lambda t: not t.sale_id)
-        if transfers_without_sale:
-            raise UserError(_(
-                "Todas las transferencias deben estar vinculadas a un pedido de venta.\n"
-                "Sin pedido de venta:\n%s"
-            ) % '\n'.join(transfers_without_sale.mapped('name')))
-
-        # Mismo cliente.
-        transfers._validate_same_transfer_field(
-            field_name='partner_id',
-            error_message=_("Todas las transferencias deben tener el mismo cliente."),
-            required=True,
-        )
-
-        # Misma dirección de entrega.
-        transfers._validate_same_transfer_field(
-            field_name='partner_address_id',
-            error_message=_("Todas las transferencias deben tener la misma dirección de entrega."),
-            required=True,
-        )
-
-        # Misma compañía.
-        transfers._validate_same_transfer_field(
-            field_name='company_id',
-            error_message=_("Todas las transferencias deben tener la misma compañía."),
-            required=True,
-        )
-
-        # Mismo tipo de facturación.
-        transfers._validate_same_transfer_field(
-            field_name='sale_type',
-            error_message=_("Todas las transferencias deben tener el mismo tipo de facturación."),
-            required=True,
-        )
-
-        # Mismo plazo de pago de la venta.
-        transfers._validate_same_sale_field(
-            field_name='payment_term_id',
-            error_message=_("No se puede hacer merge porque los pedidos tienen distinto plazo de pago."),
-            required=True,
-        )
-
-        # Mismo cliente de facturación.
-        transfers._validate_same_sale_field(
-            field_name='partner_invoice_id',
-            error_message=_("No se puede hacer merge porque los pedidos tienen distinto cliente de facturación."),
-            required=True,
-        )
-
-
-    def _validate_same_transfer_field(self, field_name, error_message, required=True):
-        """
-        Valida que todas las transferencias tengan el mismo valor en un campo.
-        Incluye False para no dejar pasar campos vacíos.
-        """
-        values = set()
-
-        for transfer in self:
-            value = transfer[field_name]
-
-            if hasattr(value, 'id'):
-                values.add(value.id or False)
-            else:
-                values.add(value or False)
-
-        if len(values) != 1:
-            detail = self._get_transfer_field_detail(field_name)
-            raise UserError("%s\n\n%s" % (error_message, detail))
-
-        if required and False in values:
-            detail = self._get_transfer_field_detail(field_name)
-            raise UserError("%s\n\n%s" % (error_message, detail))
-
-
-    def _validate_same_sale_field(self, field_name, error_message, required=True):
-        """
-        Valida que todos los sale.order relacionados tengan el mismo valor
-        en un campo, por ejemplo payment_term_id o pricelist_id.
-        """
-        values = set()
-
-        for transfer in self:
-            sale = transfer.sale_id
-            value = sale[field_name] if sale else False
-
-            if hasattr(value, 'id'):
-                values.add(value.id or False)
-            else:
-                values.add(value or False)
-
-        if len(values) != 1:
-            detail = self._get_sale_field_detail(field_name)
-            raise UserError("%s\n\n%s" % (error_message, detail))
-
-        if required and False in values:
-            detail = self._get_sale_field_detail(field_name)
-            raise UserError("%s\n\n%s" % (error_message, detail))
-
-
-    def _get_transfer_field_detail(self, field_name):
-        """
-        Arma detalle entendible para el usuario cuando falla una regla de transferencia.
-        """
-        detail = []
-
-        for transfer in self:
-            value = transfer[field_name]
-
-            if hasattr(value, 'display_name'):
-                value_name = value.display_name or "Sin valor"
-            else:
-                value_name = value or "Sin valor"
-
-            detail.append(
-                "%s / %s: %s"
-                % (
-                    transfer.name,
-                    field_name,
-                    value_name,
-                )
-            )
-
-        return '\n'.join(detail)
-
-
-    def _get_sale_field_detail(self, field_name):
-        """
-        Arma detalle entendible para el usuario cuando falla una regla del pedido de venta.
-        """
-        detail = []
-
-        for transfer in self:
-            sale = transfer.sale_id
-            value = sale[field_name] if sale else False
-
-            if hasattr(value, 'display_name'):
-                value_name = value.display_name or "Sin valor"
-            else:
-                value_name = value or "Sin valor"
-
-            detail.append(
-                "%s / Pedido: %s / %s: %s"
-                % (
-                    transfer.name,
-                    sale.name if sale else "Sin pedido",
-                    field_name,
-                    value_name,
-                )
-            )
-
-        return '\n'.join(detail)
-
-
-    def _get_smart_merge_lines(self):
-        """
-        Devuelve las líneas que van a la tarea mergeada.
-
-        Regla:
-        - Línea disponible comercialmente.
-        - Con qty_pending > 0.
-        - Con disponibilidad completa >= 100.
-        - Con producto.
-        - Con código interno, porque Digip trabaja por código.
-        """
-        all_lines = self.env['wms.transfer.line']
-        transfers_without_lines = self.env['wms.transfer']
-
-        for transfer in self:
-            lines = transfer.available_line_ids.filtered(lambda line:
-                line.product_id
-                and line.product_id.default_code
-                and line.is_available
-                and line.qty_pending > 0
-                and line.available_percent >= 100
-            )
-
-            if not lines:
-                transfers_without_lines |= transfer
-
-            all_lines |= lines
-
-        if transfers_without_lines:
-            raise UserError(_(
-                "Estas transferencias no tienen líneas pendientes con disponibilidad completa:\n%s"
-            ) % '\n'.join(transfers_without_lines.mapped('name')))
-
-        if not all_lines:
-            raise UserError(_("No hay líneas disponibles para crear la tarea mergeada."))
-
-        return all_lines
-
-
-    def _validate_smart_merge_products(self, lines):
-        """
-        No permite productos repetidos en la tarea mergeada.
-
-        Uso default_code como clave porque Digip devuelve/prepara por código de artículo.
-        Si dos líneas tienen el mismo default_code, después no se puede saber
-        con seguridad a qué venta o transferencia corresponde lo pickeado.
-        """
-        seen = {}
-        duplicated = {}
-
-        for line in lines:
-            product = line.product_id
-            key = (product.default_code or '').strip()
-
-            if not key:
-                raise UserError(_(
-                    "El producto %s no tiene código interno. No se puede enviar a Digip."
-                ) % product.display_name)
-
-            if key in seen:
-                if key not in duplicated:
-                    duplicated[key] = seen[key]
-                duplicated[key] |= line
-            else:
-                seen[key] = line
-
-        if duplicated:
-            detail = []
-
-            for key, dup_lines in duplicated.items():
-                product = dup_lines[0].product_id
-                transfer_names = ', '.join(dup_lines.mapped('transfer_id.name'))
-
-                detail.append(
-                    "- [%s] %s aparece en: %s"
-                    % (
-                        key,
-                        product.display_name,
-                        transfer_names,
-                    )
-                )
-
-            raise UserError(_(
-                "No se puede crear la tarea mergeada porque hay productos repetidos entre las transferencias:\n\n%s"
-            ) % '\n'.join(detail))
-
-
-    def _get_smart_merge_origin(self):
-        """
-        Devuelve un origin claro para la tarea mergeada.
-        """
-        origins = [o for o in self.mapped('origin') if o]
-
+    def _smart_origin(self):
+        origins = [origin for origin in self.mapped('origin') if origin]
         if origins:
             return ', '.join(origins)
-
         return ', '.join(self.mapped('name'))
-
 
 
 class WMSTransferLine(models.Model):
