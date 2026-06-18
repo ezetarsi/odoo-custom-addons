@@ -43,6 +43,7 @@
                                                 decoration-muted="state=='cancel'" js_class="selection_sum_list_transfer" default_order="create_date desc">
                 <header>
                     <button name="action_split_into_tasks" type="object" string="Crear Tareas" class="oe_highlight"/>
+                    <button name="action_merge" type="object" string="Merge Test" class="oe_highlight"/>
                 </header>
                 <field name="create_date" widget="remaining_days" string="Fecha" optional="show"/>
                 <field name="name" string="Nombre" optional="show"/>
