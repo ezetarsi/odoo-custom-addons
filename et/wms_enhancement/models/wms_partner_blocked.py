@@ -10,6 +10,7 @@ class WmsPartnerBlocked(models.Model):
     cuit = fields.Char(string="CUIT", related="partner_id.vat", store=True)
     is_debtor = fields.Boolean(string="Deudor", store=True)
     is_not_receive = fields.Boolean(string="No recibe", store=True)
+    is_priority = fields.Boolean(string="Prioritario", store=True)
     
     _sql_constraints = [
         (
@@ -23,18 +24,30 @@ class WmsPartnerBlocked(models.Model):
     def _onchange_partner_id(self):
         if self.partner_id:
             self.cuit = self.partner_id.vat
-            
+            self.is_debtor = False
+            self.is_not_receive = False
+            self.is_priority = False
+
     @api.onchange('is_debtor')
     def onchange_is_debtor(self):
         for record in self:
             if record.is_debtor:
                 record.is_not_receive = False
+                record.is_priority = False
                 
     @api.onchange('is_not_receive')
     def onchange_is_not_receive(self):
         for record in self:
             if record.is_not_receive:
                 record.is_debtor = False
+                record.is_priority = False
+                
+    @api.onchange('is_priority')
+    def onchange_is_priority(self):
+        for record in self:
+            if record.is_priority:
+                record.is_debtor = False
+                record.is_not_receive = False
             
             
     @api.model
@@ -50,31 +63,31 @@ class WmsPartnerBlocked(models.Model):
                 if record.partner_id.type == 'contact':
                         sql = """
                             UPDATE wms_task
-                            SET is_debtor = %s, is_not_receive = %s
+                            SET is_debtor = %s, is_not_receive = %s, is_priority = %s
                             WHERE partner_id = %s and digip_state not in ('remitido', 'received')
                         """
-                        self.env.cr.execute(sql, (record.is_debtor, record.is_not_receive, record.partner_id.id))
+                        self.env.cr.execute(sql, (record.is_debtor, record.is_not_receive, record.is_priority, record.partner_id.id))
                         
                         sql = """
                             UPDATE wms_transfer
-                            SET is_debtor = %s, is_not_receive = %s
+                            SET is_debtor = %s, is_not_receive = %s, is_priority = %s
                             WHERE partner_id = %s and state not in ('finished', 'cancel')
                         """
-                        self.env.cr.execute(sql, (record.is_debtor, record.is_not_receive, record.partner_id.id))
+                        self.env.cr.execute(sql, (record.is_debtor, record.is_not_receive, record.is_priority, record.partner_id.id))
                 elif record.partner_id.type == 'delivery':
                         sql = """
                             UPDATE wms_task
-                            SET is_debtor = %s, is_not_receive = %s
+                            SET is_debtor = %s, is_not_receive = %s, is_priority = %s
                             WHERE partner_address_id = %s and digip_state not in ('remitido', 'received')
                         """
-                        self.env.cr.execute(sql, (record.is_debtor, record.is_not_receive, record.partner_id.id))
+                        self.env.cr.execute(sql, (record.is_debtor, record.is_not_receive, record.is_priority, record.partner_id.id))
                         
                         sql = """
                             UPDATE wms_transfer
-                            SET is_debtor = %s, is_not_receive = %s
+                            SET is_debtor = %s, is_not_receive = %s, is_priority = %s
                             WHERE partner_address_id = %s and state not in ('finished', 'cancel')
                         """
-                        self.env.cr.execute(sql, (record.is_debtor, record.is_not_receive, record.partner_id.id))
+                        self.env.cr.execute(sql, (record.is_debtor, record.is_not_receive, record.is_priority, record.partner_id.id))
         return True
                     
     def write(self, vals):
@@ -90,28 +103,28 @@ class WmsPartnerBlocked(models.Model):
                 if record.partner_id.type == 'contact':
                         sql = """
                             UPDATE wms_task
-                            SET is_debtor = False, is_not_receive = False
+                            SET is_debtor = False, is_not_receive = False, is_priority = False
                             WHERE partner_id = %s and digip_state not in ('remitido', 'received')
                         """
                         self.env.cr.execute(sql, (record.partner_id.id,))
                         
                         sql = """
                             UPDATE wms_transfer
-                            SET is_debtor = False, is_not_receive = False
+                            SET is_debtor = False, is_not_receive = False, is_priority = False
                             WHERE partner_id = %s and state not in ('finished', 'cancel')
                         """
                         self.env.cr.execute(sql, (record.partner_id.id,))
                 elif record.partner_id.type == 'delivery':
                         sql = """
                             UPDATE wms_task
-                            SET is_debtor = False, is_not_receive = False
+                            SET is_debtor = False, is_not_receive = False, is_priority = False
                             WHERE partner_address_id = %s and digip_state not in ('remitido', 'received')
                         """
                         self.env.cr.execute(sql, (record.partner_id.id,))
                         
                         sql = """
                             UPDATE wms_transfer
-                            SET is_debtor = False, is_not_receive = False
+                            SET is_debtor = False, is_not_receive = False, is_priority = False
                             WHERE partner_address_id = %s and state not in ('finished', 'cancel')
                         """
                         self.env.cr.execute(sql, (record.partner_id.id,))

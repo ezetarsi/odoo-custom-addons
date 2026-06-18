@@ -38,7 +38,9 @@
         <field name="name">wms.transfer.tree</field>
         <field name="model">wms.transfer</field>
         <field name="arch" type="xml">
-            <tree string="Transferencias WMS" default_order="create_date desc" decoration-warning="is_not_receive==True" decoration-danger="is_debtor==True" decoration-muted="state=='cancel'" js_class="selection_sum_list_transfer">
+            <tree string="Transferencias WMS" decoration-warning="is_not_receive==True" 
+                                                decoration-danger="is_debtor==True" decoration-success="is_priority==True" 
+                                                decoration-muted="state=='cancel'" js_class="selection_sum_list_transfer" default_order="create_date desc">
                 <header>
                     <button name="action_split_into_tasks" type="object" string="Crear Tareas" class="oe_highlight"/>
                 </header>
@@ -60,6 +62,7 @@
                 <field name="state" widget="badge" decoration-danger="state=='no'" decoration-warning="state=='pending'" decoration-info="state=='process'" decoration-success="state=='finished'" optional="show"/>
                 <field name="is_debtor" optional="hide"/>
                 <field name="is_not_receive" optional="hide"/>
+                <field name="is_priority" optional="hide"/>
             </tree>
         </field>
     </record>
