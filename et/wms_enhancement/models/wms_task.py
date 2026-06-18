@@ -435,8 +435,10 @@ class WMSTask(models.Model):
             task.get_digip()
             task.get_digip_preparations()        
             task.consume_stock()
+            task.increase_sale_qty_delivered()
             task.actualizar_tms_ruteo_hdr()
         return True
+    
 
     def get_digip(self):
         for task in self:
@@ -1413,6 +1415,8 @@ class WMSTask(models.Model):
             record.write({'state_preparation': 'undone'})
             if record.tms_stock_picking_id:
                 record.tms_stock_picking_id.write({'estado_despacho': 'void'})
+
+
                 
             #STOCK MOVE ERP 
             for line in record.task_line_ids:
@@ -1514,7 +1518,7 @@ class WMSTask(models.Model):
                 record['shared_route'] = 'no'
                 record['digip_state'] = 'no'
                 record.assing_next_name()
-                
+
                 for line in record.task_line_ids:
                     domain = [('product_id', '=', line.product_id.id)]
                     if line.sale_line_id:
@@ -1523,7 +1527,7 @@ class WMSTask(models.Model):
                         domain += [('preselection_id', '=', line.preselection_line_id.preselection_id.id)]
                     stock_move_erp = self.env['stock.moves.erp'].search(domain, limit=1)
                     if stock_move_erp:
-                        stock_move_erp.write({'task_id': False, 'digip': 'no'})
+                        stock_move_erp.write({'digip': 'no'})
 
                 record.mapped('task_line_ids.transfer_line_id').update_qty_pending_done_invoiced_batch()
                 record.restore_digip_sent()
@@ -1649,6 +1653,20 @@ class WMSTask(models.Model):
                 "body": resp_post.text,
             })
         return True
+    
+
+    def increase_sale_qty_delivered(self):
+        for record in self:
+            for line in record.task_line_ids:
+                    line.sale_line_id.qty_delivered += line.quantity_picked
+
+    
+    
+    def decrease_sale_qty_delivered(self):
+        for record in self:
+            for line in record.task_line_ids:
+                    line.sale_line_id.qty_delivered -= line.quantity_picked
+
 
 class WMSTaskLine(models.Model):
     _name = 'wms.task.line'
