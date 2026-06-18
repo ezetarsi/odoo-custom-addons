@@ -81,3 +81,38 @@ class WmsPartnerBlocked(models.Model):
         res = super(WmsPartnerBlocked, self).write(vals)
         self.update_transfer_task_blocked_receive()
         return res
+    
+    
+    #antes de eliminar el registro, se actualizan las tareas de transferencia relacionadas con el cliente para que no estén bloqueadas
+    def unlink(self):
+        for record in self:
+            if record.partner_id:
+                if record.partner_id.type == 'contact':
+                        sql = """
+                            UPDATE wms_task
+                            SET is_debtor = False, is_not_receive = False
+                            WHERE partner_id = %s and digip_state not in ('remitido', 'received')
+                        """
+                        self.env.cr.execute(sql, (record.partner_id.id,))
+                        
+                        sql = """
+                            UPDATE wms_transfer
+                            SET is_debtor = False, is_not_receive = False
+                            WHERE partner_id = %s and state not in ('finished', 'cancel')
+                        """
+                        self.env.cr.execute(sql, (record.partner_id.id,))
+                elif record.partner_id.type == 'delivery':
+                        sql = """
+                            UPDATE wms_task
+                            SET is_debtor = False, is_not_receive = False
+                            WHERE partner_address_id = %s and digip_state not in ('remitido', 'received')
+                        """
+                        self.env.cr.execute(sql, (record.partner_id.id,))
+                        
+                        sql = """
+                            UPDATE wms_transfer
+                            SET is_debtor = False, is_not_receive = False
+                            WHERE partner_address_id = %s and state not in ('finished', 'cancel')
+                        """
+                        self.env.cr.execute(sql, (record.partner_id.id,))
+        return super(WmsPartnerBlocked, self).unlink()
