@@ -1514,7 +1514,18 @@ class WMSTask(models.Model):
                 record['shared_route'] = 'no'
                 record['digip_state'] = 'no'
                 record.assing_next_name()
-                record.action_undo_task()
+                
+                for line in record.task_line_ids:
+                    domain = [('product_id', '=', line.product_id.id)]
+                    if line.sale_line_id:
+                        domain += [('sale_line_id', '=', line.sale_line_id.id)]
+                    else:
+                        domain += [('preselection_id', '=', line.preselection_line_id.preselection_id.id)]
+                    stock_move_erp = self.env['stock.moves.erp'].search(domain, limit=1)
+                    if stock_move_erp:
+                        stock_move_erp.write({'task_id': False, 'digip': 'no'})
+
+                record.mapped('task_line_ids.transfer_line_id').update_qty_pending_done_invoiced_batch()
                 record.restore_digip_sent()
             else:
                 raise UserError('No puede anular un pedido remitido/recibido')
