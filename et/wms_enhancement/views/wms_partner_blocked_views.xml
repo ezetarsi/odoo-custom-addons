@@ -47,10 +47,13 @@
                 <separator/>
                 <filter string="Clientes Deudores" name="debtor" domain="[('is_debtor', '=', True)]"/>
                 <filter string="Clientes No Reciben" name="is_not_receive" domain="[('is_not_receive', '=', True)]"/>
+                <filter string="Clientes Prioritarios" name="is_priority" domain="[('is_priority', '=', True)]"/>
                 <separator/>
                 <group expand="0" string="Agrupar por">
                     <filter string="Deudores" name="group_debtor" context="{'group_by':'is_debtor'}"/>
                     <filter string="No Reciben" name="group_not_receive" context="{'group_by':'is_not_receive'}"/>
+                    <filter string="Prioritarios" name="group_priority" context="{'group_by':'is_priority'}"/>
+                    <filter string="Tipo de Cliente" name="group_partner_type" context="{'group_by':'partner_type'}"/>
                 </group>
             </search>
         </field>
