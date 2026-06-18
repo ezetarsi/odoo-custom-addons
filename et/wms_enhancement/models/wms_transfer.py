@@ -756,12 +756,6 @@ class WMSTransfer(models.Model):
         if self.state in ('cancel', 'finished', 'no'):
             return _("estado no válido: %s") % self.state
 
-        active_tasks = self.task_ids.filtered(
-            lambda task: task.state_preparation not in ('cancel', 'undone')
-        )
-        if active_tasks:
-            return _("ya tiene tareas activas: %s") % ", ".join(active_tasks.mapped('name'))
-
         if self.partner_id:
             wms_partner_blocked = self.env['wms.partner.blocked'].search([
                 ('partner_id', '=', self.partner_id.id)
