@@ -9,6 +9,7 @@
                 <sheet>
                     <group>
                         <field name="partner_id"/>
+                        <field name="partner_type"/>
                         <field name="cuit"/>
                         <field name="is_debtor"/>
                         <field name="is_not_receive"/>
@@ -25,6 +26,7 @@
         <field name="arch" type="xml">
             <tree string="Clientes Bloqueados" editable="bottom">
                 <field name="partner_id"/>
+                <field name="partner_type"/>
                 <field name="cuit"/>
                 <field name="is_debtor"/>
                 <field name="is_not_receive"/>
