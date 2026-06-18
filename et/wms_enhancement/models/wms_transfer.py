@@ -41,7 +41,15 @@ class WMSTransfer(models.Model):
         domain=[('is_available', '=', True)],
     )
     task_ids = fields.One2many(string="Tareas", comodel_name="wms.task", inverse_name="transfer_id")
-    task_count = fields.Integer(string="Tareas", compute="_compute_task_count")
+    all_task_ids = fields.Many2many(
+        comodel_name='wms.task',
+        string='Todas las Tareas',
+        compute='_compute_all_task_ids',
+    )
+    task_count = fields.Integer(
+        string="Tareas",
+        compute="_compute_all_task_ids",
+    )
     lines_count = fields.Integer(string="Cantidad de Líneas", compute="_compute_lines_count")
     origin = fields.Char(string="Documento", tracking=True)
     company_id = fields.Many2one(string="Compañía", comodel_name="res.company", tracking=True)
@@ -160,10 +168,17 @@ class WMSTransfer(models.Model):
             if record.task_count > 0 and record.state == 'pending':
                 record.state = 'process'                
 
-    @api.depends('task_ids')
-    def _compute_task_count(self):
-        for rec in self:
-            rec.task_count = len(rec.task_ids)
+    def _compute_all_task_ids(self):
+        Task = self.env['wms.task']
+
+        for transfer in self:
+            tasks = Task.search([
+                '|',
+                ('transfer_id', '=', transfer.id),
+                ('transfer_ids', 'in', transfer.id),
+            ])
+            transfer.all_task_ids = tasks
+            transfer.task_count = len(tasks)
 
     @api.depends('available_line_ids')
     def _compute_lines_count(self):
@@ -239,6 +254,46 @@ class WMSTransfer(models.Model):
             vals['is_not_receive'] = wms_partner_blocked.is_not_receive
             vals['is_priority'] = wms_partner_blocked.is_priority
         return super().create(vals)    
+    
+    def action_open_wms_tasks(self):
+        self.ensure_one()
+
+        tasks = self.env['wms.task'].search([
+            '|',
+            ('transfer_id', '=', self.id),
+            ('transfer_ids', 'in', self.id),
+        ])
+
+        if not tasks:
+            return {
+                'type': 'ir.actions.client',
+                'tag': 'display_notification',
+                'params': {
+                    'title': _('Tareas'),
+                    'message': _('Esta transferencia no tiene tareas asociadas.'),
+                    'type': 'warning',
+                    'sticky': False,
+                }
+            }
+
+        if len(tasks) == 1:
+            return {
+                'type': 'ir.actions.act_window',
+                'name': _('Tarea WMS'),
+                'res_model': 'wms.task',
+                'view_mode': 'form',
+                'res_id': tasks.id,
+                'target': 'current',
+            }
+
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Tareas WMS'),
+            'res_model': 'wms.task',
+            'view_mode': 'tree,form',
+            'domain': [('id', 'in', tasks.ids)],
+            'target': 'current',
+        }
     
     def update_availability(self):
         lines = self.mapped('available_line_ids')

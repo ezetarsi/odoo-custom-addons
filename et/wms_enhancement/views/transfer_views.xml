@@ -155,11 +155,10 @@
                             </div>
                         </button>
 
-                        <button type="action"
-                                name="%(action_wms_task_from_transfer)d"
+                        <button name="action_open_wms_tasks"
+                                type="object"
                                 class="oe_stat_button"
-                                icon="fa-tasks"
-                                context="{'default_transfer_id': active_id}">
+                                icon="fa-tasks">
                             <field name="task_count" widget="statinfo" string="Tareas"/>
                         </button>
                     </div>
