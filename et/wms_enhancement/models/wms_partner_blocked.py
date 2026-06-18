@@ -47,35 +47,34 @@ class WmsPartnerBlocked(models.Model):
         for record in self:
             if record.partner_id:
                 # Buscar tareas de transferencia relacionadas con el cliente
-                if record.is_debtor or record.is_not_receive:
-                    if record.partner_id.type == 'contact':
-                            sql = """
-                                UPDATE wms_task
-                                SET is_debtor = %s, is_not_receive = %s
-                                WHERE partner_id = %s and digip_state not in ('remitido', 'received')
-                            """
-                            self.env.cr.execute(sql, (record.is_debtor, record.is_not_receive, record.partner_id.id))
-                            
-                            sql = """
-                                UPDATE wms_transfer
-                                SET is_debtor = %s, is_not_receive = %s
-                                WHERE partner_id = %s and state not in ('finished', 'cancel')
-                            """
-                            self.env.cr.execute(sql, (record.is_debtor, record.is_not_receive, record.partner_id.id))
-                    elif record.partner_id.type == 'delivery':
-                            sql = """
-                                UPDATE wms_task
-                                SET is_debtor = %s, is_not_receive = %s
-                                WHERE partner_address_id = %s and digip_state not in ('remitido', 'received')
-                            """
-                            self.env.cr.execute(sql, (record.is_debtor, record.is_not_receive, record.partner_id.id))
-                            
-                            sql = """
-                                UPDATE wms_transfer
-                                SET is_debtor = %s, is_not_receive = %s
-                                WHERE partner_address_id = %s and state not in ('finished', 'cancel')
-                            """
-                            self.env.cr.execute(sql, (record.is_debtor, record.is_not_receive, record.partner_id.id))
+                if record.partner_id.type == 'contact':
+                        sql = """
+                            UPDATE wms_task
+                            SET is_debtor = %s, is_not_receive = %s
+                            WHERE partner_id = %s and digip_state not in ('remitido', 'received')
+                        """
+                        self.env.cr.execute(sql, (record.is_debtor, record.is_not_receive, record.partner_id.id))
+                        
+                        sql = """
+                            UPDATE wms_transfer
+                            SET is_debtor = %s, is_not_receive = %s
+                            WHERE partner_id = %s and state not in ('finished', 'cancel')
+                        """
+                        self.env.cr.execute(sql, (record.is_debtor, record.is_not_receive, record.partner_id.id))
+                elif record.partner_id.type == 'delivery':
+                        sql = """
+                            UPDATE wms_task
+                            SET is_debtor = %s, is_not_receive = %s
+                            WHERE partner_address_id = %s and digip_state not in ('remitido', 'received')
+                        """
+                        self.env.cr.execute(sql, (record.is_debtor, record.is_not_receive, record.partner_id.id))
+                        
+                        sql = """
+                            UPDATE wms_transfer
+                            SET is_debtor = %s, is_not_receive = %s
+                            WHERE partner_address_id = %s and state not in ('finished', 'cancel')
+                        """
+                        self.env.cr.execute(sql, (record.is_debtor, record.is_not_receive, record.partner_id.id))
         return True
                     
     def write(self, vals):
