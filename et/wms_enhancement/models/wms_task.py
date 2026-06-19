@@ -165,12 +165,34 @@ class WMSTask(models.Model):
                 total_bultos += line_bultos
 
         vals['bultos_count'] = total_bultos
-        wms_partner_blocked = self.env['wms.partner.blocked'].search([('partner_id', '=', vals.get('partner_id')), ('is_debtor', '=', True)], limit=1)
+        wms_partner_blocked = self.env['wms.partner.blocked'].search(['|', ('partner_id', '=', vals.get('partner_id')), 
+                                                                    ('partner_id', '=', vals.get('partner_address_id'))], limit=1)
         if wms_partner_blocked:
             vals['is_debtor'] = wms_partner_blocked.is_debtor
             vals['is_not_receive'] = wms_partner_blocked.is_not_receive
             vals['is_priority'] = wms_partner_blocked.is_priority
+        else:
+            vals['is_debtor'] = False
+            vals['is_not_receive'] = False
+            vals['is_priority'] = False
         return super().create(vals)
+    
+    def write(self, vals):
+        if ['partner_id', 'parner_address_id'] in vals:
+            partner_id = vals.get('partner_id', self.partner_id.id)
+            partner_address_id = vals.get('partner_address_id', self.partner_address_id.id)
+            wms_partner_blocked = self.env['wms.partner.blocked'].search(['|', ('partner_id', '=', partner_id), 
+                                                                        ('partner_id', '=', partner_address_id)], limit=1)
+            if wms_partner_blocked:
+                vals['is_debtor'] = wms_partner_blocked.is_debtor
+                vals['is_not_receive'] = wms_partner_blocked.is_not_receive
+                vals['is_priority'] = wms_partner_blocked.is_priority
+            else:
+                vals['is_debtor'] = False
+                vals['is_not_receive'] = False
+                vals['is_priority'] = False
+
+        return super().write(vals)
 
     @api.depends('task_line_ids.quantity', 'task_line_ids.transfer_line_id.uxb')
     def _compute_bultos_count(self):
@@ -445,8 +467,10 @@ class WMSTask(models.Model):
             task.get_digip()
             task.get_digip_preparations()        
             task.consume_stock()
+            task.increase_sale_qty_delivered()
             task.actualizar_tms_ruteo_hdr()
         return True
+    
 
     def get_digip(self):
         for task in self:
@@ -1380,7 +1404,7 @@ class WMSTask(models.Model):
                     #si la cantidad de la línea es menor a la demandada, se actualiza la cantidad demandada para que refleje la cancelación
                     new_qty_demand = line.transfer_line_id.qty_demand - line.quantity
                     line.transfer_line_id.write({'qty_demand': new_qty_demand})
-                    line.sale_line_id.write({'product_uom_qty': line.sale_line_id.product_uom_qty - line.quantity})
+                    line.sale_line_id.with_context(skip_wms_update=True).write({'product_uom_qty': line.sale_line_id.product_uom_qty - line.quantity})
                     domain = [('product_id', '=', line.product_id.id)]
                     if line.sale_line_id:
                         domain += [('sale_line_id', '=', line.sale_line_id.id)]
@@ -1423,6 +1447,8 @@ class WMSTask(models.Model):
             record.write({'state_preparation': 'undone'})
             if record.tms_stock_picking_id:
                 record.tms_stock_picking_id.write({'estado_despacho': 'void'})
+
+
                 
             #STOCK MOVE ERP 
             for line in record.task_line_ids:
@@ -1524,7 +1550,18 @@ class WMSTask(models.Model):
                 record['shared_route'] = 'no'
                 record['digip_state'] = 'no'
                 record.assing_next_name()
-                record.action_undo_task()
+
+                for line in record.task_line_ids:
+                    domain = [('product_id', '=', line.product_id.id)]
+                    if line.sale_line_id:
+                        domain += [('sale_line_id', '=', line.sale_line_id.id)]
+                    else:
+                        domain += [('preselection_id', '=', line.preselection_line_id.preselection_id.id)]
+                    stock_move_erp = self.env['stock.moves.erp'].search(domain, limit=1)
+                    if stock_move_erp:
+                        stock_move_erp.write({'digip': 'no'})
+
+                record.mapped('task_line_ids.transfer_line_id').update_qty_pending_done_invoiced_batch()
                 record.restore_digip_sent()
             else:
                 raise UserError('No puede anular un pedido remitido/recibido')
@@ -1648,6 +1685,20 @@ class WMSTask(models.Model):
                 "body": resp_post.text,
             })
         return True
+    
+
+    def increase_sale_qty_delivered(self):
+        for record in self:
+            for line in record.task_line_ids:
+                    line.sale_line_id.qty_delivered += line.quantity_picked
+
+    
+    
+    def decrease_sale_qty_delivered(self):
+        for record in self:
+            for line in record.task_line_ids:
+                    line.sale_line_id.qty_delivered -= line.quantity_picked
+
 
 class WMSTaskLine(models.Model):
     _name = 'wms.task.line'
