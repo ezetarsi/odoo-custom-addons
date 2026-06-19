@@ -239,7 +239,27 @@ class WMSTransfer(models.Model):
             vals['is_debtor'] = wms_partner_blocked.is_debtor
             vals['is_not_receive'] = wms_partner_blocked.is_not_receive
             vals['is_priority'] = wms_partner_blocked.is_priority
-        return super().create(vals)    
+        else:
+            vals['is_debtor'] = False
+            vals['is_not_receive'] = False
+            vals['is_priority'] = False
+        return super().create(vals)  
+    
+    def write(self, vals):
+        if ['partner_id', 'parner_address_id'] in vals:
+            partner_id = vals.get('partner_id', self.partner_id.id)
+            partner_address_id = vals.get('partner_address_id', self.partner_address_id.id)
+            wms_partner_blocked = self.env['wms.partner.blocked'].search(['|', ('partner_id', '=', partner_id), 
+                                                                        ('partner_id', '=', partner_address_id)], limit=1)
+            if wms_partner_blocked:
+                vals['is_debtor'] = wms_partner_blocked.is_debtor
+                vals['is_not_receive'] = wms_partner_blocked.is_not_receive
+                vals['is_priority'] = wms_partner_blocked.is_priority
+            else:
+                vals['is_debtor'] = False
+                vals['is_not_receive'] = False
+                vals['is_priority'] = False
+        return super().write(vals)    
     
     def update_availability(self):
         lines = self.mapped('available_line_ids')
