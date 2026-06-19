@@ -178,7 +178,7 @@ class WMSTask(models.Model):
         return super().create(vals)
     
     def write(self, vals):
-        if ['partner_id', 'parner_address_id'] in vals:
+        if 'partner_id' in vals or 'partner_address_id' in vals:
             partner_id = vals.get('partner_id', self.partner_id.id)
             partner_address_id = vals.get('partner_address_id', self.partner_address_id.id)
             wms_partner_blocked = self.env['wms.partner.blocked'].search(['|', ('partner_id', '=', partner_id), 
