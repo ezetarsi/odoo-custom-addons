@@ -412,6 +412,84 @@ class WMSTask(models.Model):
                 grouped[code]['unidades'] += int(line.quantity)
             return list(grouped.values())
         
+    def _apply_picked_qty_by_code(self, picked_by_code):
+        """
+        DigiP devuelve cantidades por código de producto.
+        Odoo necesita guardar lo preparado por task_line_id,
+        porque cada task_line_id tiene su sale_line_id y transfer_line_id.
+        """
+        self.ensure_one()
+
+        TaskLine = self.env['wms.task.line']
+        lines_by_code = {}
+        for line in self.task_line_ids:
+            code = (line.product_id.default_code or "").strip()
+            if not code:
+                continue
+
+            lines_by_code.setdefault(code, TaskLine)
+            lines_by_code[code] |= line
+
+        affected_transfer_lines = self.env['wms.transfer.line']
+        # Primero reseteamos picked/controlado.
+        # Así, si DigiP no devuelve un producto, queda en 0 y no queda basura vieja.
+        for line in self.task_line_ids:
+            line.write({
+                'quantity_picked': 0,
+                'quantity_controlled': 0,
+            })
+
+        for code, qty_picked in picked_by_code.items():
+            same_code_lines = lines_by_code.get(code, TaskLine)
+
+            if not same_code_lines:
+                raise UserError(_(
+                    "DigiP devolvió el producto %s, pero ese código no existe en la tarea %s."
+                ) % (code, self.name))
+
+            qty_picked = int(qty_picked or 0)
+            same_code_lines = same_code_lines.sorted(
+                lambda l: (
+                    l.transfer_line_id.transfer_id.id or 0,
+                    l.sale_line_id.order_id.id or 0,
+                    l.sale_line_id.id or 0,
+                    l.id or 0,
+                )
+            )
+
+            remaining = qty_picked
+            for line in same_code_lines:
+                # Si Digip trae el producto con pickeado 0, eliminar la línea
+                if remaining <= 0:
+                    if line.transfer_line_id:
+                        affected_transfer_lines |= line.transfer_line_id
+                    message = _(
+                        "El producto %s tiene cantidad pickeada 0 en Digip y se eliminó de la tarea."
+                    ) % code
+                    self.message_post(
+                        body=message,
+                        message_type='comment',
+                        subtype_xmlid='mail.mt_note',
+                    )
+                    line.with_context(skip_wms_recalc=True).unlink()
+                    continue
+    
+                take_qty = min(int(line.quantity or 0), remaining)
+                line.write({
+                    'quantity_picked': take_qty,
+                    'quantity_controlled': take_qty,
+                })
+
+                if line.transfer_line_id:
+                    affected_transfer_lines |= line.transfer_line_id
+                remaining -= take_qty
+
+        # También recalculamos líneas que quedaron en 0.
+        affected_transfer_lines |= self.task_line_ids.mapped('transfer_line_id')
+        if affected_transfer_lines:
+            affected_transfer_lines.update_qty_pending_done_invoiced_batch()
+
+        return True
 
     def post_digip(self, task):
         headers = {}
@@ -496,7 +574,6 @@ class WMSTask(models.Model):
                 raise UserError(_("Digip devolvió %s: %s") % (response.status_code, response.text))
 
             data = response.json()
-
             if not data:
                 raise UserError(_("Digip no devolvió resultados para PedidoCodigo=%s") % task.name)
 
@@ -507,72 +584,17 @@ class WMSTask(models.Model):
             items = pedido.get("items") or []
             if not items:
                 raise UserError(_("El pedido en Digip no tiene items."))
-
+            
             picked_by_code = {}
             for item in items:
                 code = ((item.get("articulo") or {}).get("codigo") or "").strip()
                 qty_picked = int(item.get("unidadesSatisfecha") or 0)
                 if not code:
                     continue
-                picked_by_code[code] = picked_by_code.get(code, 0) + qty_picked
 
-            line_by_code = {}
-            for line in task.task_line_ids:
-                code = (line.product_id.default_code or "").strip()
-                if code and code not in line_by_code:
-                    line_by_code[code] = line
-
-            Product = self.env["product.product"]
-            TaskLine = self.env["wms.task.line"]
-            affected_transfer_lines = self.env['wms.transfer.line']
-            for code, qty_picked in picked_by_code.items():
-                line = line_by_code.get(code)
-                # Si Digip trae el producto con pickeado 0, eliminar la línea
-                if qty_picked <= 0:
-                    if line:
-                        if line.transfer_line_id:
-                            affected_transfer_lines |= line.transfer_line_id
-                        message = _(
-                            "El producto %s tiene cantidad pickeada 0 en Digip y se eliminó de la tarea."
-                        ) % code
-                        task.message_post(
-                            body=message,
-                            message_type='comment',
-                            subtype_xmlid='mail.mt_note',
-                        )
-                        line.with_context(skip_wms_recalc=True).unlink()
-                    continue
-
-                if line:
-                    vals = {}
-                    if line.quantity_picked != qty_picked:
-                        vals["quantity_picked"] = qty_picked
-
-                    if line.quantity_controlled != qty_picked:
-                        vals["quantity_controlled"] = qty_picked
-
-                    if vals:
-                        line.write(vals)
-
-                    if line.transfer_line_id:
-                        affected_transfer_lines |= line.transfer_line_id
-
-                else:
-                    product = Product.search([("default_code", "=", code)], limit=1)
-                    if product:
-                        new_line = TaskLine.create({
-                            "task_id": task.id,
-                            "product_id": product.id,
-                            "quantity": 0,
-                            "quantity_picked": qty_picked,
-                            "quantity_controlled": qty_picked,
-                        })
-            task.write({
-                "digip_state": "received",
-                "date_done": fields.Date.context_today(self),
-            })
-            if affected_transfer_lines:
-                affected_transfer_lines.update_qty_pending_done_invoiced_batch()
+                picked_by_code[code] = picked_by_code.get(code, 0) + qty_picked            
+                task._apply_picked_qty_by_code(picked_by_code)
+                task.write({"digip_state": "received", "date_done": fields.Date.context_today(self)})
         return True   
 
 
@@ -741,6 +763,227 @@ class WMSTask(models.Model):
             'url': f'/nremito/auto/{self.id}',
             'target': 'new',
         }
+
+    def action_create_invoice_from_picking_smart(self):
+        self.ensure_one()
+
+        if self.is_merge:
+            return self._action_create_invoice_from_merge_consolidated()
+
+        return self.action_create_invoice_from_picking()
+        
+    def _action_create_invoice_from_merge_consolidated(self):
+        self.ensure_one()
+
+        if not self.is_merge:
+            return self.action_create_invoice_from_picking()
+
+        if self.invoice_state == 'invoiced':
+            raise UserError(_("La tarea ya fue facturada."))
+
+        if self.digip_state not in ('received', 'remitido', 'completed'):
+            raise UserError(_("La tarea debe estar recibida para generar la factura."))
+
+        sale_ids = self.task_line_ids.mapped('sale_line_id.order_id')
+
+        if not sale_ids:
+            raise UserError(_("La tarea mergeada no tiene líneas vinculadas a pedidos de venta."))
+
+        self._validate_merge_invoice_sales(sale_ids)
+
+        proportion_blanco, proportion_negro = self._get_invoice_proportions()
+
+        invoices = self.env['account.move']
+
+        company_blanca = self.company_id
+        company_negra = self.env['res.company'].browse(1)
+
+        if proportion_blanco > 0:
+            invoice_blanca = self._create_merge_invoice_by_kind(
+                sale_ids=sale_ids,
+                company=company_blanca,
+                invoice_kind='blanco',
+                proportion_blanco=proportion_blanco,
+                proportion_negro=proportion_negro,
+            )
+            invoices |= invoice_blanca
+
+        if proportion_negro > 0:
+            invoice_negra = self._create_merge_invoice_by_kind(
+                sale_ids=sale_ids,
+                company=company_negra,
+                invoice_kind='negro',
+                proportion_blanco=proportion_blanco,
+                proportion_negro=proportion_negro,
+            )
+            invoices |= invoice_negra
+
+        if not invoices:
+            raise UserError(_("No hay cantidades preparadas para facturar."))
+
+        self.invoice_state = 'invoiced'
+
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Facturas'),
+            'res_model': 'account.move',
+            'view_mode': 'tree,form',
+            'domain': [('id', 'in', invoices.ids)],
+            'target': 'current',
+        }        
+        
+    def _get_invoice_proportions(self):
+        self.ensure_one()
+
+        return {
+            'TIPO 1': (1.0, 0.0),
+            'TIPO 2': (0.5, 0.5),
+            'TIPO 3': (0.0, 1.0),
+            'TIPO 4': (0.25, 0.75),
+        }.get(self.invoicing_type, (1.0, 0.0))
+
+
+    def _create_merge_invoice_by_kind(
+        self,
+        sale_ids,
+        company,
+        invoice_kind,
+        proportion_blanco,
+        proportion_negro,
+    ):
+        self.ensure_one()
+
+        invoice_lines = []
+        sequence = 1
+
+        task_lines = self.task_line_ids.filtered(
+            lambda line:
+                line.sale_line_id
+                and line.quantity_picked > 0
+        )
+
+        for line in task_lines:
+            qty_total = int(line.quantity_picked or 0)
+            if qty_total <= 0:
+                continue
+
+            qty_blanco = int(math.floor(qty_total * proportion_blanco))
+            qty_negro = qty_total - qty_blanco
+
+            if invoice_kind == 'blanco':
+                qty = qty_blanco
+            else:
+                qty = qty_negro
+
+            if qty <= 0:
+                continue
+
+            vals_line = line.sale_line_id._prepare_invoice_line(sequence=sequence)
+
+            vals_line.update({
+                'quantity': qty,
+                'company_id': company.id,
+            })
+
+            if invoice_kind == 'blanco':
+                taxes = line.sale_line_id.tax_id
+                vals_line['tax_ids'] = [(6, 0, taxes.ids)] if taxes else False
+            else:
+                vals_line['tax_ids'] = False
+
+                # Tu regla actual: negro TIPO 2 y TIPO 4 con precio + IVA.
+                # TIPO 3 mantiene precio.
+                if self.invoicing_type != 'TIPO 3':
+                    vals_line['price_unit'] = vals_line.get('price_unit', 0.0) * 1.21
+
+            invoice_lines.append((0, 0, vals_line))
+            sequence += 1
+
+        if not invoice_lines:
+            return self.env['account.move']
+
+        base_sale = sale_ids[0]
+        vals = base_sale._prepare_invoice()
+
+        vals.update({
+            'move_type': 'out_invoice',
+            'company_id': company.id,
+            'invoice_origin': ', '.join(sale_ids.mapped('name')),
+            'invoice_user_id': base_sale.user_id.id,
+            'invoice_payment_term_id': base_sale.payment_term_id.id,
+            'currency_id': base_sale.currency_id.id,
+            'partner_id': base_sale.partner_invoice_id.id,
+            'partner_shipping_id': base_sale.partner_shipping_id.id,
+            'invoice_line_ids': invoice_lines,
+        })
+
+        # Campos custom tuyos, solo si existen.
+        if 'task_id' in self.env['account.move']._fields:
+            vals['task_id'] = self.id
+
+        if 'is_merge' in self.env['account.move']._fields:
+            vals['is_merge'] = True
+
+        if 'sale_ids' in self.env['account.move']._fields:
+            vals['sale_ids'] = [(6, 0, sale_ids.ids)]
+
+        # Si querés dejar transfer_id solo cuando sea una venta/transferencia.
+        if 'transfer_id' in self.env['account.move']._fields:
+            transfers = self.transfer_ids.filtered(lambda t: t.sale_id in sale_ids)
+            if len(transfers) == 1:
+                vals['transfer_id'] = transfers.id
+
+        journal = self._get_merge_invoice_journal(company, invoice_kind)
+        vals['journal_id'] = journal.id
+
+        invoice = self.env['account.move'].with_company(company).create(vals)
+
+        return invoice
+
+
+    def _validate_merge_invoice_sales(self, sale_ids):
+        self.ensure_one()
+
+        if len(set(sale_ids.mapped('partner_invoice_id').ids)) != 1:
+            raise UserError(_("No se puede consolidar porque los pedidos tienen distinto cliente de facturación."))
+
+        if len(set(sale_ids.mapped('partner_shipping_id').ids)) != 1:
+            raise UserError(_("No se puede consolidar porque los pedidos tienen distinta dirección de entrega."))
+
+        if len(set(sale_ids.mapped('payment_term_id').ids)) != 1:
+            raise UserError(_("No se puede consolidar porque los pedidos tienen distinto plazo de pago."))
+
+        if len(set(sale_ids.mapped('pricelist_id').ids)) != 1:
+            raise UserError(_("No se puede consolidar porque los pedidos tienen distinta lista de precios."))
+
+        if len(set(sale_ids.mapped('currency_id').ids)) != 1:
+            raise UserError(_("No se puede consolidar porque los pedidos tienen distinta moneda."))
+
+
+    def _get_merge_invoice_journal(self, company, invoice_kind):
+        self.ensure_one()
+
+        domain = [
+            ('type', '=', 'sale'),
+            ('company_id', '=', company.id),
+        ]
+
+        if invoice_kind == 'blanco':
+            journal = self.env['account.journal'].search(
+                domain + [('code', '=', '00010')],
+                limit=1,
+            )
+            if journal:
+                return journal
+
+        journal = self.env['account.journal'].search(domain, limit=1)
+
+        if not journal:
+            raise UserError(_(
+                "No se encontró diario de ventas para la compañía %s."
+            ) % company.name)
+
+        return journal        
 
     def _build_remito_pdf(self, task, proportion, company_id, type):
         remito = self._prepare_remito_data(task, proportion, company_id, type)
@@ -1726,7 +1969,7 @@ class WMSTaskLine(models.Model):
 
     task_digip_state = fields.Selection(string="Estado Digip Tarea", related='task_id.digip_state', store=True)
     task_partner_id = fields.Many2one(string="Cliente de Tarea", related='task_id.partner_id', store=True)
-    transfer_id = fields.Many2one(string="Transferencia", related='task_id.transfer_id', store=True)
+    transfer_id = fields.Many2one(string="Transferencia", related='transfer_line_id.transfer_id', store=True)
 
     @api.depends('product_id', 'product_id.categ_id', 'product_id.categ_id.parent_id')
     def _compute_category_producto_id(self):
