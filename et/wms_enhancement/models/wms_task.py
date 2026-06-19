@@ -1637,6 +1637,9 @@ class WMSTask(models.Model):
         for record in self:
             if record.state_preparation == 'undone' or record.state_preparation == 'cancel':
                 raise ValidationError(_("Esta Tarea %s ya está deshecha o cancelada.") % record.name)
+            if record.digip_state != 'no':
+                raise ValidationError(_("Esta Tarea %s no se puede cancelar porque ya fue enviada a DIGIP. "
+                                        "Debe anular en DIGIP primero.") % record.name)
             #Primero verifica las lineas
             for line in record.task_line_ids:
                 if line.quantity == line.transfer_line_id.qty_demand:

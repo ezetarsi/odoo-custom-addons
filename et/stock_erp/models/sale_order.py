@@ -147,6 +147,7 @@ class SaleOrderLineInherit(models.Model):
                     vals['partner_id'] = record.order_id.partner_id.id
                     vals['product_id'] = record.product_id.id
                     vals['quantity'] = record.product_uom_qty
+                    vals['quantity_compromising'] = record.product_uom_qty
                     vals['uxb'] = record.product_packaging_id.qty or ''
                     vals['type'] = 'reserve'
                     self.env['stock.moves.erp'].create(vals)

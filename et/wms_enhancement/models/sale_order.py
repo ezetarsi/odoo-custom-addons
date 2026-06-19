@@ -162,15 +162,48 @@ class SaleOrderLineInherit(models.Model):
         return line
 
     def write(self, vals):
+        if self.env.context.get('skip_wms_update'):
+            return super().write(vals)
+
+        fields_wms = {'product_uom_qty', 'product_packaging_qty'}
+        check_wms = bool(fields_wms.intersection(vals.keys()))
+
+        old_values = {}
+
+        if check_wms:
+            for line in self:
+                old_values[line.id] = {
+                    'product_uom_qty': line.product_uom_qty,
+                    'product_packaging_qty': line.product_packaging_qty,
+                }
+
         res = super().write(vals)
-        _logger.warning("WRITE SALE ORDER LINE, vals: %s, context: %s", vals, self.env.context)
-        if (not self.env.context.get('skip_wms_update') and 
-            ('product_uom_qty' in vals or 'product_packaging_qty' in vals or 'product_packaging_id' in vals 
-            or 'wms_line_state' in vals)
-        ):
-            _logger.warning("Updating WMS transfer line for sale order line %s", self.ids)
-            self.update_wms_transfer_line()
-        return res
+
+        if check_wms:
+            lines_to_update = self.env['sale.order.line']
+
+            for line in self:
+                old = old_values.get(line.id, {})
+
+                qty_changed = float_compare(
+                    line.product_uom_qty or 0.0,
+                    old.get('product_uom_qty') or 0.0,
+                    precision_rounding=line.product_uom.rounding or 0.01
+                ) != 0
+
+                packaging_changed = float_compare(
+                    line.product_packaging_qty or 0.0,
+                    old.get('product_packaging_qty') or 0.0,
+                    precision_digits=2
+                ) != 0
+
+                if qty_changed or packaging_changed:
+                    lines_to_update |= line
+
+            if lines_to_update:
+                lines_to_update.with_context(skip_wms_update=True).update_wms_transfer_line()
+        return res        
+        
 
     def update_wms_transfer_line(self):
         for line in self:

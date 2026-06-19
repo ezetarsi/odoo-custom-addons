@@ -331,6 +331,16 @@ class AccountMoveInherit(models.Model):
             WHERE id = %s
         """
         self.env.cr.execute(sql, (self.id,))
+        
+    def action_update_descount_sale_order(self):
+        for move in self:
+            if move.move_type == 'out_invoice' and move.invoice_origin:
+                sale_order = self.env['sale.order'].search([('name', '=', move.invoice_origin)], limit=1)
+                if sale_order:
+                    for line in move.invoice_line_ids:
+                        sale_line = sale_order.order_line.filtered(lambda l: l.product_id == line.product_id)
+                        if sale_line:
+                            sale_line.discount = line.discount
     
     def action_post(self):
         #VALIDAR IMPUESTOS
