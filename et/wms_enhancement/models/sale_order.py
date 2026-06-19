@@ -161,10 +161,10 @@ class SaleOrderLineInherit(models.Model):
         line.update_wms_transfer_line()
         return line
 
-    def write(self, vals):
-        if not self.env.context.get('skip_wms_update') and ('product_uom_qty' in vals or 'product_packaging_qty' in vals):
-            self.update_wms_transfer_line()
-        return super().write(vals)
+    #def write(self, vals):
+        #if not self.env.context.get('skip_wms_update') and ('product_uom_qty' in vals or 'product_packaging_qty' in vals):
+            #self.update_wms_transfer_line()
+        #return super().write(vals)
 
     def update_wms_transfer_line(self):
         for line in self:
