@@ -82,6 +82,8 @@
                 <field name="sale_id"/>
                 <field name="purchase_id"/>
                 <field name="category_producto_ids"/>
+
+                <filter string="Prioritarios" name="priorities" domain="[('is_priority', '=', True)]"/>
                 <filter string="Ingreso" name="incoming" domain="[('operation_type','=','incoming')]"/>
                 <filter string="Entrega" name="outgoing" domain="[('operation_type','=','outgoing')]"/>
                 <filter string="No Cancelados" name="not_cancel" domain="[('state','not in', ['cancel', 'finished'])]"/>
