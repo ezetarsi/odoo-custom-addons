@@ -233,7 +233,8 @@ class WMSTransfer(models.Model):
             if preselection.exists():
                 vals['origin'] = preselection.name
 
-        wms_partner_blocked = self.env['wms.partner.blocked'].search([('partner_id', '=', vals.get('partner_id')), ('is_debtor', '=', True)], limit=1)
+        wms_partner_blocked = self.env['wms.partner.blocked'].search(['|', ('partner_id', '=', vals.get('partner_id')), 
+                                                                    ('partner_id', '=', vals.get('partner_address_id'))], limit=1)
         if wms_partner_blocked:
             vals['is_debtor'] = wms_partner_blocked.is_debtor
             vals['is_not_receive'] = wms_partner_blocked.is_not_receive

@@ -165,7 +165,8 @@ class WMSTask(models.Model):
                 total_bultos += line_bultos
 
         vals['bultos_count'] = total_bultos
-        wms_partner_blocked = self.env['wms.partner.blocked'].search([('partner_id', '=', vals.get('partner_id')), ('is_debtor', '=', True)], limit=1)
+        wms_partner_blocked = self.env['wms.partner.blocked'].search(['|', ('partner_id', '=', vals.get('partner_id')), 
+                                                                    ('partner_id', '=', vals.get('partner_address_id'))], limit=1)
         if wms_partner_blocked:
             vals['is_debtor'] = wms_partner_blocked.is_debtor
             vals['is_not_receive'] = wms_partner_blocked.is_not_receive
@@ -1370,7 +1371,7 @@ class WMSTask(models.Model):
                     #si la cantidad de la línea es menor a la demandada, se actualiza la cantidad demandada para que refleje la cancelación
                     new_qty_demand = line.transfer_line_id.qty_demand - line.quantity
                     line.transfer_line_id.write({'qty_demand': new_qty_demand})
-                    line.sale_line_id.write({'product_uom_qty': line.sale_line_id.product_uom_qty - line.quantity})
+                    line.sale_line_id.with_context(skip_wms_update=True).write({'product_uom_qty': line.sale_line_id.product_uom_qty - line.quantity})
                     domain = [('product_id', '=', line.product_id.id)]
                     if line.sale_line_id:
                         domain += [('sale_line_id', '=', line.sale_line_id.id)]
