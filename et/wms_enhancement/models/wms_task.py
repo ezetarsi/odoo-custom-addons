@@ -193,6 +193,14 @@ class WMSTask(models.Model):
                 vals['is_priority'] = False
 
         return super().write(vals)
+    
+    
+    
+    #--------------------------------------------------
+    #
+    #                    COMPUTADOS
+    #
+    #--------------------------------------------------
 
     @api.depends('task_line_ids.quantity', 'task_line_ids.transfer_line_id.uxb')
     def _compute_bultos_count(self):
@@ -214,17 +222,6 @@ class WMSTask(models.Model):
                         line_bultos = line.quantity_picked / line.transfer_line_id.uxb
                         total_bultos += line_bultos
             record.bultos_prepared = total_bultos
-
-    # @api.depends('task_line_ids.quantity_picked', 'task_line_ids.transfer_line_id.uxb', 'digip_state')            
-    # def _compute_packages_count(self):
-    #     for record in self:
-    #         total_packages = 0
-    #         if record.digip_state in ('received', 'remitido', 'completed'):
-    #             for line in record.task_line_ids:
-    #                 if line.quantity_picked > 0 and line.transfer_line_id and line.transfer_line_id.uxb:
-    #                     line_packages = math.ceil(line.quantity_picked / line.transfer_line_id.uxb)
-    #                     total_packages += line_packages
-    #         record.packages_count = total_packages
             
     @api.depends('bultos_count', 'bultos_prepared')
     def _compute_percent_complete(self):
@@ -234,25 +231,11 @@ class WMSTask(models.Model):
                 record.percent_complete = max(0.0, min(100.0, percent_complete))
             else:
                 record.percent_complete = 0.0
-
-    def assing_next_name(self):
-        for record in self:
-            record.name = self.env['ir.sequence'].next_by_code('wms.task')
     
     @api.depends('invoice_ids')
     def _compute_invoice_count(self):
         for rec in self:
             rec.invoice_count = len(rec.invoice_ids)
-    
-
-    def calculate_bultos_demand(self):
-        for record in self:
-            total_bultos = 0
-            for line in record.task_line_ids:
-                if line.quantity > 0 and line.transfer_line_id and line.transfer_line_id.uxb:
-                    line_bultos = line.quantity / line.transfer_line_id.uxb
-                    total_bultos += line_bultos
-            record.bultos_count = total_bultos
 
     @api.depends('task_line_ids.has_pending')
     def _compute_pending_task_lines(self):
@@ -272,146 +255,256 @@ class WMSTask(models.Model):
         for task in self:
             task.product_ids = task.task_line_ids.mapped('product_id')
             task.category_producto_ids = task.task_line_ids.mapped('category_producto_id')
-            
-    # @api.depends('pending_task_lines')
-    # def _compute_next_location(self):
-    #     for record in self:
-            
-
-    def action_open_wms_transfer(self):
-        self.ensure_one()
-        if not self.transfer_id:
-           return False
-
-        return {
-           'type': 'ir.actions.act_window',
-           'name': _('Transferencia WMS'),
-           'res_model': 'wms.transfer',
-           'view_mode': 'form',
-           'res_id': self.transfer_id.id,
-           'target': 'current',
-        }
-
-    def action_open_wms_transfers(self):
-        self.ensure_one()
-        if not self.transfer_ids:
-           return False
-
-        return {
-           'type': 'ir.actions.act_window',
-           'name': _('Transferencias WMS'),
-           'res_model': 'wms.transfer',
-           'view_mode': 'tree,form',
-           'domain': [('id', 'in', self.transfer_ids.ids)],
-           'target': 'current',
-        }
+                   
     
-    # OMITIR CODIGO durante el picking
-    # def omitir_codigo(self):
-    # def lanzar_pedido(self):
-    def action_send_task_to_digip(self):   
-        #VALIDAR CLIENTE BLOQUEADO
-        self.action_validate_partner()
+    
+    #--------------------------------------------------
+    #
+    #                      HELPERS
+    #
+    #--------------------------------------------------
+    
+    def _fmt_dt_local(self, dt):
+        """datetime -> string en zona del usuario."""
+        if not dt:
+            return ""
+        dt_local = fields.Datetime.context_timestamp(self, dt)  # tz del usuario
+        return dt_local.strftime('%d/%m/%Y')    
+
+    def _prepare_remito_data(self, task, proportion, company_id, type):
+        partner = task.partner_id
+        partner_shipping = task.partner_address_id
+
+        date = task.date_done
+        date = date.strftime('%d-%m-%Y') if date else ''
+        if partner.type == 'contact':
+            partner_name = partner.name or ''
+        else:
+            partner_name = partner.parent_id.name or partner.name or ''
+
+        partner_name = partner_name[:45]
+        if type == 'b':
+            partner_name = "%s*" % partner_name
+
+        # Agrupado por producto + lote.
+        lines = task._get_task_grouped_lines_for_logistic(
+            use_picked=True,
+            proportion=proportion,
+            remito_type=type,
+        )
+
+        total_bultos = sum(line.get('bultos', 0.0) for line in lines)
+        total_unidades = sum(line.get('unidades', 0.0) for line in lines)
+        client_location = "%s, %s" % (
+            partner_shipping.city or '',
+            partner_shipping.state_id.name or '',
+        )
+
+        remito = {
+            'date': date,
+            'client': {
+                'name': partner_name,
+                'address': (partner_shipping.street or '')[:54],
+                'location': client_location[:54],
+                'cuit': partner.vat or '',
+                'iva': partner.l10n_ar_afip_responsibility_type_id.name if partner.l10n_ar_afip_responsibility_type_id else '',
+            },
+            'origin': task._get_task_origin_text(),
+            'task_name': task.name[:20] or '',
+            'destination': {
+                'name': "%s" % (partner_shipping.property_delivery_carrier_id.name or ''),
+                'address': "%s" % (partner_shipping.property_delivery_carrier_id.address or ''),
+            },
+            'line_lines': lines,
+            # Para remito, prefiero calcular desde las líneas impresas.
+            'total_bultos': total_bultos,
+            'total_units': total_unidades,
+            'total_value': task.declared_value,
+            'company_name': company_id.name,
+        }
+
+        return remito             
+
+    def restore_digip_sent(self):
         for record in self:
-            if record.state_preparation in ['cancel', 'undone']:
-                raise UserError(_("No se puede enviar la tarea a Digip porque su estado es '%s'.") % record.state_preparation)
-            note = ""
-            codigo_envio = ""
-            if record.digip_state != 'no':
-                continue            
-            #IS MERGE
-            if not record.is_merge:
-                codigo_envio = record.transfer_id.sale_id.name or ""
-                if record.transfer_id.sale_id.note:
-                    note = record.transfer_id.sale_id.note
-                else:
-                    note = record.name
+
+            for line in record.task_line_ids:                
+                stock_erp = self.env['stock.erp'].search([('product_id', '=', line.product_id.id)], limit=1)
+
+                if stock_erp:
+                    stock_erp.enviado_digip_unidades -= line.quantity    
+    
+    def decrease_sale_qty_delivered(self):
+        for record in self:
+            for line in record.task_line_ids:
+                    line.sale_line_id.qty_delivered -= line.quantity_picked    
+    
+    def increase_sale_qty_delivered(self):
+        for record in self:
+            for line in record.task_line_ids:
+                    line.sale_line_id.qty_delivered += line.quantity_picked
+
+    def _get_task_transfers(self):
+        self.ensure_one()
+        if self.is_merge:
+            return self.transfer_ids
+        return self.transfer_id
+
+    def _get_task_sales(self):
+        self.ensure_one()
+
+        if self.is_merge:
+            sales = self.transfer_ids.mapped('sale_id')
+        else:
+            sales = self.transfer_id.sale_id if self.transfer_id else self.env['sale.order']
+
+        return sales.filtered(lambda s: s)
+
+    def _get_task_origin_text(self):
+        self.ensure_one()
+
+        transfers = self._get_task_transfers()
+        origins = [origin for origin in transfers.mapped('origin') if origin]
+
+        if origins:
+            return ", ".join(origins)
+
+        sales = self._get_task_sales()
+        if sales:
+            return ", ".join(sales.mapped('name'))
+
+        return self.origin or self.name or ""
+
+    def _get_task_transfer_ref_text(self):
+        self.ensure_one()
+
+        transfers = self._get_task_transfers()
+        refs = [name for name in transfers.mapped('name') if name]
+
+        if refs:
+            return ", ".join(refs)
+
+        return self.name or ""
+
+    def _get_task_delivery_address_text(self):
+        self.ensure_one()
+
+        if self.carrier_id:
+            if self.carrier_id.name == 'Reparto Propio':
+                return "%s, %s, %s" % (
+                    self.partner_address_id.street or '-',
+                    self.partner_address_id.zip or '-',
+                    self.partner_address_id.city or '-',
+                )
+            return self.carrier_id.address or ""
+
+        return "%s, %s, %s" % (
+            self.partner_address_id.street or '-',
+            self.partner_address_id.zip or '-',
+            self.partner_address_id.city or '-',
+        )
+
+    def _get_task_logistic_bultos(self):
+        """
+        Para hoja de ruta / compartido.
+
+        Si ya fue recibido/remitido, uso paquetes reales de DigiP si existen.
+        Si todavía no fue recibido, uso bultos demandados.
+        """
+        self.ensure_one()
+
+        if self.digip_state in ('received', 'remitido', 'completed'):
+            if self.packages_count:
+                return self.packages_count
+            return self.bultos_prepared or 0.0
+
+        return self.bultos_count or 0.0
+
+    def _get_task_logistic_line_count(self):
+        """
+        Para logística conviene contar productos únicos,
+        no task_line_ids internas, porque en merge pueden repetirse por venta.
+        """
+        self.ensure_one()
+
+        keys = set()
+
+        for line in self.task_line_ids:
+            code = (line.product_id.default_code or '').strip()
+            lot = line.lot or ''
+            if code:
+                keys.add((code, lot))
+
+        return len(keys)
+
+    def _get_task_grouped_lines_for_logistic(self, use_picked=False, proportion=1.0, remito_type=False):
+        """
+        Agrupa líneas por producto + lote.
+
+        use_picked=False:
+            usa quantity demandada para envío/logística.
+
+        use_picked=True:
+            usa quantity_picked para remito.
+
+        proportion:
+            se usa para remito A/B según TIPO.
+
+        remito_type:
+            'a' => redondea hacia abajo
+            'b' => redondea hacia arriba
+        """
+        self.ensure_one()
+
+        grouped = {}
+
+        for line in self.task_line_ids:
+            if not line.product_id:
+                continue
+
+            base_qty = line.quantity_picked if use_picked else line.quantity
+            base_qty = base_qty or 0
+
+            if base_qty <= 0:
+                continue
+
+            qty = base_qty * proportion
+
+            if remito_type and qty % 1 != 0:
+                if remito_type == 'a':
+                    qty = math.floor(qty)
+                elif remito_type == 'b':
+                    qty = math.ceil(qty)
+
+            if qty <= 0:
+                continue
+
+            code = line.product_id.default_code or ''
+            description = line.product_id.name or ''
+            lot = line.lot or ''
+
+            key = (code, description, lot)
+
+            if key not in grouped:
+                grouped[key] = {
+                    'code': code,
+                    'description': description[:55],
+                    'nombre': ("[%s] %s" % (code, description))[:60],
+                    'lote': lot,
+                    'unidades': 0,
+                    'bultos': 0.0,
+                }
+
+            grouped[key]['unidades'] += qty
+
+            uxb = line.transfer_line_id.uxb if line.transfer_line_id else 0
+            if uxb:
+                grouped[key]['bultos'] += qty / float(uxb)
             else:
-                codigo_envio = record.name
-            #convertir a texto normal porque trae html
-            note = note.replace('<p>', '').replace('</p>', '').replace('<br>', '\n')
+                grouped[key]['bultos'] += 1
 
-            #VERIFICAR CLIENTE
-            record.create_update_cliente()
-            record.create_update_ubicacion()
-                
-            task = {
-                "codigo": record.name,
-                "clienteUbicacionCodigo": "u"+str(record.partner_address_id.id),
-                "fecha": str(fields.Date.context_today(self)),
-                "estado": "Pendiente",
-                "observacion": note,
-                "servicioDeEnvioTipo": "Propio",
-                "codigoDeEnvio": codigo_envio,
-            }
-
-            record.check_eviado_digip()
-
-            product_list = record.get_product_list()
-            task["items"] = product_list
-            record.post_digip(task)
-            record.digip_state = 'sent'
-            record.update_stock_move_erp_digip()
-            record.crear_tms_stock_picking(internal=True)
-
-    def check_eviado_digip(self):
-        for record in self:
-            is_pre = bool(record.partner_tag_ids.filtered(
-                lambda t: (t.name or '').strip().upper() == 'PRE'
-            ))
-            if record.task_line_ids:
-                for line in record.task_line_ids:
-                    stock_erp = self.env['stock.erp'].search([('product_id', '=', line.product_id.id)], limit=1)     
-                    if not stock_erp:
-                        raise UserError(
-                            'No existe stock ERP para el producto %s.'
-                            % line.product_id.display_name
-                        )               
-                    disponible_de_envio = stock_erp.fisico_unidades - stock_erp.enviado_digip_unidades
-                    if not is_pre and line.quantity > disponible_de_envio:
-                           raise UserError(f'No se puede enviar la tarea {record.name} porque el producto [{line.product_id.default_code}] {line.product_id.name} no tiene disponibilidad de stock para prepararla. Borre la línea para que vuelva al pendiente y vuelva a enviar.')
-                    stock_erp.enviado_digip_unidades += line.quantity
-
-
-
-    def update_stock_move_erp_digip(self):
-        for record in self:
-            for line in record.task_line_ids:
-                domain = [('product_id', '=', line.product_id.id)]
-                if line.sale_line_id:
-                    domain += [('sale_line_id', '=', line.sale_line_id.id)]
-                else:
-                    domain += [('preselection_id', '=', line.preselection_line_id.preselection_id.id)]
-                stock_move_erp = self.env['stock.moves.erp'].search(domain, limit=1)
-                if stock_move_erp:
-                    stock_move_erp.digip = 'sent'
-                    stock_move_erp.task_id = record.id
-
-    def get_product_list(self):
-        for record in self:
-            grouped = {}
-            for line in record.task_line_ids:
-                if not line.quantity or line.quantity <= 0:
-                    continue
-
-                code = (line.product_id.default_code or '').strip()
-                if not code:
-                    raise UserError(_(
-                        "El producto %s no tiene código interno."
-                    ) % line.product_id.display_name)
-
-                if code not in grouped:
-                    grouped[code] = {
-                        'articuloCodigo': code,
-                        'unidades': 0,
-                        'linea': "",
-                        'lote': None,
-                        'fechaVencimiento': None,
-                        'minimoDiasVencimiento': 0,
-                    }
-                grouped[code]['unidades'] += int(line.quantity)
-            return list(grouped.values())
-        
+        return list(grouped.values())
+    
     def _apply_picked_qty_by_code(self, picked_by_code):
         """
         DigiP devuelve cantidades por código de producto.
@@ -419,7 +512,6 @@ class WMSTask(models.Model):
         porque cada task_line_id tiene su sale_line_id y transfer_line_id.
         """
         self.ensure_one()
-
         TaskLine = self.env['wms.task.line']
         lines_by_code = {}
         for line in self.task_line_ids:
@@ -441,7 +533,6 @@ class WMSTask(models.Model):
 
         for code, qty_picked in picked_by_code.items():
             same_code_lines = lines_by_code.get(code, TaskLine)
-
             if not same_code_lines:
                 raise UserError(_(
                     "DigiP devolvió el producto %s, pero ese código no existe en la tarea %s."
@@ -488,350 +579,77 @@ class WMSTask(models.Model):
         affected_transfer_lines |= self.task_line_ids.mapped('transfer_line_id')
         if affected_transfer_lines:
             affected_transfer_lines.update_qty_pending_done_invoiced_batch()
-
-        return True
-
-    def post_digip(self, task):
-        headers = {}
-        url = self.env['ir.config_parameter'].sudo().get_param('digipwms-v2.url') 
-        headers["x-api-key"] = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')    
-        try:
-            response = requests.post(
-                f'{url}/v2/Pedidos',
-                headers=headers,
-                json=task,
-                timeout=30
-            )
-        except requests.exceptions.RequestException as e:
-            raise UserError(
-                'Error de conexión al enviar a Digip: %s' % str(e)
-            )
-
-        if response.status_code == 201:
-            return True
-
-        raise UserError(
-            'Error al enviar a Digip la tarea. ERROR_CODE: %s - ERROR: %s'
-            % (response.status_code, response.text)
-        )
-        
-
-    # @api.depends('task_line_ids.available_percent')
-    # def _compute_total_available_percentage(self):
-    #     for record in self:
-    #         if record.available_line_ids:
-    #             total = sum(record.available_line_ids.mapped('available_percent'))
-    #             record.total_available_percentage = total / len(record.available_line_ids)
-    #         else:
-    #             record.total_available_percentage = 0
-
-    def update_tasks_state(self):
-        sent_tasks = self.env['wms.task'].search([('digip_state', 'in', ('sent', 'pending', 'preparation'))])
-
-        if sent_tasks:
-            for task in sent_tasks:
-                task.get_digip_state()
-    
-
-    def action_receive_task_digip(self):
-        #VALIDAR CLIENTE BLOQUEADO
-        self.action_validate_partner()
-        for task in self:
-            if task.state_preparation in ['cancel', 'undone']:
-                raise UserError(_("No se puede enviar la tarea a Digip porque su estado es '%s'.") % task.state_preparation)
-
-            if task.digip_state not in ('sent','pending', 'preparation'):
-                continue
-            task.get_digip()
-            task.get_digip_preparations()        
-            task.consume_stock()
-            task.increase_sale_qty_delivered()
-            task.actualizar_tms_ruteo_hdr()
         return True
     
-
-    def get_digip(self):
-        for task in self:
-            url = self.env['ir.config_parameter'].sudo().get_param('digipwms-v2.url')
-            api_key = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')
-            
-            headers = {"x-api-key": api_key}
-            params = {"PedidoCodigo": task.name}
-
-            try:
-                response = requests.get(
-                    f"{url}/v2/Pedidos", 
-                    headers=headers, 
-                    params=params, 
-                    timeout=30
-                )
-            except requests.exceptions.RequestException as e:
-                raise UserError(
-                    'Error de conexión al obtener datos de Digip: %s' % str(e)
-                )
-
-            if response.status_code != 200:
-                raise UserError(_("Digip devolvió %s: %s") % (response.status_code, response.text))
-
-            data = response.json()
-            if not data:
-                raise UserError(_("Digip no devolvió resultados para PedidoCodigo=%s") % task.name)
-
-            pedido = data[0]
-            if pedido.get("estado") not in ("RemitidoExterno", "Completo"):
-                raise UserError(_("El pedido todavía no fue preparado (estado: %s).") % (pedido.get("estado"),))
-
-            items = pedido.get("items") or []
-            if not items:
-                raise UserError(_("El pedido en Digip no tiene items."))
-            
-            picked_by_code = {}
-            for item in items:
-                code = ((item.get("articulo") or {}).get("codigo") or "").strip()
-                qty_picked = int(item.get("unidadesSatisfecha") or 0)
-                if not code:
-                    continue
-
-                picked_by_code[code] = picked_by_code.get(code, 0) + qty_picked            
-                task._apply_picked_qty_by_code(picked_by_code)
-                task.write({"digip_state": "received", "date_done": fields.Date.context_today(self)})
-        return True   
-
-
-    def get_digip_state(self):
-        url = self.env['ir.config_parameter'].sudo().get_param('digipwms-v2.url')
-        api_key = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')
-
-        headers = {"x-api-key": api_key}
-        params = {"PedidoCodigo": self.name}
-
-        response = requests.get(f"{url}/v2/Pedidos", headers=headers, params=params, timeout=30)
-        if response.status_code != 200:
-            raise UserError(_("Digip devolvió %s: %s") % (response.status_code, response.text))
-
-        data = response.json()
-
-
-        pedido = data[0]
-        digip_state = pedido.get("estado")
-
-        if digip_state == 'Pendiente':
-            self.digip_state = 'pending'
-        elif digip_state == 'EnPreparacion':
-            self.digip_state = 'preparation'
-        elif digip_state == 'Completo':
-            self.get_digip()
-            self.get_digip_preparations()
-
-    def get_digip_state2(self):
-        url = self.env['ir.config_parameter'].sudo().get_param('digipwms-v2.url')
-        api_key = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')
-
-        headers = {"x-api-key": api_key}
-        params = {"PedidoCodigo": self.name}
-
-        response = requests.get(f"{url}/v2/Pedidos", headers=headers, params=params, timeout=30)
-        if response.status_code != 200:
-            raise UserError(_("Digip devolvió %s: %s") % (response.status_code, response.text))
-
-        data = response.json()
-
-        if not data:
-            raise UserError(_("Digip no devolvió resultados para PedidoCodigo=%s") % self.name)
-
-        pedido = data[0]
-        digip_state = pedido.get("estado")
-
-        if digip_state == 'Pendiente':
-            self.digip_state = 'pending'
-        elif digip_state == 'Preparacion':
-            self.digip_state = 'preparation'
-        elif digip_state == 'Completo':
-            self.get_digip()
-            self.get_digip_preparations()
-        elif digip_state == 'RemitidoExterno':
-            self.digip_state = 'remitido'
-
-
-    def send_remitido(self):
-        headers = {}
-        payload = {
-            'codigo': self.name
-        }
-        url = self.env['ir.config_parameter'].sudo().get_param('digipwms-v2.url')
-        headers["x-api-key"] = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')        
-        response = requests.post(f'{url}/v2/Pedidos/Remitido', headers=headers, json=payload)
-
-        if response.status_code == 200:
-            self.digip_state = 'remitido'
-        
-
-    def actualizar_tms_ruteo_hdr(self):
-        #Actualiza los bultos pickeados de la tarea en la hoja de ruta para que se refleje en el módulo de transporte
-        tms_stock_picking = self.env['tms.stock.picking'].search([('wms_task_id', '=', self.id)], limit=1)
-        if tms_stock_picking:
-            tms_stock_picking.write({'bulk_picking': self.bultos_prepared})
-        tms_roadmap_line = self.env['tms.roadmap.line'].search([('wms_task_id', '=', self.id), ('is_canceled', '=', False)], limit=1)
-        if tms_roadmap_line:
-            tms_roadmap_line.write({'bulk_picking': self.bultos_prepared})
-
-    def get_digip_preparations(self):
-        for task in self:
-            url         = self.env['ir.config_parameter'].sudo().get_param('digipwms-v2.url')
-            api_key     = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')
-            headers     = {"x-api-key": api_key}
-            params      = {"PedidoCodigo": task.name}
-            response    = requests.get(f"{url}/v2/Preparaciones/ContenedoresDetalle", headers=headers, params=params, timeout=30)
-            if response.status_code != 200:
-                raise UserError(_("Digip devolvió %s: %s") % (response.status_code, response.text))
-
-            data            = response.json()
-            total_packages  = sum(
-                cont.get("cantidadBulto", 0)
-                for cont in data.get("contenedores", [])
-            )
-            task.packages_count = total_packages
-
-    def send_and_receive_digip(self):
-        ok = []
-        errores = []
-        self.action_validate_partner()
-
+    def assing_next_name(self):
         for record in self:
-            try:
-                if record.state_preparation in ['cancel', 'undone']:
+            record.name = self.env['ir.sequence'].next_by_code('wms.task')
+            
+    def calculate_bultos_demand(self):
+        for record in self:
+            total_bultos = 0
+            for line in record.task_line_ids:
+                if line.quantity > 0 and line.transfer_line_id and line.transfer_line_id.uxb:
+                    line_bultos = line.quantity / line.transfer_line_id.uxb
+                    total_bultos += line_bultos
+            record.bultos_count = total_bultos
+            
+    def get_product_list(self):
+        for record in self:
+            grouped = {}
+            for line in record.task_line_ids:
+                if not line.quantity or line.quantity <= 0:
                     continue
 
-                with self.env.cr.savepoint():
-                    if record.digip_state == 'no':
-                        record.action_send_task_to_digip()
-                        ok.append(record.name)
+                code = (line.product_id.default_code or '').strip()
+                if not code:
+                    raise UserError(_(
+                        "El producto %s no tiene código interno."
+                    ) % line.product_id.display_name)
 
-                    elif record.digip_state == 'sent':
-                        record.action_receive_task_digip()
-                        ok.append(record.name)
-
-            except Exception as e:
-                error_msg = e.args[0] if getattr(e, 'args', False) else str(e)
-                errores.append("%s: %s" % (record.name, error_msg))
-
-        if errores:
-            detalle_errores = "<br/>".join(errores)
-
-            return {
-                'type': 'ir.actions.client',
-                'tag': 'display_notification',
-                'params': {
-                    'title': 'Digip procesado con errores',
-                    'message': (
-                        'Procesados correctamente: %s.<br/>'
-                        'Con error: %s.<br/><br/>'
-                        '<b>Detalle:</b><br/>%s'
-                    ) % (len(ok), len(errores), detalle_errores),
-                    'type': 'warning',
-                    'sticky': True,
-                }
-            }
-
-        return {
-            'type': 'ir.actions.client',
-            'tag': 'display_notification',
-            'params': {
-                'title': 'Digip',
-                'message': 'Todos los registros fueron procesados correctamente.',
-                'type': 'success',
-                'sticky': True,
-            }
-        }
-
-    ### REMITO 
-    def action_print_remito(self):
-        self.ensure_one()
-        #validar la tarea que tenga date_done, task_line_ids.lot y invoicing_type para generar el remito
-        if not self.date_done:
-            raise UserError(_("La tarea debe tener una fecha de finalización para generar el remito."))
-        #if not self.task_line_ids.filtered(lambda l: l.lot):
-        #    raise UserError(_("Todas las líneas de la tarea deben tener lote para generar el remito."))
-        if not self.invoicing_type:
-            raise UserError(_("La tarea debe tener un tipo de facturación para generar el remito."))
-        if self.digip_state == 'received':
-            self.send_remitido()
-            self.digip_state = 'remitido'
-            
-        return {
-            'type': 'ir.actions.act_url',
-            'url': f'/nremito/auto/{self.id}',
-            'target': 'new',
-        }
-
-    def action_create_invoice_from_picking_smart(self):
-        self.ensure_one()
-
-        if self.is_merge:
-            return self._action_create_invoice_from_merge_consolidated()
-
-        return self.action_create_invoice_from_picking()
+                if code not in grouped:
+                    grouped[code] = {
+                        'articuloCodigo': code,
+                        'unidades': 0,
+                        'linea': "",
+                        'lote': None,
+                        'fechaVencimiento': None,
+                        'minimoDiasVencimiento': 0,
+                    }
+                grouped[code]['unidades'] += int(line.quantity)
+            return list(grouped.values())
         
-    def _action_create_invoice_from_merge_consolidated(self):
-        self.ensure_one()
+    def check_eviado_digip(self):
+        for record in self:
+            is_pre = bool(record.partner_tag_ids.filtered(
+                lambda t: (t.name or '').strip().upper() == 'PRE'
+            ))
+            if record.task_line_ids:
+                for line in record.task_line_ids:
+                    stock_erp = self.env['stock.erp'].search([('product_id', '=', line.product_id.id)], limit=1)     
+                    if not stock_erp:
+                        raise UserError(
+                            'No existe stock ERP para el producto %s.'
+                            % line.product_id.display_name
+                        )               
+                    disponible_de_envio = stock_erp.fisico_unidades - stock_erp.enviado_digip_unidades
+                    if not is_pre and line.quantity > disponible_de_envio:
+                           raise UserError(f'No se puede enviar la tarea {record.name} porque el producto [{line.product_id.default_code}] {line.product_id.name} no tiene disponibilidad de stock para prepararla. Borre la línea para que vuelva al pendiente y vuelva a enviar.')
+                    stock_erp.enviado_digip_unidades += line.quantity
+                    
+    def update_stock_move_erp_digip(self):
+        for record in self:
+            for line in record.task_line_ids:
+                domain = [('product_id', '=', line.product_id.id)]
+                if line.sale_line_id:
+                    domain += [('sale_line_id', '=', line.sale_line_id.id)]
+                else:
+                    domain += [('preselection_id', '=', line.preselection_line_id.preselection_id.id)]
+                stock_move_erp = self.env['stock.moves.erp'].search(domain, limit=1)
+                if stock_move_erp:
+                    stock_move_erp.digip = 'sent'
+                    stock_move_erp.task_id = record.id
 
-        if not self.is_merge:
-            return self.action_create_invoice_from_picking()
-
-        if self.invoice_state == 'invoiced':
-            raise UserError(_("La tarea ya fue facturada."))
-
-        if self.digip_state not in ('received', 'remitido', 'completed'):
-            raise UserError(_("La tarea debe estar recibida para generar la factura."))
-
-        sale_ids = self.task_line_ids.mapped('sale_line_id.order_id')
-
-        if not sale_ids:
-            raise UserError(_("La tarea mergeada no tiene líneas vinculadas a pedidos de venta."))
-
-        self._validate_merge_invoice_sales(sale_ids)
-
-        proportion_blanco, proportion_negro = self._get_invoice_proportions()
-
-        invoices = self.env['account.move']
-
-        company_blanca = self.company_id
-        company_negra = self.env['res.company'].browse(1)
-
-        if proportion_blanco > 0:
-            invoice_blanca = self._create_merge_invoice_by_kind(
-                sale_ids=sale_ids,
-                company=company_blanca,
-                invoice_kind='blanco',
-                proportion_blanco=proportion_blanco,
-                proportion_negro=proportion_negro,
-            )
-            invoices |= invoice_blanca
-
-        if proportion_negro > 0:
-            invoice_negra = self._create_merge_invoice_by_kind(
-                sale_ids=sale_ids,
-                company=company_negra,
-                invoice_kind='negro',
-                proportion_blanco=proportion_blanco,
-                proportion_negro=proportion_negro,
-            )
-            invoices |= invoice_negra
-
-        if not invoices:
-            raise UserError(_("No hay cantidades preparadas para facturar."))
-
-        self.invoice_state = 'invoiced'
-
-        return {
-            'type': 'ir.actions.act_window',
-            'name': _('Facturas'),
-            'res_model': 'account.move',
-            'view_mode': 'tree,form',
-            'domain': [('id', 'in', invoices.ids)],
-            'target': 'current',
-        }        
-        
     def _get_invoice_proportions(self):
         self.ensure_one()
 
@@ -841,8 +659,7 @@ class WMSTask(models.Model):
             'TIPO 3': (0.0, 1.0),
             'TIPO 4': (0.25, 0.75),
         }.get(self.invoicing_type, (1.0, 0.0))
-
-
+        
     def _create_merge_invoice_by_kind(
         self,
         sale_ids,
@@ -938,9 +755,8 @@ class WMSTask(models.Model):
 
         invoice = self.env['account.move'].with_company(company).create(vals)
 
-        return invoice
-
-
+        return invoice  
+        
     def _validate_merge_invoice_sales(self, sale_ids):
         self.ensure_one()
 
@@ -958,7 +774,6 @@ class WMSTask(models.Model):
 
         if len(set(sale_ids.mapped('currency_id').ids)) != 1:
             raise UserError(_("No se puede consolidar porque los pedidos tienen distinta moneda."))
-
 
     def _get_merge_invoice_journal(self, company, invoice_kind):
         self.ensure_one()
@@ -983,8 +798,434 @@ class WMSTask(models.Model):
                 "No se encontró diario de ventas para la compañía %s."
             ) % company.name)
 
-        return journal        
+        return journal    
 
+
+
+    #--------------------------------------------------
+    #
+    #                    ACCIONES
+    #
+    #--------------------------------------------------
+
+    def action_open_wms_transfer(self):
+        self.ensure_one()
+        if not self.transfer_id:
+           return False
+
+        return {
+           'type': 'ir.actions.act_window',
+           'name': _('Transferencia WMS'),
+           'res_model': 'wms.transfer',
+           'view_mode': 'form',
+           'res_id': self.transfer_id.id,
+           'target': 'current',
+        }
+
+    def action_open_wms_transfers(self):
+        self.ensure_one()
+        if not self.transfer_ids:
+           return False
+
+        return {
+           'type': 'ir.actions.act_window',
+           'name': _('Transferencias WMS'),
+           'res_model': 'wms.transfer',
+           'view_mode': 'tree,form',
+           'domain': [('id', 'in', self.transfer_ids.ids)],
+           'target': 'current',
+        }
+    
+    def action_send_task_to_digip(self):   
+        #VALIDAR CLIENTE BLOQUEADO
+        self.action_validate_partner()
+        for record in self:
+            if record.state_preparation in ['cancel', 'undone']:
+                raise UserError(_("No se puede enviar la tarea a Digip porque su estado es '%s'.") % record.state_preparation)
+            note = ""
+            codigo_envio = ""
+            if record.digip_state != 'no':
+                continue            
+            #IS MERGE
+            if not record.is_merge:
+                codigo_envio = record.transfer_id.sale_id.name or ""
+                if record.transfer_id.sale_id.note:
+                    note = record.transfer_id.sale_id.note
+                else:
+                    note = record.name
+            else:
+                codigo_envio = record.name
+            #convertir a texto normal porque trae html
+            note = note.replace('<p>', '').replace('</p>', '').replace('<br>', '\n')
+
+            #VERIFICAR CLIENTE
+            record.create_update_cliente()
+            record.create_update_ubicacion()
+                
+            task = {
+                "codigo": record.name,
+                "clienteUbicacionCodigo": "u"+str(record.partner_address_id.id),
+                "fecha": str(fields.Date.context_today(self)),
+                "estado": "Pendiente",
+                "observacion": note,
+                "servicioDeEnvioTipo": "Propio",
+                "codigoDeEnvio": codigo_envio,
+            }
+
+            record.check_eviado_digip()
+            product_list = record.get_product_list()
+            task["items"] = product_list
+            record.post_digip(task)
+            record.digip_state = 'sent'
+            record.update_stock_move_erp_digip()
+            record.crear_tms_stock_picking(internal=True)
+
+    def post_digip(self, task):
+        headers = {}
+        url = self.env['ir.config_parameter'].sudo().get_param('digipwms-v2.url') 
+        headers["x-api-key"] = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')    
+        try:
+            response = requests.post(
+                f'{url}/v2/Pedidos',
+                headers=headers,
+                json=task,
+                timeout=30
+            )
+        except requests.exceptions.RequestException as e:
+            raise UserError(
+                'Error de conexión al enviar a Digip: %s' % str(e)
+            )
+
+        if response.status_code == 201:
+            return True
+
+        raise UserError(
+            'Error al enviar a Digip la tarea. ERROR_CODE: %s - ERROR: %s'
+            % (response.status_code, response.text)
+        )
+
+    def update_tasks_state(self):
+        sent_tasks = self.env['wms.task'].search([('digip_state', 'in', ('sent', 'pending', 'preparation'))])
+
+        if sent_tasks:
+            for task in sent_tasks:
+                task.get_digip_state()
+    
+    def action_receive_task_digip(self):
+        #VALIDAR CLIENTE BLOQUEADO
+        self.action_validate_partner()
+        for task in self:
+            if task.state_preparation in ['cancel', 'undone']:
+                raise UserError(_("No se puede enviar la tarea a Digip porque su estado es '%s'.") % task.state_preparation)
+
+            if task.digip_state not in ('sent','pending', 'preparation'):
+                continue
+            task.get_digip()
+            task.get_digip_preparations()        
+            task.consume_stock()
+            task.increase_sale_qty_delivered()
+            task.actualizar_tms_ruteo_hdr()
+        return True
+    
+    def get_digip(self):
+        for task in self:
+            url = self.env['ir.config_parameter'].sudo().get_param('digipwms-v2.url')
+            api_key = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')
+
+            headers = {"x-api-key": api_key}
+            params = {"PedidoCodigo": task.name}
+
+            try:
+                response = requests.get(
+                    f"{url}/v2/Pedidos",
+                    headers=headers,
+                    params=params,
+                    timeout=30
+                )
+            except requests.exceptions.RequestException as e:
+                raise UserError(
+                    'Error de conexión al obtener datos de Digip: %s' % str(e)
+                )
+
+            if response.status_code != 200:
+                raise UserError(_("Digip devolvió %s: %s") % (response.status_code, response.text))
+
+            data = response.json()
+            if not data:
+                raise UserError(_("Digip no devolvió resultados para PedidoCodigo=%s") % task.name)
+
+            pedido = data[0]
+            if pedido.get("estado") not in ("RemitidoExterno", "Completo"):
+                raise UserError(_("El pedido todavía no fue preparado (estado: %s).") % (pedido.get("estado"),))
+
+            items = pedido.get("items") or []
+            if not items:
+                raise UserError(_("El pedido en Digip no tiene items."))
+
+            picked_by_code = {}
+            for item in items:
+                code = ((item.get("articulo") or {}).get("codigo") or "").strip()
+                qty_picked = int(item.get("unidadesSatisfecha") or 0)
+                if not code:
+                    continue
+
+                picked_by_code[code] = picked_by_code.get(code, 0) + qty_picked
+
+            # Esto va FUERA del for item
+            task._apply_picked_qty_by_code(picked_by_code)
+            task.write({
+                "digip_state": "received",
+                "date_done": fields.Date.context_today(self),
+            })
+        return True
+
+    def get_digip_state(self):
+        url = self.env['ir.config_parameter'].sudo().get_param('digipwms-v2.url')
+        api_key = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')
+
+        headers = {"x-api-key": api_key}
+        params = {"PedidoCodigo": self.name}
+
+        response = requests.get(f"{url}/v2/Pedidos", headers=headers, params=params, timeout=30)
+        if response.status_code != 200:
+            raise UserError(_("Digip devolvió %s: %s") % (response.status_code, response.text))
+
+        data = response.json()
+
+
+        pedido = data[0]
+        digip_state = pedido.get("estado")
+
+        if digip_state == 'Pendiente':
+            self.digip_state = 'pending'
+        elif digip_state == 'EnPreparacion':
+            self.digip_state = 'preparation'
+        elif digip_state == 'Completo':
+            self.get_digip()
+            self.get_digip_preparations()
+
+    def get_digip_state2(self):
+        url = self.env['ir.config_parameter'].sudo().get_param('digipwms-v2.url')
+        api_key = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')
+
+        headers = {"x-api-key": api_key}
+        params = {"PedidoCodigo": self.name}
+
+        response = requests.get(f"{url}/v2/Pedidos", headers=headers, params=params, timeout=30)
+        if response.status_code != 200:
+            raise UserError(_("Digip devolvió %s: %s") % (response.status_code, response.text))
+
+        data = response.json()
+
+        if not data:
+            raise UserError(_("Digip no devolvió resultados para PedidoCodigo=%s") % self.name)
+
+        pedido = data[0]
+        digip_state = pedido.get("estado")
+
+        if digip_state == 'Pendiente':
+            self.digip_state = 'pending'
+        elif digip_state == 'Preparacion':
+            self.digip_state = 'preparation'
+        elif digip_state == 'Completo':
+            self.get_digip()
+            self.get_digip_preparations()
+        elif digip_state == 'RemitidoExterno':
+            self.digip_state = 'remitido'
+
+    def send_remitido(self):
+        headers = {}
+        payload = {
+            'codigo': self.name
+        }
+        url = self.env['ir.config_parameter'].sudo().get_param('digipwms-v2.url')
+        headers["x-api-key"] = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')        
+        response = requests.post(f'{url}/v2/Pedidos/Remitido', headers=headers, json=payload)
+
+        if response.status_code == 200:
+            self.digip_state = 'remitido'
+        
+    def actualizar_tms_ruteo_hdr(self):
+        for record in self:
+            bultos_reales = record.packages_count or record.bultos_prepared or 0.0
+
+            tms_stock_picking = self.env['tms.stock.picking'].search([
+                ('wms_task_id', '=', record.id)
+            ], limit=1)
+
+            if tms_stock_picking:
+                tms_stock_picking.write({
+                    'bulk_picking': bultos_reales,
+                    'cantidad_bultos': bultos_reales,
+                    'estado_digip': record.digip_state,
+                })
+
+            tms_roadmap_line = self.env['tms.roadmap.line'].search([
+                ('wms_task_id', '=', record.id),
+                ('is_canceled', '=', False)
+            ], limit=1)
+
+            if tms_roadmap_line:
+                tms_roadmap_line.write({
+                    'bulk_picking': bultos_reales,
+                })
+
+    def get_digip_preparations(self):
+        for task in self:
+            url         = self.env['ir.config_parameter'].sudo().get_param('digipwms-v2.url')
+            api_key     = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')
+            headers     = {"x-api-key": api_key}
+            params      = {"PedidoCodigo": task.name}
+            response    = requests.get(f"{url}/v2/Preparaciones/ContenedoresDetalle", headers=headers, params=params, timeout=30)
+            if response.status_code != 200:
+                raise UserError(_("Digip devolvió %s: %s") % (response.status_code, response.text))
+
+            data            = response.json()
+            total_packages  = sum(
+                cont.get("cantidadBulto", 0)
+                for cont in data.get("contenedores", [])
+            )
+            task.packages_count = total_packages
+
+    def send_and_receive_digip(self):
+        ok = []
+        errores = []
+        self.action_validate_partner()
+
+        for record in self:
+            try:
+                if record.state_preparation in ['cancel', 'undone']:
+                    continue
+
+                with self.env.cr.savepoint():
+                    if record.digip_state == 'no':
+                        record.action_send_task_to_digip()
+                        ok.append(record.name)
+
+                    elif record.digip_state == 'sent':
+                        record.action_receive_task_digip()
+                        ok.append(record.name)
+
+            except Exception as e:
+                error_msg = e.args[0] if getattr(e, 'args', False) else str(e)
+                errores.append("%s: %s" % (record.name, error_msg))
+
+        if errores:
+            detalle_errores = "<br/>".join(errores)
+
+            return {
+                'type': 'ir.actions.client',
+                'tag': 'display_notification',
+                'params': {
+                    'title': 'Digip procesado con errores',
+                    'message': (
+                        'Procesados correctamente: %s.<br/>'
+                        'Con error: %s.<br/><br/>'
+                        '<b>Detalle:</b><br/>%s'
+                    ) % (len(ok), len(errores), detalle_errores),
+                    'type': 'warning',
+                    'sticky': True,
+                }
+            }
+
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'title': 'Digip',
+                'message': 'Todos los registros fueron procesados correctamente.',
+                'type': 'success',
+                'sticky': True,
+            }
+        }
+
+    def action_print_remito(self):
+        self.ensure_one()
+        #validar la tarea que tenga date_done, task_line_ids.lot y invoicing_type para generar el remito
+        if not self.date_done:
+            raise UserError(_("La tarea debe tener una fecha de finalización para generar el remito."))
+        #if not self.task_line_ids.filtered(lambda l: l.lot):
+        #    raise UserError(_("Todas las líneas de la tarea deben tener lote para generar el remito."))
+        if not self.invoicing_type:
+            raise UserError(_("La tarea debe tener un tipo de facturación para generar el remito."))
+        if self.digip_state == 'received':
+            self.send_remitido()
+            self.digip_state = 'remitido'
+            
+        return {
+            'type': 'ir.actions.act_url',
+            'url': f'/nremito/auto/{self.id}',
+            'target': 'new',
+        }
+
+    def action_create_invoice_from_picking_smart(self):
+        self.ensure_one()
+
+        if self.is_merge:
+            return self._action_create_invoice_from_merge_consolidated()
+
+        return self.action_create_invoice_from_picking()
+        
+    def _action_create_invoice_from_merge_consolidated(self):
+        self.ensure_one()
+
+        if not self.is_merge:
+            return self.action_create_invoice_from_picking()
+
+        if self.invoice_state == 'invoiced':
+            raise UserError(_("La tarea ya fue facturada."))
+
+        if self.digip_state not in ('received', 'remitido', 'completed'):
+            raise UserError(_("La tarea debe estar recibida para generar la factura."))
+
+        sale_ids = self.task_line_ids.mapped('sale_line_id.order_id')
+
+        if not sale_ids:
+            raise UserError(_("La tarea mergeada no tiene líneas vinculadas a pedidos de venta."))
+
+        self._validate_merge_invoice_sales(sale_ids)
+
+        proportion_blanco, proportion_negro = self._get_invoice_proportions()
+
+        invoices = self.env['account.move']
+
+        company_blanca = self.company_id
+        company_negra = self.env['res.company'].browse(1)
+
+        if proportion_blanco > 0:
+            invoice_blanca = self._create_merge_invoice_by_kind(
+                sale_ids=sale_ids,
+                company=company_blanca,
+                invoice_kind='blanco',
+                proportion_blanco=proportion_blanco,
+                proportion_negro=proportion_negro,
+            )
+            invoices |= invoice_blanca
+
+        if proportion_negro > 0:
+            invoice_negra = self._create_merge_invoice_by_kind(
+                sale_ids=sale_ids,
+                company=company_negra,
+                invoice_kind='negro',
+                proportion_blanco=proportion_blanco,
+                proportion_negro=proportion_negro,
+            )
+            invoices |= invoice_negra
+
+        if not invoices:
+            raise UserError(_("No hay cantidades preparadas para facturar."))
+
+        self.invoice_state = 'invoiced'
+
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Facturas'),
+            'res_model': 'account.move',
+            'view_mode': 'tree,form',
+            'domain': [('id', 'in', invoices.ids)],
+            'target': 'current',
+        }        
+        
     def _build_remito_pdf(self, task, proportion, company_id, type):
         remito = self._prepare_remito_data(task, proportion, company_id, type)
         rcoords = self.get_new_remito_coords()
@@ -1089,95 +1330,6 @@ class WMSTask(models.Model):
         buffer.close()
         return pdf
 
-
-    def _prepare_remito_data(self, task, proportion, company_id, type):
-        partner = task.partner_id
-        partner_shipping = task.partner_address_id
-
-
-        lines = []
-        total_bultos = 0
-        total_unidades = 0
-        date = task.date_done
-        date = date.strftime('%d-%m-%Y')
-
-        if partner.type == 'contact':            
-            partner_name = f"{partner.name}"
-        else:            
-            partner_name = f"{partner.parent_id.name}"
-        
-
-        partner_name = partner_name[:45]
-
-        if type == 'b':
-            partner_name = f"{partner_name}*"
-            
-        
-
-        for line in task.task_line_ids:
-            qty = line.quantity_picked * proportion
-
-            # redeondeo unidades con decimal según blanco/negro el remito
-            if qty % 1 != 0:
-                if type == 'a':
-                    qty = math.floor(qty) # redondeo para abajo
-                if type == 'b':
-                    qty = math.ceil(qty) # redondeo para arriba
-
-
-            if qty > 0:
-                uxb = line.transfer_line_id.uxb
-                bultos = qty / uxb if uxb else 1
-                lote = line.lot or ''
-                product_code = line.product_id.default_code
-                product_description = f"{line.product_id.name}"
-                product_description = product_description[:55]
-                product_name = f"[{line.product_id.default_code}] {line.product_id.name}"
-                product_name = product_name[:60]
-                
-                lines.append({
-                    'bultos': bultos,
-                    'code': product_code,
-                    'description': product_description,
-                    'nombre': product_name,
-                    'lote': lote,
-                    'unidades': qty,
-                })
-
-                total_bultos += bultos
-                total_unidades += qty
-        
-        # total_value = task.declared_value
-        # if total_value == 0:
-        #     total_value = False
-        
-        client_location = f"{partner_shipping.city}, {partner_shipping.state_id.name}"
-
-        remito = {
-            'date': date,
-            'client': {
-                'name': partner_name,
-                'address': partner_shipping.street[:54] or '',
-                'location': client_location[:54] or '',
-                'cuit': partner.vat,
-                'iva': partner.l10n_ar_afip_responsibility_type_id.name if partner.l10n_ar_afip_responsibility_type_id else '',
-            },
-            'origin': task.origin or '',
-            'task_name': task.name[:20] or '',
-            'destination': {
-                'name': f"{partner_shipping.property_delivery_carrier_id.name or ''}",
-                'address': f"{partner_shipping.property_delivery_carrier_id.address or ''}",
-            },
-            'line_lines': lines,
-            'total_bultos': task.packages_count,
-            'total_units': task.bultos_prepared,
-            'total_value': task.declared_value,
-            'company_name': company_id.name,
-        }
-
-        return remito
-
-
     def get_new_remito_coords(self):
         remito_coords = self.env['remito.coords'].search([], limit=1)
 
@@ -1227,7 +1379,6 @@ class WMSTask(models.Model):
             }
 
     # INVOICE
-
     def action_create_invoice_from_picking(self):
         self.ensure_one()
 
@@ -1424,7 +1575,6 @@ class WMSTask(models.Model):
 
     def _prepare_invoice_base_vals(self, company):
         invoice_date_due = fields.Date.context_today(self)
-
         #MERGE 
         if self.is_merge:
             sale_ids = self.transfer_ids.mapped('sale_id')
@@ -1442,7 +1592,6 @@ class WMSTask(models.Model):
         if payment_term_id:
             extra_days = max(payment_term_id.line_ids.mapped('days') or [0])
             invoice_date_due = self.set_due_date_plus_x(extra_days)
-        
         
         return {
             'move_type': 'out_invoice',
@@ -1477,103 +1626,84 @@ class WMSTask(models.Model):
                     elif wms_partner_blocked.is_not_receive:
                         raise ValidationError(_("El cliente: %s, de esta tarea no recibe, No se puede continuar con el proceso.") % record.partner_id.name)
 
-    ### TITO CODIGO COMPARTIDO ###
-    def _fmt_dt_local(self, dt):
-        """datetime -> string en zona del usuario."""
-        if not dt:
-            return ""
-        dt_local = fields.Datetime.context_timestamp(self, dt)  # tz del usuario
-        return dt_local.strftime('%d/%m/%Y')
-
     def action_forzar_envio_compartido(self):
         for record in self:
             record.action_enviar_compartido(envio_forzar=True)
-    
+            
     def action_enviar_compartido(self, envio_forzar=False):
         for record in self:
             if record.digip_state == 'no' and not envio_forzar:
-                raise ValidationError(_("El remito %s, debe estar enviado a DIGIP, para mandar al compartido.") % record.name)
+                raise ValidationError(
+                    _("El remito %s debe estar enviado a DIGIP para mandar al compartido.") % record.name
+                )
+
             if record.shared_route == 'si' and not envio_forzar:
-                raise ValidationError(_("El remito con la Tarea %s, ya fue enviado al compartido anteriormente.") % record.name)
-            
-            #MERGE
-            if record.is_merge:
-                origin = ", ".join(record.transfer_ids.mapped('origin'))
-                ref = ", ".join(record.transfer_ids.mapped('name'))
-            else:
-                origin = record.origin or ""
-                ref = record.transfer_id.name or ""
-            direccion_entrega = ""
+                raise ValidationError(
+                    _("El remito con la Tarea %s ya fue enviado al compartido anteriormente.") % record.name
+                )
+
+            origin = record._get_task_origin_text()
+            ref = record._get_task_transfer_ref_text()
+            direccion_entrega = record._get_task_delivery_address_text()
             cliente = ""
-            if record.carrier_id:
-                if record.carrier_id.name == 'Reparto Propio':
-                    direccion_entrega = f"{record.partner_address_id.street or '-'}, {record.partner_address_id.zip or '-'}, {record.partner_address_id.city or '-' }"
-                else:
-                    direccion_entrega = record.carrier_id.address
             if record.partner_address_id:
-                cliente = record.partner_address_id.display_name
+                cliente = record.partner_address_id.display_name or ""
             try:
                 values = [
                     "",                                                     # A
-                    record._fmt_dt_local(record.create_date),               # B
-                    record.name or "",                                      # C
-                    origin,                                                 # D
-                    ref,                                                    # E
-                    cliente,                                                # F
-                    (round(record.bultos_count, 2) or ""),                  # G
-                    len(record.task_line_ids) or 0,                         # H
+                    record._fmt_dt_local(record.create_date),               # B Fecha creación
+                    record.name or "",                                      # C Tarea WMS
+                    origin,                                                 # D Pedido/s origen
+                    ref,                                                    # E Transferencia/s
+                    cliente,                                                # F Cliente / dirección
+                    round(record._get_task_logistic_bultos(), 2) or "",     # G Bultos
+                    record._get_task_logistic_line_count(),                 # H Líneas agrupadas producto+lote
                     "",                                                     # I
                     "",                                                     # J
-                    "", "", "", "",                                         # K L M N
-                    "", "",                                                 # O P
-                    record.partner_address_id.industry_id.name or "",       # Q
-                    record.carrier_id.name or "",                           # R
-                    direccion_entrega,                                      # S
-                    record.partner_address_id.street or "",                 # T
-                    record.partner_address_id.zip or "",                    # U
-                    record.partner_address_id.city or "",                   # V
+                    "", "", "", "",                                        # K L M N
+                    "", "",                                                # O P
+                    record.partner_address_id.industry_id.name or "",       # Q Rubro / industria
+                    record.carrier_id.name or "",                           # R Transporte
+                    direccion_entrega,                                      # S Dirección entrega final
+                    record.partner_address_id.street or "",                 # T Calle
+                    record.partner_address_id.zip or "",                    # U CP
+                    record.partner_address_id.city or "",                   # V Ciudad
                     "0",                                                    # W
-                    record.company_id.name or "",                                          # X
+                    record.company_id.name or "",                           # X Compañía
                 ]
+
                 enviado = record.env["google.sheets.client"].append_row(values)
                 if enviado == 200 and record.shared_route == 'no':
                     record.write({'shared_route': 'si'})
             except Exception as e:
-                raise ValidationError(_("Fallo enviando a Google Sheets para picking %s: %s") % (record.name, e))
-
+                raise ValidationError(
+                    _("Fallo enviando a Google Sheets para picking %s: %s") % (record.name, e)
+                )
+                
     def crear_tms_stock_picking(self, internal=False):
-        tms_ids= []
+        tms_ids = []
+
         for record in self:
-            tms = record.env['tms.stock.picking'].search([('wms_task_id', '=', record.id)], limit=1)
+            tms = record.env['tms.stock.picking'].search([
+                ('wms_task_id', '=', record.id)
+            ], limit=1)
+
             if not tms:
-                direccion_entrega = ""
-                if record.carrier_id:
-                    if record.carrier_id.name == 'Reparto Propio':
-                        direccion_entrega = f"{record.partner_address_id.street or '-'}, {record.partner_address_id.zip or '-'}, {record.partner_address_id.city or '-' }"
-                    else:
-                        direccion_entrega = record.carrier_id.address
-                        
-                #MERGE
-                if record.is_merge:
-                    origin = ", ".join(record.transfer_ids.mapped('origin'))
-                    sale_id = record.transfer_ids.mapped('sale_id')
-                    sale_id = sale_id[0] if sale_id else False
-                else:
-                    origin = record.origin or ""
-                    sale_id = record.transfer_id.sale_id if record.transfer_id else False
-                            
+                direccion_entrega = record._get_task_delivery_address_text()
+                origin = record._get_task_origin_text()
+                sale_ids = record._get_task_sales()
+                sale_id = sale_ids[0] if sale_ids else False
 
                 vals = {
                     'wms_task_id': record.id,
-                    #'picking_ids': [(4, self.id)], --> NO SE PONE PORQUE LA RELACION ES DESDE EL STOCK PICKING HACIA LA TASK, NO AL REVES
                     'fecha_entrega': False,
                     'fecha_envio_wms': record.create_date,
                     'codigo_wms': record.name,
                     'doc_origen': origin,
                     'partner_id': record.partner_id.id,
                     'partner_address_id': record.partner_address_id.id,
-                    'cantidad_bultos': record.bultos_count,
-                    'cantidad_lineas': len(record.task_line_ids) or 0,
+                    'cantidad_bultos': record._get_task_logistic_bultos(),
+                    'cantidad_lineas': record._get_task_logistic_line_count(),
                     'carrier_id': record.carrier_id.id,
                     'observaciones': '',
                     'industry_id': record.partner_address_id.industry_id.id,
@@ -1590,11 +1720,23 @@ class WMSTask(models.Model):
                     'company_id': record.company_id.id if record.company_id else False,
                     'user_id': record.env.user.id,
                 }
+
+                # Opcional: si en tms.stock.picking agregás un Many2many sale_ids
+                if 'sale_ids' in record.env['tms.stock.picking']._fields:
+                    vals['sale_ids'] = [(6, 0, sale_ids.ids)]
+
+                # Opcional: si agregás transfer_ids en tms.stock.picking
+                if 'transfer_ids' in record.env['tms.stock.picking']._fields:
+                    vals['transfer_ids'] = [(6, 0, record._get_task_transfers().ids)]
+
                 tms = record.env['tms.stock.picking'].create(vals)
+
             if tms:
                 record.write({'tms_stock_picking_id': tms.id})
+                tms_ids.append(tms.id)
             else:
                 raise UserError(_("No se pudo crear el ruteo de inventario para la tarea %s") % record.name)
+
         if not internal:
             if len(tms_ids) == 1:
                 return {
@@ -1604,14 +1746,14 @@ class WMSTask(models.Model):
                     'view_mode': 'form',
                     'res_id': tms_ids[0],
                 }
-            else:
-                return {
-                    'name': "Ruteos de Inventario",
-                    'type': 'ir.actions.act_window',
-                    'res_model': 'tms.stock.picking',
-                    'view_mode': 'tree,form',
-                    'domain': [('id', 'in', tms_ids)],
-                }
+
+            return {
+                'name': "Ruteos de Inventario",
+                'type': 'ir.actions.act_window',
+                'res_model': 'tms.stock.picking',
+                'view_mode': 'tree,form',
+                'domain': [('id', 'in', tms_ids)],
+            }
                 
     # ACTION PARA ABRIR EL RUTEO TMS 
     def action_open_tms_stock_picking(self):
@@ -1716,7 +1858,6 @@ class WMSTask(models.Model):
             'res_id': self.id,
         }
 
-
     def consume_stock(self):
         for record in self:
             if record.stock_consumed:
@@ -1811,17 +1952,6 @@ class WMSTask(models.Model):
                 record.restore_digip_sent()
             else:
                 raise UserError('No puede anular un pedido remitido/recibido')
-            
-    
-    def restore_digip_sent(self):
-        for record in self:
-
-            for line in record.task_line_ids:                
-                stock_erp = self.env['stock.erp'].search([('product_id', '=', line.product_id.id)], limit=1)
-
-                if stock_erp:
-                    stock_erp.enviado_digip_unidades -= line.quantity
-
 
     def create_update_cliente(self):
         self.ensure_one()
@@ -1932,18 +2062,6 @@ class WMSTask(models.Model):
             })
         return True
     
-
-    def increase_sale_qty_delivered(self):
-        for record in self:
-            for line in record.task_line_ids:
-                    line.sale_line_id.qty_delivered += line.quantity_picked
-
-    
-    
-    def decrease_sale_qty_delivered(self):
-        for record in self:
-            for line in record.task_line_ids:
-                    line.sale_line_id.qty_delivered -= line.quantity_picked
 
 
 class WMSTaskLine(models.Model):
