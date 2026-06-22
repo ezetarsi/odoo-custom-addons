@@ -1497,28 +1497,6 @@ class WMSTask(models.Model):
         self.invoice_ids = [(6, 0, invoices.ids)]
         self.invoice_state = 'invoiced'
 
-            
-        #sacar todas las facturas
-        #Enviar el invoice_id al tms_stock_picking
-        # tms_stock = self.env['tms.stock.picking'].search([('codigo_wms', '=', self.codigo_wms)], limit=1)
-        # if tms_stock:
-        #     invoices = self.env['account.move'].browse(self.invoice_ids.ids)
-        #     rubros_ids = []
-        #     amount_total = 0
-        #     amount_nc_total = 0
-        #     for invoice in invoices:
-        #         #separar facturas de cliente y notas de credito
-        #         if invoice.line_type == 'out_refund' and invoice.state != 'cancel':
-        #             amount_nc_total += invoice.amount_total
-        #         elif invoice.line_type == 'out_invoice' and invoice.state != 'cancel':
-        #             amount_total += invoice.amount_total
-        #         items = invoice.invoice_line_ids.mapped('product_id.categ_id.parent_id')
-        #         items = items.filtered(lambda c: c and c.id).ids
-        #         rubros_ids = list(set(rubros_ids + items))
-            
-        #     #quitar los rubros duplicados
-        #     rube_ids_final = list(set(rubros_ids))
-        #     tms_stock.write({'account_line_ids': self.invoice_ids.ids, 'amount_totals': amount_total, 'amount_nc_totals': amount_nc_total, 'items_ids': rube_ids_final})
         if len(self.invoice_ids) == 1:
             return {
                 'name': "Factura generada",
@@ -2153,7 +2131,6 @@ class WMSTaskLine(models.Model):
     def unlink_task_line(self):
         self.unlink()
         return True
-
 
     @api.onchange('transfer_line_id', 'quantity')
     def onchange_quantity(self):
