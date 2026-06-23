@@ -7,8 +7,12 @@
             <form string="Cancelar Pedidos de Venta Pendientes">
                 <group>
                     <field name="partner_id" options="{'no_create': True}" readonly="1"/>
-                    <field name="sale_order_ids"/>
+                    <field name="sale_order_ids" widget="many2many_tags"/>
                     <field name="is_cancelled_total"/>
+                    <button name="action_line_total_order_ids"
+                            type="object"
+                            string="Cargar Todas las líneas de Pedidos"
+                            class="btn-secondary"/>
                     <field name="sale_line_ids"/>
                 </group>
                 <footer>
