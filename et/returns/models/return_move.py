@@ -11,8 +11,6 @@ from io import BytesIO
 from itertools import groupby
 from datetime import timedelta, datetime
 import logging
-
-
 _logger = logging.getLogger(__name__)
 
 

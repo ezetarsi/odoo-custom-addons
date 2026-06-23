@@ -21,6 +21,14 @@
                 </button>
             </xpath>
 
+            <xpath expr="//header" position="inside">
+                <button name="action_open_sale_order_cancel_pending_wizard"
+                        string="Cancelar líneas Pendientes"
+                        type="object"
+                        class="btn-secondary"
+                        attrs="{'invisible': [('state', 'not in', ['draft', 'cancel'])]}"/>
+            </xpath>            
+
             <xpath expr="//field[@name='validity_date']" position="before">
                 <field name="preselection_id" attrs="{'invisible': [('is_fraction', '=', False)]}"/>
             </xpath>
