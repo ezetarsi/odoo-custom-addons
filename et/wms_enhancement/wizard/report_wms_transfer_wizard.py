@@ -207,6 +207,7 @@ class ReportWmsTransferWizard(models.TransientModel):
             ('transfer_id.create_date', '>=', date_from),
             ('transfer_id.create_date', '<', date_to),
             ('product_id', '!=', False),
+            ('qty_demand', '>', 0),
         ]
 
         if self.partner_ids:
@@ -222,7 +223,6 @@ class ReportWmsTransferWizard(models.TransientModel):
                 ('product_id.categ_id.parent_id', 'in', self.category_ids.ids),
             ]
         
-        transfer_line_domain += [('qty_demand', '>', 0)]
         if self.type == 'pending':
             transfer_line_domain += [('qty_pending', '>', 0)]
         elif self.type == 'delivered':
