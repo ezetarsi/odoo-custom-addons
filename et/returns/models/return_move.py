@@ -602,34 +602,26 @@ class ReturnMoveLine(models.Model):
         for record in self:
             record.price_unit = 0.0
             record.discount = 0.0
-
             record.company_id = False
             record.invoice_id = False
             record.invoice_line_id = False
-
             record.check_disponibility = False
             record.qty_available_return = 0.0
             record.qty_missing_return = 0.0
-
             record.invoice_ids = [(5, 0, 0)]
             record.invoice_line_ids = [(5, 0, 0)]
             record.company_ids = [(5, 0, 0)]
-
             if not record.product_id or not record.return_move or not record.return_move.partner_id:
                 continue
 
             qty_requested = record.quantity_total or 0.0
-
             if qty_requested <= 0:
                 continue
 
             product = record.product_id
             rounding = product.uom_id.rounding or 0.01
-
             qty_needed = qty_requested
-
             candidates = record.return_move._get_candidate_invoice_lines(record)
-
             if not candidates:
                 record.qty_missing_return = qty_requested
                 record.check_disponibility = False
@@ -637,36 +629,27 @@ class ReturnMoveLine(models.Model):
 
             total_qty = 0.0
             total_amount = 0.0
-
             invoice_ids = set()
             invoice_line_ids = set()
             company_ids = set()
-
             for inv_line in candidates:
                 available_qty = inv_line.quantity - inv_line.qty_devolucion
-
                 if float_compare(available_qty, 0, precision_rounding=rounding) <= 0:
                     continue
 
                 qty_to_take = min(qty_needed, available_qty)
-
                 net_price = inv_line.price_unit * (1 - (inv_line.discount or 0.0) / 100.0)
-
                 total_amount += qty_to_take * net_price
                 total_qty += qty_to_take
-
                 invoice_ids.add(inv_line.move_id.id)
                 invoice_line_ids.add(inv_line.id)
                 company_ids.add(inv_line.company_id.id)
-
                 qty_needed -= qty_to_take
-
                 if float_compare(qty_needed, 0, precision_rounding=rounding) <= 0:
                     break
 
             record.qty_available_return = total_qty
             record.qty_missing_return = max(qty_requested - total_qty, 0.0)
-
             if total_qty:
                 record.price_unit = total_amount / total_qty
                 record.discount = 0.0
