@@ -253,17 +253,12 @@ class ReturnMove(models.Model):
             raise UserError(_(
                 "No encontré un diario de ventas para la compañía %s."
             ) % company.display_name)
-
         return journal
 
     def _get_credit_note_document_type(self, invoice_doc_code):
         # Factura A -> Nota de Crédito A
         # Factura Crédito MiPyME A -> Nota de Crédito Crédito MiPyME A
-        document_map = {
-            '1': '3',
-            '201': '203',
-        }
-
+        document_map = {'1': '3', '201': '203'}
         refund_doc_code = document_map.get(invoice_doc_code)
         if not refund_doc_code:
             return False
@@ -276,7 +271,6 @@ class ReturnMove(models.Model):
             raise UserError(_(
                 "No encontré el tipo de documento para nota de crédito con código %s."
             ) % refund_doc_code)
-
         return document_type
         
     def _create_cn_without_x2many(self, company, journal, source_invoices, document_type, allocations, tax_bucket):

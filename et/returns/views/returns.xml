@@ -10,7 +10,7 @@
         <field name="name">return.move.tree</field>
         <field name="model">return.move</field>
         <field name="arch" type="xml">
-            <tree string="Devoluciones">
+            <tree string="Devoluciones" default_order="date desc, id desc">
                 <field name="date"/>
                 <field name="name"/>
                 <field name="partner_id"/>
@@ -91,20 +91,22 @@
                                     editable="bottom"
                                     attrs="{'readonly': [('state', '=', 'done')]}"
                                     colors="red:price_unit==0">
-                                <tree editable="bottom" string="Return Items" decoration-danger="not check_disponibility" default_order="check_disponibility asc, id asc">
-                                    <field name="product_id" readonly="0" required="1" optional="show"/>
-                                    <field name="quantity_healthy" sum="total" optional="show"/>
-                                    <field name="quantity_broken" sum="total" optional="show"/>
-                                    <field name="quantity_total" sum="total" optional="show"/>
-                                    <field name="uxb" readonly="1" force_save="1" optional="show"/>
-                                    <field name="bultos" readonly="1" force_save="1" optional="show"/>
-                                    <field name="qty_available_return" sum="total" optional="show"/>
-                                    <field name="qty_missing_return" sum="total" optional="show"/>
-                                    <field name="price_unit" readonly="1" force_save="1" optional="show"/>
-                                    <field name="discount" readonly="1" force_save="1" optional="show"/>
-                                    <field name="price_subtotal" string="Subtotal" readonly="1" force_save="1" optional="show"/>
-                                    <field name="invoice_ids" widget="many2many_tags" readonly="1" force_save="1" optional="show"/>    
-                                    <field name="invoice_line_ids" widget="many2many_tags" readonly="1" force_save="1" optional="show"/>
+                                <tree editable="bottom" string="Return Items" 
+                                                        decoration-danger="not check_disponibility" 
+                                                        default_order="check_disponibility asc, id asc">
+                                    <field name="product_id" readonly="0" required="1"/>
+                                    <field name="quantity_healthy" sum="total"/>
+                                    <field name="quantity_broken" sum="total"/>
+                                    <field name="quantity_total" sum="total"/>
+                                    <field name="uxb" readonly="1" force_save="1"/>
+                                    <field name="bultos" readonly="1" force_save="1"/>
+                                    <field name="qty_available_return" sum="total"/>
+                                    <field name="qty_missing_return" sum="total"/>
+                                    <field name="price_unit" readonly="1" force_save="1"/>
+                                    <field name="discount" readonly="1" force_save="1" optional="hide"/>
+                                    <field name="price_subtotal" string="Subtotal" readonly="1" force_save="1"/>
+                                    <field name="invoice_ids" widget="many2many_tags" readonly="1" force_save="1"/>    
+                                    <field name="invoice_line_ids" widget="many2many_tags" readonly="1" force_save="1"/>
                                     <field name="company_ids" widget="many2many_tags" readonly="1" force_save="1" optional="hide"/>
                                     <field name="check_disponibility" readonly="1" force_save="1" optional="hide"/>
                                 </tree>
