@@ -30,6 +30,7 @@
                     </div>
                     <field name="sale_line_ids" nolabel="1">
                         <tree editable="bottom">
+                            <field name="company_id" invisible="1"/>
                             <field name="product_id"/>
                             <field name="product_uom_qty" string="Cant."/>
                             <field name="qty_delivered" string="Cantidad Entregada"/>
