@@ -1,27 +1,57 @@
 <odoo>
-    <!-- FORM DEL WIZARD -->
     <record id="view_sale_order_cancel_pending_wizard_form" model="ir.ui.view">
         <field name="name">sale.order.cancel.pending.wizard.form</field>
         <field name="model">sale.order.cancel.pending.wizard</field>
         <field name="arch" type="xml">
             <form string="Cancelar Pedidos de Venta Pendientes">
-                <group>
-                    <field name="partner_id" options="{'no_create': True}" readonly="1"/>
-                    <field name="sale_order_ids" widget="many2many_tags"/>
-                    <field name="is_cancelled_total"/>
-                    <button name="action_line_total_order_ids"
-                            type="object"
-                            string="Cargar Todas las líneas de Pedidos"
-                            class="btn-secondary"/>
-                    <field name="sale_line_ids"/>
-                </group>
+                <sheet>
+
+                    <group>
+                        <group>
+                            <field name="partner_id"
+                                   options="{'no_create': True}"
+                                   readonly="1"/>
+                        </group>
+
+                        <group>
+                            <field name="sale_order_ids"
+                                   options="{'no_create': True, 'no_edit': True}"
+                                   widget="many2many_tags"/>
+                            <field name="is_cancelled_total"
+                                   string="Cancelar todas las líneas de los pedidos"/>
+                        </group>
+                    </group>
+
+                    <separator string="Líneas de Pedido de Venta"/>
+
+                    <div class="oe_right" style="margin-bottom: 8px;">
+                        <button name="action_line_total_order_ids"
+                                type="object"
+                                string="Cargar líneas"
+                                icon="fa-list"
+                                class="btn-secondary"/>
+                    </div>
+
+                    <field name="sale_line_ids" nolabel="1">
+                        <tree editable="bottom">
+                            <field name="product_id"/>
+                            <field name="product_uom_qty" string="Cant."/>
+                            <field name="qty_delivered" string="Cantidad Entregada"/>
+                            <field name="qty_invoiced" string="Cantidad Facturada"/>
+                            <field name="qty_to_cancel" string="Cantidad a Cancelar"/>
+                            <field name="price_subtotal" string="Subtotal"/>
+                        </tree>
+                    </field>
+
+                </sheet>
+
                 <footer>
                     <button name="action_cancel_pending_orders"
                             type="object"
-                            string="Cancelar Pedidos Pendientes"
+                            string="Confirmar"
                             class="btn-primary oe_highlight"/>
 
-                    <button string="Cancelar"
+                    <button string="Cerrar"
                             special="cancel"
                             class="btn-secondary"/>
                 </footer>
