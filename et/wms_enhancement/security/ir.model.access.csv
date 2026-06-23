@@ -13,6 +13,8 @@ access_report_wms_transfer_wizard,report.wms.transfer.wizard,model_report_wms_tr
 access_report_wms_transfer_available_wizard,report.wms.transfer.available.wizard,model_report_wms_transfer_available_wizard,base.group_user,1,1,1,1
 access_import_tms_roadmap_line_wizard,import.tms.roadmap.line.wizard,model_import_tms_roadmap_line_wizard,base.group_user,1,1,1,1
 access_report_wms_task_wizard,report.wms.task.wizard,model_report_wms_task_wizard,base.group_user,1,1,1,1
+access_sale_order_cancel_pending_wizard,sale.order.cancel.pending.wizard,model_sale_order_cancel_pending_wizard,base.group_user,1,1,1,1
+
 
 access_wms_partner_blocked_user,wms.partner.blocked usuario,model_wms_partner_blocked,wms_enhancement.group_wms_user,1,1,1,0
 access_wms_partner_blocked_admin,wms.partner.blocked administrador,model_wms_partner_blocked,wms_enhancement.group_wms_admin,1,1,1,1
