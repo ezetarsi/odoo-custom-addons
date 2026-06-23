@@ -108,17 +108,25 @@ class ReturnMove(models.Model):
         Busca líneas de factura disponibles para devolver.
 
         Prioridad:
-        1) Facturas seleccionadas arriba en invoice_partner_ids.
-        2) Otras facturas antiguas del mismo cliente/producto con saldo disponible.
+        1) Líneas cuya cantidad disponible sea exactamente igual a la cantidad devuelta.
+        2) Entre esas, la factura más actual.
+        3) Si no hay exacta, usa las facturas más actuales primero.
+
+        Mantiene prioridad sobre facturas seleccionadas en invoice_partner_ids.
         """
         self.ensure_one()
-
         if not self.partner_id:
             raise UserError(_("Debe seleccionar un cliente."))
 
         if not return_line.product_id:
             raise UserError(_("Hay una línea de devolución sin producto."))
 
+        qty_requested = return_line.quantity_total or 0.0
+        if qty_requested <= 0:
+            return self.env['account.move.line']
+
+        product = return_line.product_id
+        rounding = product.uom_id.rounding or 0.01
         account_move_line = self.env['account.move.line']
         base_domain = [
             ('move_id.partner_id', '=', self.partner_id.id),
@@ -129,31 +137,46 @@ class ReturnMove(models.Model):
             ('display_type', '=', False),
             ('quantity', '>', 0),
         ]
+
         selected_invoice_ids = self.invoice_partner_ids.ids
         candidate_lines = account_move_line
-        # 1) Primero las facturas que informó el cliente
         if selected_invoice_ids:
             selected_lines = account_move_line.search(
-                base_domain + [('move_id', 'in', selected_invoice_ids)],
-                order="date asc, move_id asc, id asc"
+                base_domain + [('move_id', 'in', selected_invoice_ids)]
             )
             candidate_lines |= selected_lines
 
-        # 2) Después otras facturas antiguas con saldo disponible
         fallback_domain = list(base_domain)
         if selected_invoice_ids:
             fallback_domain.append(('move_id', 'not in', selected_invoice_ids))
 
-        fallback_lines = account_move_line.search(
-            fallback_domain,
-            order="date asc, move_id asc, id asc"
+        fallback_lines = account_move_line.search(fallback_domain)
+        candidate_lines |= fallback_lines
+        candidate_lines = candidate_lines.filtered(
+            lambda l: float_compare(
+                (l.quantity - l.qty_devolucion),
+                0,
+                precision_rounding=rounding
+            ) > 0
         )
 
-        candidate_lines |= fallback_lines
-        # Solo líneas con saldo real disponible
-        return candidate_lines.filtered(
-            lambda l: (l.quantity - l.qty_devolucion) > 0
-        )
+        def sort_key(line):
+            available_qty = line.quantity - line.qty_devolucion
+            exact_qty = float_compare(
+                available_qty,
+                qty_requested,
+                precision_rounding=rounding
+            ) == 0
+            selected_priority = line.move_id.id in selected_invoice_ids if selected_invoice_ids else False
+            invoice_date = line.move_id.invoice_date or line.move_id.date or fields.Date.from_string('1900-01-01')
+            return (
+                1 if selected_priority else 0,
+                1 if exact_qty else 0,
+                invoice_date,
+                line.move_id.id,
+                line.id,
+            )
+        return candidate_lines.sorted(key=sort_key, reverse=True)
 
     def _allocate_return_line(self, return_line, reserved_qty_by_invoice_line=None):
         self.ensure_one()
@@ -498,22 +521,11 @@ class ReturnMoveLine(models.Model):
     name = fields.Char(string="Nombre", required=True, default="Remito de prueba")
     return_move = fields.Many2one('return.move', string="Devolución")
     product_id = fields.Many2one('product.product', string="Producto")
-    quantity_healthy = fields.Integer(string="Cantidad Sana")
-    quantity_broken = fields.Integer(string="Cantidad Rota")
-    quantity_total = fields.Integer(string="Total", compute="_compute_quantity_total", store=True)
-    qty_available_return = fields.Float(string="Cantidad Disponible para Devolver", readonly=True, store=True)
-    qty_missing_return = fields.Float(string="Cantidad Faltante para Devolver", readonly=True, store=True)
-    availability_state = fields.Selection(
-        selection=[
-            ('no_qty', 'Sin cantidad'),
-            ('no_invoice', 'Sin factura'),
-            ('partial', 'Parcial'),
-            ('ok', 'Disponible'),
-        ],
-        string="Estado Disponibilidad",
-        default='no_qty',
-        store=True,
-    )
+    quantity_healthy = fields.Integer(string="Cant. Sana")
+    quantity_broken = fields.Integer(string="Cant. Rota")
+    quantity_total = fields.Integer(string="Cant. Total", compute="_compute_quantity_total", store=True)
+    qty_available_return = fields.Float(string="Cant. Disponible para Devolver", readonly=True, store=True)
+    qty_missing_return = fields.Float(string="Cant. Faltante para Devolver", readonly=True, store=True)
     uxb = fields.Integer(string="UxB", store=True)
     bultos = fields.Float(string="Bultos", compute="_compute_bultos", store=True)
     price_unit = fields.Float(string="Precio Unitario", store=True)
@@ -521,10 +533,8 @@ class ReturnMoveLine(models.Model):
     price_subtotal = fields.Float(string="Precio Subtotal", compute="_compute_subtotal", store=True)
     state = fields.Selection(string='State', selection=[('draft','Borrador'), ('confirmed','Confirmado'), ('done', 'Hecho')])
     company_id = fields.Many2one(string="Compañía", comodel_name="res.company")
-
     invoice_id = fields.Many2one(string="Factura Asociada", comodel_name="account.move")
     invoice_line_id = fields.Many2one(string="Línea de Factura Asociada", comodel_name="account.move.line")
-    
     invoice_ids = fields.Many2many(string="Facturas Asociadas", comodel_name="account.move", store=True)
     invoice_line_ids = fields.Many2many(string="Líneas de Factura Asociadas", comodel_name="account.move.line", store=True)
     company_ids = fields.Many2many(string="Compañías Asociadas", comodel_name="res.company", store=True)
@@ -606,7 +616,6 @@ class ReturnMoveLine(models.Model):
             record.check_disponibility = False
             record.qty_available_return = 0.0
             record.qty_missing_return = 0.0
-            record.availability_state = 'no_qty'
 
             record.invoice_ids = [(5, 0, 0)]
             record.invoice_line_ids = [(5, 0, 0)]
@@ -618,7 +627,6 @@ class ReturnMoveLine(models.Model):
             qty_requested = record.quantity_total or 0.0
 
             if qty_requested <= 0:
-                record.availability_state = 'no_qty'
                 continue
 
             product = record.product_id
@@ -630,7 +638,6 @@ class ReturnMoveLine(models.Model):
 
             if not candidates:
                 record.qty_missing_return = qty_requested
-                record.availability_state = 'no_invoice'
                 record.check_disponibility = False
                 continue
 
@@ -675,10 +682,8 @@ class ReturnMoveLine(models.Model):
 
             if float_compare(qty_needed, 0, precision_rounding=rounding) <= 0:
                 record.check_disponibility = True
-                record.availability_state = 'ok'
             else:
                 record.check_disponibility = False
-                record.availability_state = 'partial' if total_qty else 'no_invoice'
             
     def get_product_uxb(self, product_id):
         if product_id.packaging_ids:
