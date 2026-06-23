@@ -221,7 +221,8 @@ class ReportWmsTransferWizard(models.TransientModel):
                 ('product_id.categ_id', 'in', self.category_ids.ids),
                 ('product_id.categ_id.parent_id', 'in', self.category_ids.ids),
             ]
-
+        
+        transfer_line_domain += [('qty_demand', '>', 0)]
         if self.type == 'pending':
             transfer_line_domain += [('qty_pending', '>', 0)]
         elif self.type == 'delivered':
@@ -334,7 +335,7 @@ class ReportWmsTransferWizard(models.TransientModel):
 
             worksheet.write_number(row, 10, line.bultos or 0.0, fmt_dec2)
             worksheet.write_number(row, 11, line.uxb or 0.0, fmt_int)
-            worksheet.write_number(row, 12, line.qty_demand or 0.0, fmt_int)
+            worksheet.write_number(row, 12, line.qty_demand, fmt_int)
             worksheet.write_number(row, 13, line.qty_pending or 0.0, fmt_int)
             worksheet.write_number(row, 14, line.qty_preparation or 0.0, fmt_int)
             worksheet.write_number(row, 15, line.qty_done or 0.0, fmt_int)
@@ -576,7 +577,7 @@ class ReportWmsTransferWizard(models.TransientModel):
                 tareas_names        = ", ".join(sorted(task_data['task_names']))
             else:
                 unidades_entregadas = 0.0
-                unidades_pendientes = transfer_line.qty_demand or 0.0
+                unidades_pendientes = transfer_line.qty_demand
                 tareas_names = ''
 
             # Filtros finales según tipo de reporte
@@ -603,7 +604,7 @@ class ReportWmsTransferWizard(models.TransientModel):
             worksheet.write(row, 3, product.default_code or '', fmt_text2)
             worksheet.write(row, 4, product.name or '', fmt_text)
             worksheet.write_number(row, 5, uxb, fmt_int)
-            worksheet.write_number(row, 6, transfer_line.qty_demand or 0.0, fmt_dec2)
+            worksheet.write_number(row, 6, transfer_line.qty_demand, fmt_dec2)
 
             if self.type == 'pending':
                 worksheet.write_number(row, 7, bultos_pendientes, fmt_dec2)
