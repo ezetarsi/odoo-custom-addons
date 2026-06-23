@@ -757,22 +757,18 @@ class WMSTransfer(models.Model):
 
         for transfer in valid_transfers:
             lines = transfer._smart_get_taskable_lines()
-
             if not lines:
                 skipped.append("%s: no tiene líneas pendientes con disponibilidad completa." % transfer.name)
                 continue
 
             lines_by_transfer[transfer.id] = lines
-
             key = transfer._smart_merge_key()
-
             if not key:
                 normal_transfers |= transfer
                 continue
 
             grouped.setdefault(key, self.env['wms.transfer'])
             grouped[key] |= transfer
-
         # Transferencias que no tienen criterios completos para merge:
         # igual crean tarea normal.
         for transfer in normal_transfers:
