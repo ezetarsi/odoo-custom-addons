@@ -586,6 +586,7 @@ class ReturnMoveLine(models.Model):
             record.company_id = False
             record.invoice_id = False
             record.invoice_line_id = False
+            record.check_disponibility = False
             # Campos nuevos de trazabilidad previa
             record.invoice_ids = [(5, 0, 0)]
             record.invoice_line_ids = [(5, 0, 0)]
