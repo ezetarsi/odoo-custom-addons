@@ -302,9 +302,6 @@ class SaleOrderLineInherit(models.Model):
                 transfer_line.update_availability_sql()
                 transfer_line.update_qty_pending_done_invoiced()
 
-
-
-
     def action_cancel_line(self):
         for line in self:
             if line.display_type:

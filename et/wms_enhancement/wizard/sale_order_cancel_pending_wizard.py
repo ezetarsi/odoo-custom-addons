@@ -57,16 +57,14 @@ class SaleOrderCancelPendingWizard(models.TransientModel):
             Método para cancelar los pedidos de venta seleccionados.
         """
         self.ensure_one()
-        # if not self.sale_order_ids:
-        #     raise ValidationError("Debe seleccionar al menos un pedido de venta.")
-        
-        # if self.is_cancelled_total:
-        #     # Cancelar todas las líneas de los pedidos seleccionados
-        #     for order in self.sale_order_ids:
-        #         order.action_cancel()
-        # else:
-        #     # Cancelar solo las líneas de pedido seleccionadas
-        #     for line in self.sale_line_ids:
-        #         line.state = 'cancel'
-        #         line.wms_line_state = 'cancelled'
+        if self.is_cancelled_total:
+            sale_line_ids = self.env['sale.order.line'].search([
+                ('order_id', 'in', self.sale_order_ids.ids),
+                ('state', 'not in', ['cancel', 'draft']),
+                ('wms_line_state', '=', 'active'),
+            ])
+        else:
+            sale_line_ids = self.sale_line_ids
+        for line in sale_line_ids:
+            line.action_cancel_line()
         return {'type': 'ir.actions.act_window_close'}
