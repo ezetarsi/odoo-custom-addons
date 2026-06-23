@@ -212,26 +212,36 @@
                         <page string="Líneas de Transferencia">
                             <field name="available_line_ids">
                                 <tree editable="bottom" string="Líneas de Transferencia" default_order="bultos_available desc, available_percent desc">
-                                    <field name="state" widget="badge" decoration-success="state == 'done'" decoration-warning="state == 'pending'" decoration-info="state == 'preparation'"/>
-                                    <field name="invoice_state" widget="badge" decoration-success="state == 'total'" decoration-warning="state == 'partial'" decoration-danger="state == 'no'"/>
-                                    <field name="product_id"/>
-                                    <field name="lot_name"/>
-                                    <field name="bultos"/>
-                                    <field name="uxb"/>
-                                    <field name="qty_demand"/>
-                                    <field name="qty_pending"/>
-                                    <field name="qty_preparation"/>
-                                    <field name="qty_done"/>
-                                    <field name="qty_invoiced"/>
-                                    <field name="bultos_available"/>                     
-                                    <field name="available_percent"/>                   
+                                    <field name="state" widget="badge" 
+                                        decoration-success="state == 'done'" 
+                                        decoration-warning="state == 'pending'" 
+                                        decoration-info="state == 'preparation'" 
+                                        optional="show"/>
+                                    <field name="invoice_state" widget="badge" 
+                                        decoration-success="state == 'total'" 
+                                        decoration-warning="state == 'partial'" 
+                                        decoration-danger="state == 'no'" 
+                                        optional="show"/>
+                                    <field name="product_id" optional="show"/>
+                                    <field name="category_producto_id" widget="badge" optional="hide"/>
+                                    <field name="lot_name" optional="hide"/>
+                                    <field name="bultos" optional="show"/>
+                                    <field name="uxb" optional="show"/>
+                                    <field name="qty_demand" optional="show"/>
+                                    <field name="qty_pending" optional="show"/>
+                                    <field name="qty_preparation" optional="show"/>
+                                    <field name="qty_done" optional="show"/>
+                                    <field name="qty_invoiced" optional="show"/>
+                                    <field name="bultos_available" optional="show"/>                     
+                                    <field name="available_percent" optional="show"/>                   
                                     <field name="availability"
                                         widget="badge"
                                         decoration-success="availability in ('completed', 'available')"
                                         decoration-info="availability == 'arrives_today'"
                                         decoration-warning="availability == 'incoming'"
                                         decoration-muted="availability == 'partial'"
-                                        decoration-danger="availability == 'no_stock'"/>
+                                        decoration-danger="availability == 'no_stock'"
+                                        optional="show"/>
                                     <field name="incoming_qty" optional="hide"/>
                                     <field name="incoming_bultos" optional="hide"/>
                                     <field name="incoming_eta" optional="hide"/>
@@ -276,37 +286,38 @@
                                     <field name="state" widget="badge"
                                         decoration-success="state == 'done'"
                                         decoration-warning="state == 'pending'"
-                                        decoration-info="state == 'preparation'"/>
-
+                                        decoration-info="state == 'preparation'"
+                                        optional="show"/>
                                     <field name="invoice_state" widget="badge"
                                         decoration-success="invoice_state == 'total'"
                                         decoration-warning="invoice_state == 'partial'"
-                                        decoration-danger="invoice_state == 'no'"/>
-
-                                    <field name="product_id"/>
-                                    <field name="lot_name"/>
-                                    <field name="bultos"/>
-                                    <field name="uxb"/>
-                                    <field name="qty_demand"/>
-                                    <field name="qty_pending"/>
-                                    <field name="qty_preparation"/>
-                                    <field name="qty_done"/>
-                                    <field name="qty_invoiced"/>
-                                    <field name="bultos_available"/>
-                                    <field name="available_percent"/>
+                                        decoration-danger="invoice_state == 'no'"
+                                        optional="show"/>
+                                    <field name="product_id" optional="show"/>
+                                    <field name="category_producto_id" widget="badge" optional="hide"/>
+                                    <field name="lot_name" optional="hide"/>
+                                    <field name="bultos" optional="show"/>
+                                    <field name="uxb" optional="show"/>
+                                    <field name="qty_demand" optional="show"/>
+                                    <field name="qty_pending" optional="show"/>
+                                    <field name="qty_preparation" optional="show"/>
+                                    <field name="qty_done" optional="show"/>
+                                    <field name="qty_invoiced" optional="show"/>
+                                    <field name="bultos_available" optional="show"/>
+                                    <field name="available_percent" optional="show"/>
                                     <field name="availability"
                                         widget="badge"
                                         decoration-success="availability in ('completed', 'available')"
                                         decoration-info="availability == 'arrives_today'"
                                         decoration-warning="availability == 'incoming'"
                                         decoration-muted="availability == 'partial'"
-                                        decoration-danger="availability == 'no_stock'"/>
+                                        decoration-danger="availability == 'no_stock'"
+                                        optional="show"/>
                                     <field name="incoming_qty" optional="hide"/>
                                     <field name="incoming_bultos" optional="hide"/>
                                     <field name="incoming_eta" optional="hide"/>
                                     <field name="incoming_license" optional="hide"/>
                                     <field name="sale_line_id" optional="hide"/>
-                                    <field name="category_producto_id" optional="hide"/>
                                 </tree>
                             </field>
                         </page>
