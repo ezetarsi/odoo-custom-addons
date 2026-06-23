@@ -38,7 +38,6 @@
                             <field name="product_uom_qty" string="Cant."/>
                             <field name="qty_delivered" string="Cantidad Entregada"/>
                             <field name="qty_invoiced" string="Cantidad Facturada"/>
-                            <field name="qty_to_cancel" string="Cantidad a Cancelar"/>
                             <field name="price_subtotal" string="Subtotal"/>
                         </tree>
                     </field>
