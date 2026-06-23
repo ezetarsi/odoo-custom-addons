@@ -31,11 +31,11 @@
                     <field name="sale_line_ids" nolabel="1">
                         <tree editable="bottom">
                             <field name="company_id" invisible="1"/>
-                            <field name="order_id"/>
-                            <field name="product_id"/>
-                            <field name="product_uom_qty" string="Cant."/>
-                            <field name="qty_delivered" string="Cantidad Entregada"/>
-                            <field name="qty_invoiced" string="Cantidad Facturada"/>
+                            <field name="order_id" readonly="1"/>
+                            <field name="product_id" readonly="1"/>
+                            <field name="product_uom_qty" string="Cant." readonly="1"/>
+                            <field name="qty_delivered" string="Cant. Entregada" readonly="1"/>
+                            <field name="qty_invoiced" string="Cant. Facturada" readonly="1"/>
                         </tree>
                     </field>
                 </sheet>
