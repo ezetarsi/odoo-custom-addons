@@ -501,6 +501,19 @@ class ReturnMoveLine(models.Model):
     quantity_healthy = fields.Integer(string="Cantidad Sana")
     quantity_broken = fields.Integer(string="Cantidad Rota")
     quantity_total = fields.Integer(string="Total", compute="_compute_quantity_total", store=True)
+    qty_available_return = fields.Float(string="Cantidad Disponible para Devolver", readonly=True, store=True)
+    qty_missing_return = fields.Float(string="Cantidad Faltante para Devolver", readonly=True, store=True)
+    availability_state = fields.Selection(
+        selection=[
+            ('no_qty', 'Sin cantidad'),
+            ('no_invoice', 'Sin factura'),
+            ('partial', 'Parcial'),
+            ('ok', 'Disponible'),
+        ],
+        string="Estado Disponibilidad",
+        default='no_qty',
+        store=True,
+    )
     uxb = fields.Integer(string="UxB", store=True)
     bultos = fields.Float(string="Bultos", compute="_compute_bultos", store=True)
     price_unit = fields.Float(string="Precio Unitario", store=True)
@@ -555,9 +568,13 @@ class ReturnMoveLine(models.Model):
             else:
                 raise UserError(_("Debe seleccionar un cliente en la devolución antes de ingresar cantidades."))
             
-    @api.depends('price_unit', 'quantity_total', 'discount', 'product_id')
+    @api.depends('price_unit', 'quantity_total', 'discount', 'product_id', 'check_disponibility')
     def _compute_subtotal(self):
         for record in self:
+            if not record.check_disponibility:
+                record.price_subtotal = 0.0
+                continue
+
             subtotal = record.price_unit * record.quantity_total
             record.price_subtotal = subtotal * (1 - (record.discount or 0.0) / 100.0)
 
@@ -579,15 +596,18 @@ class ReturnMoveLine(models.Model):
     #------------------------------------------------
     def update_prices(self):
         for record in self:
-            # Campos informativos
             record.price_unit = 0.0
             record.discount = 0.0
-            # Campos legacy / antiguos: se limpian porque una línea puede salir de varias facturas
+
             record.company_id = False
             record.invoice_id = False
             record.invoice_line_id = False
+
             record.check_disponibility = False
-            # Campos nuevos de trazabilidad previa
+            record.qty_available_return = 0.0
+            record.qty_missing_return = 0.0
+            record.availability_state = 'no_qty'
+
             record.invoice_ids = [(5, 0, 0)]
             record.invoice_line_ids = [(5, 0, 0)]
             record.company_ids = [(5, 0, 0)]
@@ -595,42 +615,56 @@ class ReturnMoveLine(models.Model):
             if not record.product_id or not record.return_move or not record.return_move.partner_id:
                 continue
 
-            qty_needed = record.quantity_total
-            if qty_needed <= 0:
+            qty_requested = record.quantity_total or 0.0
+
+            if qty_requested <= 0:
+                record.availability_state = 'no_qty'
                 continue
 
+            product = record.product_id
+            rounding = product.uom_id.rounding or 0.01
+
+            qty_needed = qty_requested
+
             candidates = record.return_move._get_candidate_invoice_lines(record)
+
             if not candidates:
-                record.price_unit = 0.0
-                record.discount = 0.0
-                record.invoice_ids = [(5, 0, 0)]
-                record.invoice_line_ids = [(5, 0, 0)]
-                record.company_ids = [(5, 0, 0)]
+                record.qty_missing_return = qty_requested
+                record.availability_state = 'no_invoice'
                 record.check_disponibility = False
                 continue
 
             total_qty = 0.0
             total_amount = 0.0
+
             invoice_ids = set()
             invoice_line_ids = set()
             company_ids = set()
 
             for inv_line in candidates:
                 available_qty = inv_line.quantity - inv_line.qty_devolucion
-                if available_qty <= 0:
+
+                if float_compare(available_qty, 0, precision_rounding=rounding) <= 0:
                     continue
 
                 qty_to_take = min(qty_needed, available_qty)
+
                 net_price = inv_line.price_unit * (1 - (inv_line.discount or 0.0) / 100.0)
+
                 total_amount += qty_to_take * net_price
                 total_qty += qty_to_take
-                # Acá guardamos de dónde saldría esta devolución
+
                 invoice_ids.add(inv_line.move_id.id)
                 invoice_line_ids.add(inv_line.id)
                 company_ids.add(inv_line.company_id.id)
+
                 qty_needed -= qty_to_take
-                if qty_needed <= 0:
+
+                if float_compare(qty_needed, 0, precision_rounding=rounding) <= 0:
                     break
+
+            record.qty_available_return = total_qty
+            record.qty_missing_return = max(qty_requested - total_qty, 0.0)
 
             if total_qty:
                 record.price_unit = total_amount / total_qty
@@ -638,8 +672,14 @@ class ReturnMoveLine(models.Model):
                 record.invoice_ids = [(6, 0, list(invoice_ids))]
                 record.invoice_line_ids = [(6, 0, list(invoice_line_ids))]
                 record.company_ids = [(6, 0, list(company_ids))]
-                record.check_disponibility = True
 
+            if float_compare(qty_needed, 0, precision_rounding=rounding) <= 0:
+                record.check_disponibility = True
+                record.availability_state = 'ok'
+            else:
+                record.check_disponibility = False
+                record.availability_state = 'partial' if total_qty else 'no_invoice'
+            
     def get_product_uxb(self, product_id):
         if product_id.packaging_ids:
             return product_id.packaging_ids[0].qty

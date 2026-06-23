@@ -96,6 +96,8 @@
                                     <field name="quantity_healthy" sum="total" optional="show"/>
                                     <field name="quantity_broken" sum="total" optional="show"/>
                                     <field name="quantity_total" sum="total" optional="show"/>
+                                    <field name="qty_available_return" sum="total" optional="show"/>
+                                    <field name="qty_missing_return" sum="total" optional="show"/>
                                     <field name="uxb" readonly="1" force_save="1" optional="show"/>
                                     <field name="bultos" readonly="1" force_save="1" optional="show"/>
                                     <field name="price_unit" readonly="1" force_save="1" optional="show"/>
@@ -105,6 +107,7 @@
                                     <field name="invoice_line_ids" widget="many2many_tags" readonly="1" force_save="1" optional="show"/>
                                     <field name="company_ids" widget="many2many_tags" readonly="1" force_save="1" optional="hide"/>
                                     <field name="check_disponibility" readonly="1" force_save="1" optional="hide"/>
+                                    <field name="availability_state" widget="many2many_tags" optional="hide"/>
                                 </tree>
                             </field>
                         </page>
