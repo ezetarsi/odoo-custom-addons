@@ -24,13 +24,32 @@ class SaleOrderCancelPendingWizard(models.TransientModel):
 
     def action_line_total_order_ids(self):
         """
-            Método para obtener todas las líneas de pedido de venta de los pedidos seleccionados.
+        Método para obtener todas las líneas de pedido de venta de los pedidos seleccionados.
         """
         self.ensure_one()
+
         if not self.sale_order_ids:
             raise ValidationError("Debe seleccionar al menos un pedido de venta.")
-        sale_line_ids = self.env['sale.order.line'].search([('order_id', 'in', self.sale_order_ids.ids), ('state', 'not in', ['cancel', 'draft']), ('wms_line_state', '=', 'active')])
-        self.sale_line_ids = sale_line_ids
+
+        sale_line_ids = self.env['sale.order.line'].search([
+            ('order_id', 'in', self.sale_order_ids.ids),
+            ('state', 'not in', ['cancel', 'draft']),
+            ('wms_line_state', '=', 'active'),
+        ])
+
+        self.write({
+            'sale_line_ids': [(6, 0, sale_line_ids.ids)]
+        })
+
+        return {
+            'type': 'ir.actions.act_window',
+            'name': 'Cancelar Pedidos de Venta Pendientes',
+            'res_model': self._name,
+            'view_mode': 'form',
+            'res_id': self.id,
+            'target': 'new',
+            'context': dict(self.env.context),
+        }
         
         
     def action_cancel_pending_orders(self):
