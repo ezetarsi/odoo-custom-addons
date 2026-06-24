@@ -102,6 +102,14 @@
             <xpath expr="//field[@name='order_line']/tree/field[@name='product_packaging_qty']" position="attributes">
                 <attribute name="attrs">{'readonly': [('wms_line_state', '=', 'cancel')]}</attribute>
             </xpath>
+
+            <!-- reemplazar el qty_delivered y qty_invoiced por los campos wms_qty_delivered y wms_qty_invoiced -->
+            <xpath expr="//field[@name='order_line']/tree/field[@name='qty_delivered']" position="replace">
+                <field name="wms_qty_delivered" string="Cant. Entregada" readonly="1"/>
+            </xpath>
+            <xpath expr="//field[@name='order_line']/tree/field[@name='qty_invoiced']" position="replace">
+                <field name="wms_qty_invoiced" string="Cant. Facturada" readonly="1"/>
+            </xpath>
         </field>
     </record>
 </odoo>
