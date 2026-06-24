@@ -19,7 +19,7 @@ class SaleOrderCancelPendingWizard(models.TransientModel):
                                         domain="[('partner_id', '=', partner_id), ('state', 'not in', ['draft', 'cancel'])]")
     is_cancelled_total = fields.Boolean(string='Cancelar todas las lineas de los pedidos', default=False)
     sale_line_ids = fields.Many2many('sale.order.line', string='Lineas de Pedido de Venta', required=False,
-                                        domain="[('order_id', 'in', sale_order_ids), ('state', 'not in', ['cancel', 'draft']), ('wms_line_state', '=', 'active')]")
+                                        domain="[('order_id', 'in', sale_order_ids), ('state', 'not in', ['cancel', 'draft']), ('wms_line_state', '=', 'active'), ('product_uom_qty', '>', 0), ('product_uom_qty', '>', 'wms_qty_delivered')]")
 
 
     def action_line_total_order_ids(self):
@@ -62,6 +62,8 @@ class SaleOrderCancelPendingWizard(models.TransientModel):
                 ('order_id', 'in', self.sale_order_ids.ids),
                 ('state', 'not in', ['cancel', 'draft']),
                 ('wms_line_state', '=', 'active'),
+                ('product_uom_qty', '>', 0),
+                ('product_uom_qty', '>', 'wms_qty_delivered'),
             ])
         else:
             sale_line_ids = self.sale_line_ids
