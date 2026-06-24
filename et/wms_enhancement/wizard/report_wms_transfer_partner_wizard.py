@@ -110,7 +110,7 @@ class ReportWmsTransferPartnerWizard(models.TransientModel):
         # =========================
         # TITULO
         # =========================
-        cantidad_col = 9
+        cantidad_col = 10
         titulo_cliente = self.partner_id.name
         worksheet.merge_range(0, 0, 0, cantidad_col, titulo_cliente.upper(), fmt_title)
         # =========================
@@ -125,7 +125,8 @@ class ReportWmsTransferPartnerWizard(models.TransientModel):
         worksheet.set_column(6, 6, 10)  # UXB
         worksheet.set_column(7, 7, 15)  # DEMANDA INCIAL
         worksheet.set_column(8, 8, 15)  # PENDIENTE
-        worksheet.set_column(9, 9, 20)  # DISPONIBILIDAD
+        worksheet.set_column(9, 9, 15)  # EN PREPARACIÓN
+        worksheet.set_column(10, 10, 20)  # DISPONIBILIDAD
 
         headers = [
             'CLIENTE', 
@@ -137,6 +138,7 @@ class ReportWmsTransferPartnerWizard(models.TransientModel):
             'UxB',
             'DEMANDA INICIAL',
             'PENDIENTE',
+            'EN PREPARACIÓN',
             'DISPONIBILIDAD',
         ]
         for col, h in enumerate(headers):
@@ -248,7 +250,8 @@ class ReportWmsTransferPartnerWizard(models.TransientModel):
             worksheet.write_number(row, 6, line.uxb or 0.0, fmt_int)
             worksheet.write_number(row, 7, line.qty_demand, fmt_int)
             worksheet.write_number(row, 8, line.qty_pending or 0.0, fmt_int)
-            worksheet.write(row, 9, availability or '', fmt_text)
+            worksheet.write_number(row, 9, line.qty_preparation or 0.0, fmt_int)
+            worksheet.write(row, 10, availability, fmt_text)
             row += 1
         workbook.close()
         output.seek(0)
@@ -332,7 +335,7 @@ class ReportWmsTransferPartnerWizard(models.TransientModel):
         # =========================
         # TITULO
         # =========================
-        cantidad_col = 9
+        cantidad_col = 10
 
         titulo_cliente = self.partner_id.name if self.partner_id else 'TODOS LOS CLIENTES'
         worksheet.merge_range(0, 0, 0, cantidad_col, titulo_cliente.upper(), fmt_title)
@@ -349,7 +352,8 @@ class ReportWmsTransferPartnerWizard(models.TransientModel):
         worksheet.set_column(6, 6, 10)  # UXB
         worksheet.set_column(7, 7, 15)  # DEMANDA INICIAL
         worksheet.set_column(8, 8, 15)  # PENDIENTE
-        worksheet.set_column(9, 9, 20)  # DISPONIBILIDAD
+        worksheet.set_column(9, 9, 15)  # EN PREPARACIÓN
+        worksheet.set_column(10, 10, 20)  # DISPONIBILIDAD
 
         headers = [
             'CLIENTE',
@@ -361,6 +365,7 @@ class ReportWmsTransferPartnerWizard(models.TransientModel):
             'UxB',
             'DEMANDA INICIAL',
             'PENDIENTE',
+            'EN PREPARACIÓN',
             'DISPONIBILIDAD',
         ]
 
@@ -467,12 +472,14 @@ class ReportWmsTransferPartnerWizard(models.TransientModel):
                     'uxb': line.uxb or 0.0,
                     'qty_demand': 0.0,
                     'qty_pending': 0.0,
+                    'qty_preparation': 0.0,
                     'availability': line.availability,
                 }
 
             grouped_lines[key]['bultos'] += line.bultos or 0.0
             grouped_lines[key]['qty_demand'] += line.qty_demand or 0.0
             grouped_lines[key]['qty_pending'] += line.qty_pending or 0.0
+            grouped_lines[key]['qty_preparation'] += line.qty_preparation or 0.0
 
         # =========================
         # ESCRITURA DEL EXCEL
@@ -523,8 +530,8 @@ class ReportWmsTransferPartnerWizard(models.TransientModel):
             worksheet.write_number(row, 6, data['uxb'] or 0.0, fmt_int)
             worksheet.write_number(row, 7, data['qty_demand'] or 0.0, fmt_int)
             worksheet.write_number(row, 8, data['qty_pending'] or 0.0, fmt_int)
-            worksheet.write(row, 9, availability or '', fmt_text)
-
+            worksheet.write_number(row, 9, data['qty_preparation'] or 0.0, fmt_int)
+            worksheet.write(row, 10, availability or '', fmt_text)
             row += 1
 
         workbook.close()
