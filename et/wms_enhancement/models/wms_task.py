@@ -264,6 +264,18 @@ class WMSTask(models.Model):
     #
     #--------------------------------------------------
     
+    def _sync_sale_lines_wms_qtys(self):
+        """
+        Actualiza wms_qty_delivered y wms_qty_invoiced
+        en las líneas de venta afectadas por esta tarea.
+        """
+        sale_lines = self.mapped('task_line_ids.sale_line_id').filtered(lambda l: l)
+
+        if sale_lines:
+            sale_lines._recompute_wms_qtys_from_tasks()
+
+        return True
+    
     def _fmt_dt_local(self, dt):
         """datetime -> string en zona del usuario."""
         if not dt:
@@ -977,6 +989,7 @@ class WMSTask(models.Model):
                 "digip_state": "received",
                 "date_done": fields.Date.context_today(self),
             })
+            task._sync_sale_lines_wms_qtys()
         return True
 
     def get_digip_state(self):
@@ -1003,7 +1016,7 @@ class WMSTask(models.Model):
         elif digip_state == 'Completo':
             self.get_digip()
             self.get_digip_preparations()
-
+            self._sync_sale_lines_wms_qtys()
     def get_digip_state2(self):
         url = self.env['ir.config_parameter'].sudo().get_param('digipwms-v2.url')
         api_key = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')
@@ -1216,6 +1229,7 @@ class WMSTask(models.Model):
             raise UserError(_("No hay cantidades preparadas para facturar."))
 
         self.invoice_state = 'invoiced'
+        self._sync_sale_lines_wms_qtys()
 
         return {
             'type': 'ir.actions.act_window',
@@ -1496,6 +1510,7 @@ class WMSTask(models.Model):
 
         self.invoice_ids = [(6, 0, invoices.ids)]
         self.invoice_state = 'invoiced'
+        self._sync_sale_lines_wms_qtys()
 
         if len(self.invoice_ids) == 1:
             return {
@@ -1793,6 +1808,7 @@ class WMSTask(models.Model):
             #Actualizar las cantidades pendientes en las líneas de transferencia para que reflejen la cancelación                
             transfer_lines = record.task_line_ids.mapped('transfer_line_id')
             transfer_lines.update_qty_pending_done_invoiced_batch()
+            record._sync_sale_lines_wms_qtys()
         return {
             'name': "Tarea cancelada", 
             'type': 'ir.actions.act_window',
@@ -1826,6 +1842,7 @@ class WMSTask(models.Model):
                 if stock_move_erp:
                     stock_move_erp.write({'task_id': False, 'digip': 'no'})
             record.mapped('task_line_ids.transfer_line_id').update_qty_pending_done_invoiced_batch()
+            record._sync_sale_lines_wms_qtys()
 
         return {
             'name': "Tarea anulada", 
