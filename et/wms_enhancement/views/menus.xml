@@ -71,6 +71,13 @@
               action="action_report_wms_transfer_wizard"
     />
 
+    <menuitem id="wms_menu_reportes_transfers_partner"
+              name="Transferencias Pendientes/Entregadas para Cliente"
+              parent="wms_menu_reportes_transfers"
+                sequence="15"
+                action="action_report_wms_transfer_partner_wizard"
+    />
+
     <menuitem id="wms_menu_reportes_transfer_available"
             name="Reporte de Transferencias Disponibles para envio"
             parent="wms_menu_reportes_transfers"

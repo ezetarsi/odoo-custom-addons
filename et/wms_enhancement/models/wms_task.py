@@ -859,8 +859,8 @@ class WMSTask(models.Model):
             note = note.replace('<p>', '').replace('</p>', '').replace('<br>', '\n')
 
             #VERIFICAR CLIENTE
-            record.create_update_cliente()
-            record.create_update_ubicacion()
+            #record.create_update_cliente()
+            #record.create_update_ubicacion()
                 
             task = {
                 "codigo": record.name,
@@ -1778,14 +1778,13 @@ class WMSTask(models.Model):
                         domain += [('preselection_id', '=', line.preselection_line_id.preselection_id.id)]
                     stock_move_erp = self.env['stock.moves.erp'].search(domain, limit=1)
                     if stock_move_erp:
-                        stock_delivered = stock_move_erp.quantity_delivered - line.quantity
-                        if stock_delivered < 0:
-                            stock_delivered = 0
-                        stock_move_erp.write({'quantity': stock_move_erp.quantity - line.quantity,
-                                                'quantity_delivered': stock_delivered,
-                                                'task_id': False,
-                                                'digip': 'no'
-                                            })
+                        stock_move_erp.quantity -= line.quantity
+                        stock_move_erp.quantity_compromising -= line.quantity
+                            
+                        if stock_move_erp.quantity_compromising == 0:
+                            stock_move_erp.digip = 'no'
+                            stock_move_erp.is_compromised = False
+                        
             # PRIMERO QUITAMOS LAS LINEAS DE STOCK_MOVE_ERP PARA QUE NO QUEDEN MOVIMIENTOS DE STOCK PENDIENTES CON REFERENCIA A ESTA TAREA
             record.write({'state_preparation': 'cancel', 'digip_state': 'no'})
             #cancelar el ruteo de inventario asociado
