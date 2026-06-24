@@ -414,7 +414,7 @@ class ReportWmsTransferPartnerWizard(models.TransientModel):
 
         wms_transfer_line_ids = self.env['wms.transfer.line'].search(
             transfer_line_domain,
-            order='transfer_id.partner_address_id, product_id, id'
+            order='product_id, id'
         )
 
         if not wms_transfer_line_ids:
@@ -478,8 +478,14 @@ class ReportWmsTransferPartnerWizard(models.TransientModel):
         # ESCRITURA DEL EXCEL
         # =========================
         row = 2
-
-        for data in grouped_lines.values():
+        for data in sorted(
+            grouped_lines.values(),
+            key=lambda d: (
+                d['partner_address'].name or '' if d['partner_address'] else '',
+                d['product'].default_code or '',
+                d['product'].name or '',
+            )
+        ):
             partner = data['partner']
             partner_address = data['partner_address']
             product = data['product']
