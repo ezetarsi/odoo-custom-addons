@@ -317,8 +317,8 @@ class WMSTask(models.Model):
             },
             'line_lines': lines,
             # Para remito, prefiero calcular desde las líneas impresas.
-            'total_bultos': total_bultos,
-            'total_units': task.packages_count,
+            'total_bultos': task.packages_count,
+            'total_units': total_bultos,
             'total_value': task.declared_value,
             'company_name': company_id.name,
         }
