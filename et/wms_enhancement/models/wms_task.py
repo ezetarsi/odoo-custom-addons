@@ -332,8 +332,8 @@ class WMSTask(models.Model):
             note = note.replace('<p>', '').replace('</p>', '').replace('<br>', '\n')
 
             #VERIFICAR CLIENTE
-            record.create_update_cliente()
-            record.create_update_ubicacion()
+            #record.create_update_cliente()
+            #record.create_update_ubicacion()
                 
             task = {
                 "codigo": record.name,
