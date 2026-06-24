@@ -251,7 +251,7 @@ class ReportWmsTransferPartnerWizard(models.TransientModel):
             worksheet.write_number(row, 7, line.qty_demand, fmt_int)
             worksheet.write_number(row, 8, line.qty_pending or 0.0, fmt_int)
             worksheet.write_number(row, 9, line.qty_preparation or 0.0, fmt_int)
-            worksheet.write(row, 10, 'EN PREPARACIÓN' if line.availability == 'preparation' else '', fmt_text)
+            worksheet.write(row, 10, availability, fmt_text)
             row += 1
         workbook.close()
         output.seek(0)
