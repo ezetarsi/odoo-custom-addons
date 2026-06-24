@@ -105,10 +105,14 @@
 
             <!-- reemplazar el qty_delivered y qty_invoiced por los campos wms_qty_delivered y wms_qty_invoiced -->
             <xpath expr="//field[@name='order_line']/tree/field[@name='qty_delivered']" position="replace">
-                <field name="wms_qty_delivered" string="Cant. Entregada" readonly="1"/>
+                <field name="wms_qty_delivered" string="Cant. Entregada" readonly="1"
+                        decoration-info="wms_qty_delivered &gt; 0"
+                        decoration-bf="wms_qty_delivered &gt; 0"/>
             </xpath>
             <xpath expr="//field[@name='order_line']/tree/field[@name='qty_invoiced']" position="replace">
-                <field name="wms_qty_invoiced" string="Cant. Facturada" readonly="1"/>
+                <field name="wms_qty_invoiced" string="Cant. Facturada" readonly="1"
+                        decoration-info="wms_qty_invoiced &gt; 0"
+                        decoration-bf="wms_qty_invoiced &gt; 0"/>
             </xpath>
         </field>
     </record>
