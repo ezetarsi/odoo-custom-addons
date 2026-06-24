@@ -21,13 +21,17 @@
                 </button>
             </xpath>
 
+            <!-- 
             <xpath expr="//header" position="inside">
                 <button name="action_open_sale_order_cancel_pending_wizard"
                         string="Cancelar líneas Pendientes"
                         type="object"
                         class="btn-secondary"
-                        attrs="{'invisible': [('state', 'in', ['draft', 'cancel'])]}"/>
-            </xpath>            
+                        attrs="{'invisible': [('state', 'in', ['draft', 'cancel'])]}"
+                        groups="wms_enhancement.group_wms_admin"
+                />
+            </xpath>
+            -->            
 
             <xpath expr="//field[@name='validity_date']" position="before">
                 <field name="preselection_id" attrs="{'invisible': [('is_fraction', '=', False)]}"/>
