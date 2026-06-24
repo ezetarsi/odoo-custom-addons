@@ -545,10 +545,10 @@ class WMSTask(models.Model):
 
         for code, qty_picked in picked_by_code.items():
             same_code_lines = lines_by_code.get(code, TaskLine)
-            if not same_code_lines:
-                raise UserError(_(
-                    "DigiP devolvió el producto %s, pero ese código no existe en la tarea %s."
-                ) % (code, self.name))
+            # if not same_code_lines:
+            #     raise UserError(_(
+            #         "DigiP devolvió el producto %s, pero ese código no existe en la tarea %s."
+            #     ) % (code, self.name))
 
             qty_picked = int(qty_picked or 0)
             same_code_lines = same_code_lines.sorted(
