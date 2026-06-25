@@ -21,17 +21,15 @@
                 </button>
             </xpath>
 
-            <!-- 
             <xpath expr="//header" position="inside">
                 <button name="action_open_sale_order_cancel_pending_wizard"
                         string="Cancelar líneas Pendientes"
                         type="object"
                         class="btn-secondary"
                         attrs="{'invisible': [('state', 'in', ['draft', 'cancel'])]}"
-                        groups="wms_enhancement.group_wms_admin"
+                        groups="wms_enhancement.group_wms_cancel_sale_line_admin"
                 />
-            </xpath>
-            -->            
+            </xpath>    
 
             <xpath expr="//field[@name='validity_date']" position="before">
                 <field name="preselection_id" attrs="{'invisible': [('is_fraction', '=', False)]}"/>
@@ -44,7 +42,7 @@
                         string="Cancelar"
                         icon="fa-ban"
                         attrs="{'invisible': ['|', ('state', 'not in', ['sale', 'done']), ('wms_line_state', '=', 'cancel')]}"
-                        groups="wms_enhancement.group_wms_admin"
+                        groups="wms_enhancement.group_wms_cancel_sale_line_admin"
                         confirm="¿Está seguro de cancelar en la línea o la demanda pendiente en su totalidad?"/>
                 <field name="wms_line_state"
                        optional="show"

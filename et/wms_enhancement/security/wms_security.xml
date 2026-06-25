@@ -22,4 +22,9 @@
         <field name="name">WMS / Editar demanda en líneas de tarea</field>
     </record>
 
+    <!-- VENTAS -->
+    <record id="group_wms_cancel_sale_line_admin" model="res.groups">
+        <field name="name">Ventas - Cancelacion de Pendientes o Total</field>
+        <field name="category_id" ref="wms_enhancement.module_category_wms_enhancement"/>
+    </record>
 </odoo>

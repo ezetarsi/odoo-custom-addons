@@ -218,6 +218,11 @@ class SaleOrderLineInherit(models.Model):
             if lines_to_update:
                 lines_to_update.with_context(skip_wms_update=True).update_wms_transfer_line()
         return res        
+    
+    def action_update_wms_delivered_invoiced(self):
+        for line in self:
+            line._recompute_wms_qtys_from_tasks()
+        return True
         
 
     def update_wms_transfer_line(self):

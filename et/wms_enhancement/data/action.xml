@@ -136,4 +136,15 @@ action = {
         <field name="state">code</field>
         <field name="code">action = records.action_cancel_shipment_and_undone_digip()</field>
     </record>
+
+
+    <!--        VENTAS         -->
+    <record id="action_update_wms_delivered_invoiced" model="ir.actions.server">
+        <field name="name">Actualizar Cantidades Entregadas y Facturadas</field>
+        <field name="model_id" ref="sale.model_sale_order_line"/>
+        <field name="binding_model_id" ref="sale.model_sale_order_line"/>
+        <field name="binding_view_types">list,form</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_update_wms_delivered_invoiced()</field>
+    </record>
 </odoo>
