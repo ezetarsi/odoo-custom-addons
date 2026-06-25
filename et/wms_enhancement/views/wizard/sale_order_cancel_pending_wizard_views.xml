@@ -43,8 +43,8 @@
                     <button name="action_cancel_pending_orders"
                             type="object"
                             string="Confirmar"
-                            class="btn-primary oe_highlight"/>
-
+                            class="btn-primary oe_highlight"
+                            confirm="¿Está seguro de cancelar las líneas o la demanda pendiente en su totalidad?"/>
                     <button string="Cerrar"
                             special="cancel"
                             class="btn-secondary"/>
