@@ -952,54 +952,60 @@ class AccountMoveInherit(models.Model):
     #---------------------------
     # REPORTE FACTURAS
     #---------------------------
-    def _get_grouped_invoice_line_map_for_report(self):
+
+    def _get_invoice_line_group_map_report(self):
         self.ensure_one()
 
         grouped = OrderedDict()
         line_map = {}
-        current_section_id = False
 
         for line in self.invoice_line_ids.sorted(lambda l: (l.sequence, l.id)):
 
-            # Secciones y notas no se agrupan
+            # No agrupar secciones ni notas
             if line.display_type:
-                line_map[line.id] = {'show': True, 'quantity': line.quantity}
-                if line.display_type == 'line_section':
-                    current_section_id = line.id
-
+                line_map[line.id] = {
+                    'show': True,
+                    'quantity': line.quantity,
+                    'price_subtotal': line.price_subtotal,
+                }
                 continue
 
-            l10n_ar_values = line._l10n_ar_prices_and_taxes()
             key = (
-                current_section_id,
                 line.product_id.id,
                 line.product_uom_id.id,
                 float_round(line.price_unit or 0.0, precision_digits=6),
                 float_round(line.discount or 0.0, precision_digits=6),
+                tuple(sorted(line.tax_ids.ids)),
             )
 
             if key not in grouped:
-                grouped_l10n_values = dict(l10n_ar_values)
-                grouped_l10n_values['price_subtotal'] = 0.0
-                grouped[key] = {'first_line_id': line.id, 'quantity': 0.0, 'l10n_ar_values': grouped_l10n_values}
-                line_map[line.id] = {'show': True, 'quantity': 0.0, 'l10n_ar_values': grouped_l10n_values}
+                grouped[key] = {
+                    'first_line_id': line.id,
+                    'quantity': 0.0,
+                    'price_subtotal': 0.0,
+                }
+
+                line_map[line.id] = {
+                    'show': True,
+                    'quantity': 0.0,
+                    'price_subtotal': 0.0,
+                }
             else:
-                hidden_l10n_values = dict(l10n_ar_values)
-                hidden_l10n_values['price_subtotal'] = 0.0
-                line_map[line.id] = {'show': False, 'quantity': 0.0, 'l10n_ar_values': hidden_l10n_values}
+                line_map[line.id] = {
+                    'show': False,
+                    'quantity': 0.0,
+                    'price_subtotal': 0.0,
+                }
 
             grouped[key]['quantity'] += line.quantity
-            grouped[key]['l10n_ar_values']['price_subtotal'] += l10n_ar_values.get(
-                'price_subtotal',
-                line.price_subtotal,
-            )
+            grouped[key]['price_subtotal'] += line.price_subtotal
 
         for data in grouped.values():
             first_line_id = data['first_line_id']
             line_map[first_line_id]['quantity'] = data['quantity']
+            line_map[first_line_id]['price_subtotal'] = data['price_subtotal']
 
         return line_map
-
 
 class AccountMoveLineInherit(models.Model):
     _inherit = "account.move.line"
