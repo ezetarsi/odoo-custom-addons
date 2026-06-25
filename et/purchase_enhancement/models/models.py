@@ -16,3 +16,12 @@ class PurchaseLineInherit(models.Model):
         for record in self:
             if record.product_id:
                 record.product_uom = 1
+                
+                
+    #QUE ME DEJE ELIMINAR LINEA DE COMPRA YA CONFIRMADA
+    def unlink(self):
+        orders = self.mapped('order_id')
+        res = models.Model.unlink(self)
+        #recalcular el importe de las ordenes afectadas
+        orders.exist()._amount_all()
+        return res
