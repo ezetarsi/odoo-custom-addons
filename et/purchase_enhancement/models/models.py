@@ -23,5 +23,5 @@ class PurchaseLineInherit(models.Model):
         orders = self.mapped('order_id')
         res = models.Model.unlink(self)
         #recalcular el importe de las ordenes afectadas
-        orders.exist()._amount_all()
+        orders.exists()._amount_all()
         return res
