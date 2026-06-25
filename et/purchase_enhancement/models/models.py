@@ -17,11 +17,18 @@ class PurchaseLineInherit(models.Model):
             if record.product_id:
                 record.product_uom = 1
                 
-                
+    @api.ondelete(at_uninstall=False)
+    def _unlink_except_purchase_or_done(self):
+        """
+        Anula la restricción estándar que impide borrar líneas
+        de compra en estado purchase/done.
+        """
+        return
+
+
     #QUE ME DEJE ELIMINAR LINEA DE COMPRA YA CONFIRMADA
     def unlink(self):
         orders = self.mapped('order_id')
-        res = models.Model.unlink(self)
-        #recalcular el importe de las ordenes afectadas
-        orders.exists()._amount_all()
+        res = super(PurchaseLineInherit, self).unlink()
+        orders
         return res
