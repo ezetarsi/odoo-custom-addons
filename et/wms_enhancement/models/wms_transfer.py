@@ -3,6 +3,7 @@ from odoo.exceptions import UserError, ValidationError
 from odoo.tools.float_utils import float_compare
 from odoo.osv import expression
 from psycopg2 import sql
+import math
 import logging
 _logger = logging.getLogger(__name__)
 
@@ -822,6 +823,29 @@ class WMSTransfer(models.Model):
     #
     #---------------------------------------
 
+    def _smart_qty_to_prepare(self, line):
+        """
+        Calcula cuánto mandar a tarea según el porcentaje disponible.
+        Ejemplo:
+        qty_pending = 100
+        available_percent = 25
+        resultado = 25
+        """
+        self.ensure_one()
+
+        qty_pending = int(line.qty_pending or 0)
+        available_percent = line.available_percent or 0.0
+
+        if available_percent >= 100:
+            return qty_pending
+
+        qty = int(math.floor(qty_pending * available_percent / 100.0)) #saca sin decimales, para que no quede 0.9999 y redondee a 1
+
+        if qty <= 0:
+            return 0
+
+        return min(qty, qty_pending)
+
     def _smart_skip_reason(self):
         self.ensure_one()
 
@@ -890,7 +914,7 @@ class WMSTransfer(models.Model):
             and line.qty_pending > 0
             and line.uxb
             and line.uxb > 0
-            and float_compare(line.available_percent or 0.0, 100.0, precision_digits=6) >= 0
+            and float_compare(line.available_percent or 0.0, 25.0, precision_digits=6) >= 0
         )
         
     def _smart_create_tasks_from_lines(self, lines, max_bultos=30, max_lines=30):
@@ -900,8 +924,9 @@ class WMSTransfer(models.Model):
             return created_tasks
 
         pending_by_line = {
-            line.id: int(line.qty_pending or 0)
-            for line in lines
+            line_id: qty
+            for line_id, qty in pending_by_line.items()
+            if qty > 0
         }
 
         bucket = []
@@ -1556,7 +1581,12 @@ class WMSTransferLine(models.Model):
                         WHEN COALESCE(wtl.qty_pending, 0) <= 0
                             THEN 'completed'
 
-                        WHEN COALESCE(sa.fisico_qty, 0) >= COALESCE(wtl.qty_pending, 0)
+                        WHEN COALESCE(wtl.qty_pending, 0) > 0
+                        AND (
+                            COALESCE(sa.fisico_qty, 0)::numeric
+                            / COALESCE(wtl.qty_pending, 0)::numeric
+                            * 100
+                        ) >= 25
                             THEN 'available'
 
                         WHEN COALESCE(it.incoming_qty, 0) > 0
