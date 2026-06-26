@@ -745,6 +745,7 @@ class WMSTask(models.Model):
             'partner_id': base_sale.partner_invoice_id.id,
             'partner_shipping_id': base_sale.partner_shipping_id.id,
             'invoice_line_ids': invoice_lines,
+            'partner_bank_id': False,
             'wms_code': self.name,
         })
 
