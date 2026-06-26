@@ -396,7 +396,7 @@ class ReturnMove(models.Model):
                 'product_uom_id': inv_line.product_uom_id.id or inv_line.product_id.uom_id.id,
                 'price_unit': price_vals['price_unit'],
                 'discount': price_vals['discount'],
-                'account_id': inv_line.account_id.id,
+                'account_id': self._get_account_for_company(inv_line, company).id,
                 'tax_ids': [(6, 0, return_taxes.ids)],
                 # Trazabilidad real hacia la factura/línea origen
                 'return_source_ids': source_cmds,
@@ -459,6 +459,63 @@ class ReturnMove(models.Model):
             return "current_iibb"
 
         return "iva_only"
+    
+    def _get_account_for_company(self, inv_line, company):
+        """
+        Devuelve una cuenta contable válida para la compañía destino de la NC.
+
+        Si la cuenta original pertenece a la misma compañía, la usa.
+        Si no, intenta buscar una cuenta equivalente en la compañía destino.
+        """
+
+        Account = self.env['account.account'].with_company(company)
+        original_account = inv_line.account_id
+
+        # 1) Si la cuenta original sirve para esta compañía, usarla
+        if original_account and (
+            not original_account.company_id
+            or original_account.company_id.id == company.id
+        ):
+            return original_account
+
+        # 2) Buscar cuenta con el mismo código en la compañía destino
+        if original_account and original_account.code:
+            mapped_account = Account.search([
+                ('code', '=', original_account.code),
+                ('company_id', '=', company.id),
+                ('deprecated', '=', False),
+            ], limit=1)
+
+            if mapped_account:
+                return mapped_account
+
+        # 3) Buscar cuenta de ingresos del producto en la compañía destino
+        product = inv_line.product_id.with_company(company).with_context(
+            force_company=company.id
+        )
+
+        account = product.property_account_income_id
+
+        # 4) Si el producto no tiene, buscar cuenta de ingresos de la categoría
+        if not account and product.categ_id:
+            categ = product.categ_id.with_company(company).with_context(
+                force_company=company.id
+            )
+            account = categ.property_account_income_categ_id
+
+        if account and (
+            not account.company_id
+            or account.company_id.id == company.id
+        ):
+            return account
+
+        raise UserError(_(
+            "No encontré una cuenta de ingresos válida para el producto %(product)s "
+            "en la compañía %(company)s."
+        ) % {
+            'product': inv_line.product_id.display_name,
+            'company': company.display_name,
+        })    
     
     def _get_return_tax_ids(self, inv_line, tax_bucket, target_company=False):
         # Si la NC sale por Producción B, no lleva impuestos.
