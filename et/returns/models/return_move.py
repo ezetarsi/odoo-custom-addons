@@ -478,6 +478,42 @@ class ReturnMove(models.Model):
             taxes = self._map_taxes_to_company(taxes, target_company)
         return taxes
 
+    def _map_taxes_to_company(self, taxes, company):
+        """
+        Busca impuestos equivalentes en la compañía destino.
+        Si no encuentra equivalente, lo ignora.
+        """
+        AccountTax = self.env['account.tax']
+        result = AccountTax.browse()
+
+        for tax in taxes:
+            # Si el impuesto ya es de esa compañía, lo usamos
+            if not tax.company_id or tax.company_id.id == company.id:
+                result |= tax
+                continue
+
+            domain = [
+                ('company_id', '=', company.id),
+                ('type_tax_use', '=', tax.type_tax_use),
+                ('amount_type', '=', tax.amount_type),
+                ('amount', '=', tax.amount),
+                ('active', '=', True),
+            ]
+
+            # Primero intento por nombre exacto
+            mapped_tax = AccountTax.search(domain + [('name', '=', tax.name)], limit=1)
+
+            # Si no encuentra, intento por grupo fiscal
+            if not mapped_tax and tax.tax_group_id:
+                mapped_tax = AccountTax.search(
+                    domain + [('tax_group_id', '=', tax.tax_group_id.id)],
+                    limit=1
+                )
+
+            if mapped_tax:
+                result |= mapped_tax
+
+        return result
 
     def _get_tax_bucket_label(self, tax_bucket):
         if tax_bucket == "current_iibb":
