@@ -51,6 +51,9 @@ class ReturnMove(models.Model):
         string="Facturas informadas por el cliente",
         domain="[('partner_id', '=', partner_id), ('move_type', '=', 'out_invoice'), ('state', '=', 'posted')]",
     )    
+
+    company_force = fields.Many2one('res.company', string="Compañía Forzada", 
+                                help="Si se selecciona, se forzará la compañía de la devolución a esta compañía, ignorando la compañía del cliente.")
     
 
 
@@ -101,7 +104,64 @@ class ReturnMove(models.Model):
     #  FUNCIONES, ACTION
     #------------------------------------------------
 
-    def _get_candidate_invoice_lines(self, return_line):
+    def _is_production_b_company(self, company):
+        return company and company.id == 1
+
+
+    def _get_vat_taxes_only(self, taxes):
+        """
+        Devuelve impuestos que NO sean percepciones/retenciones/IIBB.
+        En tu caso esto deja IVA y saca ARBA/AGIP/IIBB.
+        """
+        return taxes.filtered(lambda tax: not self._is_iibb_tax(tax))
+
+
+    def _get_price_unit_for_company(self, inv_line, company):
+        """
+        Si la NC sale por Producción B:
+            precio = neto con descuento + IVA
+            sin percepciones
+            sin impuestos en la línea
+
+        Si no:
+            mantiene precio y descuento original.
+        """
+
+        if company and self._is_production_b_company(company):
+            currency = inv_line.move_id.currency_id
+            partner = inv_line.move_id.partner_id
+            product = inv_line.product_id
+
+            # Precio neto unitario aplicando descuento original
+            net_unit_price = (inv_line.price_unit or 0.0) * (1 - (inv_line.discount or 0.0) / 100.0)
+
+            # Tomamos solo IVA, quitando percepciones/retenciones
+            vat_taxes = self._get_vat_taxes_only(inv_line.tax_ids)
+
+            if vat_taxes:
+                tax_res = vat_taxes.compute_all(
+                    net_unit_price,
+                    currency=currency,
+                    quantity=1.0,
+                    product=product,
+                    partner=partner,
+                )
+                price_unit = tax_res['total_included']
+            else:
+                price_unit = net_unit_price
+
+            return {
+                'price_unit': price_unit,
+                'discount': 0.0,
+            }
+
+        return {
+            'price_unit': inv_line.price_unit or 0.0,
+            'discount': inv_line.discount or 0.0,
+        }
+
+
+    def _get_invoice_lines_count(self, return_line):
         """
         Busca líneas de factura disponibles para devolver.
 
@@ -182,58 +242,52 @@ class ReturnMove(models.Model):
         if reserved_qty_by_invoice_line is None:
             reserved_qty_by_invoice_line = defaultdict(float)
 
-        qty_needed = return_line.quantity_total
+        qty_needed = return_line.quantity_total or 0.0
         allocations = []
+        # Si no hay cantidad válida, se ignora directamente
         if qty_needed <= 0:
-            raise UserError(_(
-                "La cantidad a devolver del producto %s debe ser mayor a cero."
-            ) % return_line.product_id.display_name)
+            return allocations
+        
+        lines_invoices = self._get_invoice_lines_count(return_line)
+        # Si no hay facturas candidatas, se ignora directamente
+        if not lines_invoices:
+            return allocations
 
-        candidates = self._get_candidate_invoice_lines(return_line)
-        if candidates:
-            original_qty_needed = qty_needed
-            product = return_line.product_id
-            rounding = product.uom_id.rounding or 0.01
+        product = return_line.product_id
+        rounding = product.uom_id.rounding or 0.01
+        local_reserved = defaultdict(float)
+        for invoice_line in lines_invoices:
+            already_reserved = (
+                reserved_qty_by_invoice_line[invoice_line.id]
+                + local_reserved[invoice_line.id]
+            )
 
-            for invoice_line in candidates:
-                already_reserved = reserved_qty_by_invoice_line[invoice_line.id]
-                available_qty = invoice_line.quantity - invoice_line.qty_devolucion - already_reserved
+            available_qty = invoice_line.quantity - invoice_line.qty_devolucion - already_reserved
+            if float_compare(available_qty, 0, precision_rounding=rounding) <= 0:
+                continue
 
-                if float_compare(available_qty, 0, precision_rounding=rounding) <= 0:
-                    continue
-
-                qty_to_take = min(qty_needed, available_qty)
-                allocations.append({
-                    'return_line': return_line,
-                    'invoice_line': invoice_line,
-                    'qty': qty_to_take,
-                })
-
-                reserved_qty_by_invoice_line[invoice_line.id] += qty_to_take
-                qty_needed -= qty_to_take
-
-                if float_compare(qty_needed, 0, precision_rounding=rounding) <= 0:
-                    break
-
-            if float_compare(qty_needed, 0, precision_rounding=rounding) > 0:
-                raise UserError(_(
-                    "No hay cantidad suficiente para devolver el producto %(product)s.\n\n"
-                    "Cantidad solicitada: %(requested)s\n"
-                    "Cantidad disponible para devolución: %(available)s\n"
-                    "Cantidad faltante: %(missing)s"
-                ) % {
-                    'product': product.display_name,
-                    'requested': original_qty_needed,
-                    'available': original_qty_needed - qty_needed,
-                    'missing': qty_needed,
-                })
-        else:
+            qty_to_take = min(qty_needed, available_qty)
             allocations.append({
-                'return_line': False,
-                'invoice_line': False,
-                'qty': 0,
+                'return_line': return_line,
+                'invoice_line': invoice_line,
+                'qty': qty_to_take,
             })
-        return allocations
+            local_reserved[invoice_line.id] += qty_to_take
+            qty_needed -= qty_to_take
+            if float_compare(qty_needed, 0, precision_rounding=rounding) <= 0:
+                break
+
+        # Si no alcanzó para cubrir toda la línea, se ignora toda la línea
+        if float_compare(qty_needed, 0, precision_rounding=rounding) > 0:
+            return []
+
+        # Recién acá confirmamos las reservas
+        for invoice_line_id, qty in local_reserved.items():
+            reserved_qty_by_invoice_line[invoice_line_id] += qty
+
+        return allocations   
+    
+    
                 
     def _get_credit_note_journal(self, company):
         if company.id == 1:
@@ -318,19 +372,30 @@ class ReturnMove(models.Model):
             if qty <= 0:
                 continue
 
-            return_taxes    = self._get_return_tax_ids(inv_line, tax_bucket)
             source_cmds     = [(0, 0, {
                 'source_invoice_line_id': inv_line.id,
                 'quantity': qty,
             })]
+            
+            line_tax_bucket = allocation.get('tax_bucket') or tax_bucket
+            return_taxes = self._get_return_tax_ids(
+                inv_line,
+                line_tax_bucket,
+                target_company=company,
+            )
+
+            price_vals = self._get_price_unit_for_company(
+                inv_line,
+                company,
+            )            
 
             lines_cmds.append((0, 0, {
                 'product_id': inv_line.product_id.id or False,
                 'name': inv_line.name,
                 'quantity': qty,
                 'product_uom_id': inv_line.product_uom_id.id or inv_line.product_id.uom_id.id,
-                'price_unit': inv_line.price_unit or 0.0,
-                'discount': inv_line.discount or 0.0,
+                'price_unit': price_vals['price_unit'],
+                'discount': price_vals['discount'],
                 'account_id': inv_line.account_id.id,
                 'tax_ids': [(6, 0, return_taxes.ids)],
                 # Trazabilidad real hacia la factura/línea origen
@@ -394,18 +459,24 @@ class ReturnMove(models.Model):
             return "current_iibb"
 
         return "iva_only"
+    
+    def _get_return_tax_ids(self, inv_line, tax_bucket, target_company=False):
+        # Si la NC sale por Producción B, no lleva impuestos.
+        if target_company and self._is_production_b_company(target_company):
+            return self.env['account.tax']
 
+        # Si la factura origen era Producción B, tampoco lleva impuestos.
+        if inv_line.move_id.company_id.id == 1:
+            return self.env['account.tax']
 
-    def _get_return_tax_ids(self, inv_line, tax_bucket):
-        """
-        Devuelve los impuestos que deben ir en la línea de NC según el grupo fiscal.
-        """
         if tax_bucket == "current_iibb":
-            # Mes actual: respeta IVA + AGIP + ARBA + demás impuestos de la factura.
-            return inv_line.tax_ids
+            taxes = inv_line.tax_ids
+        else:
+            taxes = inv_line.tax_ids.filtered(lambda tax: not self._is_iibb_tax(tax))
 
-        # Resto: solo IVA / impuestos que no sean IIBB, AGIP, ARBA.
-        return inv_line.tax_ids.filtered(lambda tax: not self._is_iibb_tax(tax))
+        if target_company:
+            taxes = self._map_taxes_to_company(taxes, target_company)
+        return taxes
 
 
     def _get_tax_bucket_label(self, tax_bucket):
