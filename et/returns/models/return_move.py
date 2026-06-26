@@ -538,7 +538,7 @@ class ReturnMove(models.Model):
 
             groups = defaultdict(list)
             reserved_qty_by_invoice_line = defaultdict(float)
-            #ejemplo para no procesar líneas sin disponibilidad
+
             for line in rm.move_lines.filtered(lambda l: l.check_disponibility):
                 allocations = rm._allocate_return_line(
                     line,
@@ -555,22 +555,51 @@ class ReturnMove(models.Model):
                         ) % invoice.display_name)
 
                     tax_bucket = rm._get_allocation_tax_bucket(allocation)
-                    invoice_doc_code = invoice.l10n_latam_document_type_id.code
-                    key = (invoice.company_id.id, tax_bucket, invoice_doc_code)
+                    allocation['tax_bucket'] = tax_bucket
+
+                    invoice_doc_code = invoice.l10n_latam_document_type_id.code if invoice.l10n_latam_document_type_id else False
+
+                    # ==========================================================
+                    # SI HAY COMPAÑÍA FORZADA, ESA ES LA COMPAÑÍA DE LA NC
+                    # ==========================================================
+                    if rm.company_force:
+                        forced_company = rm.company_force
+
+                        if rm._is_production_b_company(forced_company):
+                            # Producción B forzada:
+                            # 1 sola NC
+                            # sin impuestos
+                            # precio = neto + IVA
+                            key = (forced_company.id, 'production_b', False)
+                        else:
+                            # Otra compañía forzada:
+                            # 1 NC por tipo de documento
+                            # impuestos por línea
+                            key = (forced_company.id, 'forced_company', invoice_doc_code)
+
+                    else:
+                        # Comportamiento normal:
+                        # compañía real de la factura
+                        key = (invoice.company_id.id, tax_bucket, invoice_doc_code)
+
                     groups[key].append(allocation)
 
             if not groups:
-                raise UserError(_("No se encontraron facturas disponibles para generar la nota de crédito."))
+                return True
 
             created_moves = accountMove.browse()
             created_moves_ids = []
 
-            for (company_id, tax_bucket, invoice_doc_code), allocations in groups.items():
+            for key, allocations in groups.items():
+                company_id = key[0]
                 company = self.env['res.company'].browse(company_id)
 
-                source_invoices = accountMove.browse(list(set(a['invoice_line'].move_id.id for a in allocations)))
+                source_invoices = accountMove.browse(list(set(
+                    a['invoice_line'].move_id.id for a in allocations
+                )))
+
                 if not source_invoices:
-                    raise UserError(_("No se encontraron facturas origen para la compañía %s.") % company.display_name)
+                    continue
 
                 if len(source_invoices.mapped('partner_id')) > 1:
                     raise UserError(_("No se pueden mezclar clientes distintos en una misma nota de crédito."))
@@ -579,15 +608,32 @@ class ReturnMove(models.Model):
                     raise UserError(_("No se pueden mezclar monedas distintas en una misma nota de crédito."))
 
                 journal = rm._get_credit_note_journal(company)
-                document_type = rm._get_credit_note_document_type(invoice_doc_code)
+
+                # ==========================================================
+                # SI LA NC ES PRODUCCIÓN B, NO USAMOS TIPO FISCAL AFIP
+                # ==========================================================
+                if rm._is_production_b_company(company):
+                    document_type = False
+                    tax_bucket = False
+                else:
+                    if rm.company_force:
+                        invoice_doc_code = key[2] #ejemplo
+                        tax_bucket = False
+                    else:
+                        tax_bucket = key[1]
+                        invoice_doc_code = key[2]
+
+                    document_type = rm._get_credit_note_document_type(invoice_doc_code)
+
                 cn = rm._create_cn_without_x2many(
                     company=company,
                     journal=journal,
                     source_invoices=source_invoices,
                     document_type=document_type,
                     allocations=allocations,
-                    tax_bucket=tax_bucket
+                    tax_bucket=tax_bucket,
                 )
+
                 created_moves_ids.append(cn.id)
                 created_moves |= cn
 
