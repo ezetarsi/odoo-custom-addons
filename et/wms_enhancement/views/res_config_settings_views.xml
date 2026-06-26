@@ -47,6 +47,38 @@
                         </div>
                     </div>
                 </xpath>
+
+
+                <!--NUEVA CONFIGURACION GLOBAL PARA WMS-->
+                <xpath expr="//div[hasclass('settings')]" position="inside">
+                    <div class="app_settings_block" data-string="WMS" string="WMS" data-key="wms_enhancement" groups="wms_enhancement.group_wms_user">
+                        <h2>Transferencia</h2>
+                        <div class="row mt16 o_settings_container" name="tasks_setting">
+                            <div class="col-12 col-lg-6 o_setting_box" id="product_packs_tracking" title="Put your products in packs (e.g. parcels, boxes) and track them">
+                                <div class="o_setting_left_pane">
+                                    <field name="wms_transfer_available_limit"/>
+                                </div>
+                                <div class="o_setting_right_pane">
+                                    <label for="wms_transfer_available_limit"/>
+                                    <div class="text-muted">
+                                        Limitar el minimo de disponibilidad de producto para crear una tarea
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-12 col-lg-6 o_setting_box" id="process_transfers">
+                                <div class="o_setting_left_pane">
+                                    <field name="wms_transfer_bult_provincie"/>
+                                </div>
+                                <div class="o_setting_right_pane">
+                                    <label for="wms_transfer_bult_provincie"/>
+                                    <div class="text-muted">
+                                        Limitar la cantidad de bultos minima de envio a provincia para crear una tarea
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </xpath>
             </field>
         </record>
     </data>

@@ -1576,6 +1576,7 @@ class WMSTask(models.Model):
             special_price = sale_ids[0].special_price
             payment_term_id = sale_ids[0].payment_term_id
             partner_invoice_id = sale_ids[0].partner_invoice_id
+            fiscal_position_id = sale_ids[0].fiscal_position_id
         else:
             sale_id = self.transfer_id.sale_id
             payment_term_id = sale_id.payment_term_id
@@ -1597,7 +1598,7 @@ class WMSTask(models.Model):
             'currency_id': self.company_id.currency_id.id,
             'invoice_origin': self.origin or self.name,
             'payment_reference': self.name,
-            'fiscal_position_id': partner_invoice_id.property_account_position_id.id,
+            'fiscal_position_id': fiscal_position_id.id,
             'invoice_payment_term_id': payment_term_id.id,
             'wms_code': self.name,
             'pricelist_id': pricelist_id.id,

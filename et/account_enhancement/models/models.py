@@ -955,19 +955,12 @@ class AccountMoveInherit(models.Model):
 
     def _get_invoice_line_group_map_report(self):
         self.ensure_one()
-
         grouped = OrderedDict()
         line_map = {}
-
         for line in self.invoice_line_ids.sorted(lambda l: (l.sequence, l.id)):
-
             # No agrupar secciones ni notas
             if line.display_type:
-                line_map[line.id] = {
-                    'show': True,
-                    'quantity': line.quantity,
-                    'price_subtotal': line.price_subtotal,
-                }
+                line_map[line.id] = {'show': True, 'quantity': line.quantity, 'price_subtotal': line.price_subtotal}
                 continue
 
             key = (
@@ -977,25 +970,11 @@ class AccountMoveInherit(models.Model):
                 float_round(line.discount or 0.0, precision_digits=6),
                 tuple(sorted(line.tax_ids.ids)),
             )
-
             if key not in grouped:
-                grouped[key] = {
-                    'first_line_id': line.id,
-                    'quantity': 0.0,
-                    'price_subtotal': 0.0,
-                }
-
-                line_map[line.id] = {
-                    'show': True,
-                    'quantity': 0.0,
-                    'price_subtotal': 0.0,
-                }
+                grouped[key] = {'first_line_id': line.id, 'quantity': 0.0, 'price_subtotal': 0.0}
+                line_map[line.id] = {'show': True, 'quantity': 0.0, 'price_subtotal': 0.0}
             else:
-                line_map[line.id] = {
-                    'show': False,
-                    'quantity': 0.0,
-                    'price_subtotal': 0.0,
-                }
+                line_map[line.id] = {'show': False, 'quantity': 0.0, 'price_subtotal': 0.0}
 
             grouped[key]['quantity'] += line.quantity
             grouped[key]['price_subtotal'] += line.price_subtotal
@@ -1004,7 +983,6 @@ class AccountMoveInherit(models.Model):
             first_line_id = data['first_line_id']
             line_map[first_line_id]['quantity'] = data['quantity']
             line_map[first_line_id]['price_subtotal'] = data['price_subtotal']
-
         return line_map
 
 class AccountMoveLineInherit(models.Model):
