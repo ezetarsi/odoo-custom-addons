@@ -1584,6 +1584,7 @@ class WMSTask(models.Model):
             pricelist_id = sale_id.pricelist_id
             special_price = sale_id.special_price
             partner_invoice_id = sale_id.partner_invoice_id
+            fiscal_position_id = sale_id.fiscal_position_id if sale_id.fiscal_position_id else False
 
         if payment_term_id:
             extra_days = max(payment_term_id.line_ids.mapped('days') or [0])
