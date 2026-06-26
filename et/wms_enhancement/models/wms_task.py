@@ -1577,14 +1577,14 @@ class WMSTask(models.Model):
             special_price = sale_ids[0].special_price
             payment_term_id = sale_ids[0].payment_term_id
             partner_invoice_id = sale_ids[0].partner_invoice_id
-            fiscal_position_id = sale_ids[0].fiscal_position_id
+            fiscal_position_id = sale_ids[0].fiscal_position_id.id if sale_ids[0].fiscal_position_id else False
         else:
             sale_id = self.transfer_id.sale_id
             payment_term_id = sale_id.payment_term_id
             pricelist_id = sale_id.pricelist_id
             special_price = sale_id.special_price
             partner_invoice_id = sale_id.partner_invoice_id
-            fiscal_position_id = sale_id.fiscal_position_id if sale_id.fiscal_position_id else False
+            fiscal_position_id = sale_id.fiscal_position_id.id if sale_id.fiscal_position_id else False
 
         if payment_term_id:
             extra_days = max(payment_term_id.line_ids.mapped('days') or [0])
@@ -1600,7 +1600,7 @@ class WMSTask(models.Model):
             'currency_id': self.company_id.currency_id.id,
             'invoice_origin': self.origin or self.name,
             'payment_reference': self.name,
-            'fiscal_position_id': fiscal_position_id.id,
+            'fiscal_position_id': fiscal_position_id,
             'invoice_payment_term_id': payment_term_id.id,
             'wms_code': self.name,
             'pricelist_id': pricelist_id.id,
