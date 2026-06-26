@@ -740,7 +740,7 @@ class WMSTask(models.Model):
             'invoice_origin': ', '.join(sale_ids.mapped('name')),
             'invoice_user_id': base_sale.user_id.id,
             'invoice_payment_term_id': base_sale.payment_term_id.id,
-            'fiscal_position_id': sale_ids[0].fiscal_position_id.id,
+            'fiscal_position_id': sale_ids[0].fiscal_position_id.id if sale_ids[0].fiscal_position_id else False,
             'currency_id': base_sale.currency_id.id,
             'partner_id': base_sale.partner_invoice_id.id,
             'partner_shipping_id': base_sale.partner_shipping_id.id,
