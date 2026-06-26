@@ -924,11 +924,16 @@ class WMSTransfer(models.Model):
             return created_tasks
 
         pending_by_line = {
+            line.id: self._smart_qty_to_prepare(line)
+            for line in lines
+        }
+
+        pending_by_line = {
             line_id: qty
             for line_id, qty in pending_by_line.items()
             if qty > 0
         }
-
+        
         bucket = []
         bucket_bultos = 0.0
         bucket_distinct_lines = set()
