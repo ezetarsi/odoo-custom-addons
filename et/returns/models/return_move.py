@@ -690,8 +690,8 @@ class ReturnMoveLine(models.Model):
             product = record.product_id
             rounding = product.uom_id.rounding or 0.01
             qty_needed = qty_requested
-            candidates = record.return_move._get_candidate_invoice_lines(record)
-            if not candidates:
+            line_invoice = record.return_move._get_invoice_lines_count(record)
+            if not line_invoice:
                 record.qty_missing_return = qty_requested
                 record.check_disponibility = False
                 continue
@@ -701,7 +701,7 @@ class ReturnMoveLine(models.Model):
             invoice_ids = set()
             invoice_line_ids = set()
             company_ids = set()
-            for inv_line in candidates:
+            for inv_line in line_invoice:
                 available_qty = inv_line.quantity - inv_line.qty_devolucion
                 if float_compare(available_qty, 0, precision_rounding=rounding) <= 0:
                     continue
