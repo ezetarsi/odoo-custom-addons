@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+    <record id="view_wms_delivery_carrier_tree_inherit" model="ir.ui.view">
+        <field name="name">wms.delivery.carrier.tree.inherit</field>
+        <field name="model">delivery.carrier</field>
+        <field name="inherit_id" ref="delivery.view_delivery_carrier_tree"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='name']" position="after">
+                <field name="phone_number" />
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_wms_delivery_carrier_form_inherit" model="ir.ui.view">
+        <field name="name">wms.delivery.carrier.form.inherit</field>
+        <field name="model">delivery.carrier</field>
+        <field name="inherit_id" ref="delivery.view_delivery_carrier_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='integration_level']" position="before">
+                <field name="phone_number" />
+            </xpath>
+        </field>
+    </record>
+</odoo>

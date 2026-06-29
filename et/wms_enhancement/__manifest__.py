@@ -20,7 +20,7 @@
     'version': '0.1',
 
     # any module necessary for this one to work correctly
-    'depends': ['web', 'base', 'sale', 'purchase', 'account', 'product', 'stock_erp', 'tms_service'],
+    'depends': ['web', 'base', 'delivery', 'sale', 'purchase', 'account', 'product', 'stock_erp', 'tms_service'],
 
     # always loaded
     'data': [
@@ -45,6 +45,7 @@
         'views/wizard/sale_order_cancel_pending_wizard_views.xml',
         'views/wizard/report_wms_transfer_partner_wizard_views.xml',
         #VIEWS
+        'views/delivery_carrier_views.xml',
         'views/wms_partner_blocked_views.xml',
         'views/transfer_views.xml',
         'views/task_views.xml',
