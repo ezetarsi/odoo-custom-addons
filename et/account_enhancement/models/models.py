@@ -347,7 +347,8 @@ class AccountMoveInherit(models.Model):
 
         for record in self:
             if record.company_id.id in (2, 3, 4):
-                raise UserError('No se puede confirmar facturas en este momento.')
+                if record.move_type == 'out_invoice':
+                    raise UserError('No se puede confirmar facturas en este momento.')
 
 
         for move in self:
