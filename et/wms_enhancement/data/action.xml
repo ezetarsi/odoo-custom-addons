@@ -1,124 +1,35 @@
 <?xml version='1.0' encoding='utf-8'?>
 <odoo>
+
+    <!-- WMS TASK   -->
+
     <record id="action_forzar_envio_compartido_wms" model="ir.actions.server">
         <field name="name">Forzar envío Compartido</field>
         <field name="model_id" ref="wms_enhancement.model_wms_task"/>
         <field name="binding_model_id" ref="wms_enhancement.model_wms_task"/>
+        <field name="sequence">1</field>
+        <field name="binding_view_types">list,form</field>
         <field name="binding_type">action</field>
         <field name="state">code</field>
         <field name="code">action = records.action_forzar_envio_compartido()</field>
     </record>
 
-    <!--ACTUALIZAR LOTES EN LA LINEA DE TAREAS-->
     <record id="action_update_task_lot_lines" model="ir.actions.server">
         <field name="name">Actualizar Lotes de linea Tareas</field>
         <field name="model_id" ref="wms_enhancement.model_wms_task"/>
         <field name="binding_model_id" ref="wms_enhancement.model_wms_task"/>
+        <field name="sequence">2</field>
+        <field name="binding_view_types">list,form</field>
         <field name="binding_type">action</field>
         <field name="state">code</field>
         <field name="code">action = records.action_update_task_lot()</field>
     </record>    
 
-    <record id="action_tms_stock_picking_create_roadmap_wizard" model="ir.actions.server">
-        <field name="name">Crear Hoja de Ruta</field>
-        <field name="model_id" ref="tms_service.model_tms_stock_picking"/>
-        <field name="binding_model_id" ref="tms_service.model_tms_stock_picking"/>
-        <field name="binding_view_types">list</field>
-        <field name="state">code</field>
-        <field name="code">
-action = {
-    "type": "ir.actions.act_window",
-    "name": "Crear Hoja de Ruta",
-    "res_model": "tms.stock.picking.roadmap.wizard",
-    "view_mode": "form",
-    "target": "new",
-    "context": {
-        "default_stock_picking_ids": [(6, 0, records.ids)],
-        "default_type": "create",
-    },
-}
-        </field>
-    </record>
-
-    <record id="action_tms_stock_picking_link_roadmap_wizard" model="ir.actions.server">
-        <field name="name">Vincular Hoja de Ruta</field>
-        <field name="model_id" ref="tms_service.model_tms_stock_picking"/>
-        <field name="binding_model_id" ref="tms_service.model_tms_stock_picking"/>
-        <field name="binding_view_types">list</field>
-        <field name="state">code</field>
-        <field name="code">
-action = {
-    "type": "ir.actions.act_window",
-    "name": "Vincular Hoja de Ruta",
-    "res_model": "tms.stock.picking.roadmap.wizard",
-    "view_mode": "form",
-    "target": "new",
-    "context": {
-        "default_stock_picking_ids": [(6, 0, records.ids)],
-        "default_type": "link",
-    },
-}
-        </field>
-    </record>
-
-    <!--ACTUALIZAR EL action_update_wms_transfer_lines-->
-    <record id="action_update_wms_transfer_lines" model="ir.actions.server">
-        <field name="name">Actualizar Líneas de Transferencia</field>
-        <field name="model_id" ref="wms_enhancement.model_wms_transfer"/>
-        <field name="binding_model_id" ref="wms_enhancement.model_wms_transfer"/>
-        <field name="binding_view_types">list,form</field>
-        <field name="state">code</field>
-        <field name="code">action = records.action_update_wms_transfer_lines()</field>
-    </record>
-
-
-    <!-- TASK -->
-    <record id="action_cancel_task_remitido" model="ir.actions.server">
-        <field name="name">Cancelar Tarea Remitida</field>
-        <field name="model_id" ref="wms_enhancement.model_wms_task"/>
-        <field name="binding_model_id" ref="wms_enhancement.model_wms_task"/>
-        <field name="binding_view_types">form</field>
-        <field name="state">code</field>
-        <field name="code">
-action = {
-    'type': 'ir.actions.act_window',
-    'name': 'Confirmar cancelación Remitida',
-    'res_model': 'wms.task.cancel.wizard',
-    'view_mode': 'form',
-    'target': 'new',
-    'context': {
-        'default_wms_task_id': record.id,
-        'default_selection': 'remitido',
-    }
-}
-        </field>
-    </record>
-
-    <record id="action_cancel_task" model="ir.actions.server">
-        <field name="name">Cancelar Tarea</field>
-        <field name="model_id" ref="wms_enhancement.model_wms_task"/>
-        <field name="binding_model_id" ref="wms_enhancement.model_wms_task"/>
-        <field name="binding_view_types">form</field>
-        <field name="state">code</field>
-        <field name="code">
-action = {
-    'type': 'ir.actions.act_window',
-    'name': 'Confirmar cancelación',
-    'res_model': 'wms.task.cancel.wizard',
-    'view_mode': 'form',
-    'target': 'new',
-    'context': {
-        'default_wms_task_id': record.id,
-        'default_selection': 'no_send',
-    }
-}
-        </field>
-    </record>
-
     <record id="action_undo_task" model="ir.actions.server">
         <field name="name">Deshacer Tarea</field>
         <field name="model_id" ref="wms_enhancement.model_wms_task"/>
         <field name="binding_model_id" ref="wms_enhancement.model_wms_task"/>
+        <field name="sequence">3</field>
         <field name="binding_view_types">list,form</field>
         <field name="state">code</field>
         <field name="code">
@@ -141,10 +52,55 @@ action = {
         </field>
     </record>
 
+    <record id="action_cancel_task" model="ir.actions.server">
+        <field name="name">Cancelar Tarea</field>
+        <field name="model_id" ref="wms_enhancement.model_wms_task"/>
+        <field name="binding_model_id" ref="wms_enhancement.model_wms_task"/>
+        <field name="sequence">4</field>
+        <field name="binding_view_types">form</field>
+        <field name="state">code</field>
+        <field name="code">
+action = {
+    'type': 'ir.actions.act_window',
+    'name': 'Confirmar cancelación',
+    'res_model': 'wms.task.cancel.wizard',
+    'view_mode': 'form',
+    'target': 'new',
+    'context': {
+        'default_wms_task_id': record.id,
+        'default_selection': 'no_send',
+    }
+}
+        </field>
+    </record>
+
+    <record id="action_cancel_task_remitido" model="ir.actions.server">
+        <field name="name">Cancelar Tarea Remitida</field>
+        <field name="model_id" ref="wms_enhancement.model_wms_task"/>
+        <field name="binding_model_id" ref="wms_enhancement.model_wms_task"/>
+        <field name="sequence">5</field>
+        <field name="binding_view_types">form</field>
+        <field name="state">code</field>
+        <field name="code">
+action = {
+    'type': 'ir.actions.act_window',
+    'name': 'Confirmar cancelación Remitido',
+    'res_model': 'wms.task.cancel.wizard',
+    'view_mode': 'form',
+    'target': 'new',
+    'context': {
+        'default_wms_task_id': record.id,
+        'default_selection': 'remitido',
+    }
+}
+        </field>
+    </record>
+
     <record id="action_cancel_shipment_digip" model="ir.actions.server">
         <field name="name">Anular Envio a DIGIP</field>
         <field name="model_id" ref="wms_enhancement.model_wms_task"/>
         <field name="binding_model_id" ref="wms_enhancement.model_wms_task"/>
+        <field name="sequence">6</field>
         <field name="binding_view_types">list,form</field>
         <field name="state">code</field>
         <field name="code">action = records.action_cancel_shipment_digip()</field>
@@ -153,14 +109,72 @@ action = {
     <record id="action_cancel_shipment_and_undone_digip" model="ir.actions.server">
         <field name="name">Anular Envio y Deshacer en DIGIP</field>
         <field name="model_id" ref="wms_enhancement.model_wms_task"/>
+        <field name="sequence">7</field>
         <field name="binding_model_id" ref="wms_enhancement.model_wms_task"/>
         <field name="binding_view_types">list,form</field>
         <field name="state">code</field>
         <field name="code">action = records.action_cancel_shipment_and_undone_digip()</field>
     </record>
 
+    <record id="action_tms_stock_picking_create_roadmap_wizard" model="ir.actions.server">
+        <field name="name">Crear Hoja de Ruta</field>
+        <field name="model_id" ref="tms_service.model_tms_stock_picking"/>
+        <field name="binding_model_id" ref="tms_service.model_tms_stock_picking"/>
+        <field name="sequence">8</field>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">
+action = {
+    "type": "ir.actions.act_window",
+    "name": "Crear Hoja de Ruta",
+    "res_model": "tms.stock.picking.roadmap.wizard",
+    "view_mode": "form",
+    "target": "new",
+    "context": {
+        "default_stock_picking_ids": [(6, 0, records.ids)],
+        "default_type": "create",
+    },
+}
+        </field>
+    </record>
 
-    <!--        VENTAS         -->
+    <record id="action_tms_stock_picking_link_roadmap_wizard" model="ir.actions.server">
+        <field name="name">Vincular Hoja de Ruta</field>
+        <field name="model_id" ref="tms_service.model_tms_stock_picking"/>
+        <field name="binding_model_id" ref="tms_service.model_tms_stock_picking"/>
+        <field name="sequence">9</field>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">
+action = {
+    "type": "ir.actions.act_window",
+    "name": "Vincular Hoja de Ruta",
+    "res_model": "tms.stock.picking.roadmap.wizard",
+    "view_mode": "form",
+    "target": "new",
+    "context": {
+        "default_stock_picking_ids": [(6, 0, records.ids)],
+        "default_type": "link",
+    },
+}
+        </field>
+    </record>
+
+
+
+    <!-- WMS TRANSFER -->
+    <record id="action_update_wms_transfer_lines" model="ir.actions.server">
+        <field name="name">Actualizar Líneas de Transferencia</field>
+        <field name="model_id" ref="wms_enhancement.model_wms_transfer"/>
+        <field name="binding_model_id" ref="wms_enhancement.model_wms_transfer"/>
+        <field name="sequence">1</field>
+        <field name="binding_view_types">list,form</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_update_wms_transfer_lines()</field>
+    </record>
+
+
+    <!--        VENTAS - SALE ORDER         -->
     <record id="action_update_wms_delivered_invoiced" model="ir.actions.server">
         <field name="name">Actualizar Cantidades Entregadas y Facturadas</field>
         <field name="model_id" ref="sale.model_sale_order_line"/>
