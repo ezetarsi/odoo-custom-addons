@@ -24,10 +24,10 @@ class HrEmployee(models.Model):
     dependent_name = fields.Char(string='Nombre del Familiar a Cargo', tracking=True)
     dependent_dni = fields.Char(string='DNI del Familiar a Cargo', tracking=True)
     #datos de cuenta bancaria
-    bank = fields.Char(string='Banco', required=True, tracking=True)
-    nro_account = fields.Char(string='Número de Cuenta', required=True, tracking=True)
-    cbu = fields.Char(string='CBU', required=True, tracking=True)
-    alias = fields.Char(string='Alias', required=True, tracking=True)
+    bank = fields.Char(string='Banco', tracking=True)
+    nro_account = fields.Char(string='Número de Cuenta', tracking=True)
+    cbu = fields.Char(string='CBU', tracking=True)
+    alias = fields.Char(string='Alias', tracking=True)
 
     #que monto de sueldo sea una relación de uno a muchos
     salary_ids = fields.One2many('hr.employee.salary', 'employee_id', string='Sueldos')
