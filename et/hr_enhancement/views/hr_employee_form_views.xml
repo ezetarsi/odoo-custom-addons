@@ -292,6 +292,22 @@
         <field name="model">hr.employee</field>
         <field name="inherit_id" ref="hr.hr_kanban_view_employees"/>
         <field name="arch" type="xml">
+            <!-- Quitar Compañía del panel izquierdo -->
+            <xpath expr="//searchpanel/field[@name='company_id']" position="replace"/>
+            <!-- Quitar Departamento del panel izquierdo -->
+            <xpath expr="//searchpanel/field[@name='department_id']" position="replace"/>
+            <!-- Agregar Establecimiento y Área -->
+            <xpath expr="//searchpanel" position="inside">
+                <field name="work_site_ids"
+                       string="Establecimiento"
+                       icon="fa-map-marker"
+                       enable_counters="1"/>
+
+                <field name="work_area_ids"
+                       string="Área"
+                       icon="fa-sitemap"
+                       enable_counters="1"/>
+            </xpath>
             <xpath expr="//templates" position="before">
                 <field name="employee_type"/>
                 <field name="type_shift"/>
