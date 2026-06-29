@@ -8,7 +8,7 @@ class WMSTaskCancelWizard(models.TransientModel):
     selection = fields.Selection([
         ('remitido', 'remitida'),
         ('no_send', 'No enviada'),
-    ], string='Acción', required=True, default='no_send')
+    ], string='Acción', required=True)
 
     def action_confirm_cancel(self):
         self.ensure_one()
