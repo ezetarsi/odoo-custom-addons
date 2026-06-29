@@ -680,7 +680,6 @@ class WMSTask(models.Model):
         proportion_negro,
     ):
         self.ensure_one()
-
         invoice_lines = []
         sequence = 1
 
@@ -692,22 +691,18 @@ class WMSTask(models.Model):
 
         for line in task_lines:
             qty_total = int(line.quantity_picked or 0)
+
             if qty_total <= 0:
                 continue
 
             qty_blanco = int(math.floor(qty_total * proportion_blanco))
             qty_negro = qty_total - qty_blanco
-
-            if invoice_kind == 'blanco':
-                qty = qty_blanco
-            else:
-                qty = qty_negro
-
+            qty = qty_blanco if invoice_kind == 'blanco' else qty_negro
+            # CLAVE: evita líneas en 0
             if qty <= 0:
                 continue
 
             vals_line = line.sale_line_id._prepare_invoice_line(sequence=sequence)
-
             vals_line.update({
                 'quantity': qty,
                 'company_id': company.id,
@@ -718,21 +713,18 @@ class WMSTask(models.Model):
                 vals_line['tax_ids'] = [(6, 0, taxes.ids)] if taxes else False
             else:
                 vals_line['tax_ids'] = False
-
-                # Tu regla actual: negro TIPO 2 y TIPO 4 con precio + IVA.
+                # Negro TIPO 2 y TIPO 4 con precio + IVA.
                 # TIPO 3 mantiene precio.
                 if self.invoicing_type != 'TIPO 3':
                     vals_line['price_unit'] = vals_line.get('price_unit', 0.0) * 1.21
-
             invoice_lines.append((0, 0, vals_line))
             sequence += 1
 
+        # CLAVE: evita crear factura sin líneas
         if not invoice_lines:
             return self.env['account.move']
-
         base_sale = sale_ids[0]
         vals = base_sale._prepare_invoice()
-
         vals.update({
             'move_type': 'out_invoice',
             'company_id': company.id,
@@ -748,7 +740,6 @@ class WMSTask(models.Model):
             'wms_code': self.name,
         })
 
-        # Campos custom tuyos, solo si existen.
         if 'task_id' in self.env['account.move']._fields:
             vals['task_id'] = self.id
 
@@ -758,7 +749,6 @@ class WMSTask(models.Model):
         if 'sale_ids' in self.env['account.move']._fields:
             vals['sale_ids'] = [(6, 0, sale_ids.ids)]
 
-        # Si querés dejar transfer_id solo cuando sea una venta/transferencia.
         if 'transfer_id' in self.env['account.move']._fields:
             transfers = self.transfer_ids.filtered(lambda t: t.sale_id in sale_ids)
             if len(transfers) == 1:
@@ -766,10 +756,7 @@ class WMSTask(models.Model):
 
         journal = self._get_merge_invoice_journal(company, invoice_kind)
         vals['journal_id'] = journal.id
-
-        invoice = self.env['account.move'].with_company(company).create(vals)
-
-        return invoice  
+        return self.env['account.move'].with_company(company).create(vals)
         
     def _validate_merge_invoice_sales(self, sale_ids):
         self.ensure_one()
@@ -1430,16 +1417,18 @@ class WMSTask(models.Model):
         sequence = 1
 
         for line in self.task_line_ids:
+            if not line.sale_line_id:
+                continue
+
             if line.quantity == 0 or line.quantity_picked == 0:
                 continue
-            
-            base_vals = line.sale_line_id._prepare_invoice_line(sequence=sequence)
 
-            qty_total = line.quantity_picked
-            qty_blanco = math.floor(qty_total * proportion_blanco)
+            base_vals = line.sale_line_id._prepare_invoice_line(sequence=sequence)
+            qty_total = int(line.quantity_picked or 0)
+            qty_blanco = int(math.floor(qty_total * proportion_blanco))
             qty_negro = qty_total - qty_blanco
 
-            if proportion_blanco > 0:
+            if qty_blanco > 0:
                 blanco_vals = base_vals.copy()
                 blanco_vals['quantity'] = qty_blanco
                 blanco_vals['company_id'] = company_blanca.id
@@ -1447,18 +1436,15 @@ class WMSTask(models.Model):
                 blanco_vals['tax_ids'] = [(6, 0, taxes.ids)] if taxes else False
                 invoice_lines_blanco.append((0, 0, blanco_vals))
 
-            if proportion_negro > 0:
+            if qty_negro > 0:
                 negro_vals = base_vals.copy()
                 negro_vals['quantity'] = qty_negro
                 negro_vals['company_id'] = company_negra.id
-                if tipo == 'TIPO 3':
-                    negro_vals['price_unit'] *= 1
-                else:
-                    negro_vals['price_unit'] *= 1.21
-                
+                if tipo != 'TIPO 3':
+                    negro_vals['price_unit'] = negro_vals.get('price_unit', 0.0) * 1.21
+
                 negro_vals['tax_ids'] = False
                 invoice_lines_negro.append((0, 0, negro_vals))
-
             sequence += 1
 
         invoices = self.env['account.move']
