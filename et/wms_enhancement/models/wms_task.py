@@ -1828,7 +1828,7 @@ class WMSTask(models.Model):
             'res_id': self.id,
         }     
         
-    def action_cancel_remitido(self):
+    def action_cancel_task_remitido(self):
         for record in self:
             if record.digip_state not in ('received', 'remitido'):
                 raise ValidationError(_("Esta Tarea %s no se puede cancelar porque no ha sido recibida o remitida.") % record.name)

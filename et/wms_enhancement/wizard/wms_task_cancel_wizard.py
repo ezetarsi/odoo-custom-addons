@@ -15,5 +15,5 @@ class WMSTaskCancelWizard(models.TransientModel):
         if self.selection == 'remitido':
             self.wms_task_id.action_cancel_task_remitido()
         else:
-            self.wms_task_id.action_cancel_task_no_send()
+            self.wms_task_id.action_cancel_task()
         return {'type': 'ir.actions.act_window_close'}
