@@ -5,15 +5,15 @@ from odoo.exceptions import ValidationError, UserError
 class HrEmployee(models.Model):
     _inherit = 'hr.employee'
 
-    ingreso_date = fields.Date(string='Fecha de Ingreso', required=True, tracking=True)
+    ingreso_date = fields.Date(string='Fecha de Ingreso', tracking=True)
     salida_date = fields.Date(string='Fecha de Salida', tracking=True)
-    position = fields.Char(string='Puesto', required=True, tracking=True)
+    position = fields.Char(string='Puesto', tracking=True)
     dni = fields.Char(string='DNI', required=True, tracking=True)
     dni_photo_front = fields.Binary('Foto DNI frontal', tracking=True)
     dni_photo_back = fields.Binary('Foto DNI Reverso', tracking=True)
-    cuil = fields.Char(string='CUIL', required=True, tracking=True)
-    celular = fields.Char(string='Celular', required=True, tracking=True)
-    email_personal = fields.Char(string='Email', required=True, 
+    cuil = fields.Char(string='CUIL', tracking=True)
+    celular = fields.Char(string='Celular', tracking=True)
+    email_personal = fields.Char(string='Email', 
                          help='Email personal del empleado, no se usa para notificaciones.', tracking=True)
     #datos familiares
     spouse_dni = fields.Char(string='DNI del Cónyuge', tracking=True)
