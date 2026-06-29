@@ -76,7 +76,6 @@
             <tree string="Áreas de trabajo">
                 <field name="sequence" widget="handle"/>
                 <field name="name"/>
-                <field name="site_ids" widget="many2many_tags"/>
                 <field name="employee_count"/>
                 <field name="active"/>
             </tree>
@@ -96,7 +95,6 @@
                             <field name="active"/>
                         </group>
                         <group>
-                            <field name="site_ids" widget="many2many_tags"/>
                             <field name="employee_count" readonly="1"/>
                         </group>
                     </group>
