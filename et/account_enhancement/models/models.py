@@ -344,6 +344,12 @@ class AccountMoveInherit(models.Model):
     
     def action_post(self):
         #VALIDAR IMPUESTOS
+
+        for record in self:
+            if record.company_id.id in (2, 3, 4):
+                raise UserError('No se puede confirmar facturas en este momento.')
+
+
         for move in self:
             #solo para NC y facturas de clientes
             if move.move_type in ['out_invoice', 'out_refund'] and move.partner_id:
