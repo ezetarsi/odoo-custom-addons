@@ -66,6 +66,6 @@ class HrWorkArea(models.Model):
     def _compute_employee_count(self):
         for rec in self:
             rec.employee_count = self.env['hr.employee'].search_count([
-                ('work_area_ids', 'in', [rec.id]),
+                ('work_area_id', '=', rec.id),
                 ('state', '!=', 'inactive'),
             ])
