@@ -116,8 +116,8 @@
 
                 <field name="work_area_ids"
                        widget="many2many_tags"
-                       string="Áreas de trabajo"
-                       domain="[('site_ids', 'in', work_site_ids)]"/>
+                       string="Áreas de trabajo"/>
+
             </xpath>
             <xpath expr="//div[@name='button_box']" position="after">
                 <!-- Eventual -->
