@@ -328,9 +328,8 @@ class WMSTask(models.Model):
                 'address': "%s" % (partner_shipping.property_delivery_carrier_id.address or ''),
             },
             'line_lines': lines,
-            # Para remito, prefiero calcular desde las líneas impresas.
             'total_bultos': task.packages_count,
-            'total_units': total_bultos,
+            'total_units': task.bultos_count,
             'total_value': task.declared_value,
             'company_name': company_id.name,
         }

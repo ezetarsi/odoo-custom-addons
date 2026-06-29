@@ -73,6 +73,7 @@ class SaleOrderLineInherit(models.Model):
         for record in response:
             record.create_stock_move_erp()
             record.update_disponible_unidades()
+            record.update_available()
         return response
 
 
