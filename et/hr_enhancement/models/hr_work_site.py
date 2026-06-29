@@ -1,0 +1,71 @@
+from odoo import models, fields
+
+
+class HrWorkSite(models.Model):
+    _name = 'hr.work.site'
+    _description = 'Sede / Establecimiento'
+    _order = 'sequence, name'
+
+    name = fields.Char(string='Nombre', required=True)
+    code = fields.Char(string='Código')
+    sequence = fields.Integer(string='Secuencia', default=10)
+    active = fields.Boolean(string='Activo', default=True)
+
+    address = fields.Char(string='Dirección')
+    notes = fields.Text(string='Notas')
+
+    area_ids = fields.Many2many(
+        'hr.work.area',
+        'hr_work_area_site_rel',
+        'site_id',
+        'area_id',
+        string='Áreas de trabajo'
+    )
+
+    employee_ids = fields.Many2many(
+        'hr.employee',
+        'hr_employee_work_site_rel',
+        'site_id',
+        'employee_id',
+        string='Personal'
+    )
+
+    employee_count = fields.Integer(
+        string='Personal',
+        compute='_compute_employee_count'
+    )
+
+    def _compute_employee_count(self):
+        for rec in self:
+            rec.employee_count = self.env['hr.employee'].search_count([
+                ('work_site_ids', 'in', [rec.id]),
+                ('state', '!=', 'inactive'),
+            ])
+
+
+class HrWorkArea(models.Model):
+    _name = 'hr.work.area'
+    _description = 'Área de Trabajo'
+    _order = 'sequence, name'
+
+    name = fields.Char(string='Nombre', required=True)
+    sequence = fields.Integer(string='Secuencia', default=10)
+    active = fields.Boolean(string='Activo', default=True)
+    employee_ids = fields.Many2many(
+        'hr.employee',
+        'hr_employee_work_area_rel',
+        'area_id',
+        'employee_id',
+        string='Personal'
+    )
+    employee_count = fields.Integer(
+        string='Personal',
+        compute='_compute_employee_count'
+    )
+
+    def _compute_employee_count(self):
+        for rec in self:
+            rec.employee_count = self.env['hr.employee'].search_count([
+                ('work_area_ids', 'in', [rec.id]),
+                ('state', '!=', 'inactive'),
+            ])

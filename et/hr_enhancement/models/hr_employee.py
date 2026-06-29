@@ -73,6 +73,23 @@ class HrEmployee(models.Model):
     id_lector = fields.Char(string='ID del Lector', tracking=True)
     #AGREGAR HORARIO LABORAL RELACIONADO
     work_schedule_id = fields.Many2one('hr.work.schedule', string='Horario Laboral', tracking=True)
+    
+    work_site_ids = fields.Many2many(
+        'hr.work.site',
+        'hr_employee_work_site_rel',
+        'employee_id',
+        'site_id',
+        string='Sedes / Establecimientos'
+    )
+
+    work_area_ids = fields.Many2many(
+        'hr.work.area',
+        'hr_employee_work_area_rel',
+        'employee_id',
+        'area_id',
+        string='Áreas de trabajo'
+    )
+
 
     _sql_constraints = [
         ('unique_dni', 'UNIQUE(dni)', 'El DNI debe ser único por empleado.'),

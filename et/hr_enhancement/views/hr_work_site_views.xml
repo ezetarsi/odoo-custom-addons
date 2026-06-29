@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- ========================================================= -->
+    <!-- VISTAS: SEDES / ESTABLECIMIENTOS                          -->
+    <!-- ========================================================= -->
+
+    <record id="view_hr_work_site_tree" model="ir.ui.view">
+        <field name="name">hr.work.site.tree</field>
+        <field name="model">hr.work.site</field>
+        <field name="arch" type="xml">
+            <tree string="Sedes / Establecimientos">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="code"/>
+                <field name="address"/>
+                <field name="employee_count"/>
+                <field name="active"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_hr_work_site_form" model="ir.ui.view">
+        <field name="name">hr.work.site.form</field>
+        <field name="model">hr.work.site</field>
+        <field name="arch" type="xml">
+            <form string="Sede / Establecimiento">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="code"/>
+                            <field name="sequence"/>
+                            <field name="active"/>
+                        </group>
+                        <group>
+                            <field name="address"/>
+                            <field name="employee_count" readonly="1"/>
+                        </group>
+                    </group>
+
+                    <notebook>
+                        <page string="Áreas de trabajo">
+                            <field name="area_ids" widget="many2many_tags"/>
+                        </page>
+
+                        <page string="Personal">
+                            <field name="employee_ids" widget="many2many_tags"/>
+                        </page>
+
+                        <page string="Notas">
+                            <field name="notes"/>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_hr_work_site" model="ir.actions.act_window">
+        <field name="name">Sedes / Establecimientos</field>
+        <field name="res_model">hr.work.site</field>
+        <field name="view_mode">tree,form</field>
+        <field name="context">{}</field>
+    </record>
+
+
+    <!-- ========================================================= -->
+    <!-- VISTAS: ÁREAS DE TRABAJO                                  -->
+    <!-- ========================================================= -->
+
+    <record id="view_hr_work_area_tree" model="ir.ui.view">
+        <field name="name">hr.work.area.tree</field>
+        <field name="model">hr.work.area</field>
+        <field name="arch" type="xml">
+            <tree string="Áreas de trabajo">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="site_ids" widget="many2many_tags"/>
+                <field name="employee_count"/>
+                <field name="active"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_hr_work_area_form" model="ir.ui.view">
+        <field name="name">hr.work.area.form</field>
+        <field name="model">hr.work.area</field>
+        <field name="arch" type="xml">
+            <form string="Área de trabajo">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="sequence"/>
+                            <field name="active"/>
+                        </group>
+                        <group>
+                            <field name="site_ids" widget="many2many_tags"/>
+                            <field name="employee_count" readonly="1"/>
+                        </group>
+                    </group>
+
+                    <notebook>
+                        <page string="Personal">
+                            <field name="employee_ids" widget="many2many_tags"/>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_hr_work_area" model="ir.actions.act_window">
+        <field name="name">Áreas de trabajo</field>
+        <field name="res_model">hr.work.area</field>
+        <field name="view_mode">tree,form</field>
+        <field name="context">{}</field>
+    </record>
+
+
+    <!-- ========================================================= -->
+    <!-- HERENCIA FORMULARIO EMPLEADO                              -->
+    <!-- ========================================================= -->
+
+    <record id="view_employee_form_inherit_work_site_area" model="ir.ui.view">
+        <field name="name">hr.employee.form.inherit.work.site.area</field>
+        <field name="model">hr.employee</field>
+        <field name="inherit_id" ref="hr.view_employee_form"/>
+        <field name="arch" type="xml">
+
+            <xpath expr="//field[@name='department_id']" position="after">
+                <field name="work_site_ids"
+                       widget="many2many_tags"
+                       string="Sedes / Establecimientos"/>
+
+                <field name="work_area_ids"
+                       widget="many2many_tags"
+                       string="Áreas de trabajo"
+                       domain="[('site_ids', 'in', work_site_ids)]"/>
+            </xpath>
+
+        </field>
+    </record>
+</odoo>
