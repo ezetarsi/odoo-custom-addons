@@ -52,28 +52,33 @@
                 <!--NUEVA CONFIGURACION GLOBAL PARA WMS-->
                 <xpath expr="//div[hasclass('settings')]" position="inside">
                     <div class="app_settings_block" data-string="WMS" string="WMS" data-key="wms_enhancement" groups="wms_enhancement.group_wms_user">
-                        <h2>Transferencia</h2>
-                        <div class="row mt16 o_settings_container" name="tasks_setting">
-                            <div class="col-12 col-lg-6 o_setting_box" id="product_packs_tracking" title="Put your products in packs (e.g. parcels, boxes) and track them">
+                        <h2 class="mt16">Configuración en Transferencia, Crear Tareas</h2>
+                        <div class="row mt16 o_settings_container">
+                            <div class="col-12 col-lg-6 o_setting_box" name="wms_conf_transfer_available_limit">
                                 <div class="o_setting_left_pane">
-                                    <field name="wms_transfer_available_limit"/>
                                 </div>
                                 <div class="o_setting_right_pane">
                                     <label for="wms_transfer_available_limit"/>
                                     <div class="text-muted">
-                                        Limitar el minimo de disponibilidad de producto para crear una tarea
+                                        Ingresá el porcentaje que limitara la cantidad disponible de la linea de transferencia para que se pueda crear la tarea.
+                                        Por ejemplo, si ingresas 25, significa que si la cantidad disponible es menor al 25% de la cantidad total de la línea de transferencia,
+                                        no se podrá crear la tarea.
                                     </div>
+                                    <field name="wms_transfer_available_limit" placeholder="25"/>
                                 </div>
                             </div>
-                            <div class="col-12 col-lg-6 o_setting_box" id="process_transfers">
+                            <!-- LIMITE MINIMO DE ENVIO DE BULTO POR PROVINCIA -->
+                            <div class="col-12 col-lg-6 o_setting_box" name="wms_conf_transfer_bult_provincie">
                                 <div class="o_setting_left_pane">
-                                    <field name="wms_transfer_bult_provincie"/>
                                 </div>
                                 <div class="o_setting_right_pane">
                                     <label for="wms_transfer_bult_provincie"/>
                                     <div class="text-muted">
-                                        Limitar la cantidad de bultos minima de envio a provincia para crear una tarea
+                                        Ingresá el valor que limitara la cantidad de bultos por provincia para que se pueda crear la tarea.
+                                        Por ejemplo, si ingresas 8, significa que si la cantidad de bultos es menor a 8, no se podrá crear la tarea.
                                     </div>
+                                    <!-- El atributo password hace que el input se muestre oculto -->
+                                    <field name="wms_transfer_bult_provincie" placeholder="8"/>
                                 </div>
                             </div>
                         </div>

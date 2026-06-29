@@ -869,7 +869,14 @@ class WMSTask(models.Model):
                 else:
                     note = record.name
             else:
-                codigo_envio = record.name
+                sale = record.transfer_ids.mapped('sale_id')
+                codigo_envio_list = [name for name in sale.mapped('name') if name]
+                codigo_envio = " - ".join(codigo_envio_list)[:232]
+
+                note_list = [note for note in sale.mapped('note') if note]
+                if note_list:
+                    note = "\n".join(note_list)[:232]
+
             #convertir a texto normal porque trae html
             note = note.replace('<p>', '').replace('</p>', '').replace('<br>', '\n')
 
@@ -1820,7 +1827,46 @@ class WMSTask(models.Model):
             'res_model': 'wms.task',
             'view_mode': 'form',
             'res_id': self.id,
-        }       
+        }     
+        
+    def action_cancel_remitido(self):
+        for record in self:
+            if record.digip_state != 'sent':
+                raise ValidationError(_("Esta Tarea %s no se puede cancelar porque no fue remitida a DIGIP.") % record.name)
+            if record.state_preparation == 'undone' or record.state_preparation == 'cancel':
+                raise ValidationError(_("Esta Tarea %s ya está deshecha o cancelada.") % record.name)
+
+            # Primero verifica las lineas
+            for line in record.task_line_ids:
+                if line.quantity == line.transfer_line_id.qty_demand:
+                    # poner qty_demand en 0 para que no quede pendiente en la transferencia
+                    line.sale_line_id.action_release_stock()  # desreserva el stock en caso de que la línea ya haya sido reservada
+                    line.transfer_line_id.write({'qty_demand': 0, 'qty_pending': 0, 'is_available': False})
+                else:
+                    # si la cantidad de la línea es menor a la demandada, se actualiza la cantidad demandada para que refleje la cancelación
+                    new_qty_demand = line.transfer_line_id.qty_demand - line.quantity
+                    line.transfer_line_id.write({'qty_demand': new_qty_demand})
+                    line.sale_line_id.with_context(skip_wms_update=True).write({'product_uom_qty': line.sale_line_id.product_uom_qty - line.quantity})
+                    domain = [('product_id', '=', line.product_id.id)]
+                    if line.sale_line_id:
+                        domain += [('sale_line_id', '=', line.sale_line_id.id)]
+                    else:
+                        domain += [('preselection_id', '=', line.preselection_line_id.preselection_id.id)]
+                    stock_move_erp = self.env['stock.moves.erp'].search(domain, limit=1)
+                    if stock_move_erp:
+                        stock_move_erp.quantity -= line.quantity
+                        stock_move_erp.quantity_compromising -= line.quantity
+
+                        if stock_move_erp.quantity_compromising == 0:
+                            stock_move_erp.digip = 'no'
+                            stock_move_erp.is_compromised = False
+
+            # PRIMERO QUITAMOS LAS LINEAS DE STOCK_MOVE_ERP PARA QUE NO QUEDEN MOVIMIENTOS DE STOCK PENDIENTES CON REFERENCIA A ESTA TAREA
+            record.write({'state_preparation': 'cancel', 'digip_state': 'no'})
+            # cancelar el ruteo de inventario asociado
+            if record.tms_stock_picking_id:
+                record.tms_stock_picking_id.write({'estado_despacho': 'void'})
+        
 
     def action_undo_task(self):
         for record in self:

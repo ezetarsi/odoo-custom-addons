@@ -10,8 +10,7 @@ class ResConfigSettings(models.TransientModel):
 
     #WMS SHEET
     wms_transfer_available_limit = fields.Integer(string="Límite minimo de disponibilidad de producto", 
-                                              help="Limitar el minimo de disponibilidad de producto para crear una tarea", required=True, default=100)
-    
+                                              help="Limitar el minimo de disponibilidad de producto para crear una tarea", required=True, default=25)
     wms_transfer_bult_provincie = fields.Integer(string="Límite minimo de bultos por tarea a provincia",
                                                 help="Limitar el minimo de bultos antes de crear una tarea a provincia", required=True, default=8)
     
@@ -29,7 +28,7 @@ class ResConfigSettings(models.TransientModel):
             'wms_sheet_enable': bool(self.env['ir.config_parameter'].sudo().get_param('wms_enhancement.wms_sheet_enable', default=False)),
             'wms_sheet_spreadsheet_id': self.env['ir.config_parameter'].sudo().get_param('wms_enhancement.wms_sheet_spreadsheet_id', default="xaxaxaxa"),
             'wms_sheet_gid': self.env['ir.config_parameter'].sudo().get_param('wms_enhancement.wms_sheet_gid', default="123456789"),
-            'wms_transfer_available_limit': int(self.env['ir.config_parameter'].sudo().get_param('wms_enhancement.wms_transfer_available_limit', default=100)),
+            'wms_transfer_available_limit': int(self.env['ir.config_parameter'].sudo().get_param('wms_enhancement.wms_transfer_available_limit', default=25)),
             'wms_transfer_bult_provincie': int(self.env['ir.config_parameter'].sudo().get_param('wms_enhancement.wms_transfer_bult_provincie', default=8)),
         })
         return res
