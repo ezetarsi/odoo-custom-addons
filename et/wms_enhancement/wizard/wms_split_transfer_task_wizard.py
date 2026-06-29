@@ -51,6 +51,29 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
         self.selected_transfer_line_ids = [(5, 0, 0)]
         self.wms_slip_line_ids = [(5, 0, 0)]
 
+    def _smart_qty_to_prepare(self, line):
+        """
+        Calcula cuánto mandar a tarea según el porcentaje disponible.
+        Ejemplo:
+        qty_pending = 100
+        available_percent = 25
+        resultado = 25
+        """
+        self.ensure_one()
+        qty_pending = int(line.qty_pending or 0)
+        available_percent = line.available_percent or 0.0
+
+        if qty_pending <= 0:
+            return 0
+
+        if available_percent >= 100:
+            return qty_pending
+
+        qty = int(math.floor(qty_pending * available_percent / 100.0))
+        if qty <= 0:
+            return 0
+        return min(int(qty), qty_pending)
+
     @api.onchange('selected_transfer_line_ids')
     def _onchange_selected_transfer_line_ids(self):
         for wizard in self:
@@ -72,7 +95,7 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
                     # crear nueva línea del wizard
                     new_lines.append((0, 0, {
                         'wms_transfer_line_id': transfer_line.id,
-                        'qty_slip': transfer_line.qty_pending,  # por defecto se propone dividir del pendiente
+                        'qty_slip': self._smart_qty_to_prepare(transfer_line),  # por defecto se propone dividir del pendiente
                     }))
 
             wizard.wms_slip_line_ids = [(5, 0, 0)] + new_lines

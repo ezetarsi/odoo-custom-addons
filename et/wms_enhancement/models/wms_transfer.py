@@ -191,8 +191,9 @@ class WMSTransfer(models.Model):
         for record in self:
             lines = record.line_ids.filtered(lambda l: l.is_available)
             record.total_bultos = sum(lines.mapped('bultos'))
+            limit_available_min = self.env['ir.config_parameter'].sudo().get_param('wms_enhancement.wms_transfer_available_limit')
             #ENTREGAS INMEDIATAS
-            entrega_inmediata_lines = lines.filtered(lambda l: l.available_percent >= 100 and l.qty_pending > 0)
+            entrega_inmediata_lines = lines.filtered(lambda l: l.available_percent >= float(limit_available_min) and l.qty_pending > 0)
             record.total_bultos_entrega_inmediata = sum((line.qty_pending or 0) / (line.uxb or 1) for line in entrega_inmediata_lines)
 
     @api.depends('line_ids.is_available', 'line_ids.qty_done', 'line_ids.uxb')
@@ -334,7 +335,7 @@ class WMSTransfer(models.Model):
         """
         # VALIDAR CLIENTE BLOQUEADO
         self.action_validate_partner()
-        
+        limit_available_min = self.env['ir.config_parameter'].sudo().get_param('wms_enhancement.wms_transfer_available_limit')
         total_created_tasks = self.env['wms.task']
         for record in self:
             if record.state in ['finished', 'cancel']:
@@ -566,8 +567,9 @@ class WMSTransfer(models.Model):
         for record in self:
             if record.state in ['finished', 'cancel']:
                 raise UserError('No se pueden crear tareas para una transferencia finalizada o cancelada.')
+            limit_available_min = self.env['ir.config_parameter'].sudo().get_param('wms_enhancement.wms_transfer_available_limit')
             lines = record.available_line_ids.filtered(lambda l:
-                float_compare(l.available_percent or 0.0, 100.0, precision_digits=6) == 0
+                float_compare(l.available_percent, float(limit_available_min), precision_digits=6) >= 0
                 and (l.qty_pending or 0) > 0
             )
 
@@ -832,19 +834,19 @@ class WMSTransfer(models.Model):
         resultado = 25
         """
         self.ensure_one()
-
         qty_pending = int(line.qty_pending or 0)
         available_percent = line.available_percent or 0.0
+
+        if qty_pending <= 0:
+            return 0
 
         if available_percent >= 100:
             return qty_pending
 
-        qty = int(math.floor(qty_pending * available_percent / 100.0)) #saca sin decimales, para que no quede 0.9999 y redondee a 1
-
+        qty = int(math.floor(qty_pending * available_percent / 100.0))
         if qty <= 0:
             return 0
-
-        return min(qty, qty_pending)
+        return min(int(qty), qty_pending)
 
     def _smart_skip_reason(self):
         self.ensure_one()
@@ -906,7 +908,7 @@ class WMSTransfer(models.Model):
 
     def _smart_get_taskable_lines(self):
         self.ensure_one()
-
+        limit_available_min = self.env['ir.config_parameter'].sudo().get_param('wms_enhancement.wms_transfer_available_limit')
         return self.available_line_ids.filtered(lambda line:
             line.product_id
             and line.product_id.default_code
@@ -914,7 +916,7 @@ class WMSTransfer(models.Model):
             and line.qty_pending > 0
             and line.uxb
             and line.uxb > 0
-            and float_compare(line.available_percent or 0.0, 25.0, precision_digits=6) >= 0
+            and float_compare(line.available_percent, float(limit_available_min), precision_digits=6) >= 0
         )
         
     def _smart_create_tasks_from_lines(self, lines, max_bultos=30, max_lines=30):
