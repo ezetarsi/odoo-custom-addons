@@ -110,14 +110,9 @@
                 
             </xpath>
             <xpath expr="//field[@name='department_id']" position="after">
-                <field name="work_site_ids"
-                       widget="many2many_tags"
-                       string="Sedes / Establecimientos"/>
-
-                <field name="work_area_ids"
-                       widget="many2many_tags"
-                       string="Áreas de trabajo"/>
-
+                <field name="work_site_id" string="Sedes / Establecimientos"/>
+                <field name="work_site_ids" string="Establecimientos Asignados"/>
+                <field name="work_area_id" string="Área Laboral"/>
             </xpath>
             <xpath expr="//div[@name='button_box']" position="after">
                 <!-- Eventual -->
@@ -333,12 +328,12 @@
 
             <!-- Agregar Establecimiento y Área -->
             <xpath expr="//searchpanel" position="inside">
-                <field name="work_site_ids"
+                <field name="work_site_id"
                        string="Establecimiento"
                        icon="fa-map-marker"
                        enable_counters="1"/>
 
-                <field name="work_area_ids"
+                <field name="work_area_id"
                        string="Área"
                        icon="fa-sitemap"
                        enable_counters="1"/>

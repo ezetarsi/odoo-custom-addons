@@ -73,21 +73,27 @@ class HrEmployee(models.Model):
     id_lector = fields.Char(string='ID del Lector', tracking=True)
     #AGREGAR HORARIO LABORAL RELACIONADO
     work_schedule_id = fields.Many2one('hr.work.schedule', string='Horario Laboral', tracking=True)
-    
+
+    work_site_id = fields.Many2one(
+        'hr.work.site',
+        string='Establecimiento',
+        tracking=True,
+        ondelete='set null',
+    )
+
     work_site_ids = fields.Many2many(
         'hr.work.site',
         'hr_employee_work_site_rel',
         'employee_id',
         'site_id',
-        string='Sedes / Establecimientos'
+        string='Establecimientos Asignados'
     )
 
-    work_area_ids = fields.Many2many(
+    work_area_id = fields.Many2one(
         'hr.work.area',
-        'hr_employee_work_area_rel',
-        'employee_id',
-        'area_id',
-        string='Áreas de trabajo'
+        string='Área habitual',
+        tracking=True,
+        ondelete='set null',
     )
 
 
