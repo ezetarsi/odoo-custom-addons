@@ -34,6 +34,7 @@
         'data/hr_license_type_data.xml',
         'data/action_hr_payroll_salary.xml',
         #Vistas
+        'views/hr_work_site_views.xml',
         'views/hr_license_views.xml',
         'views/hr_location_views.xml',
         'views/hr_employee_config_hours_laboral_wizard_views.xml',

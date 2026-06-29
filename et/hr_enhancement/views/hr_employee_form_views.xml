@@ -109,6 +109,16 @@
                         class="btn-info"/>
                 
             </xpath>
+            <xpath expr="//field[@name='department_id']" position="after">
+                <field name="work_site_ids"
+                       widget="many2many_tags"
+                       string="Sedes / Establecimientos"/>
+
+                <field name="work_area_ids"
+                       widget="many2many_tags"
+                       string="Áreas de trabajo"
+                       domain="[('site_ids', 'in', work_site_ids)]"/>
+            </xpath>
             <xpath expr="//div[@name='button_box']" position="after">
                 <!-- Eventual -->
                 <widget name="web_ribbon" title="Eventual" bg_color="bg-danger"
@@ -118,45 +128,45 @@
                     attrs="{'invisible': [('employee_type','!=','employee')]}"/>
             </xpath>
             <xpath expr="//field[@name='image_1920']" position="attributes">
-                <attribute name="attrs">{'readonly': [('state', '!=', 'draft')], 'required': [('employee_type', '=', 'employee')]}</attribute>
+                <attribute name="attrs">{'readonly': [('state', '!=', 'draft')]}</attribute>
             </xpath>
             <xpath expr="//page[@name='hr_settings']" position="attributes">
                 <attribute name="attrs">{'invisible': [('id', '!=', 0)]}</attribute>
             </xpath>
             <xpath expr="//field[@name='name']" position="attributes">
-                <attribute name="attrs">{'readonly': [('employee_type', '=', 'employee'), ('state', '!=', 'draft')], 'required': [('employee_type', '=', 'employee')]}</attribute>
+                <attribute name="attrs">{'readonly': [('employee_type', '=', 'employee'), ('state', '!=', 'draft')]}</attribute>
             </xpath>
             <xpath expr="//field[@name='job_title']" position="attributes">
-                <attribute name="attrs">{'readonly': [('state', '!=', 'draft')], 'required': [('employee_type', '=', 'employee')]}</attribute>
+                <attribute name="attrs">{'readonly': [('state', '!=', 'draft')]}</attribute>
             </xpath>
             <xpath expr="//field[@name='mobile_phone']" position="attributes">
-                <attribute name="attrs">{'readonly': [('state', '!=', 'draft')], 'required': [('employee_type', '=', 'employee')]}</attribute>
+                <attribute name="attrs">{'readonly': [('state', '!=', 'draft')]}</attribute>
             </xpath>
             <xpath expr="//field[@name='work_phone']" position="attributes">
-                <attribute name="attrs">{'readonly': [('state', '!=', 'draft')], 'required': [('employee_type', '=', 'employee')]}</attribute>
+                <attribute name="attrs">{'readonly': [('state', '!=', 'draft')]}</attribute>
             </xpath>
             <xpath expr="//field[@name='work_email']" position="attributes">
-                <attribute name="attrs">{'readonly': [('state', '!=', 'draft')], 'required': [('employee_type', '=', 'employee')]}</attribute>
+                <attribute name="attrs">{'readonly': [('state', '!=', 'draft')]}</attribute>
             </xpath>
             <xpath expr="//field[@name='company_id']" position="attributes">
                 <attribute name="invisible">1</attribute>
             </xpath>
             <xpath expr="//field[@name='department_id']" position="attributes">
-                <attribute name="attrs">{'readonly': [('employee_type', '=', 'employee'), ('state', '!=', 'draft')], 'required': [('employee_type', '=', 'employee')]}</attribute>
+                <attribute name="attrs">{'readonly': [('employee_type', '=', 'employee'), ('state', '!=', 'draft')]}</attribute>
             </xpath>
             <xpath expr="//field[@name='parent_id']" position="attributes">
-                <attribute name="attrs">{'readonly': [('employee_type', '=', 'employee'), ('state', '!=', 'draft')], 'required': [('employee_type', '=', 'employee')]}</attribute>
+                <attribute name="attrs">{'readonly': [('employee_type', '=', 'employee'), ('state', '!=', 'draft')]}</attribute>
             </xpath>
             <xpath expr="//field[@name='coach_id']" position="attributes">
-                <attribute name="attrs">{'readonly': [('employee_type', '=', 'employee'), ('state', '!=', 'draft')], 'required': [('employee_type', '=', 'employee')]}</attribute>
+                <attribute name="attrs">{'readonly': [('employee_type', '=', 'employee'), ('state', '!=', 'draft')]}</attribute>
             </xpath>
             <xpath expr="//field[@name='address_id']" position="attributes">
-                <attribute name="attrs">{'readonly': [('state', '!=', 'draft')], 'required': [('employee_type', '=', 'employee')]}</attribute>
+                <attribute name="attrs">{'readonly': [('state', '!=', 'draft')]}</attribute>
             </xpath>
             <xpath expr="//field[@name='work_location_id']" position="replace">
             </xpath>
             <xpath expr="//field[@name='departure_reason_id']" position="attributes">
-                <attribute name="attrs">{'readonly': [('state', '!=', 'draft')], 'required': [('employee_type', '=', 'employee')]}</attribute>
+                <attribute name="attrs">{'readonly': [('state', '!=', 'draft')]}</attribute>
             </xpath>
             <xpath expr="//field[@name='departure_description']" position="attributes">
                 <attribute name="attrs">{'readonly': [('state', '!=', 'draft')]}</attribute>
@@ -178,24 +188,24 @@
                     <group string="Legajo Personal">
                         <group string="Contacto Privado">
                             <field name="state" invisible="1"/>
-                            <field name="email_personal" string="Email" widget="email" attrs="{'readonly': [('state', '!=', 'draft')], 'required': [('employee_type', '=', 'employee')]}"/>
+                            <field name="email_personal" string="Email" widget="email" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                             <field name="phone" class="o_force_ltr" groups="hr.group_hr_user" string="Teléfono" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="celular" string="Celular" attrs="{'readonly': [('state', '!=', 'draft')], 'required': [('employee_type', '=', 'employee')]}"/>
+                            <field name="celular" string="Celular" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                             <field name="location_id" string="Dirección" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                         </group>
                         <group string="Ciudadanía">
-                            <field name="country_id" options="{&quot;no_open&quot;: True, &quot;no_create&quot;: True}" attrs="{'required': [('employee_type', '=', 'employee')] }"/>
+                            <field name="country_id" options="{&quot;no_open&quot;: True, &quot;no_create&quot;: True}" attrs="{'readonly': [('state', '!=', 'draft')] }"/>
                             <field name="dni" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="cuil" attrs="{'readonly': [('state', '!=', 'draft')], 'required': [('employee_type', '=', 'employee')]}"/>
-                            <field name="gender" attrs="{'required': [('employee_type', '=', 'employee')], 'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="birthday" attrs="{'required': [('employee_type', '=', 'employee')], 'readonly': [('state', '!=', 'draft')] }"/>
-                            <field name="place_of_birth" attrs="{'required': [('employee_type', '=', 'employee')], 'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="country_of_birth" attrs="{'required': [('employee_type', '=', 'employee')], 'readonly': [('state', '!=', 'draft')]}"/>
+                            <field name="cuil" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                            <field name="gender" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                            <field name="birthday" attrs="{'readonly': [('state', '!=', 'draft')] }"/>
+                            <field name="place_of_birth" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                            <field name="country_of_birth" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                             <field name="identification_id" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                             <field name="passport_id" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                         </group>
                         <group string="Estado Civil">
-                            <field name="marital" attrs="{'required': [('state', '=', 'draft'), ('employee_type', '=', 'employee')], 'readonly': [('state', '!=', 'draft')]}"/>
+                            <field name="marital" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                             <field name="spouse_complete_name" attrs="{'invisible': [('marital', 'not in', ['married', 'cohabitant'])],
                                                                         'required': [('marital', 'in', ['married', 'cohabitant'])],
                                                                         'readonly': [('state', '!=', 'draft')]}"/>
@@ -209,10 +219,10 @@
                             <field name="emergency_phone" class="o_force_ltr" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                         </group>
                         <group string="Datos Bancarios" name="bank_details">
-                            <field name="bank" attrs="{'readonly': [('state', '!=', 'draft')], 'required': [('employee_type', '=', 'employee')]}"/>
-                            <field name="nro_account" attrs="{'readonly': [('state', '!=', 'draft')], 'required': [('employee_type', '=', 'employee')]}"/>
-                            <field name="cbu" attrs="{'readonly': [('state', '!=', 'draft')], 'required': [('employee_type', '=', 'employee')]}"/>
-                            <field name="alias" attrs="{'readonly': [('state', '!=', 'draft')], 'required': [('employee_type', '=', 'employee')]}"/>
+                            <field name="bank" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                            <field name="nro_account" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                            <field name="cbu" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                            <field name="alias" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                         </group>
                         <group string="Educación">
                             <field name="certificate" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
@@ -221,12 +231,12 @@
                         </group>
                         <group string="Documentación">
                             <field name="dni_photo_front" 
-                                attrs="{'readonly': [('state', '!=', 'draft')], 'required': [('employee_type', '=', 'employee')]} "
+                                attrs="{'readonly': [('state', '!=', 'draft')]} "
                                 widget="image" 
                                 options="{'preview_image': 'dni_front', 'size': [100, 150]}"/>
                                 
                             <field name="dni_photo_back" 
-                                attrs="{'readonly': [('state', '!=', 'draft')], 'required': [('employee_type', '=', 'employee')]}"
+                                attrs="{'readonly': [('state', '!=', 'draft')]}"
                                 widget="image" 
                                 options="{'preview_image': 'dni_back', 'size': [100, 150]}"/>
                         </group>
@@ -255,8 +265,7 @@
                             <field name="wage" readonly="1"/>
                             <field name="total_percentage_increase" readonly="1" widget="percentage"/>
                             <field name="work_schedule_id" options="{'no_create': True}" 
-                                attrs="{'required': [('employee_type', '!=', 'eventual')],
-                                        'invisible': [('employee_type', '=', 'eventual')]}"
+                                attrs="{'invisible': [('employee_type', '=', 'eventual')]}"
                                 domain="[('type', '!=', 'eventual')]"/>
                         </group>
                         <group>
