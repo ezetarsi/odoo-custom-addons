@@ -40,14 +40,9 @@
                     </group>
 
                     <notebook>
-                        <page string="Áreas de trabajo">
-                            <field name="area_ids" widget="many2many_tags"/>
-                        </page>
-
                         <page string="Personal">
                             <field name="employee_ids" widget="many2many_tags"/>
                         </page>
-
                         <page string="Notas">
                             <field name="notes"/>
                         </page>
