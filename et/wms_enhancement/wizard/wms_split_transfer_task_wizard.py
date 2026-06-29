@@ -1,8 +1,6 @@
 from odoo import api, fields, models, _
 from odoo.exceptions import UserError, ValidationError
-import base64
-import re
-import unicodedata
+import base64, math, re, unicodedata
 from io import BytesIO
 from datetime import datetime, date
 from openpyxl import load_workbook
