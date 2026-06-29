@@ -833,7 +833,6 @@ class WMSTransfer(models.Model):
         available_percent = 25
         resultado = 25
         """
-        self.ensure_one()
         qty_pending = int(line.qty_pending or 0)
         available_percent = line.available_percent or 0.0
 
