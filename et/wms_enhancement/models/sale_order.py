@@ -425,7 +425,6 @@ class SaleOrderLineInherit(models.Model):
                     product_name,
                     task.name,
                 ))
-                remaining_qty -= line_qty
 
             if task and not task.task_line_ids:
                 task.write({

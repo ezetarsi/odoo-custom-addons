@@ -302,14 +302,10 @@
         <field name="arch" type="xml">
             <xpath expr="//search" position="inside">
                 <!-- Nuevo filtro por correo corporativo -->
-                <filter string="Empleados Activos" name="filter_employee_active_types"
-                        domain="[('employee_type', '=', 'employee'), ('state', '!=', 'inactive')]"/>
-                <filter string="Eventuales Activos" name="filter_eventual_active_types"
-                        domain="[('employee_type', '=', 'eventual'), ('state', '!=', 'inactive')]"/>
-                <filter string="Empleados Bajas" name="filter_state_bajas"
-                        domain="[('employee_type', '=', 'employee'), ('state', '=', 'inactive')]"/>
-                <filter string="Eventuales Bajas" name="filter_eventual_bajas"
-                        domain="[('employee_type', '=', 'eventual'), ('state', '=', 'inactive')]"/>
+                <filter string="Empleados" name="filter_employee"
+                        domain="[('employee_type', '=', 'employee')]"/>
+                <filter string="Eventuales" name="filter_eventual"
+                        domain="[('employee_type', '=', 'eventual')]"/>
                 <separator/>
                 <!-- Nuevo Agrupar por -->
                 <group expand="0" string="Agrupar por">
@@ -406,6 +402,6 @@
 
     <!-- heredar la vista al llamado de employee-->
     <record id="hr.open_view_employee_list_my" model="ir.actions.act_window">
-        <field name="context">{'search_default_filter_employee_active_types': 1}</field>
+        <field name="domain">[('state', '!=', 'inactive')]</field>
     </record>
 </odoo>
