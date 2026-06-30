@@ -7,7 +7,7 @@
             <form string="Reporte de Transferencias Pendientes/Entregas Cliente" create="false" edit="false">
                 <group name="reporte_transfer_partner" string="Reporte de Transferencias Pendientes/Entregas Cliente">
                     <group>
-                        <field name="partner_id" options="{'no_create': True}"/>
+                        <field name="partner_ids" options="{'no_create': True}" widget="many2many_tags"/>
                         <field name="parent_ids" options="{'no_create': True}" widget="many2many_tags"/>
                         <field name="category_ids" options="{'no_create': True}" widget="many2many_tags"/>
                         <field name="temporada"/>

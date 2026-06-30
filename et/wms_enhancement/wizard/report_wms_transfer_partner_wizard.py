@@ -18,7 +18,7 @@ class ReportWmsTransferPartnerWizard(models.TransientModel):
         ('t_nino_2026', 'Temporada Niño 2026'),
         ('t_nav_2026', 'Temporada Navidad 2026'),
     ], required=True, default='t_nino_2026', help='Seleccionar la temporada para el reporte')  
-    partner_id = fields.Many2one(
+    partner_ids = fields.Many2many(
         'res.partner',
         string='Cliente',
         domain=[('is_company', '=', True)],
@@ -27,7 +27,6 @@ class ReportWmsTransferPartnerWizard(models.TransientModel):
     )
     parent_ids = fields.Many2many('res.partner', string='Dirección de Entrega', 
         help='Filtrar por Clientes con Dirección de Entrega',
-        context={'default_parent_id': partner_id}
     )
     category_ids = fields.Many2many('product.category', string='Categorías de Producto', help='Filtrar por categorías de producto', domain=[('parent_id', '=', False)])
     option = fields.Selection(string='Opción', selection=[
@@ -40,18 +39,18 @@ class ReportWmsTransferPartnerWizard(models.TransientModel):
         ('all', 'Todas'),
     ], required=True, default='pending', help='Seleccionar el tipo de reporte')
 
-    @api.onchange('partner_id')
-    def _onchange_partner_id(self):
+    @api.onchange('partner_ids')
+    def _onchange_partner_ids(self):
         self.parent_ids = [(5, 0, 0)] #ejemplo para limpiar la tabla intermedia
         domain_parent_ids = [
             ('company_type', '=', 'person'),
             ('parent_id', '!=', False),
         ]
 
-        if self.partner_id:
+        if self.partner_ids:
             domain_parent_ids = [
                 ('company_type', '=', 'person'),
-                ('parent_id', '=', self.partner_id.id),
+                ('parent_id', 'in', self.partner_ids.ids),
             ]
 
         return {
@@ -111,7 +110,7 @@ class ReportWmsTransferPartnerWizard(models.TransientModel):
         # TITULO
         # =========================
         cantidad_col = 10
-        titulo_cliente = self.partner_id.name
+        titulo_cliente = ", ".join([partner.name for partner in self.partner_ids]) if self.partner_ids else 'TODOS LOS CLIENTES'
         worksheet.merge_range(0, 0, 0, cantidad_col, titulo_cliente.upper(), fmt_title)
         # =========================
         # ENCABEZADOS
@@ -165,8 +164,8 @@ class ReportWmsTransferPartnerWizard(models.TransientModel):
             ('qty_demand', '>', 0),
         ]
 
-        if self.partner_id:
-            transfer_line_domain += [('transfer_id.partner_id', '=', self.partner_id.id)]
+        if self.partner_ids:
+            transfer_line_domain += [('transfer_id.partner_id', 'in', self.partner_ids.ids)]
 
         if self.parent_ids:
             transfer_line_domain += [('transfer_id.partner_address_id', 'in', self.parent_ids.ids)]
@@ -257,7 +256,7 @@ class ReportWmsTransferPartnerWizard(models.TransientModel):
         output.seek(0)
 
         archivo_excel   = base64.b64encode(output.read())
-        partner_names   = self.partner_id.name
+        partner_names   = ", ".join([partner.name for partner in self.partner_ids])
         date_str = fields.Date.today().strftime('%d-%m-%Y')
         attachment = self.env['ir.attachment'].create({
             'name': f'Reporte {partner_names.lower()} - {date_str}.xlsx',
@@ -337,7 +336,7 @@ class ReportWmsTransferPartnerWizard(models.TransientModel):
         # =========================
         cantidad_col = 10
 
-        titulo_cliente = self.partner_id.name if self.partner_id else 'TODOS LOS CLIENTES'
+        titulo_cliente = ", ".join([partner.name for partner in self.partner_ids]) if self.partner_ids else 'TODOS LOS CLIENTES'
         worksheet.merge_range(0, 0, 0, cantidad_col, titulo_cliente.upper(), fmt_title)
 
         # =========================
@@ -395,9 +394,9 @@ class ReportWmsTransferPartnerWizard(models.TransientModel):
             ('qty_demand', '>', 0),
         ]
 
-        if self.partner_id:
+        if self.partner_ids:
             transfer_line_domain += [
-                ('transfer_id.partner_id', '=', self.partner_id.id)
+                ('transfer_id.partner_id', 'in', self.partner_ids.ids)
             ]
 
         if self.parent_ids:
@@ -538,7 +537,7 @@ class ReportWmsTransferPartnerWizard(models.TransientModel):
         output.seek(0)
 
         archivo_excel = base64.b64encode(output.read())
-        partner_names = self.partner_id.name if self.partner_id else 'todos_los_clientes'
+        partner_names = ", ".join([partner.name for partner in self.partner_ids]) if self.partner_ids else 'todos_los_clientes'
         date_str = fields.Date.today().strftime('%d-%m-%Y')
         attachment = self.env['ir.attachment'].create({
             'name': f'Reporte {partner_names.lower()} - {date_str}.xlsx',
