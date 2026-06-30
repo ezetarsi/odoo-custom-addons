@@ -63,6 +63,8 @@ class AccountInvoiceBlockConfig(models.Model):
         return super().create(vals_list)
 
     def unlink(self):
+        if self.env.context.get('module_uninstall'):
+            return super().unlink()
         raise UserError('No se puede eliminar este registro de configuración.')
 
     def copy(self, default=None):
