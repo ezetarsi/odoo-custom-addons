@@ -17,18 +17,6 @@ class AccountInvoiceBlockConfig(models.Model):
     locked_date = fields.Datetime(string='Fecha de bloqueo', readonly=True)
 
 
-    @api.model
-    def get_config(self):
-        """
-        Devuelve el único registro de configuración.
-        Si no existe, lo crea.
-        """
-        config = self.search([], limit=1)
-        if not config:
-            config = self.create({
-                'name': 'Configuración de Bloqueo de Facturación',
-            })
-        return config
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -92,3 +80,26 @@ class AccountInvoiceBlockConfig(models.Model):
             return config.block_export_invoice
 
         return False
+    
+    @api.model
+    def get_config(self):
+        config = self.search([], limit=1)
+        if not config:
+            config = self.create({
+                'name': 'Configuración de Bloqueo de Facturación',
+            })
+        return config
+
+
+    @api.model
+    def action_open_config(self):
+        config = self.get_config()
+
+        return {
+            'type': 'ir.actions.act_window',
+            'name': 'Bloqueo de Facturación',
+            'res_model': 'account.invoice.block.config',
+            'view_mode': 'form',
+            'res_id': config.id,
+            'target': 'current',
+        }
