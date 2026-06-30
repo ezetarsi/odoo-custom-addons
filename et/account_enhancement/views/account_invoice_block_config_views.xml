@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="account_invoice_block_config_singleton" model="account.invoice.block.config">
+        <field name="name">Configuración de Bloqueo de Facturación</field>
+    </record>
+
+    <record id="view_account_invoice_block_config_form" model="ir.ui.view">
+        <field name="name">account.invoice.block.config.form</field>
+        <field name="model">account.invoice.block.config</field>
+        <field name="arch" type="xml">
+            <form string="Panel de Bloqueo de Facturación"
+                  create="false"
+                  edit="true"
+                  delete="false"
+                  duplicate="false">
+
+                <header>
+                    <button name="action_bloquear"
+                            type="object"
+                            string="Bloquear"
+                            class="btn-primary"
+                            attrs="{'invisible': [('is_locked', '=', True)]}"/>
+
+                    <button name="action_desbloquear"
+                            type="object"
+                            string="Desbloquear"
+                            class="btn-secondary"
+                            attrs="{'invisible': [('is_locked', '=', False)]}"/>
+                </header>
+
+                <sheet>
+                    <div class="oe_title">
+                        <h1>
+                            <field name="name" readonly="1"/>
+                        </h1>
+                    </div>
+
+                    <group string="Estado">
+                        <field name="is_locked" readonly="1"/>
+                        <field name="locked_by_id" readonly="1"
+                               attrs="{'invisible': [('is_locked', '=', False)]}"/>
+                        <field name="locked_date" readonly="1"
+                               attrs="{'invisible': [('is_locked', '=', False)]}"/>
+                    </group>
+
+                    <group string="Opciones de facturación a bloquear">
+                        <field name="block_normal_invoice"/>
+                        <field name="block_electronic_invoice"/>
+                        <field name="block_export_invoice"/>
+                    </group>
+
+                    <div class="alert alert-info" role="alert">
+                        Seleccione una o más opciones y presione <strong>Bloquear</strong>.
+                    </div>
+                </sheet>
+
+            </form>
+        </field>
+    </record>
+
+    <record id="action_account_invoice_block_config" model="ir.actions.act_window">
+        <field name="name">Bloqueo de Facturación</field>
+        <field name="res_model">account.invoice.block.config</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_account_invoice_block_config_form"/>
+        <field name="res_id" ref="account_invoice_block_config_singleton"/>
+        <field name="target">current</field>
+    </record>
+</odoo>

@@ -84,6 +84,7 @@
         'views/views.xml',
         'views/account_move.xml',
         'views/fiscal_lock_views.xml',
+        'views/account_invoice_block_config_views.xml',
         'views/sale_refacturar_wizard_views.xml',
         'views/out_invoice_refacturar_wizard_views.xml',
         'views/report_account_payment_group.xml',
