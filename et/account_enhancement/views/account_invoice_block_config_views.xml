@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
+    <!--
+        <record id="account_invoice_block_config_singleton" model="account.invoice.block.config">
+            <field name="name">Configuración de Bloqueo de Facturación</field>
+            <field name="is_locked">False</field>
+            <field name="block_normal_invoice">False</field>
+            <field name="block_electronic_invoice">False</field>
+            <field name="block_export_invoice">False</field>
+        </record>
+    -->
 
     <record id="view_account_invoice_block_config_form" model="ir.ui.view">
         <field name="name">account.invoice.block.config.form</field>
@@ -60,6 +69,9 @@
         <field name="res_model">account.invoice.block.config</field>
         <field name="view_mode">form</field>
         <field name="view_id" ref="view_account_invoice_block_config_form"/>
-        <field name="target">current</field>
+        <!--
+            <field name="res_id" ref="account_invoice_block_config_singleton"/>
+            <field name="target">current</field>
+        -->
     </record>
 </odoo>
