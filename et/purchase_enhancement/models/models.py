@@ -48,7 +48,7 @@ class PurchaseLineInherit(models.Model):
         res = super(PurchaseLineInherit, self).unlink()
         # Opcional: borrar recepciones vacías
         empty_pickings = pickings.filtered(
-            lambda p: not p.move_ids and p.state not in ('done',)
+            lambda p: not p.move_ids and p.state not in ('done')
         )
         if empty_pickings:
             empty_pickings.action_cancel()
