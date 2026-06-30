@@ -18,8 +18,7 @@ class ReportWmsTransferPartnerWizard(models.TransientModel):
         ('t_nino_2026', 'Temporada Niño 2026'),
         ('t_nav_2026', 'Temporada Navidad 2026'),
     ], required=True, default='t_nino_2026', help='Seleccionar la temporada para el reporte')  
-    partner_ids = fields.Many2many(
-        'res.partner',
+    partner_ids = fields.Many2many(comodel_name='res.partner',
         string='Cliente',
         domain=[('is_company', '=', True)],
         help='Seleccionar un cliente. Si se deja vacío, trae todos.',
