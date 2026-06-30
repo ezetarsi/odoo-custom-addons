@@ -40,21 +40,20 @@
                             <field name="name" readonly="1"/>
                         </h1>
                     </div>
-
-                    <group string="Estado">
-                        <field name="is_locked" readonly="1"/>
-                        <field name="locked_by_id" readonly="1"
-                               attrs="{'invisible': [('is_locked', '=', False)]}"/>
-                        <field name="locked_date" readonly="1"
-                               attrs="{'invisible': [('is_locked', '=', False)]}"/>
+                    <group>
+                        <group string="Opciones de facturación a bloquear">
+                            <field name="block_normal_invoice"/>
+                            <field name="block_electronic_invoice"/>
+                            <field name="block_export_invoice"/>
+                        </group>
+                        <group string="Estado">
+                            <field name="is_locked" readonly="1"/>
+                            <field name="locked_by_id" readonly="1"
+                                attrs="{'invisible': [('is_locked', '=', False)]}"/>
+                            <field name="locked_date" readonly="1"
+                                attrs="{'invisible': [('is_locked', '=', False)]}"/>
+                        </group>
                     </group>
-
-                    <group string="Opciones de facturación a bloquear">
-                        <field name="block_normal_invoice"/>
-                        <field name="block_electronic_invoice"/>
-                        <field name="block_export_invoice"/>
-                    </group>
-
                     <div class="alert alert-info" role="alert">
                         Seleccione una o más opciones y presione <strong>Bloquear</strong>.
                     </div>
