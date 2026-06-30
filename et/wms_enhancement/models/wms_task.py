@@ -1624,6 +1624,9 @@ class WMSTask(models.Model):
             
     def action_enviar_compartido(self, envio_forzar=False):
         for record in self:
+            if record.partner_tag_ids.filtered(lambda t: t.name == 'GC'): #ejemplo 
+                continue  # No enviar al compartido si el cliente tiene la etiqueta 'GC'
+                
             if record.digip_state == 'no' and not envio_forzar:
                 raise ValidationError(
                     _("El remito %s debe estar enviado a DIGIP para mandar al compartido.") % record.name
