@@ -1,14 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!--
-        <record id="account_invoice_block_config_singleton" model="account.invoice.block.config">
-            <field name="name">Configuración de Bloqueo de Facturación</field>
-            <field name="is_locked">False</field>
-            <field name="block_normal_invoice">False</field>
-            <field name="block_electronic_invoice">False</field>
-            <field name="block_export_invoice">False</field>
-        </record>
-    -->
 
     <record id="view_account_invoice_block_config_form" model="ir.ui.view">
         <field name="name">account.invoice.block.config.form</field>
@@ -42,15 +33,20 @@
                     </div>
                     <group>
                         <group string="Opciones de facturación a bloquear">
-                            <field name="block_normal_invoice"/>
-                            <field name="block_electronic_invoice"/>
-                            <field name="block_export_invoice"/>
+                            <field name="block_normal_invoice"
+                                attrs="{'readonly': [('is_locked', '=', True)]}"/>
+                            <field name="block_electronic_invoice"
+                                attrs="{'readonly': [('is_locked', '=', True)]}"/>
+                            <field name="block_export_invoice"
+                                attrs="{'readonly': [('is_locked', '=', True)]}"/>
                         </group>
                         <group string="Estado">
                             <field name="is_locked" readonly="1"/>
-                            <field name="locked_by_id" readonly="1"
+                            <field name="locked_by_id"
+                                readonly="1"
                                 attrs="{'invisible': [('is_locked', '=', False)]}"/>
-                            <field name="locked_date" readonly="1"
+                            <field name="locked_date"
+                                readonly="1"
                                 attrs="{'invisible': [('is_locked', '=', False)]}"/>
                         </group>
                     </group>
@@ -62,14 +58,12 @@
         </field>
     </record>
 
-    <record id="action_account_invoice_block_config" model="ir.actions.act_window">
+    <record id="action_account_invoice_block_config_server" model="ir.actions.server">
         <field name="name">Bloqueo de Facturación</field>
-        <field name="res_model">account.invoice.block.config</field>
-        <field name="view_mode">form</field>
-        <field name="view_id" ref="view_account_invoice_block_config_form"/>
-        <!--
-            <field name="res_id" ref="account_invoice_block_config_singleton"/>
-            <field name="target">current</field>
-        -->
+        <field name="model_id" ref="model_account_invoice_block_config"/>
+        <field name="state">code</field>
+        <field name="code">
+action = env['account.invoice.block.config'].action_open_config()
+        </field>
     </record>
 </odoo>
