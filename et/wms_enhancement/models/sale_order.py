@@ -326,7 +326,7 @@ class SaleOrderLineInherit(models.Model):
             active_task_lines = self.env['wms.task.line'].search([('sale_line_id', '=', line.id),
                                                                 ('task_id.state_preparation', 'not in', ['undone', 'cancel'])])
 
-            complet_task_lines = active_task_lines.filtered(lambda t: t.task_digip_state not in ['remitido', 'received', 'completed'])
+            complet_task_lines = active_task_lines.filtered(lambda t: t.task_digip_state in ['remitido', 'received', 'completed'])
             sent_task_lines = active_task_lines.filtered(lambda t: t.task_digip_state in ['sent', 'pending', 'preparation'])
             not_sent_task_lines = active_task_lines.filtered(lambda t: t.task_digip_state == 'no')
 
