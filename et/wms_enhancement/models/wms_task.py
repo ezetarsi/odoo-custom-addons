@@ -887,6 +887,7 @@ class WMSTask(models.Model):
             record.digip_state = 'sent'
             record.update_stock_move_erp_digip()
             record.crear_tms_stock_picking(internal=True)
+            record.action_enviar_compartido()
 
     def post_digip(self, task):
         headers = {}
@@ -1013,6 +1014,7 @@ class WMSTask(models.Model):
             self.get_digip()
             self.get_digip_preparations()
             self._sync_sale_lines_wms_qtys()
+
     def get_digip_state2(self):
         url = self.env['ir.config_parameter'].sudo().get_param('digipwms-v2.url')
         api_key = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')
