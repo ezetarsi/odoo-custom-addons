@@ -18,14 +18,19 @@ class ReportWmsTransferPartnerWizard(models.TransientModel):
         ('t_nino_2026', 'Temporada Niño 2026'),
         ('t_nav_2026', 'Temporada Navidad 2026'),
     ], required=True, default='t_nino_2026', help='Seleccionar la temporada para el reporte')  
-    partner_ids = fields.Many2many(comodel_name='res.partner',
-        string='Cliente',
-        domain=[('is_company', '=', True)],
-        help='Seleccionar un cliente. Si se deja vacío, trae todos.',
-        required=True
+    parent_ids = fields.Many2many(
+        comodel_name='res.partner',
+        relation='report_wms_transfer_partner_wizard_parent_rel',
+        column1='wizard_id',
+        column2='partner_id',
+        string='Dirección de Entrega', 
     )
-    parent_ids = fields.Many2many('res.partner', string='Dirección de Entrega', 
-        help='Filtrar por Clientes con Dirección de Entrega',
+    partner_ids = fields.Many2many(
+        comodel_name='res.partner',
+        relation='report_wms_transfer_partner_wizard_partner_rel',
+        column1='wizard_id',
+        column2='partner_id',
+        string='Clientes',
     )
     category_ids = fields.Many2many('product.category', string='Categorías de Producto', help='Filtrar por categorías de producto', domain=[('parent_id', '=', False)])
     option = fields.Selection(string='Opción', selection=[
