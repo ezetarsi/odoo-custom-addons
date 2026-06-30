@@ -343,14 +343,13 @@ class AccountMoveInherit(models.Model):
                             sale_line.discount = line.discount
     
     def action_post(self):
+        
         #VALIDAR IMPUESTOS
-
         for record in self:
             if record.company_id.id in (2, 3, 4):
                 if record.move_type == 'out_invoice':
                     if record.journal_id.afip_ws:
                         raise UserError('No se puede confirmar facturas en este momento.')
-
 
         for move in self:
             #solo para NC y facturas de clientes
@@ -359,6 +358,10 @@ class AccountMoveInherit(models.Model):
             
         #VALIDAR
         for move in self:
+            #VALIDAR FACTURAS DE CLIENTE:
+            if move.move_type == 'out_invoice':
+                move.validate_invoice_blocked()
+            
             move.validate_invoice_payment_term_id()
             #validar nota de credito sea de tipo comprobante nota de credito
             if move.move_type == 'out_refund' and move.company_id != 1:
@@ -992,6 +995,27 @@ class AccountMoveInherit(models.Model):
             line_map[first_line_id]['quantity'] = data['quantity']
             line_map[first_line_id]['price_subtotal'] = data['price_subtotal']
         return line_map
+    
+    #---------------------------------------
+    #
+    #      FUNCION PARA VALIDAR BLOCKEO
+    #
+    #---------------------------------------  
+    def validate_invoice_blocked(self):
+        for rec in self:
+            account_invoice_blocked_config = self.env['account.invoice.blocked.config'].search([('is_locked', '=', True)], limit=1)
+            if account_invoice_blocked_config:  
+                block_normal_invoice = account_invoice_blocked_config.block_normal_invoice
+                block_electronic_invoice = account_invoice_blocked_config.block_electronic_invoice
+                block_export_invoice = account_invoice_blocked_config.block_export_invoice
+                if block_normal_invoice and rec.l10n_latam_document_type_id.code in ['1', '6', '11']:
+                    raise ValidationError(_("No se puede validar la factura de tipo normal mientras el bloqueo esté activo."))
+                if block_electronic_invoice and rec.l10n_latam_document_type_id.code in ['201', '206', '211']:
+                    raise ValidationError(_("No se puede validar la factura de tipo electrónica mientras el bloqueo esté activo."))
+                if block_export_invoice and rec.l10n_latam_document_type_id.code == '19':
+                    raise ValidationError(_("No se puede validar la factura de tipo exportación mientras el bloqueo esté activo."))
+    
+    
 
 class AccountMoveLineInherit(models.Model):
     _inherit = "account.move.line"
