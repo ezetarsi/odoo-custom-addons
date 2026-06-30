@@ -345,11 +345,11 @@ class AccountMoveInherit(models.Model):
     def action_post(self):
         #VALIDAR IMPUESTOS
 
-        for record in self:
-            if record.company_id.id in (2, 3, 4):
-                if record.move_type == 'out_invoice':
-                    if record.journal_id.afip_ws:
-                        raise UserError('No se puede confirmar facturas en este momento.')
+        # for record in self:
+        #     if record.company_id.id in (2, 3, 4):
+        #         if record.move_type == 'out_invoice':
+        #             if record.journal_id.afip_ws:
+        #                 raise UserError('No se puede confirmar facturas en este momento.')
 
 
         for move in self:
