@@ -7,41 +7,15 @@ class AccountInvoiceBlockConfig(models.Model):
     _description = 'Panel de Bloqueo de Facturación'
     _rec_name = 'name'
 
-    name = fields.Char(
-        string='Nombre',
-        default='Configuración de Bloqueo de Facturación',
-        required=True,
-        readonly=True,
-    )
+    name = fields.Char(string='Nombre', default='Configuración de Bloqueo de Facturación', 
+                        required=True, readonly=True)
+    block_normal_invoice = fields.Boolean(string='Facturación normal')
+    block_electronic_invoice = fields.Boolean(string='Facturación electrónica')
+    block_export_invoice = fields.Boolean(string='Facturación exportación')
+    is_locked = fields.Boolean(string='Bloqueado', readonly=True, default=False)
+    locked_by_id = fields.Many2one('res.users', string='Bloqueado por', readonly=True)
+    locked_date = fields.Datetime(string='Fecha de bloqueo', readonly=True)
 
-    block_normal_invoice = fields.Boolean(
-        string='Facturación normal',
-    )
-
-    block_electronic_invoice = fields.Boolean(
-        string='Facturación electrónica',
-    )
-
-    block_export_invoice = fields.Boolean(
-        string='Facturación exportación',
-    )
-
-    is_locked = fields.Boolean(
-        string='Bloqueado',
-        readonly=True,
-        default=False,
-    )
-
-    locked_by_id = fields.Many2one(
-        'res.users',
-        string='Bloqueado por',
-        readonly=True,
-    )
-
-    locked_date = fields.Datetime(
-        string='Fecha de bloqueo',
-        readonly=True,
-    )
 
     @api.model
     def get_config(self):
@@ -65,6 +39,14 @@ class AccountInvoiceBlockConfig(models.Model):
     def copy(self, default=None):
         raise UserError('No se puede duplicar este registro de configuración.')
 
+    def action_desbloquear(self):
+        self.ensure_one()
+        self.write({'is_locked': False, 'locked_by_id': False, 'locked_date': False})
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'reload',
+        }
+
     def action_bloquear(self):
         self.ensure_one()
 
@@ -83,35 +65,9 @@ class AccountInvoiceBlockConfig(models.Model):
 
         return {
             'type': 'ir.actions.client',
-            'tag': 'display_notification',
-            'params': {
-                'title': 'Bloqueo aplicado',
-                'message': 'La configuración de bloqueo fue guardada correctamente.',
-                'type': 'success',
-                'sticky': False,
-            }
+            'tag': 'reload',
         }
-
-    def action_desbloquear(self):
-        self.ensure_one()
-
-        self.write({
-            'is_locked': False,
-            'locked_by_id': False,
-            'locked_date': False,
-        })
-
-        return {
-            'type': 'ir.actions.client',
-            'tag': 'display_notification',
-            'params': {
-                'title': 'Bloqueo quitado',
-                'message': 'La facturación fue desbloqueada.',
-                'type': 'success',
-                'sticky': False,
-            }
-        }
-
+        
     def is_invoice_type_blocked(self, invoice_type):
         """
         Helper para usar desde otros métodos.
