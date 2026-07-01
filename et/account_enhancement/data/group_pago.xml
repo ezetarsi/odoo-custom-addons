@@ -17,4 +17,10 @@
         <field name="name">Notificaciones de facturas próximas a vencer</field>
         <field name="category_id" ref="base.module_category_accounting_accounting"/>
     </record>
+
+    <!-- Agregar grupo especial que pueda bloquear facturas config-->
+    <record id="group_account_invoice_block_config" model="res.groups">
+        <field name="name">Bloqueo de facturas</field>
+        <field name="category_id" ref="base.module_category_accounting_accounting"/>
+    </record>
 </odoo>

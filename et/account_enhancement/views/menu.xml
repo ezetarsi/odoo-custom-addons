@@ -135,11 +135,13 @@
         id="account_enhancement.menu_account_invoice_block_config"
         name="Bloqueo de Facturación"
         parent="account.menu_finance_configuration"
+        groups="account_enhancement.group_account_invoice_block_config"
         sequence="30"/>
     <menuitem
         id="account_enhancement.menu_account_invoice_block_config_action"
         name="Configuración de Bloqueo de Facturación"
         parent="account_enhancement.menu_account_invoice_block_config"
+        groups="account_enhancement.group_account_invoice_block_config"
         action="account_enhancement.action_account_invoice_block_config_server"
         sequence="10"/>
 </odoo>
