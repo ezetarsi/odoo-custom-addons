@@ -9,6 +9,7 @@ class AccountInvoiceBlockConfig(models.Model):
 
     name = fields.Char(string='Nombre', default='Configuración de Bloqueo de Facturación', 
                         required=True, readonly=True)
+    company_id = fields.Many2one('res.company', string='Compañía', required=True, default=lambda self: self.env.company)
     block_normal_invoice = fields.Boolean(string='Facturación normal')
     block_electronic_invoice = fields.Boolean(string='Facturación electrónica')
     block_export_invoice = fields.Boolean(string='Facturación exportación')
@@ -16,16 +17,13 @@ class AccountInvoiceBlockConfig(models.Model):
     locked_by_id = fields.Many2one('res.users', string='Bloqueado por', readonly=True)
     locked_date = fields.Datetime(string='Fecha de bloqueo', readonly=True)
 
-
+    sql_constraints = [
+        ('unique_config', 'UNIQUE(company_id)', 'Solo puede existir un registro de configuración de bloqueo por compañía.'),
+    ]
 
     @api.model_create_multi
     def create(self, vals_list):
-        if len(vals_list) > 1 or self.search_count([]):
-            raise UserError('Solo puede existir un registro de configuración de bloqueo.')
         return super().create(vals_list)
-
-    def copy(self, default=None):
-        raise UserError('No se puede duplicar este registro de configuración.')
 
     def action_desbloquear(self):
         self.ensure_one()
@@ -80,26 +78,3 @@ class AccountInvoiceBlockConfig(models.Model):
             return config.block_export_invoice
 
         return False
-    
-    @api.model
-    def get_config(self):
-        config = self.search([], limit=1)
-        if not config:
-            config = self.create({
-                'name': 'Configuración de Bloqueo de Facturación',
-            })
-        return config
-
-
-    @api.model
-    def action_open_config(self):
-        config = self.get_config()
-
-        return {
-            'type': 'ir.actions.act_window',
-            'name': 'Bloqueo de Facturación',
-            'res_model': 'account.invoice.block.config',
-            'view_mode': 'form',
-            'res_id': config.id,
-            'target': 'current',
-        }

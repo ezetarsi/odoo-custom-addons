@@ -1003,7 +1003,7 @@ class AccountMoveInherit(models.Model):
     #---------------------------------------  
     def validate_invoice_blocked(self):
         for rec in self:
-            account_invoice_blocked_config = self.env['account.invoice.block.config'].search([('is_locked', '=', True)], limit=1)
+            account_invoice_blocked_config = self.env['account.invoice.block.config'].search([('is_locked', '=', True), ('company_id', '=', rec.company_id.id)], limit=1)
             if account_invoice_blocked_config:  
                 block_normal_invoice = account_invoice_blocked_config.block_normal_invoice
                 block_electronic_invoice = account_invoice_blocked_config.block_electronic_invoice

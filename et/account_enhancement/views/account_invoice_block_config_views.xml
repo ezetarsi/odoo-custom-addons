@@ -33,6 +33,7 @@
                     </div>
                     <group>
                         <group string="Opciones de facturación a bloquear">
+                            <field name="company_id" readonly="1" options="{'no_create': True}"/>
                             <field name="block_normal_invoice"
                                 attrs="{'readonly': [('is_locked', '=', True)]}"/>
                             <field name="block_electronic_invoice"
@@ -58,12 +59,27 @@
         </field>
     </record>
 
-    <record id="action_account_invoice_block_config_server" model="ir.actions.server">
-        <field name="name">Bloqueo de Facturación</field>
-        <field name="model_id" ref="model_account_invoice_block_config"/>
-        <field name="state">code</field>
-        <field name="code">
-action = env['account.invoice.block.config'].action_open_config()
+    <!-- VISTA TREE-->
+    <record id="view_account_invoice_block_config_tree" model="ir.ui.view">
+        <field name="name">account.invoice.block.config.tree</field>
+        <field name="model">account.invoice.block.config</field>
+        <field name="arch" type="xml">
+            <tree string="Configuración de Bloqueo de Facturación">
+                <field name="name" optional="show"/>
+                <field name="company_id" optional="show"/>
+                <field name="block_normal_invoice" optional="show"/>
+                <field name="block_electronic_invoice" optional="show"/>
+                <field name="block_export_invoice" optional="show"/>
+                <field name="is_locked" optional="show"/>
+                <field name="locked_date" optional="show"/>
+            </tree>
         </field>
+    </record>
+
+    <record id="action_account_invoice_block_config_server" model="ir.actions.act_window">
+        <field name="name">Bloqueo de Facturación</field>
+        <field name="res_model">account.invoice.block.config</field>
+        <field name="model_id" ref="model_account_invoice_block_config"/>
+        <field name="view_mode">tree,form</field>
     </record>
 </odoo>
