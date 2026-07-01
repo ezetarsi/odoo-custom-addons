@@ -142,6 +142,6 @@
         name="Configuración de Bloqueo de Facturación"
         parent="account_enhancement.menu_account_invoice_block_config"
         groups="account_enhancement.group_account_invoice_block_config"
-        action="account_enhancement.action_account_invoice_block_config_server"
+        action="account_enhancement.action_account_invoice_block_config"
         sequence="10"/>
 </odoo>

@@ -75,11 +75,9 @@
             </tree>
         </field>
     </record>
-
-    <record id="action_account_invoice_block_config_server" model="ir.actions.act_window">
+    <record id="action_account_invoice_block_config" model="ir.actions.act_window">
         <field name="name">Bloqueo de Facturación</field>
         <field name="res_model">account.invoice.block.config</field>
-        <field name="model_id" ref="model_account_invoice_block_config"/>
         <field name="view_mode">tree,form</field>
     </record>
 </odoo>
