@@ -359,6 +359,7 @@ class ReturnMove(models.Model):
             'invoice_origin': invoice_names,
             'payment_reference': invoice_names,
             'ref': f"Devolución {self.name} - Facturas {invoice_names}",
+            'reversed_entry_id': base_invoice.id,
             'return_move': self.id,
         }
         if is_fce_refund:
