@@ -138,7 +138,7 @@
         groups="account_enhancement.group_account_invoice_block_config"
         sequence="30"/>
     <menuitem
-        id="account_enhancement.menu_account_invoice_block_config_action"
+        id="account_enhancement.menu_account_block_config"
         name="Configuración de Bloqueo de Facturación"
         parent="account_enhancement.menu_account_invoice_block_config"
         groups="account_enhancement.group_account_invoice_block_config"
