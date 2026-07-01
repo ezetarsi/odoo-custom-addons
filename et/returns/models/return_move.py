@@ -186,9 +186,13 @@ class ReturnMove(models.Model):
         product = return_line.product_id
         rounding = product.uom_id.rounding or 0.01
         account_move_line = self.env['account.move.line']
+        product_default_code = product.default_code
+        #colocar 9adelante de product_default_code
+        product_default_code_2 = '9' + product_default_code
+        product_ids = self.env['product.product'].search([('default_code', 'in', [product_default_code, product_default_code_2])])
         base_domain = [
             ('move_id.partner_id', '=', self.partner_id.id),
-            ('product_id', '=', return_line.product_id.id),
+            ('product_id', 'in', product_ids.ids),
             ('parent_state', '=', 'posted'),
             ('move_id.move_type', '=', 'out_invoice'),
             ('move_id.payment_state', '!=', 'reversed'),
