@@ -133,7 +133,7 @@ class ReturnMove(models.Model):
             product = inv_line.product_id
 
             # Precio neto unitario aplicando descuento original
-            net_unit_price = (inv_line.price_unit or 0.0) * (1 - (inv_line.discount or 0.0) / 100.0)
+            net_unit_price = inv_line.price_unit
 
             # Tomamos solo IVA, quitando percepciones/retenciones
             vat_taxes = self._get_vat_taxes_only(inv_line.tax_ids)
@@ -152,12 +152,12 @@ class ReturnMove(models.Model):
 
             return {
                 'price_unit': price_unit,
-                'discount': 0.0,
+                'discount': inv_line.discount,
             }
 
         return {
-            'price_unit': inv_line.price_unit or 0.0,
-            'discount': inv_line.discount or 0.0,
+            'price_unit': inv_line.price_unit,
+            'discount': inv_line.discount,
         }
 
 
