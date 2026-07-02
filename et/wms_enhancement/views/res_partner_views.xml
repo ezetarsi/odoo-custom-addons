@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="views_res_partner_form" model="ir.ui.view">
+        <field name="name">res.partner.form.inherit</field>
+        <field name="model">res.partner</field>
+        <field name="inherit_id" ref="base.view_partner_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//page[@name='internal_notes']" position="after">
+                <page string="Configuración WMS" name="wms_config" attributes="{'invisible': [('is_company', '=', False)]}">
+                    <group name="wms_config_group" string="Configuración WMS">
+                        <group>
+                            <field name="float_split_value"/>
+                            <field name="float_split_value_percentage"/>
+                        </group>
+                    </group>
+                    <div class="alert alert-info" role="alert">
+                        Si Agregar un valor en el dividir monto por porcentaje, tomara como <strong>Prioridad</strong> dividir el valor declarado de las Tareas correspondientes.
+                    </div>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

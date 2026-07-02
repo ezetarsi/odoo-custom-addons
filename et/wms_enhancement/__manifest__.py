@@ -45,6 +45,7 @@
         'views/wizard/sale_order_cancel_pending_wizard_views.xml',
         'views/wizard/report_wms_transfer_partner_wizard_views.xml',
         #VIEWS
+        'views/res_partner_views.xml',
         'views/delivery_carrier_views.xml',
         'views/wms_partner_blocked_views.xml',
         'views/transfer_views.xml',
