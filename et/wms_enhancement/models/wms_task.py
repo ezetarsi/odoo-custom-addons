@@ -2092,7 +2092,7 @@ class WMSTask(models.Model):
         for record in self:
             declared_value = 0
             float_split_value = 0
-            if record.partner_id:
+            if record.partner_id and record.partner_id.property_delivery_carrier_id.name != 'Reparto Propio':
                 if record.partner_id.float_split_value_percentage > 0:
                     float_split_value = int(record.partner_id.float_split_value_percentage)
                 else:
@@ -2109,8 +2109,11 @@ class WMSTask(models.Model):
                     declared_value = declared_value * (float_split_value / 100)
                 elif record.partner_id.float_split_value:
                     declared_value = declared_value / float_split_value
+                else:
+                    declared_value = 0
 
-                self.declared_value = declared_value
+                record.declared_value = declared_value
+            
                         
             
 
