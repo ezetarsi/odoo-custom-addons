@@ -20,7 +20,7 @@
     'version': '0.1',
 
     # any module necessary for this one to work correctly
-    'depends': ['web', 'base', 'delivery', 'sale', 'purchase', 'account', 'product', 'stock_erp', 'tms_service'],
+    'depends': ['web', 'base', 'contacts', 'delivery', 'sale', 'purchase', 'account', 'product', 'stock_erp', 'tms_service'],
 
     # always loaded
     'data': [
