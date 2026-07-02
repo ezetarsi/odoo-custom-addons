@@ -934,6 +934,7 @@ class WMSTask(models.Model):
             task.consume_stock()
             task.increase_sale_qty_delivered()
             task.actualizar_tms_ruteo_hdr()
+            task.action_update_declared_value()
         return True
     
     def get_digip(self):
@@ -2094,7 +2095,9 @@ class WMSTask(models.Model):
             if record.partner_id:
                 if record.partner_id.float_split_value_percentage > 0:
                     float_split_value = int(record.partner_id.float_split_value_percentage)
-                float_split_value = int(record.partner_id.float_split_value)
+                else:
+                    float_split_value = int(record.partner_id.float_split_value) if record.partner_id.float_split_value else 0
+                
                 for line in record.task_line_ids.filtered(lambda l: l.sale_line_id and l.quantity_picked > 0):
                     line_declared_value = line.sale_line_id.price_unit * line.quantity_picked
                     #si tiene descuento
@@ -2102,11 +2105,13 @@ class WMSTask(models.Model):
                         line_declared_value -= line_declared_value * (line.sale_line_id.discount / 100)
                     declared_value += line_declared_value
 
-                if float_split_value > 0:
-                    if record.partner_id.float_split_value_percentage > 0:
-                        declared_value = declared_value * (float_split_value / 100)
-                    else:
-                        declared_value = declared_value / float_split_value
+                if record.partner_id.float_split_value_percentage > 0:
+                    declared_value = declared_value * (float_split_value / 100)
+                elif record.partner_id.float_split_value:
+                    declared_value = declared_value / float_split_value
+
+                self.declared_value = declared_value
+                        
             
 
 

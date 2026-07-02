@@ -160,7 +160,15 @@ action = {
         </field>
     </record>
 
-
+    <record id="action_wms_task_update_declared_value" model="ir.actions.server">
+        <field name="name">Actualizar Valor Declarado</field>
+        <field name="model_id" ref="wms_enhancement.model_wms_task"/>
+        <field name="binding_model_id" ref="wms_enhancement.model_wms_task"/>
+        <field name="sequence">10</field>
+        <field name="binding_view_types">list,form</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_update_declared_value()</field>
+    </record>
 
     <!-- WMS TRANSFER -->
     <record id="action_update_wms_transfer_lines" model="ir.actions.server">
