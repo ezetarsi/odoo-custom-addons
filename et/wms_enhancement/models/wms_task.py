@@ -2087,6 +2087,27 @@ class WMSTask(models.Model):
             })
         return True
     
+    def action_update_declared_value(self):
+        for record in self:
+            declared_value = 0
+            float_split_value = 0
+            if record.partner_id:
+                if record.partner_id.float_split_value_percentage > 0:
+                    float_split_value = int(record.partner_id.float_split_value_percentage)
+                float_split_value = int(record.partner_id.float_split_value)
+                for line in record.task_line_ids.filtered(lambda l: l.sale_line_id and l.quantity_picked > 0):
+                    line_declared_value = line.sale_line_id.price_unit * line.quantity_picked
+                    #si tiene descuento
+                    if line.sale_line_id.discount > 0:
+                        line_declared_value -= line_declared_value * (line.sale_line_id.discount / 100)
+                    declared_value += line_declared_value
+
+                if float_split_value > 0:
+                    if record.partner_id.float_split_value_percentage > 0:
+                        declared_value = declared_value * (float_split_value / 100)
+                    else:
+                        declared_value = declared_value / float_split_value
+            
 
 
 class WMSTaskLine(models.Model):

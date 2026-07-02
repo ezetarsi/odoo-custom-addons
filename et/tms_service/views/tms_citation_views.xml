@@ -7,6 +7,12 @@
         <field name="model">tms.citation</field>
         <field name="arch" type="xml">
             <tree string="Citaciones">
+                <header>
+                    <button name="print_citation_report"
+                            type="object"
+                            string="Imprimir"
+                            class="btn-primary"/>
+                </header>
                 <field name="name" optional="show"/>
                 <field name="date" optional="show" widget="date"/>
                 <field name="mes" optional="show"/>

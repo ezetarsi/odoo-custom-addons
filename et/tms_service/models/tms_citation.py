@@ -1,6 +1,11 @@
 # -*- coding: utf-8 -*-
 from odoo import models, fields, api, _
 from odoo.exceptions import ValidationError
+import base64
+import io
+from datetime import datetime, time
+
+import xlsxwriter
 
 class TmsCitation(models.Model):
     _name = "tms.citation"
@@ -177,3 +182,192 @@ class TmsCitation(models.Model):
                 "domain": [("id", "in", self.tms_roadmap_ids.ids)],
                 "context": {"default_citation_id": self.id},
             }
+            
+            
+    #--------------------------------
+    #
+    #       EXCEL-IMPORT
+    #--------------------------------
+        
+    def _write_float_time(self, sheet, row, col, value, cell_format):
+        """
+        Odoo guarda las horas como float:
+            7.0   = 07:00
+            18.5  = 18:30
+
+        Excel maneja las horas como fracción del día:
+            1 día = 1
+            1 hora = 1 / 24
+        """
+        if value is False or value is None:
+            sheet.write_blank(row, col, None, cell_format)
+            return
+
+        sheet.write_number(row, col, float(value) / 24.0, cell_format)
+
+
+    def _selection_label(self, field_name, value):
+        if not value:
+            return ""
+        selection = dict(self._fields[field_name].selection)
+        return selection.get(value, value)
+
+
+    def print_citation_report(self):
+        citations = self
+
+        if not citations:
+            active_ids = self.env.context.get("active_ids", [])
+            citations = self.browse(active_ids)
+
+        if not citations:
+            raise ValidationError(_("Debe seleccionar al menos una citación."))
+
+        citations = self.search(
+            [("id", "in", citations.ids)],
+            order="date desc, id desc"
+        )
+
+        output = io.BytesIO()
+        workbook = xlsxwriter.Workbook(output, {"in_memory": True})
+        sheet = workbook.add_worksheet("Citaciones")
+
+        # =========================
+        # FORMATOS
+        # =========================
+        header_format = workbook.add_format({
+            "bold": True,
+            "border": 1,
+            "align": "center",
+            "valign": "vcenter",
+            "bg_color": "#D9EAF7",
+        })
+
+        text_format = workbook.add_format({
+            "border": 1,
+            "valign": "vcenter",
+        })
+
+        center_format = workbook.add_format({
+            "border": 1,
+            "align": "center",
+            "valign": "vcenter",
+        })
+
+        date_format = workbook.add_format({
+            "border": 1,
+            "num_format": "dd/mm/yyyy",
+            "align": "center",
+            "valign": "vcenter",
+        })
+
+        hour_format = workbook.add_format({
+            "border": 1,
+            "num_format": "hh:mm",
+            "align": "center",
+            "valign": "vcenter",
+        })
+
+        extra_hour_format = workbook.add_format({
+            "border": 1,
+            "num_format": "[h]:mm",
+            "align": "center",
+            "valign": "vcenter",
+        })
+
+        number_format = workbook.add_format({
+            "border": 1,
+            "num_format": "0",
+            "align": "center",
+            "valign": "vcenter",
+        })
+
+        # =========================
+        # COLUMNAS
+        # =========================
+        headers = [
+            "Fecha",
+            "Empresa",
+            "Tipo de Vehículo",
+            "Patente Semi",
+            "Hora de Inicio",
+            "Hora Llegada",
+            "Horas Extra",
+            "Cantidad de Peajes",
+            "Observaciones",
+            "Servicio",
+            "Contratación",
+            "Estado",
+            "Número",
+        ]
+
+        for col, header in enumerate(headers):
+            sheet.write(0, col, header, header_format)
+
+        sheet.freeze_panes(1, 0)
+        sheet.autofilter(0, 0, 0, len(headers) - 1)
+
+        # Anchos parecidos a tu Excel
+        sheet.set_column("A:A", 12)
+        sheet.set_column("B:B", 18)
+        sheet.set_column("C:C", 20)
+        sheet.set_column("D:D", 16)
+        sheet.set_column("E:G", 14)
+        sheet.set_column("H:H", 18)
+        sheet.set_column("I:I", 30)
+        sheet.set_column("J:J", 22)
+        sheet.set_column("K:K", 18)
+        sheet.set_column("L:L", 14)
+        sheet.set_column("M:M", 14)
+
+        # =========================
+        # DATOS
+        # =========================
+        row = 1
+
+        for rec in citations:
+            # Fecha
+            if rec.date:
+                date_value = datetime.combine(rec.date, time.min)
+                sheet.write_datetime(row, 0, date_value, date_format)
+            else:
+                sheet.write_blank(row, 0, None, date_format)
+
+            sheet.write(row, 1, rec.empresa_id.name or "", text_format)
+            sheet.write(row, 2, rec.transport_type_id.name or "", text_format)
+            sheet.write(row, 3, rec.patente_semi or "", text_format)
+
+            # Horas en formato real de Excel
+            self._write_float_time(sheet, row, 4, rec.hour_citation, hour_format)
+            self._write_float_time(sheet, row, 5, rec.hour_arrival, hour_format)
+            self._write_float_time(sheet, row, 6, rec.extra_hours, extra_hour_format)
+
+            sheet.write_number(row, 7, rec.tolls_quantity or 0, number_format)
+            sheet.write(row, 8, rec.observations or "", text_format)
+
+            sheet.write(row, 9, rec.service_id.name or "", text_format)
+            sheet.write(row, 10, rec.hiring_id.name or "", text_format)
+            sheet.write(row, 11, self._selection_label("state", rec.state), center_format)
+            sheet.write(row, 12, rec.name or "", center_format)
+
+            row += 1
+
+        workbook.close()
+        output.seek(0)
+
+        filename = "reporte_citaciones.xlsx"
+
+        attachment = self.env["ir.attachment"].create({
+            "name": filename,
+            "type": "binary",
+            "datas": base64.b64encode(output.read()),
+            "res_model": self._name,
+            "res_id": citations[0].id if len(citations) == 1 else False,
+            "mimetype": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        })
+
+        return {
+            "type": "ir.actions.act_url",
+            "url": "/web/content/%s?download=true" % attachment.id,
+            "target": "self",
+        }
