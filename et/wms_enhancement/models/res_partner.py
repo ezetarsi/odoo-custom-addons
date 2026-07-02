@@ -1,5 +1,5 @@
 # -*- coding: utf-8 e-*-
-from odoo import modls, fields, _, api
+from odoo import models, fields, _, api
 from collections import OrderedDict
 from dateutil.relativedelta import relativedelta
 from odoo.exceptions import AccessError, UserError, ValidationError
