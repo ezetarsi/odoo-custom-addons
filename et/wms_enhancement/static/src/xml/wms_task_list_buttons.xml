@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <t t-extend="ListView.buttons">
+        <t t-jquery="button.o_list_button_add" t-operation="after">
+
+            <button t-if="widget.modelName == 'wms.task'"
+                    type="button"
+                    class="btn btn-secondary ml-2 o_wms_task_remito_consolidado">
+                Imprimir Remito
+            </button>
+
+            <button t-if="widget.modelName == 'wms.task'"
+                    type="button"
+                    class="btn btn-primary ml-2 o_wms_task_factura_consolidada">
+                Crear Factura Consolidada
+            </button>
+
+        </t>
+    </t>
+
+</templates>

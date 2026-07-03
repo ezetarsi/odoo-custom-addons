@@ -1,0 +1,78 @@
+odoo.define('wms_enhancement.wms_task_list_buttons', function (require) {
+    "use strict";
+
+    var ListController = require('web.ListController');
+    var core = require('web.core');
+
+    var _t = core._t;
+
+    ListController.include({
+        events: _.extend({}, ListController.prototype.events, {
+            'click .o_wms_task_remito_consolidado': '_onWmsTaskRemitoConsolidado',
+            'click .o_wms_task_factura_consolidada': '_onWmsTaskFacturaConsolidada',
+        }),
+
+        _wmsGetSelectedTaskIds: function () {
+            if (this.modelName !== 'wms.task') {
+                return [];
+            }
+
+            var selectedIds = this.getSelectedIds();
+
+            if (!selectedIds.length) {
+                this.do_warn(
+                    _t('Tareas WMS'),
+                    _t('Debe seleccionar al menos una tarea.')
+                );
+                return [];
+            }
+
+            return selectedIds;
+        },
+
+        _onWmsTaskRemitoConsolidado: function (ev) {
+            ev.preventDefault();
+            ev.stopPropagation();
+
+            var self = this;
+            var selectedIds = this._wmsGetSelectedTaskIds();
+
+            if (!selectedIds.length) {
+                return;
+            }
+
+            return this._rpc({
+                model: 'wms.task',
+                method: 'action_print_consolidated_remito_selected_tasks',
+                args: [selectedIds],
+            }).then(function (action) {
+                if (action) {
+                    return self.do_action(action);
+                }
+            });
+        },
+
+        _onWmsTaskFacturaConsolidada: function (ev) {
+            ev.preventDefault();
+            ev.stopPropagation();
+
+            var self = this;
+            var selectedIds = this._wmsGetSelectedTaskIds();
+
+            if (!selectedIds.length) {
+                return;
+            }
+
+            return this._rpc({
+                model: 'wms.task',
+                method: 'action_create_invoice_from_selected_tasks',
+                args: [selectedIds],
+            }).then(function (action) {
+                if (action) {
+                    return self.do_action(action);
+                }
+            });
+        },
+    });
+
+});

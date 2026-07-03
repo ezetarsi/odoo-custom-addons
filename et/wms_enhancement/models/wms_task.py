@@ -7,6 +7,7 @@ from requests.structures import CaseInsensitiveDict
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 from urllib.parse import quote
+import base64
 import requests
 import math
 import logging
@@ -2114,8 +2115,559 @@ class WMSTask(models.Model):
 
                 record.declared_value = declared_value
             
-                        
-            
+    #---------------------------------------------
+    #
+    #   ACTION MERGE FACTURA Y REMITO
+    #
+    #----------------------------------------------           
+    def action_create_invoice_from_selected_tasks(self):
+        """
+        Crea factura consolidada desde varias tareas seleccionadas.
+        No modifica los métodos existentes de facturación individual/merge.
+        """
+        tasks = self
+        tasks._validate_selected_tasks_for_consolidation(require_not_invoiced=True)
+
+        sale_ids = tasks._get_selected_tasks_sales()
+        tasks._validate_selected_tasks_sales(sale_ids)
+
+        base_task = tasks[0]
+        proportion_blanco, proportion_negro = base_task._get_invoice_proportions()
+
+        company_blanca = base_task.company_id
+        company_negra = self.env['res.company'].browse(1)
+
+        invoices = self.env['account.move']
+
+        if proportion_blanco > 0:
+            invoice_blanca = tasks._create_selected_tasks_invoice_by_kind(
+                sale_ids=sale_ids,
+                company=company_blanca,
+                invoice_kind='blanco',
+                proportion_blanco=proportion_blanco,
+                proportion_negro=proportion_negro,
+            )
+            invoices |= invoice_blanca
+
+        if proportion_negro > 0:
+            invoice_negra = tasks._create_selected_tasks_invoice_by_kind(
+                sale_ids=sale_ids,
+                company=company_negra,
+                invoice_kind='negro',
+                proportion_blanco=proportion_blanco,
+                proportion_negro=proportion_negro,
+            )
+            invoices |= invoice_negra
+
+        if not invoices:
+            raise UserError(_("No hay cantidades preparadas para facturar."))
+
+        tasks.write({'invoice_state': 'invoiced'})
+
+        # Actualiza wms_qty_delivered / wms_qty_invoiced en sale.order.line
+        tasks._sync_sale_lines_wms_qtys()
+
+        body = _("Factura consolidada generada: %s") % ", ".join(invoices.mapped('name'))
+        for task in tasks:
+            task.message_post(
+                body=body,
+                message_type='comment',
+                subtype_xmlid='mail.mt_note',
+            )
+
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Facturas consolidadas'),
+            'res_model': 'account.move',
+            'view_mode': 'tree,form',
+            'domain': [('id', 'in', invoices.ids)],
+            'target': 'current',
+        }
+
+
+    def _validate_selected_tasks_for_consolidation(self, require_not_invoiced=False):
+        tasks = self
+
+        if not tasks:
+            raise UserError(_("Debe seleccionar al menos una tarea."))
+
+        # Todas deben estar remitidas.
+        not_remitido = tasks.filtered(lambda t: t.digip_state != 'remitido')
+        if not_remitido:
+            raise UserError(_(
+                "Todas las tareas deben estar remitidas.\n"
+                "No remitidas:\n%s"
+            ) % "\n".join(not_remitido.mapped('name')))
+
+        bad_state = tasks.filtered(lambda t: t.state_preparation in ('cancel', 'undone'))
+        if bad_state:
+            raise UserError(_(
+                "No se pueden consolidar tareas canceladas o deshechas:\n%s"
+            ) % "\n".join(bad_state.mapped('name')))
+
+        if require_not_invoiced:
+            already_invoiced = tasks.filtered(lambda t: t.invoice_state == 'invoiced')
+            if already_invoiced:
+                raise UserError(_(
+                    "Estas tareas ya están facturadas:\n%s"
+                ) % "\n".join(already_invoiced.mapped('name')))
+
+        tasks._validate_same_task_field(
+            field_name='partner_id',
+            error_message=_("Todas las tareas deben tener el mismo cliente."),
+            required=True,
+        )
+
+        tasks._validate_same_task_field(
+            field_name='partner_address_id',
+            error_message=_("Todas las tareas deben tener la misma dirección de entrega."),
+            required=True,
+        )
+
+        tasks._validate_same_task_field(
+            field_name='company_id',
+            error_message=_("Todas las tareas deben tener la misma compañía."),
+            required=True,
+        )
+
+        tasks._validate_same_task_field(
+            field_name='invoicing_type',
+            error_message=_("Todas las tareas deben tener el mismo tipo de facturación."),
+            required=True,
+        )
+
+        # Recomendado para remito/ruteo.
+        tasks._validate_same_task_field(
+            field_name='carrier_id',
+            error_message=_("Todas las tareas deben tener el mismo transporte."),
+            required=False,
+        )
+
+        return True
+
+
+    def _validate_same_task_field(self, field_name, error_message, required=True):
+        values = set()
+
+        for task in self:
+            value = task[field_name]
+
+            if hasattr(value, 'id'):
+                values.add(value.id or False)
+            else:
+                values.add(value or False)
+
+        if len(values) != 1:
+            detail = self._get_task_field_detail(field_name)
+            raise UserError("%s\n\n%s" % (error_message, detail))
+
+        if required and False in values:
+            detail = self._get_task_field_detail(field_name)
+            raise UserError("%s\n\n%s" % (error_message, detail))
+
+
+    def _get_task_field_detail(self, field_name):
+        detail = []
+
+        for task in self:
+            value = task[field_name]
+
+            if hasattr(value, 'display_name'):
+                value_name = value.display_name or "Sin valor"
+            else:
+                value_name = value or "Sin valor"
+
+            detail.append("%s / %s: %s" % (task.name, field_name, value_name))
+
+        return "\n".join(detail)
+
+
+    def _get_selected_tasks_sales(self):
+        """
+        Ventas vinculadas a las líneas de tarea seleccionadas.
+        Es mejor salir desde task_line.sale_line_id.order_id,
+        porque sirve tanto para tarea normal como mergeada.
+        """
+        sales = self.mapped('task_line_ids.sale_line_id.order_id')
+        return sales.filtered(lambda s: s)
+
+
+    def _validate_selected_tasks_sales(self, sale_ids):
+        if not sale_ids:
+            raise UserError(_("Las tareas seleccionadas no tienen líneas vinculadas a pedidos de venta."))
+
+        if len(set(sale_ids.mapped('partner_invoice_id').ids)) != 1:
+            raise UserError(_("No se puede consolidar porque los pedidos tienen distinto cliente de facturación."))
+
+        if len(set(sale_ids.mapped('partner_shipping_id').ids)) != 1:
+            raise UserError(_("No se puede consolidar porque los pedidos tienen distinta dirección de entrega."))
+
+        if len(set(sale_ids.mapped('payment_term_id').ids)) != 1:
+            raise UserError(_("No se puede consolidar porque los pedidos tienen distinto plazo de pago."))
+
+        if len(set(sale_ids.mapped('pricelist_id').ids)) != 1:
+            raise UserError(_("No se puede consolidar porque los pedidos tienen distinta lista de precios."))
+
+        if len(set(sale_ids.mapped('currency_id').ids)) != 1:
+            raise UserError(_("No se puede consolidar porque los pedidos tienen distinta moneda."))
+
+        return True
+
+    def _create_selected_tasks_invoice_by_kind(
+        self,
+        sale_ids,
+        company,
+        invoice_kind,
+        proportion_blanco,
+        proportion_negro,
+    ):
+        tasks = self
+        base_task = tasks[0]
+        base_sale = sale_ids[0]
+
+        invoice_lines = []
+        sequence = 1
+
+        task_lines = tasks.mapped('task_line_ids').filtered(
+            lambda line:
+                line.sale_line_id
+                and line.quantity_picked > 0
+        )
+
+        for line in task_lines:
+            qty_total = int(line.quantity_picked or 0)
+            if qty_total <= 0:
+                continue
+
+            qty_blanco = int(math.floor(qty_total * proportion_blanco))
+            qty_negro = qty_total - qty_blanco
+
+            qty = qty_blanco if invoice_kind == 'blanco' else qty_negro
+
+            if qty <= 0:
+                continue
+
+            vals_line = line.sale_line_id._prepare_invoice_line(sequence=sequence)
+
+            vals_line.update({
+                'quantity': qty,
+                'company_id': company.id,
+            })
+
+            if invoice_kind == 'blanco':
+                taxes = line.sale_line_id.tax_id
+                vals_line['tax_ids'] = [(6, 0, taxes.ids)] if taxes else False
+            else:
+                vals_line['tax_ids'] = False
+
+                # Misma regla que ya usás:
+                # TIPO 3 mantiene precio.
+                # TIPO 2 y TIPO 4 precio + IVA.
+                if base_task.invoicing_type != 'TIPO 3':
+                    vals_line['price_unit'] = vals_line.get('price_unit', 0.0) * 1.21
+
+            invoice_lines.append((0, 0, vals_line))
+            sequence += 1
+
+        if not invoice_lines:
+            return self.env['account.move']
+
+        invoice_origin = ", ".join(sale_ids.mapped('name'))
+        wms_code = ", ".join(tasks.mapped('name'))
+
+        vals = base_sale._prepare_invoice()
+
+        vals.update({
+            'move_type': 'out_invoice',
+            'company_id': company.id,
+            'invoice_origin': invoice_origin,
+            'invoice_user_id': base_sale.user_id.id,
+            'invoice_payment_term_id': base_sale.payment_term_id.id,
+            'fiscal_position_id': base_sale.fiscal_position_id.id if base_sale.fiscal_position_id else False,
+            'currency_id': base_sale.currency_id.id,
+            'partner_id': base_sale.partner_invoice_id.id,
+            'partner_shipping_id': base_sale.partner_shipping_id.id,
+            'invoice_line_ids': invoice_lines,
+            'partner_bank_id': False,
+        })
+
+        if 'wms_code' in self.env['account.move']._fields:
+            vals['wms_code'] = wms_code[:250]
+
+        # Como task_id es Many2one, dejamos la primera tarea como principal.
+        if 'task_id' in self.env['account.move']._fields:
+            vals['task_id'] = base_task.id
+
+        # Si tenés o agregás un Many2many en account.move, lo completa.
+        # Campo sugerido: wms_task_ids = fields.Many2many('wms.task', ...)
+        if 'wms_task_ids' in self.env['account.move']._fields:
+            vals['wms_task_ids'] = [(6, 0, tasks.ids)]
+
+        if 'is_merge' in self.env['account.move']._fields:
+            vals['is_merge'] = True
+
+        if 'sale_ids' in self.env['account.move']._fields:
+            vals['sale_ids'] = [(6, 0, sale_ids.ids)]
+
+        if 'pricelist_id' in self.env['account.move']._fields:
+            vals['pricelist_id'] = base_sale.pricelist_id.id
+
+        if 'special_price' in self.env['account.move']._fields:
+            vals['special_price'] = getattr(base_sale, 'special_price', False)
+
+        journal = base_task._get_merge_invoice_journal(company, invoice_kind)
+        vals['journal_id'] = journal.id
+
+        return self.env['account.move'].with_company(company).create(vals)
+
+    def action_print_consolidated_remito_selected_tasks(self):
+        """
+        Genera 1 remito consolidado desde varias tareas seleccionadas.
+        No modifica action_print_remito().
+        """
+        tasks = self
+        tasks._validate_selected_tasks_for_consolidation(require_not_invoiced=False)
+
+        base_task = tasks[0]
+
+        remito = tasks._prepare_selected_tasks_remito_data(
+            company_id=base_task.company_id,
+        )
+
+        pdf = tasks._build_selected_tasks_remito_pdf(remito)
+
+        attachment = self.env['ir.attachment'].create({
+            'name': 'Remito consolidado %s.pdf' % fields.Date.context_today(self),
+            'type': 'binary',
+            'datas': base64.b64encode(pdf).decode('ascii'),
+            'res_model': 'wms.task',
+            'res_id': base_task.id,
+            'mimetype': 'application/pdf',
+        })
+
+        body = _("Remito consolidado generado para tareas: %s") % ", ".join(tasks.mapped('name'))
+        for task in tasks:
+            task.message_post(
+                body=body,
+                attachment_ids=[attachment.id],
+                message_type='comment',
+                subtype_xmlid='mail.mt_note',
+            )
+
+        return {
+            'type': 'ir.actions.act_url',
+            'url': '/web/content/%s?download=true' % attachment.id,
+            'target': 'new',
+        }
+
+
+    def _prepare_selected_tasks_remito_data(self, company_id):
+        tasks = self
+        base_task = tasks[0]
+
+        partner = base_task.partner_id
+        partner_shipping = base_task.partner_address_id
+
+        date = fields.Date.context_today(self)
+        date = date.strftime('%d-%m-%Y') if hasattr(date, 'strftime') else str(date)
+
+        if partner.type == 'contact':
+            partner_name = partner.name or ''
+        else:
+            partner_name = partner.parent_id.name or partner.name or ''
+
+        partner_name = partner_name[:45]
+
+        lines = tasks._get_selected_tasks_grouped_lines_for_remito()
+
+        total_bultos = sum(line.get('bultos', 0.0) for line in lines)
+        total_unidades = sum(line.get('unidades', 0.0) for line in lines)
+
+        sale_ids = tasks._get_selected_tasks_sales()
+
+        client_location = "%s, %s" % (
+            partner_shipping.city or '',
+            partner_shipping.state_id.name or '',
+        )
+
+        return {
+            'date': date,
+            'client': {
+                'name': partner_name,
+                'address': (partner_shipping.street or '')[:54],
+                'location': client_location[:54],
+                'cuit': partner.vat or '',
+                'iva': partner.l10n_ar_afip_responsibility_type_id.name if partner.l10n_ar_afip_responsibility_type_id else '',
+            },
+            'origin': ", ".join(sale_ids.mapped('name')) or ", ".join(tasks.mapped('origin')),
+            'task_name': ", ".join(tasks.mapped('name'))[:60],
+            'destination': {
+                'name': "%s" % (partner_shipping.property_delivery_carrier_id.name or ''),
+                'address': "%s" % (partner_shipping.property_delivery_carrier_id.address or ''),
+            },
+            'line_lines': lines,
+            'total_bultos': total_bultos,
+            'total_units': total_unidades,
+            'total_value': sum(tasks.mapped('declared_value')),
+            'company_name': company_id.name,
+        }
+
+
+    def _get_selected_tasks_grouped_lines_for_remito(self):
+        """
+        Para remito consolidado:
+        agrupa por producto + lote.
+        Usa quantity_picked porque las tareas deben estar remitidas.
+        """
+        grouped = {}
+
+        for line in self.mapped('task_line_ids'):
+            if not line.product_id:
+                continue
+
+            qty = line.quantity_picked or 0
+            if qty <= 0:
+                continue
+
+            code = line.product_id.default_code or ''
+            description = line.product_id.name or ''
+            lot = line.lot or ''
+
+            key = (code, description, lot)
+
+            if key not in grouped:
+                grouped[key] = {
+                    'code': code,
+                    'description': description[:55],
+                    'nombre': ("[%s] %s" % (code, description))[:60],
+                    'lote': lot,
+                    'unidades': 0,
+                    'bultos': 0.0,
+                }
+
+            grouped[key]['unidades'] += qty
+
+            uxb = line.transfer_line_id.uxb if line.transfer_line_id else 0
+            if uxb:
+                grouped[key]['bultos'] += qty / float(uxb)
+            else:
+                grouped[key]['bultos'] += 1
+
+        return list(grouped.values())
+
+    def _build_selected_tasks_remito_pdf(self, remito):
+        config_param = self.env['ir.config_parameter']
+        rcoords = self[0].get_new_remito_coords()
+
+        left = int(config_param.sudo().get_param('remito_margen_left'))
+        right = int(config_param.sudo().get_param('remito_margen_right'))
+        top = int(config_param.sudo().get_param('remito_margen_top'))
+        bottom = int(config_param.sudo().get_param('remito_margen_bottom'))
+
+        buffer = BytesIO()
+        c = canvas.Canvas(buffer, pagesize=A4)
+
+        def draw_header():
+            c.setLineWidth(1)
+
+            container_x = int(config_param.sudo().get_param('container_x'))
+            container_y = int(config_param.sudo().get_param('container_y'))
+            container_width = right - left
+            container_height = int(config_param.sudo().get_param('container_h'))
+
+            c.roundRect(container_x, container_y, container_width, container_height, radius=10)
+
+            c.setFont("Helvetica-Bold", 13)
+            c.drawString(rcoords['fecha_x'], rcoords['fecha_y'], "FECHA: " + (remito.get('date', "")))
+
+            c.setFont("Helvetica", 10)
+            c.drawString(rcoords['cliente_x'], rcoords['cliente_y'], "Cliente: %s" % remito['client']['name'])
+            c.drawString(rcoords['direccion_x'], rcoords['direccion_y'], "Dirección: %s" % remito['client']['address'])
+            c.drawString(rcoords['localidad_x'], rcoords['localidad_y'], "Localidad: %s" % remito['client']['location'])
+            c.drawString(rcoords['iva_x'], rcoords['iva_y'], "IVA: %s" % remito['client']['iva'])
+            c.drawString(rcoords['cuit_x'], rcoords['cuit_y'], "CUIT: %s" % remito['client']['cuit'])
+            c.drawString(rcoords['transporte_x'], rcoords['transporte_y'], "Transporte: %s" % remito['destination']['name'])
+            c.drawString(rcoords['transporte2_x'], rcoords['transporte2_y'], "%s" % remito['destination']['address'])
+            c.drawString(rcoords['pedido_x'], rcoords['pedido_y'], "Pedido: %s" % remito['origin'][:80])
+            c.drawString(rcoords['transferencia_x'], rcoords['transferencia_y'], "Tareas: %s" % remito['task_name'])
+
+        def draw_table_headers():
+            tabla_top = top
+            tabla_left = left
+            tabla_right = right
+            tabla_bottom = bottom
+
+            col_bultos = left + 10
+            col_codigo = left + 55
+            col_producto = left + 100
+            col_lote = left + 380
+            col_unidades = right - 50
+
+            c.setLineWidth(1)
+            c.roundRect(tabla_left, tabla_bottom, tabla_right - tabla_left, tabla_top - tabla_bottom, radius=10)
+
+            c.line(col_codigo - 10, tabla_top, col_codigo - 10, tabla_bottom)
+            c.line(col_producto - 9, tabla_top, col_producto - 10, tabla_bottom)
+            c.line(col_lote, tabla_top, col_lote, tabla_bottom)
+            c.line(col_unidades, tabla_top, col_unidades, tabla_bottom)
+
+            c.setFont("Helvetica-Bold", 9)
+            c.drawString(col_bultos - 1, tabla_top - 15, "Bultos")
+            c.drawString(col_codigo - 1, tabla_top - 15, "Código")
+            c.drawString(col_producto, tabla_top - 15, "Descripción")
+            c.drawString(col_lote + 10, tabla_top - 15, "Despacho")
+            c.drawString(col_unidades + 5, tabla_top - 15, "Unidades")
+
+            c.line(tabla_left, tabla_top - 20, tabla_right, tabla_top - 20)
+
+            return tabla_top, tabla_left, tabla_right, tabla_bottom, col_bultos, col_codigo, col_producto, col_lote, col_unidades
+
+        def draw_footer():
+            c.setFont("Helvetica-Bold", 10)
+            c.drawString(left, bottom - 20, "Cantidad de Bultos: %.2f" % remito.get('total_bultos', 0))
+            c.drawString(left + 200, bottom - 20, "Cantidad UXB: %.2f" % remito.get('total_units', 0))
+
+            if remito.get('total_value'):
+                c.drawString(right - 120, bottom - 20, "Total: $ %s" % "{:,.2f}".format(remito['total_value']))
+
+        max_rows_per_page = 32
+        row_height = 13
+
+        line_lines = remito['line_lines']
+        num_lines = len(line_lines)
+        line_idx = 0
+
+        while line_idx < num_lines:
+            draw_header()
+
+            tabla_top, tabla_left, tabla_right, tabla_bottom, col_bultos, col_codigo, col_producto, col_lote, col_unidades = draw_table_headers()
+            y = tabla_top - 35
+
+            for row in range(max_rows_per_page):
+                if line_idx >= num_lines or y < tabla_bottom + row_height:
+                    break
+
+                linea = line_lines[line_idx]
+
+                c.setFont("Helvetica", 8)
+                c.drawString(col_bultos + 1, y, "%.2f" % linea['bultos'])
+                c.drawString(col_codigo, y, linea['code'] or '')
+                c.drawString(col_producto, y, linea['description'] or '')
+                c.drawString(col_lote + 10, y, linea['lote'] or '')
+                c.drawRightString(col_unidades + 35, y, "%s" % int(linea['unidades']))
+
+                y -= row_height
+                line_idx += 1
+
+            draw_footer()
+            if line_idx < num_lines:
+                c.showPage()
+
+        c.save()
+        pdf = buffer.getvalue()
+        buffer.close()
+        return pdf
+
 
 
 class WMSTaskLine(models.Model):

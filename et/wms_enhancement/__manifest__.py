@@ -66,6 +66,10 @@
             'wms_enhancement/static/src/js/selection_sum_list_task.js',
             'wms_enhancement/static/src/js/confirm_one2many_delete.js',
             'wms_enhancement/static/src/scss/wms_sticky_header.scss',
+            'wms_enhancement/static/src/js/wms_task_list_buttons.js',
+        ],
+        'web.assets_qweb': [
+            'wms_enhancement/static/src/xml/wms_task_list_buttons.xml',
         ],
     },
     # only loaded in demonstration mode
