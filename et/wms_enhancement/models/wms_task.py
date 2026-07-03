@@ -2192,7 +2192,7 @@ class WMSTask(models.Model):
             raise UserError(_("Debe seleccionar al menos una tarea."))
 
         # Todas deben estar remitidas.
-        not_remitido = tasks.filtered(lambda t: t.digip_state != 'remitido')
+        not_remitido = tasks.filtered(lambda t: t.digip_state not in ('remitido', 'received', 'completed'))
         if not_remitido:
             raise UserError(_(
                 "Todas las tareas deben estar remitidas.\n"
