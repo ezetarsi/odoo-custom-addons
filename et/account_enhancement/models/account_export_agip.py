@@ -142,26 +142,30 @@ class AccountExportAgip(models.Model):
             es_percepcion = False
             importe_ret_perc = 0.0
             # 1 - Tipo de Operación
+            # 1 - Tipo de Operación
             if tax.type_tax_use in ['sale', 'purchase']:
                 es_percepcion = True
                 content = '2'
-                base_amount = float_round(line.tax_base_amount or 0.0, precision_digits=2)
-                # Importe realmente contabilizado en la factura
-                importe = float_round(-line.balance, precision_digits=2)
-                # Alícuota realmente usada en la factura
-                alicuota = self._get_alicuota_usada_en_factura(base_amount, importe)
-
+                base_amount = float_round(abs(line.tax_base_amount or 0.0), precision_digits=2)
+                # Importe real de la percepción
+                importe_ret_perc = float_round(abs(line.balance or 0.0), precision_digits=2)
+                # Por si la línea viene rara en moneda extranjera
+                if not importe_ret_perc and line.amount_currency:
+                    importe_ret_perc = float_round(abs(line.amount_currency), precision_digits=2)
+                    
+                alicuota = self._get_alicuota_usada_en_factura(base_amount, importe_ret_perc)
             elif tax.type_tax_use in ['customer', 'supplier']:
                 content = '1'
                 ret_perc_applied = True
-
                 base_amount = move.payment_id.withholdable_base_amount if move.payment_id else 0.00
                 base_amount = float_round(base_amount, precision_digits=2)
+                importe_ret_perc = float_round(abs(line.balance or 0.0), precision_digits=2)
+                if not importe_ret_perc and line.amount_currency:
+                    importe_ret_perc = float_round(abs(line.amount_currency), precision_digits=2)
 
-                importe_retencion = float_round(abs(line.balance), precision_digits=2)
-                importe_ret_perc = importe_retencion
-
-                alicuota = self._get_alicuota_usada_en_factura(base_amount, importe_retencion)
+                alicuota = self._get_alicuota_usada_en_factura(base_amount, importe_ret_perc)
+            else:
+                continue
 
             # notas de credito
             if internal_type == 'credit_note':
