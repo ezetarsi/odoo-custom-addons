@@ -743,6 +743,9 @@ class WMSTask(models.Model):
 
         if 'task_id' in self.env['account.move']._fields:
             vals['task_id'] = self.id
+            
+        if 'task_ids' in self.env['account.move']._fields:
+            vals['task_ids'] = [(6, 0, [self.id])]
 
         if 'is_merge' in self.env['account.move']._fields:
             vals['is_merge'] = True
@@ -1230,15 +1233,26 @@ class WMSTask(models.Model):
 
         self.invoice_state = 'invoiced'
         self._sync_sale_lines_wms_qtys()
+        if len(invoices) == 1:
+            return {
+                'type': 'ir.actions.act_window',
+                'name': _('Factura'),
+                'res_model': 'account.move',
+                'view_mode': 'form',
+                'views': [(False, 'form')],
+                'res_id': invoices.id,
+                'target': 'current',
+            }
 
         return {
             'type': 'ir.actions.act_window',
             'name': _('Facturas'),
             'res_model': 'account.move',
             'view_mode': 'tree,form',
+            'views': [(False, 'tree'), (False, 'form')],
             'domain': [('id', 'in', invoices.ids)],
             'target': 'current',
-        }        
+        }   
         
     def _build_remito_pdf(self, task, proportion, company_id, type):
         remito = self._prepare_remito_data(task, proportion, company_id, type)
@@ -2408,6 +2422,9 @@ class WMSTask(models.Model):
         # Como task_id es Many2one, dejamos la primera tarea como principal.
         if 'task_id' in self.env['account.move']._fields:
             vals['task_id'] = base_task.id
+        
+        if 'task_ids' in self.env['account.move']._fields:
+            vals['task_ids'] = [(6, 0, tasks.ids)]
 
         # Si tenés o agregás un Many2many en account.move, lo completa.
         # Campo sugerido: wms_task_ids = fields.Many2many('wms.task', ...)
