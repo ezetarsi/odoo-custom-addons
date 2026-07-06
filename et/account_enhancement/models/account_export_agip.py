@@ -378,7 +378,6 @@ class AccountExportAgip(models.Model):
 
             # 20 - Retención/Percepción Practicada
             content += format_amount(importe_ret_perc, 16, 2, ',')
-
             # 21 - Monto Total Retenido/Percibido
             content += format_amount(importe_ret_perc, 16, 2, ',')
             content     += '\r\n'
