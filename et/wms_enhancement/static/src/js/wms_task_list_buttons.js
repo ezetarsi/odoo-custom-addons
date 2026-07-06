@@ -10,6 +10,7 @@ odoo.define('wms_enhancement.wms_task_list_buttons', function (require) {
         events: _.extend({}, ListController.prototype.events, {
             'click .o_wms_task_remito_consolidado': '_onWmsTaskRemitoConsolidado',
             'click .o_wms_task_factura_consolidada': '_onWmsTaskFacturaConsolidada',
+            'click .o_wms_task_send_receive_digip': '_onWmsTaskSendReceiveDigip',
         }),
 
         renderButtons: function ($node) {
@@ -89,6 +90,28 @@ odoo.define('wms_enhancement.wms_task_list_buttons', function (require) {
             return this._rpc({
                 model: 'wms.task',
                 method: 'action_create_invoice_from_selected_tasks',
+                args: [selectedIds],
+            }).then(function (action) {
+                if (action) {
+                    return self.do_action(action);
+                }
+            });
+        },
+
+        _onWmsTaskSendReceiveDigip: function (ev) {
+            ev.preventDefault();
+            ev.stopPropagation();
+
+            var self = this;
+            var selectedIds = this._wmsGetSelectedTaskIds();
+
+            if (!selectedIds.length) {
+                return;
+            }
+
+            return this._rpc({
+                model: 'wms.task',
+                method: 'send_and_receive_digip',
                 args: [selectedIds],
             }).then(function (action) {
                 if (action) {
