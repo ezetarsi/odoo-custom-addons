@@ -2126,7 +2126,6 @@ class WMSTask(models.Model):
                     declared_value = declared_value / float_split_value
                 else:
                     declared_value = 0
-
                 record.declared_value = declared_value
             
     #---------------------------------------------
