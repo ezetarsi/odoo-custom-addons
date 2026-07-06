@@ -235,8 +235,15 @@ class WMSTask(models.Model):
     
     @api.depends('invoice_ids')
     def _compute_invoice_count(self):
-        for rec in self:
-            rec.invoice_count = len(rec.invoice_ids)
+        AccountMove = self.env['account.move']
+        for task in self:
+            task.invoice_count = AccountMove.search_count([
+                ('move_type', '=', 'out_invoice'),
+                ('state', '!=', 'cancel'),
+                '|',
+                ('task_id', '=', task.id),
+                ('task_ids', 'in', task.id),
+            ])
 
     @api.depends('task_line_ids.has_pending')
     def _compute_pending_task_lines(self):
@@ -812,6 +819,52 @@ class WMSTask(models.Model):
     #                    ACCIONES
     #
     #--------------------------------------------------
+    def action_open_task_invoices(self):
+        self.ensure_one()
+
+        invoices = self.env['account.move'].search([
+            ('move_type', '=', 'out_invoice'),
+            ('state', '!=', 'cancel'),
+            '|',
+            ('task_id', '=', self.id),
+            ('task_ids', 'in', self.id),
+        ])
+
+        if not invoices:
+            return {
+                'type': 'ir.actions.act_window',
+                'name': _('Facturas'),
+                'res_model': 'account.move',
+                'view_mode': 'tree,form',
+                'views': [(False, 'tree'), (False, 'form')],
+                'domain': [('id', '=', 0)],
+                'target': 'current',
+                'context': {
+                    'default_task_id': self.id,
+                    'default_task_ids': [(6, 0, [self.id])],
+                },
+            }
+
+        if len(invoices) == 1:
+            return {
+                'type': 'ir.actions.act_window',
+                'name': _('Factura'),
+                'res_model': 'account.move',
+                'view_mode': 'form',
+                'views': [(False, 'form')],
+                'res_id': invoices.id,
+                'target': 'current',
+            }
+
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Facturas'),
+            'res_model': 'account.move',
+            'view_mode': 'tree,form',
+            'views': [(False, 'tree'), (False, 'form')],
+            'domain': [('id', 'in', invoices.ids)],
+            'target': 'current',
+        }
 
     def action_open_wms_transfer(self):
         self.ensure_one()

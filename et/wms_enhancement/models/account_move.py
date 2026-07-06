@@ -16,8 +16,18 @@ class AccountMoveInherit(models.Model):
         column2="task_id",
         copy=False,
     )
+    task_count = fields.Integer(string="Tareas", compute="_compute_task_count")
     sale_ids = fields.Many2many(string="Pedidos de Venta", comodel_name="sale.order", copy=False)
     is_merge = fields.Boolean(string="¿Es una factura de merge?", default=False, copy=False)
+    
+    
+    def _compute_task_count(self):
+        for move in self:
+            tasks = move.task_ids
+            if not tasks and move.task_id:
+                tasks = move.task_id
+
+            move.task_count = len(tasks)
 
     def action_open_wms_task(self):
         self.ensure_one()

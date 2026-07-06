@@ -43,8 +43,8 @@
                                     decoration-success="is_priority==True" decoration-muted="state_preparation in ['cancel', 'undone']" 
                                     js_class="selection_sum_list_task" default_order="create_date desc">
                 <header>
-                    <button name="send_and_receive_digip" type="object" string="Enviar y Recibir Digip"/>   
                     <!--
+                        <button name="send_and_receive_digip" type="object" string="Enviar y Recibir Digip"/>   
                         <button name="action_enviar_compartido" type="object" string="Enviar a Compartido"/>
                     -->
                 </header>        
@@ -189,11 +189,10 @@
                             </div>
                         </button>
 
-                        <button type="action"
-                                name="%(action_wms_invoice_from_task)d"
+                        <button type="object"
+                                name="action_open_task_invoices"
                                 class="oe_stat_button"
-                                icon="fa-shopping-cart"
-                                context="{'default_task_id': active_id}">
+                                icon="fa-shopping-cart">
                             <field name="invoice_count" widget="statinfo" string="Facturas"/>
                         </button>
                         <!-- TMS.ROADMAP-->
