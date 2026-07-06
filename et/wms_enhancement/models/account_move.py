@@ -4,54 +4,109 @@ from odoo import models, fields, api, _
 class AccountMoveInherit(models.Model):
     _inherit = 'account.move'
 
-    transfer_id = fields.Many2one(string="Transferencia", comodel_name="wms.transfer")
-    task_id = fields.Many2one(string="Tarea", comodel_name="wms.task", index=True)
-    sale_ids = fields.Many2many(string="Pedidos de Venta", comodel_name="sale.order")
-    is_merge = fields.Boolean(string="¿Es una factura de merge?", default=False)
+    transfer_id = fields.Many2one(string="Transferencia",comodel_name="wms.transfer",copy=False,)
+
+    # Tarea principal, útil para compatibilidad con lo viejo
+    task_id = fields.Many2one(string="Tarea", comodel_name="wms.task", index=True, copy=False)
+    task_ids = fields.Many2many(
+        string="Tareas",
+        comodel_name="wms.task",
+        relation="account_move_wms_task_rel",
+        column1="move_id",
+        column2="task_id",
+        copy=False,
+    )
+    sale_ids = fields.Many2many(string="Pedidos de Venta", comodel_name="sale.order", copy=False)
+    is_merge = fields.Boolean(string="¿Es una factura de merge?", default=False, copy=False)
 
     def action_open_wms_task(self):
-       self.ensure_one()
-       if not self.task_id:
-           return False
+        self.ensure_one()
 
-       return {
-           'type': 'ir.actions.act_window',
-           'name': _('Tarea WMS'),
-           'res_model': 'wms.task',
-           'view_mode': 'form',
-           'res_id': self.task_id.id,
-           'target': 'current',
+        tasks = self.task_ids
+        if not tasks and self.task_id:
+            tasks = self.task_id
+
+        if not tasks:
+            return False
+
+        if len(tasks) == 1:
+            return {
+                'type': 'ir.actions.act_window',
+                'name': _('Tarea WMS'),
+                'res_model': 'wms.task',
+                'view_mode': 'form',
+                'views': [(False, 'form')],
+                'res_id': tasks.id,
+                'target': 'current',
+            }
+
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Tareas WMS'),
+            'res_model': 'wms.task',
+            'view_mode': 'tree,form',
+            'views': [(False, 'tree'), (False, 'form')],
+            'domain': [('id', 'in', tasks.ids)],
+            'target': 'current',
         }
-       
+
     def action_post(self):
         res = super().action_post()
+
         for move in self:
-            if move.move_type == 'out_invoice' and move.transfer_id:
-                transfer_lines = move._get_invoice_transfer_lines()
-                if transfer_lines:
-                    transfer_lines.update_qty_pending_done_invoiced_batch()
+            if move.move_type != 'out_invoice':
+                continue
+
+            transfer_lines = move._get_invoice_transfer_lines()
+            if transfer_lines:
+                transfer_lines.update_qty_pending_done_invoiced_batch()
+
+            tasks = move.task_ids
+            if not tasks and move.task_id:
+                tasks = move.task_id
+
+            if tasks:
+                tasks.write({'invoice_state': 'invoiced'})
+                tasks._sync_sale_lines_wms_qtys()
+
         return res
 
     def unlink(self):
-        tasks = self.mapped('task_id')
+        tasks = self.mapped('task_ids') | self.mapped('task_id')
         res = super().unlink()
+
         for task in tasks:
             remaining_moves_count = self.env['account.move'].search_count([
+                ('move_type', '=', 'out_invoice'),
+                '|',
                 ('task_id', '=', task.id),
+                ('task_ids', 'in', task.id),
             ])
+
             if not remaining_moves_count:
                 task.invoice_state = 'no'
+                task._sync_sale_lines_wms_qtys()
         return res
-    
+
     def _get_invoice_transfer_lines(self):
         self.ensure_one()
+
+        transfer_lines = self.env['wms.transfer.line']
+        tasks = self.task_ids
+        if not tasks and self.task_id:
+            tasks = self.task_id
+
+        # Caso nuevo:
+        if tasks:
+            transfer_lines |= tasks.mapped('task_line_ids.transfer_line_id')
+            return transfer_lines.filtered(lambda l: l)
+
+        # Caso viejo:
         if not self.transfer_id:
-            return self.env['wms.transfer.line']
+            return transfer_lines
 
         invoice_lines = self.invoice_line_ids.filtered(lambda l: not l.display_type)
         sale_lines = invoice_lines.mapped('sale_line_ids')
-        transfer_lines = self.env['wms.transfer.line']
-
         if sale_lines:
             transfer_lines |= self.env['wms.transfer.line'].search([
                 ('transfer_id', '=', self.transfer_id.id),

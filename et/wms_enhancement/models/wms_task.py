@@ -2166,8 +2166,7 @@ class WMSTask(models.Model):
 
         # Actualiza wms_qty_delivered / wms_qty_invoiced en sale.order.line
         tasks._sync_sale_lines_wms_qtys()
-
-        body = _("Factura consolidada generada: %s") % ", ".join(invoices.mapped('name'))
+        body = "Se genero una Factura Consolidada"
         for task in tasks:
             task.message_post(
                 body=body,
@@ -2175,11 +2174,23 @@ class WMSTask(models.Model):
                 subtype_xmlid='mail.mt_note',
             )
 
+        if len(invoices) == 1:
+            return {
+                'type': 'ir.actions.act_window',
+                'name': _('Factura consolidada'),
+                'res_model': 'account.move',
+                'view_mode': 'form',
+                'views': [(False, 'form')],
+                'res_id': invoices.id,
+                'target': 'current',
+            }
+
         return {
             'type': 'ir.actions.act_window',
             'name': _('Facturas consolidadas'),
             'res_model': 'account.move',
             'view_mode': 'tree,form',
+            'views': [(False, 'tree'), (False, 'form')],
             'domain': [('id', 'in', invoices.ids)],
             'target': 'current',
         }
@@ -2634,7 +2645,15 @@ class WMSTask(models.Model):
             raise UserError(_("Debe seleccionar al menos una tarea."))
 
         self._validate_selected_tasks_for_consolidation(require_not_invoiced=False)
-
+        for task in self:
+            #validar la tarea que tenga date_done, task_line_ids.lot y invoicing_type para generar el remito
+            if not task.date_done:
+                raise UserError(_("La tarea debe tener una fecha de finalización para generar el remito."))
+            if not task.invoicing_type:
+                raise UserError(_("La tarea debe tener un tipo de facturación para generar el remito."))
+            if task.digip_state == 'received':
+                task.send_remitido()
+                task.digip_state = 'remitido'
         task_ids = ",".join(str(task_id) for task_id in self.ids)
 
         return {
