@@ -2112,8 +2112,8 @@ class WMSTask(models.Model):
 
                 declared_value += line_declared_value
 
-            percentage = partner.float_split_value_percentage or 0.0
-            split_value = partner.float_split_value or 0.0
+            percentage = int(partner.float_split_value_percentage or 0.0)
+            split_value = int(partner.float_split_value or 0.0)
             if percentage > 0:
                 declared_value = declared_value * (percentage / 100.0)
             elif split_value > 0:
