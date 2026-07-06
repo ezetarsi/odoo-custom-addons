@@ -138,8 +138,9 @@ class AccountExportAgip(models.Model):
             #         'No hay alicuota configurada en el partner '
             #         '"%s" (id: %s) %s') % (partner.name, partner.id,tax))
 
-            ret_perc_applied    = False
-            es_percepcion       = False
+            ret_perc_applied = False
+            es_percepcion = False
+            importe_ret_perc = 0.0
             # 1 - Tipo de Operación
             if tax.type_tax_use in ['sale', 'purchase']:
                 es_percepcion = True
@@ -153,9 +154,13 @@ class AccountExportAgip(models.Model):
             elif tax.type_tax_use in ['customer', 'supplier']:
                 content = '1'
                 ret_perc_applied = True
+
                 base_amount = move.payment_id.withholdable_base_amount if move.payment_id else 0.00
                 base_amount = float_round(base_amount, precision_digits=2)
-                importe_retencion = abs(line.balance)
+
+                importe_retencion = float_round(abs(line.balance), precision_digits=2)
+                importe_ret_perc = importe_retencion
+
                 alicuota = self._get_alicuota_usada_en_factura(base_amount, importe_retencion)
 
             # notas de credito
@@ -363,13 +368,15 @@ class AccountExportAgip(models.Model):
             # se calcule aplicando la alícuota sobre la base imponible en la moneda de la compañía
             if line.currency_id and line.currency_id != line.company_id.currency_id:
                 if alicuot_line:
-                    ret_perc_applied = float_round((taxable_amount*alicuota/100), precision_digits=2)
+                    importe_ret_perc = float_round((taxable_amount * alicuota / 100), precision_digits=2)
                 else:
-                    ret_perc_applied = 0.0
-            content += format_amount((-line.balance if not ret_perc_applied else ret_perc_applied), 16, 2, ',')
+                    importe_ret_perc = 0.0
+
+            # 20 - Retención/Percepción Practicada
+            content += format_amount(importe_ret_perc, 16, 2, ',')
 
             # 21 - Monto Total Retenido/Percibido
-            content     += format_amount((-line.balance if not ret_perc_applied else ret_perc_applied), 16, 2, ',')
+            content += format_amount(importe_ret_perc, 16, 2, ',')
             content     += '\r\n'
             ret_perc    += content
 
