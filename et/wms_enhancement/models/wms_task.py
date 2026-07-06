@@ -2090,28 +2090,38 @@ class WMSTask(models.Model):
     
     def action_update_declared_value(self):
         for record in self:
-            declared_value = 0
-            float_split_value = 0
-            if record.partner_id and record.partner_id.property_delivery_carrier_id.name != 'Reparto Propio':
-                if record.partner_id.float_split_value_percentage > 0:
-                    float_split_value = int(record.partner_id.float_split_value_percentage)
-                else:
-                    float_split_value = int(record.partner_id.float_split_value) if record.partner_id.float_split_value else 0
-                
-                for line in record.task_line_ids.filtered(lambda l: l.sale_line_id and l.quantity_picked > 0):
-                    line_declared_value = line.sale_line_id.price_unit * line.quantity_picked
-                    #si tiene descuento
-                    if line.sale_line_id.discount > 0:
-                        line_declared_value -= line_declared_value * (line.sale_line_id.discount / 100)
-                    declared_value += line_declared_value
+            declared_value = 0.0
+            partner = record.partner_id
+            # Por defecto siempre limpiar el valor declarado
+            record.declared_value = 0.0
+            if not partner:
+                continue
 
-                if record.partner_id.float_split_value_percentage > 0:
-                    declared_value = declared_value * (float_split_value / 100)
-                elif record.partner_id.float_split_value:
-                    declared_value = declared_value / float_split_value
-                else:
-                    declared_value = 0
-                record.declared_value = declared_value
+            carrier = partner.property_delivery_carrier_id
+            # Si es Reparto Propio, no calcula valor declarado
+            if carrier and carrier.name == 'Reparto Propio':
+                continue
+
+            # Sumar valor de líneas preparadas/recibidas
+            for line in record.task_line_ids.filtered(lambda l: l.sale_line_id and l.quantity_picked > 0):
+                sale_line = line.sale_line_id
+                # Precio unitario con descuento aplicado
+                line_declared_value = sale_line.price_unit * line.quantity_picked
+                if sale_line.discount:
+                    line_declared_value -= line_declared_value * (sale_line.discount / 100.0)
+
+                declared_value += line_declared_value
+
+            percentage = partner.float_split_value_percentage or 0.0
+            split_value = partner.float_split_value or 0.0
+            if percentage > 0:
+                declared_value = declared_value * (percentage / 100.0)
+            elif split_value > 0:
+                declared_value = declared_value / split_value
+            else:
+                declared_value = 0.0
+
+            record.declared_value = declared_value
             
                         
             
