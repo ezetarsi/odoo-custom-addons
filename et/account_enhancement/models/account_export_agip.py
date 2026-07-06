@@ -138,25 +138,34 @@ class AccountExportAgip(models.Model):
             #         'No hay alicuota configurada en el partner '
             #         '"%s" (id: %s) %s') % (partner.name, partner.id,tax))
 
-            ret_perc_applied    = False
-            es_percepcion       = False
+            ret_perc_applied = False
+            es_percepcion = False
+            importe_ret_perc = 0.0
+            # 1 - Tipo de Operación
             # 1 - Tipo de Operación
             if tax.type_tax_use in ['sale', 'purchase']:
                 es_percepcion = True
                 content = '2'
-                base_amount = float_round(line.tax_base_amount or 0.0, precision_digits=2)
-                # Importe realmente contabilizado en la factura
-                importe = float_round(-line.balance, precision_digits=2)
-                # Alícuota realmente usada en la factura
-                alicuota = self._get_alicuota_usada_en_factura(base_amount, importe)
-
+                base_amount = float_round(abs(line.tax_base_amount or 0.0), precision_digits=2)
+                # Importe real de la percepción
+                importe_ret_perc = float_round(abs(line.balance or 0.0), precision_digits=2)
+                # Por si la línea viene rara en moneda extranjera
+                if not importe_ret_perc and line.amount_currency:
+                    importe_ret_perc = float_round(abs(line.amount_currency), precision_digits=2)
+                    
+                alicuota = self._get_alicuota_usada_en_factura(base_amount, importe_ret_perc)
             elif tax.type_tax_use in ['customer', 'supplier']:
                 content = '1'
                 ret_perc_applied = True
                 base_amount = move.payment_id.withholdable_base_amount if move.payment_id else 0.00
                 base_amount = float_round(base_amount, precision_digits=2)
-                importe_retencion = abs(line.balance)
-                alicuota = self._get_alicuota_usada_en_factura(base_amount, importe_retencion)
+                importe_ret_perc = float_round(abs(line.balance or 0.0), precision_digits=2)
+                if not importe_ret_perc and line.amount_currency:
+                    importe_ret_perc = float_round(abs(line.amount_currency), precision_digits=2)
+
+                alicuota = self._get_alicuota_usada_en_factura(base_amount, importe_ret_perc)
+            else:
+                continue
 
             # notas de credito
             if internal_type == 'credit_note':
@@ -363,13 +372,14 @@ class AccountExportAgip(models.Model):
             # se calcule aplicando la alícuota sobre la base imponible en la moneda de la compañía
             if line.currency_id and line.currency_id != line.company_id.currency_id:
                 if alicuot_line:
-                    ret_perc_applied = float_round((taxable_amount*alicuota/100), precision_digits=2)
+                    importe_ret_perc = float_round((taxable_amount * alicuota / 100), precision_digits=2)
                 else:
-                    ret_perc_applied = 0.0
-            content += format_amount((-line.balance if not ret_perc_applied else ret_perc_applied), 16, 2, ',')
+                    importe_ret_perc = 0.0
 
+            # 20 - Retención/Percepción Practicada
+            content += format_amount(importe_ret_perc, 16, 2, ',')
             # 21 - Monto Total Retenido/Percibido
-            content     += format_amount((-line.balance if not ret_perc_applied else ret_perc_applied), 16, 2, ',')
+            content += format_amount(importe_ret_perc, 16, 2, ',')
             content     += '\r\n'
             ret_perc    += content
 
