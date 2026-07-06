@@ -2552,28 +2552,22 @@ class WMSTask(models.Model):
     def _build_selected_tasks_remito_pdf(self, remito):
         config_param = self.env['ir.config_parameter']
         rcoords = self[0].get_new_remito_coords()
-
         left = int(config_param.sudo().get_param('remito_margen_left'))
         right = int(config_param.sudo().get_param('remito_margen_right'))
         top = int(config_param.sudo().get_param('remito_margen_top'))
         bottom = int(config_param.sudo().get_param('remito_margen_bottom'))
-
         buffer = BytesIO()
         c = canvas.Canvas(buffer, pagesize=A4)
 
         def draw_header():
             c.setLineWidth(1)
-
             container_x = int(config_param.sudo().get_param('container_x'))
             container_y = int(config_param.sudo().get_param('container_y'))
             container_width = right - left
             container_height = int(config_param.sudo().get_param('container_h'))
-
             c.roundRect(container_x, container_y, container_width, container_height, radius=10)
-
             c.setFont("Helvetica-Bold", 13)
             c.drawString(rcoords['fecha_x'], rcoords['fecha_y'], "FECHA: " + (remito.get('date', "")))
-
             c.setFont("Helvetica", 10)
             c.drawString(rcoords['cliente_x'], rcoords['cliente_y'], "Cliente: %s" % remito['client']['name'])
             c.drawString(rcoords['direccion_x'], rcoords['direccion_y'], "Dirección: %s" % remito['client']['address'])
@@ -2590,7 +2584,6 @@ class WMSTask(models.Model):
             tabla_left = left
             tabla_right = right
             tabla_bottom = bottom
-
             col_bultos = left + 10
             col_codigo = left + 55
             col_producto = left + 100
@@ -2599,19 +2592,16 @@ class WMSTask(models.Model):
 
             c.setLineWidth(1)
             c.roundRect(tabla_left, tabla_bottom, tabla_right - tabla_left, tabla_top - tabla_bottom, radius=10)
-
             c.line(col_codigo - 10, tabla_top, col_codigo - 10, tabla_bottom)
             c.line(col_producto - 9, tabla_top, col_producto - 10, tabla_bottom)
             c.line(col_lote, tabla_top, col_lote, tabla_bottom)
             c.line(col_unidades, tabla_top, col_unidades, tabla_bottom)
-
             c.setFont("Helvetica-Bold", 9)
             c.drawString(col_bultos - 1, tabla_top - 15, "Bultos")
             c.drawString(col_codigo - 1, tabla_top - 15, "Código")
             c.drawString(col_producto, tabla_top - 15, "Descripción")
             c.drawString(col_lote + 10, tabla_top - 15, "Despacho")
             c.drawString(col_unidades + 5, tabla_top - 15, "Unidades")
-
             c.line(tabla_left, tabla_top - 20, tabla_right, tabla_top - 20)
 
             return tabla_top, tabla_left, tabla_right, tabla_bottom, col_bultos, col_codigo, col_producto, col_lote, col_unidades
@@ -2620,36 +2610,30 @@ class WMSTask(models.Model):
             c.setFont("Helvetica-Bold", 10)
             c.drawString(left, bottom - 20, "Cantidad de Bultos: %.2f" % remito.get('total_bultos', 0))
             c.drawString(left + 200, bottom - 20, "Cantidad UXB: %.2f" % remito.get('total_units', 0))
-
             if remito.get('total_value'):
                 c.drawString(right - 120, bottom - 20, "Total: $ %s" % "{:,.2f}".format(remito['total_value']))
 
         max_rows_per_page = 32
         row_height = 13
-
         line_lines = remito['line_lines']
         num_lines = len(line_lines)
         line_idx = 0
 
         while line_idx < num_lines:
             draw_header()
-
             tabla_top, tabla_left, tabla_right, tabla_bottom, col_bultos, col_codigo, col_producto, col_lote, col_unidades = draw_table_headers()
             y = tabla_top - 35
-
             for row in range(max_rows_per_page):
                 if line_idx >= num_lines or y < tabla_bottom + row_height:
                     break
 
                 linea = line_lines[line_idx]
-
                 c.setFont("Helvetica", 8)
                 c.drawString(col_bultos + 1, y, "%.2f" % linea['bultos'])
                 c.drawString(col_codigo, y, linea['code'] or '')
                 c.drawString(col_producto, y, linea['description'] or '')
                 c.drawString(col_lote + 10, y, linea['lote'] or '')
                 c.drawRightString(col_unidades + 35, y, "%s" % int(linea['unidades']))
-
                 y -= row_height
                 line_idx += 1
 
@@ -2679,6 +2663,7 @@ class WMSTask(models.Model):
             if task.digip_state == 'received':
                 task.send_remitido()
                 task.digip_state = 'remitido'
+
         task_ids = ",".join(str(task_id) for task_id in self.ids)
 
         return {
