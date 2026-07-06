@@ -2420,54 +2420,11 @@ class WMSTask(models.Model):
 
         return self.env['account.move'].with_company(company).create(vals)
 
-    def action_print_consolidated_remito_selected_tasks(self):
-        """
-        Genera 1 remito consolidado desde varias tareas seleccionadas.
-        No modifica action_print_remito().
-        """
-        tasks = self
-        tasks._validate_selected_tasks_for_consolidation(require_not_invoiced=False)
-
-        base_task = tasks[0]
-
-        remito = tasks._prepare_selected_tasks_remito_data(
-            company_id=base_task.company_id,
-        )
-
-        pdf = tasks._build_selected_tasks_remito_pdf(remito)
-
-        attachment = self.env['ir.attachment'].create({
-            'name': 'Remito consolidado %s.pdf' % fields.Date.context_today(self),
-            'type': 'binary',
-            'datas': base64.b64encode(pdf).decode('ascii'),
-            'res_model': 'wms.task',
-            'res_id': base_task.id,
-            'mimetype': 'application/pdf',
-        })
-
-        body = _("Remito consolidado generado para tareas: %s") % ", ".join(tasks.mapped('name'))
-        for task in tasks:
-            task.message_post(
-                body=body,
-                attachment_ids=[attachment.id],
-                message_type='comment',
-                subtype_xmlid='mail.mt_note',
-            )
-
-        return {
-            'type': 'ir.actions.act_url',
-            'url': '/web/content/%s?download=true' % attachment.id,
-            'target': 'new',
-        }
-
-
-    def _prepare_selected_tasks_remito_data(self, company_id):
+    def _prepare_selected_tasks_remito_data(self, company_id, proportion=1.0, remito_type=False):
         tasks = self
         base_task = tasks[0]
-
         partner = base_task.partner_id
         partner_shipping = base_task.partner_address_id
-
         date = fields.Date.context_today(self)
         date = date.strftime('%d-%m-%Y') if hasattr(date, 'strftime') else str(date)
 
@@ -2478,17 +2435,18 @@ class WMSTask(models.Model):
 
         partner_name = partner_name[:45]
 
-        lines = tasks._get_selected_tasks_grouped_lines_for_remito()
+        if remito_type == 'b':
+            partner_name = "%s*" % partner_name
+
+        lines = tasks._get_selected_tasks_grouped_lines_for_remito(
+            proportion=proportion,
+            remito_type=remito_type,
+        )
 
         total_bultos = sum(line.get('bultos', 0.0) for line in lines)
         total_unidades = sum(line.get('unidades', 0.0) for line in lines)
-
         sale_ids = tasks._get_selected_tasks_sales()
-
-        client_location = "%s, %s" % (
-            partner_shipping.city or '',
-            partner_shipping.state_id.name or '',
-        )
+        client_location = "%s, %s" % (partner_shipping.city or '', partner_shipping.state_id.name or '')
 
         return {
             'date': date,
@@ -2513,14 +2471,8 @@ class WMSTask(models.Model):
         }
 
 
-    def _get_selected_tasks_grouped_lines_for_remito(self):
-        """
-        Para remito consolidado:
-        agrupa por producto + lote.
-        Usa quantity_picked porque las tareas deben estar remitidas.
-        """
+    def _get_selected_tasks_grouped_lines_for_remito(self, proportion=1.0, remito_type=False):
         grouped = {}
-
         for line in self.mapped('task_line_ids'):
             if not line.product_id:
                 continue
@@ -2529,12 +2481,20 @@ class WMSTask(models.Model):
             if qty <= 0:
                 continue
 
+            qty = qty * proportion
+            if remito_type and qty % 1 != 0:
+                if remito_type == 'a':
+                    qty = math.floor(qty)
+                elif remito_type == 'b':
+                    qty = math.ceil(qty)
+
+            if qty <= 0:
+                continue
+
             code = line.product_id.default_code or ''
             description = line.product_id.name or ''
             lot = line.lot or ''
-
             key = (code, description, lot)
-
             if key not in grouped:
                 grouped[key] = {
                     'code': code,
@@ -2546,13 +2506,11 @@ class WMSTask(models.Model):
                 }
 
             grouped[key]['unidades'] += qty
-
             uxb = line.transfer_line_id.uxb if line.transfer_line_id else 0
             if uxb:
                 grouped[key]['bultos'] += qty / float(uxb)
             else:
                 grouped[key]['bultos'] += 1
-
         return list(grouped.values())
 
     def _build_selected_tasks_remito_pdf(self, remito):
@@ -2667,6 +2625,23 @@ class WMSTask(models.Model):
         pdf = buffer.getvalue()
         buffer.close()
         return pdf
+    
+    def action_print_consolidated_remito_selected_tasks(self):
+        """
+        Abre un remito consolidado inline en navegador para las tareas seleccionadas.
+        """
+        if not self:
+            raise UserError(_("Debe seleccionar al menos una tarea."))
+
+        self._validate_selected_tasks_for_consolidation(require_not_invoiced=False)
+
+        task_ids = ",".join(str(task_id) for task_id in self.ids)
+
+        return {
+            'type': 'ir.actions.act_url',
+            'url': '/nremito/consolidado?task_ids=%s' % task_ids,
+            'target': 'new',
+        }
 
 
 
