@@ -1,9 +1,13 @@
 # -*- coding: utf-8 -*-
 from odoo import api, fields, models, _
 from odoo.exceptions import UserError
-import re
-import unicodedata
-import logging
+import re, unicodedata, logging, base64
+from io import BytesIO
+from datetime import datetime
+try:
+    from pypdf import PdfReader
+except Exception:
+    PdfReader = None
 
 _logger = logging.getLogger(__name__)
 
@@ -138,6 +142,111 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
                         )
                     }
                 }
+
+    #-----------------------------------
+    #
+    #       HELPERS
+    #
+    #-----------------------------------
+    def _extract_pdf_text(self, attachment):
+        if not PdfReader:
+            raise UserError(_('Falta instalar pypdf. Ejecutá: pip install pypdf'))
+
+        if not attachment.datas:
+            raise UserError(_('El archivo %s está vacío.') % attachment.name)
+
+        try:
+            pdf_data = base64.b64decode(attachment.datas)
+            reader = PdfReader(BytesIO(pdf_data))
+
+            text = ''
+            for page in reader.pages:
+                text += page.extract_text() or ''
+                text += '\n'
+
+            return text
+
+        except Exception as e:
+            raise UserError(_('No se pudo leer el PDF %s: %s') % (attachment.name, e))
+
+
+    def _parse_amount_ar(self, value):
+        if not value:
+            return 0.0
+
+        value = str(value).strip()
+        value = value.replace('$', '')
+        value = value.replace('%', '')
+        value = value.replace(' ', '')
+        value = value.replace('.', '')
+        value = value.replace(',', '.')
+
+        try:
+            return float(value)
+        except Exception:
+            return 0.0
+
+
+    def _parse_date_ar(self, value):
+        if not value:
+            return False
+
+        value = value.strip()
+
+        try:
+            return datetime.strptime(value, '%d/%m/%Y').date()
+        except Exception:
+            return False
+
+
+    def _regex_value(self, text, patterns):
+        for pattern in patterns:
+            match = re.search(pattern, text, re.IGNORECASE | re.MULTILINE | re.DOTALL)
+            if match:
+                return match.group(1).strip()
+        return False
+
+
+    def _get_account_by_name(self, account_name):
+        account = self.env['account.account'].search([
+            ('name', '=ilike', account_name),
+            ('company_id', '=', self.company_id.id),
+            ('deprecated', '=', False),
+        ], limit=1)
+
+        if not account:
+            raise UserError(_(
+                'No se encontró la cuenta contable "%s" para la compañía "%s".'
+            ) % (account_name, self.company_id.display_name))
+
+        return account
+
+
+    def _get_tag_by_name(self, tag_name):
+        tag = self.env['account.account.tag'].search([
+            ('name', '=ilike', tag_name),
+        ], limit=1)
+
+        if not tag:
+            raise UserError(_('No se encontró el tag contable "%s".') % tag_name)
+
+        return tag
+
+
+    def _make_invoice_line(self, name, account, amount, tag=False):
+        vals = {
+            'name': name,
+            'account_id': account.id,
+            'quantity': 1,
+            'price_unit': amount,
+        }
+
+        if tag:
+            vals['tax_tag_ids'] = [(6, 0, [tag.id])]
+
+        return (0, 0, vals)
+
+
 
     def action_import_invoice_settlement(self):
         self.ensure_one()
