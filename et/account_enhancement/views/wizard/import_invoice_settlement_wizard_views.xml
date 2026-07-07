@@ -10,7 +10,10 @@
                     <field name="company_id" options="{'no_create': True}"/>
                     <field name="liquidation_provider_code" readonly="1"/>
                     <field name="liquidation_provider_found" invisible="1"/>
-                    <field name="file" filename="file_name" widget="binary" options="{'filename': 'file_name'}"/>
+                    <group string="Archivos PDF">
+                        <field name="attachment_ids"
+                            widget="many2many_binary"/>
+                    </group>
                 </group>
                 <footer>
                     <button name="action_import_invoice_settlement" type="object" string="Confirmar" class="btn-primary"/>

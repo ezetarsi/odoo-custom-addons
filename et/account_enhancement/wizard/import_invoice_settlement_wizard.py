@@ -88,34 +88,19 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
     _name = 'import.invoice.settlement.wizard'
     _description = 'Wizard: Importar Liquidación de Cheques'
 
-    partner_id = fields.Many2one(
-        'res.partner',
-        string='Proveedor',
+    partner_id = fields.Many2one('res.partner', string='Proveedor', required=True)
+    company_id = fields.Many2one('res.company', string='Compañía a Facturar', required=True,default=lambda self: self.env.company)
+    attachment_ids = fields.Many2many(
+        comodel_name='ir.attachment',
+        relation='import_invoice_settlement_ir_attachment_rel',
+        column1='wizard_id',
+        column2='attachment_id',
+        string='Archivos PDF',
         required=True
     )
+    liquidation_provider_code = fields.Selection(selection=LIQUIDATION_PROVIDER_SELECTION, string='Tipo de liquidación', readonly=True)
+    liquidation_provider_found = fields.Boolean(string='Proveedor reconocido', readonly=True)
 
-    company_id = fields.Many2one(
-        'res.company',
-        string='Compañía a Facturar',
-        required=True,
-        default=lambda self: self.env.company
-    )
-
-    file = fields.Binary(
-        string='Archivo PDF',
-        required=True
-    )
-
-    liquidation_provider_code = fields.Selection(
-        selection=LIQUIDATION_PROVIDER_SELECTION,
-        string='Tipo de liquidación',
-        readonly=True
-    )
-
-    liquidation_provider_found = fields.Boolean(
-        string='Proveedor reconocido',
-        readonly=True
-    )
 
     def _get_liquidation_provider_config(self, partner):
         if not partner:
@@ -156,89 +141,79 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
 
     def action_import_invoice_settlement(self):
         self.ensure_one()
-
-        if not self.file:
-            raise UserError(_('Por favor, seleccione un archivo PDF para importar.'))
+        if not self.attachment_ids:
+            raise UserError(_('Por favor, seleccione al menos un archivo PDF para importar.'))
 
         code, config = self._get_liquidation_provider_config(self.partner_id)
-
         if not code:
             raise UserError(_(
                 'El proveedor "%s" no está configurado para importar liquidaciones PDF.'
             ) % self.partner_id.display_name)
 
         parser_method_name = config.get('parser')
-
-        if not parser_method_name:
-            raise UserError(_(
-                'El proveedor "%s" no tiene parser configurado.'
-            ) % self.partner_id.display_name)
-
         parser_method = getattr(self, parser_method_name, False)
-
         if not parser_method:
-            raise UserError(_(
-                'No existe el método "%s" en el wizard.'
-            ) % parser_method_name)
+            raise UserError(_('No existe el método "%s" en el wizard.') % parser_method_name)
 
-        parser_method()
+        for attachment in self.attachment_ids:
+            parser_method(attachment)
 
         return {
             'type': 'ir.actions.client',
             'tag': 'reload',
         }
 
-    def _parse_afip_aduana(self):
+    def _parse_afip_aduana(self, attachment):
         self.ensure_one()
         _logger.info('Importando liquidación AFIP ADUANA')
         return True
 
-    def _parse_arca_aduana(self):
+    def _parse_arca_aduana(self, attachment):
         self.ensure_one()
         _logger.info('Importando liquidación ARCA ADUANA')
         return True
 
-    def _parse_allaria_descuento(self):
+    def _parse_allaria_descuento(self, attachment):
         self.ensure_one()
         _logger.info('Importando liquidación ALLARIA DESCUENTO')
         return True
 
-    def _parse_bind_descuento(self):
+    def _parse_bind_descuento(self, attachment):
         self.ensure_one()
         _logger.info('Importando liquidación BIND DESCUENTO')
         return True
 
-    def _parse_credicoop_descuento(self):
+    def _parse_credicoop_descuento(self, attachment):
         self.ensure_one()
         _logger.info('Importando liquidación CREDICOOP DESCUENTO')
         return True
 
-    def _parse_itau_descuento(self):
+    def _parse_itau_descuento(self, attachment):
         self.ensure_one()
         _logger.info('Importando liquidación ITAU DESCUENTO')
         return True
 
-    def _parse_macro_descuento(self):
+    def _parse_macro_descuento(self, attachment):
         self.ensure_one()
         _logger.info('Importando liquidación MACRO DESCUENTO')
         return True
 
-    def _parse_nacion_descuento(self):
+    def _parse_nacion_descuento(self, attachment):
         self.ensure_one()
         _logger.info('Importando liquidación NACION DESCUENTO')
         return True
 
-    def _parse_provincia_descuento(self):
+    def _parse_provincia_descuento(self, attachment):
         self.ensure_one()
         _logger.info('Importando liquidación PROVINCIA DESCUENTO')
         return True
 
-    def _parse_santander_descuento(self):
+    def _parse_santander_descuento(self, attachment):
         self.ensure_one()
         _logger.info('Importando liquidación SANTANDER DESCUENTO')
         return True
 
-    def _parse_supervielle_descuento(self):
+    def _parse_supervielle_descuento(self, attachment):
         self.ensure_one()
         _logger.info('Importando liquidación SUPERVIELLE DESCUENTO')
         return True
