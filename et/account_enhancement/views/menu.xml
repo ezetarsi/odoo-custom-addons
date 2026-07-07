@@ -6,12 +6,20 @@
                 parent="account.menu_finance_payables"
                 action="action_account_move_calendar_to_pay"
                 sequence="40"/>
+
     <!-- Submenu report de factura de proveedores -->
     <menuitem id="menu_report_factura_proveedor"
         name="Reporte de Facturas Proveedor"
         parent="account.menu_finance_payables"
         action="action_report_factura_proveedor"
         sequence="50"/>
+
+    <!-- Submenu importacion de facturas de liquidacion -->
+    <menuitem id="menu_import_invoice_settlement"
+        name="Importar Facturas de Liquidación"
+        parent="account.menu_finance_payables"
+        action="action_import_invoice_settlement_wizard"
+        sequence="60"/>
 
     <!-- INFORMES ARGENTINOS -->
     <menuitem id="menu_account_export_agip"
