@@ -74,6 +74,7 @@
         'views/wizard/account_move_rounding_invoice_wizard_views.xml',
         'views/wizard/account_move_balance_transfer_wizard_views.xml',
         'views/wizard/account_bloqued_period_wizard_views.xml',
+        'views/wizard/import_invoice_settlement_wizard_views.xml',
         #Reportes
         'wizard/generar_factura_wizard_views.xml',
         #Templates
