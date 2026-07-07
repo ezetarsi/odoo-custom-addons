@@ -37,5 +37,5 @@ class SaleOrderTipoVentaWizard(models.TransientModel):
                             if invoices:
                                 continue
                         else:
-                            raise UserError(_('No se puede cambiar el tipo de venta, porque existe tareas mergeadas relacionadas con este pedido que no han sido remitidas, recibidas o completadas. Por favor, complete o cancele las tareas antes de continuar.'))
+                            raise UserError(_('No se puede cambiar el tipo de venta, porque existe tareas mergeadas relacionadas con este pedido que no han sido remitidas y facturadas. Por favor, complete o cancele las tareas antes de continuar.'))
         return super(SaleOrderTipoVentaWizard, self).action_confirm()
