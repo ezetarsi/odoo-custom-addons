@@ -150,6 +150,36 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
     #       HELPERS
     #
     #-----------------------------------
+    def _force_tax_amount(self, move, tax, amount):
+        self.ensure_one()
+
+        if not amount:
+            return
+
+        tax_line = move.line_ids.filtered(lambda l: l.tax_line_id.id == tax.id)
+
+        if not tax_line:
+            raise UserError(_(
+                'No se encontró la línea de impuesto "%s" en la factura %s.'
+            ) % (tax.name, move.display_name))
+
+        if len(tax_line) > 1:
+            tax_line = tax_line[0]
+
+        amount = abs(amount)
+
+        vals = {
+            'debit': amount,
+            'credit': 0.0,
+        }
+
+        if move.currency_id == move.company_currency_id:
+            vals['amount_currency'] = amount
+        else:
+            vals['amount_currency'] = amount
+
+        tax_line.with_context(check_move_validity=False).write(vals)    
+
     def _get_tax_by_name(self, tax_name):
         tax = self.env['account.tax'].search([
             ('name', '=ilike', tax_name),
@@ -360,12 +390,22 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         neto_acreditar_raw = self._regex_value(text, [
             r'Neto a Acreditar:\s*\$?\s*([\d\.,]+)',
         ])
+        
+        iva_percepcion_raw = self._regex_value(text, [
+            r'IVA Percepci[oó]n RG 2408:\s*\$?\s*([\d\.,]+)',
+        ])
+        
+        percepcion_agip_raw = self._regex_value(text, [
+            r'Perc.Ing.Br.CABA:\s*\$?\s*([\d\.,]+)',
+        ])
 
         invoice_date = self._parse_date_ar(invoice_date_raw)
         tasa = self._parse_amount_ar(tasa_raw)
         sellos = self._parse_amount_ar(sellos_raw)
         intereses = self._parse_amount_ar(intereses_raw)
         neto_acreditar = self._parse_amount_ar(neto_acreditar_raw)
+        iva_percepcion = self._parse_amount_ar(iva_percepcion_raw)
+        percepcion_agip = self._parse_amount_ar(percepcion_agip_raw)
 
         if not invoice_date:
             raise UserError(_('No se pudo detectar la fecha en %s.') % attachment.name)
@@ -431,6 +471,19 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         }
 
         move = self.env['account.move'].with_context(company_id=self.company_id.id).create(move_vals)
+        self._force_tax_amount(
+            move,
+            tax_perc_iva,
+            iva_percepcion
+        )
+
+        self._force_tax_amount(
+            move,
+            tax_perc_iibb_caba,
+            percepcion_agip
+        )
+
+        move._recompute_payment_terms_lines()
         attachment.copy({
             'res_model': 'account.move',
             'res_id': move.id,
