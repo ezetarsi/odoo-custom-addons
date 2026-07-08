@@ -233,6 +233,19 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             ) % (account_name, self.company_id.display_name))
 
         return account
+    
+    def _get_journal_by_name(self, journal_name):
+        journal = self.env['account.journal'].search([
+            ('name', '=ilike', journal_name),
+            ('company_id', '=', self.company_id.id),
+        ], limit=1)
+
+        if not journal:
+            raise UserError(_(
+                'No se encontró el diario contable "%s" para la compañía "%s".'
+            ) % (journal_name, self.company_id.display_name))
+
+        return journal
 
 
     def _get_tag_by_name(self, tag_name):
@@ -361,17 +374,15 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             raise UserError(_('No se pudo detectar el número de operación en %s.') % attachment.name)
 
         ref = 'DTO-%s' % operation_number
-
+        journal_id = self._get_journal_by_name('LIQ DESCUENTO CH')
         account_intereses = self._get_account_by_name('Intereses por descuento de CHPD')
-        account_banco = self._get_account_by_name('Banco Credicoop CC $')   # Ej: Banco Credicoop CC $
+        account_banco = self._get_account_by_name('Banco Credicoop CC $')
         account_impuestos = self._get_account_by_name('Impuestos Varios')
-
         tax_iva_105 = self._get_tax_by_name('IVA 10.5%')
         tax_perc_iibb_caba = self._get_tax_by_name('Percepción IIBB CABA Sufrida')
         tax_perc_iva = self._get_tax_by_name('Percepción IVA Sufrida')
-
+        tax_iva_no_corresponde = self._get_tax_by_name('IVA No Corresponde')
         invoice_lines = []
-
         # 1) INTERESES CON IMPUESTOS
         if intereses:
             invoice_lines.append((0, 0, {
@@ -393,7 +404,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
                 'account_id': account_banco.id,
                 'quantity': 1,
                 'price_unit': neto_acreditar,
-                'tax_ids': [(6, 0, [])],
+                'tax_ids': [(6, 0, [tax_iva_no_corresponde.id])],
             }))
 
         # 3) IMPUESTO DE SELLOS
@@ -403,7 +414,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
                 'account_id': account_impuestos.id,
                 'quantity': 1,
                 'price_unit': sellos,
-                'tax_ids': [(6, 0, [])],
+                'tax_ids': [(6, 0, [tax_iva_no_corresponde.id])],
             }))
 
         move_vals = {
@@ -416,10 +427,10 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             'ref': ref,
             #'liquidation_tna': tasa,
             'invoice_line_ids': invoice_lines,
+            'journal_id': journal_id.id,
         }
 
-        move = self.env['account.move'].create(move_vals)
-
+        move = self.env['account.move'].with_context(company_id=self.company_id.id).create(move_vals)
         attachment.copy({
             'res_model': 'account.move',
             'res_id': move.id,
