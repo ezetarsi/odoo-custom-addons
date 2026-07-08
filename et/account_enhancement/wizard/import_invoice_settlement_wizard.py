@@ -653,17 +653,19 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             'invoice_line_ids': invoice_line_ids,
         }
 
-        move = self.env['account.move'].create(move_vals)
-
-        _logger.info(
-            'Factura BIND creada: %s | Ref: %s | Monto cheques: %s | TNA: %s | Cantidad cheques: %s',
-            move.name,
-            ref,
-            amount_checks,
-            tna,
-            check_qty
-        )
-
+        move = self.env['account.move'].with_company(self.company_id).with_context(check_move_validity=False).create(move_vals)
+        move = move.with_context(check_move_validity=False)
+        move._recompute_dynamic_lines(recompute_all_taxes=True)
+        # No tocar IVA 10.5%, ese lo calcula Odoo.
+        self._force_tax_amount(move, tax_iibb, perception_iibb_amount)
+        # Recalcula la línea de proveedor / cuenta a pagar.
+        move._recompute_payment_terms_lines()
+        # Último control.
+        move._check_balanced()
+        attachment.copy({
+            'res_model': 'account.move',
+            'res_id': move.id,
+        })
         return move
 
     def _parse_credicoop_descuento(self, attachment):
