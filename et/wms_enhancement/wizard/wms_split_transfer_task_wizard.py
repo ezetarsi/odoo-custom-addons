@@ -28,7 +28,7 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
     )
     selected_transfer_line_ids = fields.Many2many("wms.transfer.line", string="Líneas a dividir")
     wms_slip_line_ids = fields.One2many("wms.split.transfer.task.line.wizard", "wizard_id", string="Líneas de la tarea")
-    total_qty_bultos = fields.Float(string="Total Bultos", compute="_compute_total_qty_bultos")
+    total_qty_bultos = fields.Float(string="T. Bultos Demandados", compute="_compute_total_qty_bultos")
 
 
     @api.depends('wms_slip_line_ids', 'wms_slip_line_ids.qty_slip', 'wms_slip_line_ids.uxb')
