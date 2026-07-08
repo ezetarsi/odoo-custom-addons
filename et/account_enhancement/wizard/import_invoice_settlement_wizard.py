@@ -470,20 +470,19 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             'journal_id': journal_id.id,
         }
 
-        move = self.env['account.move'].with_context(company_id=self.company_id.id).create(move_vals)
-        self._force_tax_amount(
-            move,
-            tax_perc_iva,
-            iva_percepcion
-        )
+        move = self.env['account.move'].with_company(self.company_id).with_context(
+            check_move_validity=False
+        ).create(move_vals)
 
-        self._force_tax_amount(
-            move,
-            tax_perc_iibb_caba,
-            percepcion_agip
-        )
-
+        move = move.with_context(check_move_validity=False)
+        move._recompute_dynamic_lines(recompute_all_taxes=True)
+        # No tocar IVA 10.5%, ese lo calcula Odoo.
+        self._force_tax_amount(move, tax_perc_iva, iva_percepcion)
+        self._force_tax_amount(move, tax_perc_iibb_caba, percepcion_agip)
+        # Recalcula la línea de proveedor / cuenta a pagar.
         move._recompute_payment_terms_lines()
+        # Último control.
+        move._check_balanced()
         attachment.copy({
             'res_model': 'account.move',
             'res_id': move.id,
