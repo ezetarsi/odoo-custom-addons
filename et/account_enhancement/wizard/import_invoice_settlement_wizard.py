@@ -102,6 +102,8 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         string='Archivos PDF',
         required=True
     )
+    journal_id = fields.Many2one('account.journal', string='Diario contable', required=True)
+    
     liquidation_provider_code = fields.Selection(selection=LIQUIDATION_PROVIDER_SELECTION, string='Tipo de liquidación', readonly=True)
     liquidation_provider_found = fields.Boolean(string='Proveedor reconocido', readonly=True)
 
@@ -148,6 +150,17 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
     #       HELPERS
     #
     #-----------------------------------
+    def _get_tax_by_name(self, tax_name):
+        tax = self.env['account.tax'].search([
+            ('name', '=ilike', tax_name),
+            ('company_id', '=', self.company_id.id),
+        ], limit=1)
+
+        if not tax:
+            raise UserError(_('No se encontró el impuesto "%s".') % tax_name)
+
+        return tax    
+    
     def _extract_pdf_text(self, attachment):
         if not PdfReader:
             raise UserError(_('Falta instalar pypdf. Ejecutá: pip install pypdf'))
@@ -300,18 +313,13 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
 
     def _parse_credicoop_descuento(self, attachment):
         self.ensure_one()
-
         text = self._extract_pdf_text(attachment)
         invoice_date_raw = self._regex_value(text, [
-            r'Datos de la Operaci[oó]n.*?(\d{2}/\d{2}/\d{4})\s*Fecha:',
-            r'Liquidaci[oó]n de Cheques\s+(\d{2}/\d{2}/\d{4})',
             r'Fecha:\s*(\d{2}/\d{2}/\d{4})',
         ])
 
         operation_number = self._regex_value(text, [
             r'Nro\.?\s*de\s*Operaci[oó]n:\s*([0-9]+)',
-            r'Fecha:\s*\n?\s*([0-9]{6,})',
-            r'(\d{6,})\s*\nCO\s*-\s*Compra',
         ])
 
         tasa_raw = self._regex_value(text, [
@@ -319,126 +327,89 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         ])
 
         sellos_raw = self._regex_value(text, [
-            r'Impuesto de Sellos:\s*Capital\s*([\d\.,]+)\s*\$?',
+            r'Impuesto de Sellos:\s*Capital\s*\$?\s*([\d\.,]+)',
         ])
 
         intereses_raw = self._regex_value(text, [
-            r'Intereses:\s*([\d\.,]+)\s*\$?',
-        ])
-
-        iva_intereses_raw = self._regex_value(text, [
-            r'IVA Intereses y Comisiones:\s*([\d\.,]+)\s*\$?',
-        ])
-
-        iva_percepcion_raw = self._regex_value(text, [
-            r'IVA Percepci[oó]n RG 2408:\s*([\d\.,]+)\s*\$?',
-        ])
-
-        percepcion_agip_raw = self._regex_value(text, [
-            r'Perc\.?Ing\.?Br\.?CABA:\s*([\d\.,]+)\s*\$?',
+            r'Intereses:\s*\$?\s*([\d\.,]+)',
         ])
 
         neto_acreditar_raw = self._regex_value(text, [
-            r'Neto a Acreditar:\s*([\d\.,]+)\s*\$?',
+            r'Neto a Acreditar:\s*\$?\s*([\d\.,]+)',
         ])
 
         invoice_date = self._parse_date_ar(invoice_date_raw)
         tasa = self._parse_amount_ar(tasa_raw)
-
         sellos = self._parse_amount_ar(sellos_raw)
         intereses = self._parse_amount_ar(intereses_raw)
-        iva_intereses = self._parse_amount_ar(iva_intereses_raw)
-        iva_percepcion = self._parse_amount_ar(iva_percepcion_raw)
-        percepcion_agip = self._parse_amount_ar(percepcion_agip_raw)
         neto_acreditar = self._parse_amount_ar(neto_acreditar_raw)
 
         if not invoice_date:
-            raise UserError(_('No se pudo detectar la Fecha de Factura en %s.') % attachment.name)
+            raise UserError(_('No se pudo detectar la fecha en %s.') % attachment.name)
 
         if not operation_number:
-            raise UserError(_('No se pudo detectar el Nro. de Operación en %s.') % attachment.name)
+            raise UserError(_('No se pudo detectar el número de operación en %s.') % attachment.name)
 
         ref = 'DTO-%s' % operation_number
 
-        existing_move = self.env['account.move'].search([
-            ('move_type', '=', 'in_invoice'),
-            ('partner_id', '=', self.partner_id.id),
-            ('company_id', '=', self.company_id.id),
-            ('ref', '=', ref),
-        ], limit=1)
-
-        if existing_move:
-            raise UserError(_(
-                'Ya existe una factura de proveedor para la referencia %s: %s'
-            ) % (ref, existing_move.display_name))
-
+        account_intereses = self._get_account_by_name('Intereses por descuento de CHPD')
+        account_banco = self._get_account_by_name(self.partner_id.name)   # Ej: Banco Credicoop CC $
         account_impuestos = self._get_account_by_name('Impuestos Varios')
-        account_banco = self._get_account_by_name(self.partner_id.name)
 
-        tag_iva_percepcion = self._get_tag_by_name('IVA Percepción')
-        tag_agip = self._get_tag_by_name('Percepciones AGIP')
+        tax_iva_105 = self._get_tax_by_name('IVA 10.5%')
+        tax_perc_iibb_caba = self._get_tax_by_name('Percepción IIBB CABA Sufrida')
+        tax_perc_iva = self._get_tax_by_name('Percepción IVA Sufrida')
 
         invoice_lines = []
 
-        if neto_acreditar:
-            invoice_lines.append(self._make_invoice_line(
-                'Neto a Acreditar - %s' % ref,
-                account_banco,
-                neto_acreditar
-            ))
-
-        if sellos:
-            invoice_lines.append(self._make_invoice_line(
-                'Impuesto de Sellos: Capital - %s' % ref,
-                account_impuestos,
-                sellos
-            ))
-
+        # 1) INTERESES CON IMPUESTOS
         if intereses:
-            invoice_lines.append(self._make_invoice_line(
-                'Intereses - %s' % ref,
-                account_impuestos,
-                intereses
-            ))
+            invoice_lines.append((0, 0, {
+                'name': 'Intereses por descuento de CHPD',
+                'account_id': account_intereses.id,
+                'quantity': 1,
+                'price_unit': intereses,
+                'tax_ids': [(6, 0, [
+                    tax_iva_105.id,
+                    tax_perc_iibb_caba.id,
+                    tax_perc_iva.id,
+                ])],
+            }))
 
-        if iva_intereses:
-            invoice_lines.append(self._make_invoice_line(
-                'IVA Intereses y Comisiones - %s' % ref,
-                account_impuestos,
-                iva_intereses
-            ))
+        # 2) NETO ACREDITADO
+        if neto_acreditar:
+            invoice_lines.append((0, 0, {
+                'name': account_banco.name,
+                'account_id': account_banco.id,
+                'quantity': 1,
+                'price_unit': neto_acreditar,
+                'tax_ids': [(6, 0, [])],
+            }))
 
-        if iva_percepcion:
-            invoice_lines.append(self._make_invoice_line(
-                'IVA Percepción RG 2408 - %s' % ref,
-                account_impuestos,
-                iva_percepcion,
-                tag=tag_iva_percepcion
-            ))
-
-        if percepcion_agip:
-            invoice_lines.append(self._make_invoice_line(
-                'Perc.Ing.Br.CABA - %s' % ref,
-                account_impuestos,
-                percepcion_agip,
-                tag=tag_agip
-            ))
-
-        if not invoice_lines:
-            raise UserError(_('No se detectaron importes para crear la factura en %s.') % attachment.name)
+        # 3) IMPUESTO DE SELLOS
+        if sellos:
+            invoice_lines.append((0, 0, {
+                'name': 'Impuesto de Sellos: Capital',
+                'account_id': account_impuestos.id,
+                'quantity': 1,
+                'price_unit': sellos,
+                'tax_ids': [(6, 0, [])],
+            }))
 
         move_vals = {
             'move_type': 'in_invoice',
             'partner_id': self.partner_id.id,
             'company_id': self.company_id.id,
             'invoice_date': invoice_date,
+            'date': invoice_date,
+            'invoice_date_due': invoice_date,
             'ref': ref,
             'liquidation_tna': tasa,
             'liquidation_operation_number': operation_number,
             'invoice_line_ids': invoice_lines,
         }
 
-        move = self.env['account.move'].with_company(self.company_id).create(move_vals)
+        move = self.env['account.move'].create(move_vals)
 
         attachment.copy({
             'res_model': 'account.move',
