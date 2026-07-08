@@ -415,7 +415,6 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             'invoice_date_due': invoice_date,
             'ref': ref,
             #'liquidation_tna': tasa,
-            'liquidation_operation_number': operation_number,
             'invoice_line_ids': invoice_lines,
         }
 
