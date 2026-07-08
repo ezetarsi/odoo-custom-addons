@@ -314,12 +314,22 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
     def _parse_credicoop_descuento(self, attachment):
         self.ensure_one()
         text = self._extract_pdf_text(attachment)
+        _logger.info('TEXTO EXTRAIDO CREDICOOP %s:\n%s', attachment.name, text[:4000])
         invoice_date_raw = self._regex_value(text, [
+            # Fecha del encabezado: Liquidación de Cheques 04/06/2026 - 17:38
+            r'Liquidaci[oó]n\s+de\s+Cheques\s+(\d{2}/\d{2}/\d{4})\s*-',
+            # Caso pypdf Credicoop: 04/06/2026Fecha:
+            r'(\d{2}/\d{2}/\d{4})\s*Fecha:',
+            # Caso normal visual: Fecha: 04/06/2026
             r'Fecha:\s*(\d{2}/\d{2}/\d{4})',
         ])
 
         operation_number = self._regex_value(text, [
             r'Nro\.?\s*de\s*Operaci[oó]n:\s*([0-9]+)',
+            # Caso Credicoop pypdf: fecha invertida y después número
+            r'\d{2}/\d{2}/\d{4}\s*Fecha:\s*([0-9]{6,})',
+            # Antes de CO - Compra
+            r'([0-9]{6,})\s+CO\s*-\s*Compra',
         ])
 
         tasa_raw = self._regex_value(text, [
