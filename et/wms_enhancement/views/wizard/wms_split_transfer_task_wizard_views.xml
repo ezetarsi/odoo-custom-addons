@@ -16,6 +16,7 @@
                             options="{'no_create': True, 'no_open': True, 'no_create_edit': True}"
                             widget="many2many_tags"
                             attrs="{'invisible': [('type', '!=', 'manual')]}"/>
+                        <field name="total_qty_bultos" readonly="1"/>
                     </group>
 
                     <group string="Líneas a dividir" attrs="{'invisible': [('type', '!=', 'manual')]}">
@@ -24,11 +25,11 @@
                                 <field name="wms_transfer_line_id"
                                     domain="[('transfer_id', '=', parent.wms_transfer_id), ('product_id', '=', product_id)]"/>
                                 <field name="product_id" readonly="1"/>
-                                <field name="bultos" readonly="1"/>
+                                <field name="bultos" readonly="1" sum="bultos"/>
                                 <field name="uxb" readonly="1"/>
-                                <field name="qty_demand" readonly="1"/>
-                                <field name="qty_pending" readonly="1"/>
-                                <field name="qty_slip"/>
+                                <field name="qty_demand" readonly="1" sum="qty_demand"/>
+                                <field name="qty_pending" readonly="1" sum="qty_pending"/>
+                                <field name="qty_slip" sum="qty_slip"/>
                             </tree>
                         </field>
                     </group>

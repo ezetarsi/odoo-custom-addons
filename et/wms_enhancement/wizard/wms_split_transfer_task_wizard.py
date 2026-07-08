@@ -12,12 +12,7 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
     _name = "wms.split.transfer.task.wizard"
     _description = "Wizard para dividir tareas de transferencia"
 
-    wms_transfer_id = fields.Many2one(
-        "wms.transfer",
-        string="Tarea de Transferencia a dividir",
-        required=True
-    )
-
+    wms_transfer_id = fields.Many2one("wms.transfer", string="Tarea de Transferencia a dividir", required=True)
     type = fields.Selection(
         [
             ('manual', 'Dividir de forma Manual'), 
@@ -27,22 +22,23 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
         default='automatic',
         required=True
     )
-
     archive = fields.Binary(
         string="Archivo Excel",
         help="Archivo Excel con las cantidades a dividir por línea. Solo se utiliza si se selecciona la opción de dividir de forma automática."
     )
+    selected_transfer_line_ids = fields.Many2many("wms.transfer.line", string="Líneas a dividir")
+    wms_slip_line_ids = fields.One2many("wms.split.transfer.task.line.wizard", "wizard_id", string="Líneas de la tarea")
+    total_qty_bultos = fields.Float(string="T. Bultos Demandados", compute="_compute_total_qty_bultos")
 
-    selected_transfer_line_ids = fields.Many2many(
-        "wms.transfer.line",
-        string="Líneas a dividir",
-    )
 
-    wms_slip_line_ids = fields.One2many(
-        "wms.split.transfer.task.line.wizard",
-        "wizard_id",
-        string="Líneas de la tarea"
-    )
+    @api.depends('wms_slip_line_ids', 'wms_slip_line_ids.qty_slip', 'wms_slip_line_ids.uxb')
+    def _compute_total_qty_bultos(self):
+        for wizard in self:
+            total_bultos = 0
+            for line in wizard.wms_slip_line_ids:
+                if line.uxb and line.qty_slip:
+                    total_bultos += line.qty_slip / line.uxb
+            wizard.total_qty_bultos = total_bultos
 
     @api.onchange('wms_transfer_id')
     def _onchange_wms_transfer_id(self):
@@ -357,7 +353,7 @@ class WmsSplitTransferTaskLineWizard(models.TransientModel):
     )
 
     uxb = fields.Integer(
-        string="UxB Original",
+        string="UxB",
         related="wms_transfer_line_id.uxb",
         store=True
     )
