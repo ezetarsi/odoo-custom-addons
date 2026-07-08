@@ -352,7 +352,319 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
     def _parse_bind_descuento(self, attachment):
         self.ensure_one()
         _logger.info('Importando liquidación BIND DESCUENTO')
-        return True
+
+        def _get_pdf_bytes(att):
+            """
+            Soporta:
+            - ir.attachment con datas
+            - binario base64 directo
+            """
+            data = att.datas if hasattr(att, 'datas') else att
+
+            if isinstance(data, str):
+                data = data.encode()
+
+            return base64.b64decode(data)
+
+        def _pdf_to_text(pdf_bytes):
+            reader = PdfReader(BytesIO(pdf_bytes))
+            text = ''
+            for page in reader.pages:
+                text += '\n' + (page.extract_text() or '')
+            return text
+
+        def _clean_text(value):
+            value = value or ''
+            value = unicodedata.normalize('NFKD', value)
+            value = ''.join(c for c in value if not unicodedata.combining(c))
+            value = value.upper()
+            value = re.sub(r'\s+', ' ', value)
+            return value.strip()
+
+        def _parse_amount(value):
+            """
+            Soporta:
+            86.139.897,94
+            10891578.30
+            2.000.000
+            """
+            if not value:
+                return 0.0
+
+            value = str(value)
+            value = value.replace('$', '')
+            value = value.replace('ARS', '')
+            value = value.replace(' ', '').strip()
+
+            if ',' in value and '.' in value:
+                # Formato argentino: 86.139.897,94
+                value = value.replace('.', '').replace(',', '.')
+            elif ',' in value:
+                value = value.replace(',', '.')
+            elif value.count('.') > 1:
+                # Formato 2.000.000
+                value = value.replace('.', '')
+
+            return float(value)
+
+        def _parse_date(value):
+            return datetime.strptime(value, '%d/%m/%Y').date()
+
+        def _amount_required(text, pattern, label):
+            m = re.search(pattern, text, re.I)
+            if not m:
+                raise UserError('No se pudo leer el importe de: %s' % label)
+            return _parse_amount(m.group(1))
+
+        def _find_account(code=None, name=None, required=True):
+            domain = [
+                ('company_id', '=', self.company_id.id),
+                ('deprecated', '=', False),
+            ]
+
+            if code:
+                account = self.env['account.account'].search(domain + [('code', '=', code)], limit=1)
+                if account:
+                    return account
+
+            if name:
+                account = self.env['account.account'].search(domain + [('name', 'ilike', name)], limit=1)
+                if account:
+                    return account
+
+            if required:
+                raise UserError(
+                    'No se encontró la cuenta contable: %s %s' %
+                    (code or '', name or '')
+                )
+
+            return self.env['account.account']
+
+        def _find_tax(name, required=False):
+            tax = self.env['account.tax'].search([
+                ('company_id', '=', self.company_id.id),
+                ('type_tax_use', '=', 'purchase'),
+                ('name', 'ilike', name),
+                ('active', '=', True),
+            ], limit=1)
+
+            if required and not tax:
+                raise UserError('No se encontró el impuesto de compra: %s' % name)
+
+            return tax
+
+        pdf_bytes = _get_pdf_bytes(attachment)
+        raw_text = _pdf_to_text(pdf_bytes)
+        text = _clean_text(raw_text)
+
+        # ---------------------------------------------------------
+        # CABECERA
+        # ---------------------------------------------------------
+        liquidation_match = re.search(r'LIQUIDACION\s+(\d+)', text)
+        if not liquidation_match:
+            raise UserError('No se pudo detectar el número de liquidación BIND.')
+
+        liquidation_number = liquidation_match.group(1)
+        ref = 'DTO-%s' % liquidation_number
+
+        header_match = re.search(
+            r'(\d{2}/\d{2}/\d{4})\s+\$?\s*([\d\.,]+)\s+([\d\.,]+)%\s+\$?\s*([\d\.,]+)\s+(\d+)',
+            text
+        )
+
+        if not header_match:
+            raise UserError('No se pudo leer la cabecera de la liquidación BIND.')
+
+        invoice_date = _parse_date(header_match.group(1))
+        amount_acreditation = _parse_amount(header_match.group(2))
+        tna = header_match.group(3)
+        amount_checks = _parse_amount(header_match.group(4))
+        check_qty = int(header_match.group(5))
+
+        # ---------------------------------------------------------
+        # IMPORTES
+        # ---------------------------------------------------------
+        interest_amount = _amount_required(
+            text,
+            r'TOTAL DE INTERESES DESCONTADOS\s+ARS\s+\$?\s*([\d\.,]+)',
+            'Total de intereses descontados'
+        )
+
+        commission_vaco = _amount_required(
+            text,
+            r'BIND COMISION VACO\s+ARS\s+[\d\.,]+%\s+\$?\s*([\d\.,]+)',
+            'BIND Comisión VACO'
+        )
+
+        commission_adm = _amount_required(
+            text,
+            r'BIND COM\. ADM DE VALORES\s+ARS\s+[\d\.,]+%\s+\$?\s*([\d\.,]+)',
+            'BIND Com. Adm de Valores'
+        )
+
+        commission_rac = _amount_required(
+            text,
+            r'BIND COMISION RAC\s+ARS\s+[\d\.,]+%\s+\$?\s*([\d\.,]+)',
+            'BIND Comisión RAC'
+        )
+
+        commission_total = commission_vaco + commission_adm + commission_rac
+
+        iva_commission_amount = _amount_required(
+            text,
+            r'IVA SOBRE COMISIONES.*?ARS\s+[\d\.,]+%\s+\$?\s*([\d\.,]+)',
+            'IVA sobre comisiones'
+        )
+
+        ley_25413_amount = _amount_required(
+            text,
+            r'IMPUESTO LEY 25413\s+ARS\s+[\d\.,]+%\s+\$?\s*([\d\.,]+)',
+            'Impuesto Ley 25413'
+        )
+
+        stamp_amount = _amount_required(
+            text,
+            r'IMPUESTO DE SELLOS\s+ARS\s+[\d\.,]+%\s+\$?\s*([\d\.,]+)',
+            'Impuesto de Sellos'
+        )
+
+        perception_iibb_amount = _amount_required(
+            text,
+            r'PERCEPCION DE INGRESOS BRUTOS\s+ARS\s+[\d\.,]+%\s+\$?\s*([\d\.,]+)',
+            'Percepción de Ingresos Brutos'
+        )
+
+        iva_interest_amount = _amount_required(
+            text,
+            r'IVA SOBRE INTERESES\s+ARS\s+[\d\.,]+%\s+\$?\s*([\d\.,]+)',
+            'IVA sobre intereses'
+        )
+
+        # ---------------------------------------------------------
+        # VALIDAR DUPLICADO
+        # ---------------------------------------------------------
+        existing_move = self.env['account.move'].search([
+            ('move_type', '=', 'in_invoice'),
+            ('partner_id', '=', self.partner_id.id),
+            ('company_id', '=', self.company_id.id),
+            ('ref', '=', ref),
+        ], limit=1)
+
+        if existing_move:
+            raise UserError(
+                'Ya existe una factura de proveedor con referencia %s: %s' %
+                (ref, existing_move.name)
+            )
+
+        # ---------------------------------------------------------
+        # CUENTAS
+        # Ajustá códigos si en tu base tienen otro código.
+        # ---------------------------------------------------------
+        account_interest = _find_account(
+            code='5.6.1.01.040',
+            name='Intereses por descuento de CHPD'
+        )
+
+        account_stamp = _find_account(
+            code='5.4.1.01.010',
+            name='Impuestos Varios'
+        )
+
+        account_ley_25413 = _find_account(
+            code='1.1.4.05.050',
+            name='Impuesto Ley 25413'
+        )
+
+        account_bind_bank = _find_account(
+            code='1.1.1.02.001',
+            name='Banco Industrial'
+        )
+
+        # ---------------------------------------------------------
+        # IMPUESTOS
+        # Ajustá los nombres si tus impuestos se llaman distinto.
+        # ---------------------------------------------------------
+        tax_iva_105 = _find_tax('IVA 10.5', required=True)
+        tax_iva_21 = _find_tax('IVA 21', required=True)
+        tax_iibb = _find_tax('Percepción IIBB CABA Sufrida', required=False)
+
+        # ---------------------------------------------------------
+        # LINEAS
+        # ---------------------------------------------------------
+        invoice_line_ids = []
+
+        # Intereses
+        interest_taxes = tax_iva_105
+        if tax_iibb:
+            interest_taxes |= tax_iibb
+
+        invoice_line_ids.append((0, 0, {
+            'name': 'Intereses por descuento de CHPD',
+            'account_id': account_interest.id,
+            'quantity': 1.0,
+            'price_unit': interest_amount,
+            'tax_ids': [(6, 0, interest_taxes.ids)],
+        }))
+
+        # Comisiones agrupadas
+        invoice_line_ids.append((0, 0, {
+            'name': 'Intereses por descuento de CHPD',
+            'account_id': account_interest.id,
+            'quantity': 1.0,
+            'price_unit': commission_total,
+            'tax_ids': [(6, 0, tax_iva_21.ids)],
+        }))
+
+        # Impuesto de Sellos
+        invoice_line_ids.append((0, 0, {
+            'name': 'Impuestos Varios',
+            'account_id': account_stamp.id,
+            'quantity': 1.0,
+            'price_unit': stamp_amount,
+            'tax_ids': [(6, 0, [])],
+        }))
+
+        # Impuesto Ley 25413
+        invoice_line_ids.append((0, 0, {
+            'name': 'Impuesto Ley 25413 Computables',
+            'account_id': account_ley_25413.id,
+            'quantity': 1.0,
+            'price_unit': ley_25413_amount,
+            'tax_ids': [(6, 0, [])],
+        }))
+
+        # Monto acreditado Banco Industrial
+        invoice_line_ids.append((0, 0, {
+            'name': 'Banco Industrial (BIND) CC $',
+            'account_id': account_bind_bank.id,
+            'quantity': 1.0,
+            'price_unit': amount_acreditation,
+            'tax_ids': [(6, 0, [])],
+        }))
+
+        move_vals = {
+            'move_type': 'in_invoice',
+            'partner_id': self.partner_id.id,
+            'company_id': self.company_id.id,
+            'invoice_date': invoice_date,
+            'date': invoice_date,
+            'invoice_date_due': invoice_date,
+            'ref': ref,
+            'invoice_line_ids': invoice_line_ids,
+        }
+
+        move = self.env['account.move'].create(move_vals)
+
+        _logger.info(
+            'Factura BIND creada: %s | Ref: %s | Monto cheques: %s | TNA: %s | Cantidad cheques: %s',
+            move.name,
+            ref,
+            amount_checks,
+            tna,
+            check_qty
+        )
+
+        return move
 
     def _parse_credicoop_descuento(self, attachment):
         self.ensure_one()
