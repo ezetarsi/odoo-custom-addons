@@ -363,7 +363,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         ref = 'DTO-%s' % operation_number
 
         account_intereses = self._get_account_by_name('Intereses por descuento de CHPD')
-        account_banco = self._get_account_by_name(self.partner_id.name)   # Ej: Banco Credicoop CC $
+        account_banco = self._get_account_by_name('Banco Credicoop CC $')   # Ej: Banco Credicoop CC $
         account_impuestos = self._get_account_by_name('Impuestos Varios')
 
         tax_iva_105 = self._get_tax_by_name('IVA 10.5%')
