@@ -9,6 +9,11 @@ try:
 except Exception:
     PdfReader = None
 
+try:
+    import fitz  # PyMuPDF
+except Exception:
+    fitz = None
+
 _logger = logging.getLogger(__name__)
 
 
@@ -218,26 +223,52 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         return tax    
     
     def _extract_pdf_text(self, attachment):
-        if not PdfReader:
-            raise UserError(_('Falta instalar pypdf. Ejecutá: pip install pypdf'))
-
+        self.ensure_one()
         if not attachment.datas:
             raise UserError(_('El archivo %s está vacío.') % attachment.name)
 
-        try:
-            pdf_data = base64.b64decode(attachment.datas)
-            reader = PdfReader(BytesIO(pdf_data))
+        pdf_data = base64.b64decode(attachment.datas)
+        errors = []
 
-            text = ''
-            for page in reader.pages:
-                text += page.extract_text() or ''
-                text += '\n'
+        # Primer intento: pypdf
+        if PdfReader:
+            try:
+                reader = PdfReader(BytesIO(pdf_data), strict=False)
+                text_parts = []
+                for page_index, page in enumerate(reader.pages):
+                    try:
+                        text_parts.append(page.extract_text() or '')
+                    except Exception as e:
+                        errors.append(
+                            'pypdf página %s: %s' % (page_index + 1, e)
+                        )
 
-            return text
+                text = '\n'.join(text_parts).strip()
+                if text:
+                    return text
+            except Exception as e:
+                errors.append('pypdf: %s' % e)
 
-        except Exception as e:
-            raise UserError(_('No se pudo leer el PDF %s: %s') % (attachment.name, e))
+        # Segundo intento: PyMuPDF, más tolerante con PDFs raros
+        if fitz:
+            try:
+                doc = fitz.open(stream=pdf_data, filetype='pdf')
+                text_parts = []
+                for page in doc:
+                    text_parts.append(page.get_text('text') or '')
 
+                text = '\n'.join(text_parts).strip()
+                if text:
+                    return text
+            except Exception as e:
+                errors.append('PyMuPDF: %s' % e)
+
+        raise UserError(_(
+            'No se pudo leer el PDF %s.\n\nDetalle técnico:\n%s'
+        ) % (
+            attachment.name,
+            '\n'.join(errors) or 'Sin detalle'
+        ))
 
     def _parse_amount_ar(self, value):
         if not value:
