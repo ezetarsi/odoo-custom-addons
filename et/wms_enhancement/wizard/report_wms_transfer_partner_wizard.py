@@ -42,6 +42,12 @@ class ReportWmsTransferPartnerWizard(models.TransientModel):
         ('delivered', 'Entregadas'),
         ('all', 'Todas'),
     ], required=True, default='pending', help='Seleccionar el tipo de reporte')
+    type_partner = fields.Selection(string='Tipo de Cliente', selection=[
+        ('all', 'Todos'),
+        ('general', 'General'),
+        ('gc', 'Grandes Cadenas'),
+        ('marketing', 'Marketing'),
+    ], required=True, default='general', help='Seleccionar el tipo de cliente para el reporte')
 
     @api.onchange('partner_ids')
     def _onchange_partner_ids(self):
@@ -180,6 +186,26 @@ class ReportWmsTransferPartnerWizard(models.TransientModel):
                 ('product_id.categ_id', 'in', self.category_ids.ids),
                 ('product_id.categ_id.parent_id', 'in', self.category_ids.ids),
             ]
+            
+        tag_gc = self.env['res.partner.category'].search([('name', '=', 'GC')], limit=1)
+        tag_marketing = self.env['res.partner.category'].search([('name', '=', 'Marketing')], limit=1)
+        gc_marketing_tag_ids = (tag_gc | tag_marketing).ids
+        if self.type_partner:
+            if self.type_partner == 'general':
+                domain += [('partner_tag_ids', 'not in', gc_marketing_tag_ids)]
+
+            elif self.type_partner == 'gc':
+                if tag_gc:
+                    domain += [('partner_tag_ids', 'in', tag_gc.ids)]
+                else:
+                    domain += [('id', '=', False)]
+
+            elif self.type_partner == 'marketing':
+                if tag_marketing:
+                    domain += [('partner_tag_ids', 'in', tag_marketing.ids)]
+                else:
+                    domain += [('id', '=', False)]            
+            
         
         if self.type == 'pending':
             transfer_line_domain += [('qty_pending', '>', 0)]
