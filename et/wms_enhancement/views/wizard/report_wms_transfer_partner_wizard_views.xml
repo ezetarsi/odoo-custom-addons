@@ -13,6 +13,7 @@
                         <field name="temporada"/>
                     </group>             
                     <group>
+                        <field name="type_partner" widget="selection"/>
                         <field name="type" widget="radio"/>
                         <field name="option" widget="radio"/>
                     </group>
