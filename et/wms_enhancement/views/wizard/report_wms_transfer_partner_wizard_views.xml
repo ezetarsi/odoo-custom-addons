@@ -13,7 +13,10 @@
                         <field name="temporada"/>
                     </group>             
                     <group>
-                        <field name="type_partner" widget="selection"/>
+                        <!--    
+                            <field name="type_partner" widget="selection"/>
+                        -->
+                        <field name="partner_tag_ids" options="{'no_create': True}" widget="many2many_tags"/>
                         <field name="type" widget="radio"/>
                         <field name="option" widget="radio"/>
                     </group>
