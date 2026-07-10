@@ -932,7 +932,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             intereses_raw = totals_match.group(4)
 
         invoice_date = self._parse_date_ar(invoice_date_raw)
-        tasa = self._parse_amount_mixed(tasa_raw)
+        tna_porcent = self._parse_amount_mixed(tasa_raw)
         iva_105_pdf = self._parse_amount_mixed(iva_105_raw)
         iva_percepcion_pdf = self._parse_amount_mixed(iva_percepcion_raw)
         percepcion_iibb_pdf = self._parse_amount_mixed(percepcion_iibb_raw)
@@ -1021,7 +1021,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             'date': invoice_date,
             'invoice_date_due': invoice_date,
             'ref': ref,
-            'liquidation_tna': tasa,
+            'tna_porcent': tna_porcent,
             'liquidation_operation_number': operation_number,
             'invoice_line_ids': invoice_lines,
         }
