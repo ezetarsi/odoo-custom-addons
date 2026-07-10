@@ -292,7 +292,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             return False
 
         value = value.strip()
-
+        
         try:
             return datetime.strptime(value, '%d/%m/%Y').date()
         except Exception:
@@ -1040,26 +1040,187 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             'res_model': 'account.move',
             'res_id': move.id,
         })
-
-        _logger.info(
-            'Factura Macro creada: %s | Ref: %s | Intereses: %s | Neto: %s | Sellos: %s | '
-            'IVA PDF: %s | Perc IVA PDF: %s | Perc IIBB PDF: %s | Total PDF: %s',
-            move.display_name,
-            ref,
-            intereses,
-            neto_liquidado,
-            sellos,
-            iva_105_pdf,
-            iva_percepcion_pdf,
-            percepcion_iibb_pdf,
-            total_factura_pdf,
-        )
         return move
 
     def _parse_nacion_descuento(self, attachment):
         self.ensure_one()
-        _logger.info('Importando liquidación NACION DESCUENTO')
-        return True
+
+        text = self._extract_pdf_text(attachment)
+
+        _logger.info('Importando liquidación NACION DESCUENTO - Archivo: %s', attachment.name)
+        _logger.info('TEXTO EXTRAIDO NACION %s:\n%s', attachment.name, text[:4000])
+
+        invoice_date_raw = self._regex_value(text, [
+            r'Fecha\s+de\s+Emisi[oó]n\s+(\d{2}[-/]\d{2}[-/]\d{4})',
+        ])
+
+        operation_number = self._regex_value(text, [
+            r'Detalles:\s*Pr[eé]stamo\s*N[°º]?\s*([0-9]+)',
+            r'Pr[eé]stamo\s*N[°º]?\s*([0-9]+)',
+        ])
+
+        # Nación tiene varias TNA por rango. Uso la mayor para guardar en liquidation_tna.
+        tna_values = re.findall(
+            r'TNA\s+([\d\.,]+)\s*%',
+            text,
+            re.IGNORECASE
+        )
+
+        tasa = 0.0
+        if tna_values:
+            tasa = max([self._parse_amount_ar(v) for v in tna_values])
+
+        intereses_raw = self._regex_value(text, [
+            r'Inter[eé]s:\s*\$\s*([\d\.\,]+)',
+        ])
+
+        sellos_raw = self._regex_value(text, [
+            r'SELLOS\s+CABA\s+PESOS\s+[\d\.,]+%\s*\$\s*([\d\.\,]+)',
+            r'SELLOS\s+CABA.*?\$\s*([\d\.\,]+)',
+        ])
+
+        neto_raw = self._regex_value(text, [
+            r'IMPORTE\s+NETO\s+PESOS\s*\$\s*([\d\.\,]+)',
+        ])
+
+        iva_raw = self._regex_value(text, [
+            r'IVA\s+PESOS\s+10,50%\s*\$\s*([\d\.\,]+)',
+        ])
+
+        percepcion_iva_raw = self._regex_value(text, [
+            r'PERCEP\.?\s+IVA\s+RIN\s+PESOS\s+1,50%\s*\$\s*([\d\.\,]+)',
+        ])
+
+        percepcion_iibb_raw = self._regex_value(text, [
+            r'PERC\s+I\.?B\.?CABA\s+PESOS\s+3,00%\s*\$\s*([\d\.\,]+)',
+        ])
+
+        invoice_date = self._parse_date_ar(invoice_date_raw)
+        intereses = self._parse_amount_ar(intereses_raw)
+        sellos = self._parse_amount_ar(sellos_raw)
+        neto = self._parse_amount_ar(neto_raw)
+
+        # Estos los leo para control/log. El IVA 10.5% lo calcula Odoo.
+        iva_pdf = self._parse_amount_ar(iva_raw)
+        percepcion_iva_pdf = self._parse_amount_ar(percepcion_iva_raw)
+        percepcion_iibb_pdf = self._parse_amount_ar(percepcion_iibb_raw)
+
+        if not invoice_date:
+            raise UserError(_('No se pudo detectar la fecha en %s.') % attachment.name)
+
+        if not operation_number:
+            raise UserError(_('No se pudo detectar el número de préstamo/operación en %s.') % attachment.name)
+
+        if not intereses:
+            raise UserError(_('No se pudo detectar el interés en %s.') % attachment.name)
+
+        if not neto:
+            raise UserError(_('No se pudo detectar el importe neto en %s.') % attachment.name)
+
+        if not sellos:
+            raise UserError(_('No se pudo detectar Sellos CABA en %s.') % attachment.name)
+
+        ref = 'DTO-%s' % operation_number
+
+        existing_move = self.env['account.move'].search([
+            ('move_type', '=', 'in_invoice'),
+            ('partner_id', '=', self.partner_id.id),
+            ('company_id', '=', self.company_id.id),
+            ('ref', '=', ref),
+        ], limit=1)
+
+        if existing_move:
+            raise UserError(_(
+                'Ya existe una factura de proveedor para la referencia %s: %s'
+            ) % (ref, existing_move.display_name))
+
+        account_intereses = self._get_account_by_name('Intereses por descuento de CHPD')
+        account_impuestos = self._get_account_by_name('Impuestos Varios')
+        account_banco = self._get_account_by_name('Banco Nacion Argentina CC $')
+
+        tax_iva_105 = self._get_tax_by_name('IVA 10.5%')
+        tax_perc_iibb_caba = self._get_tax_by_name('Percepción IIBB CABA Sufrida')
+        tax_perc_iva = self._get_tax_by_name('Percepción IVA Sufrida')
+        tax_no_corresponde = self._get_tax_by_name('IVA No Corresponde')
+
+        invoice_lines = [
+            # 1) Intereses con impuestos automáticos
+            (0, 0, {
+                'name': 'Intereses por descuento de CHPD',
+                'account_id': account_intereses.id,
+                'quantity': 1,
+                'price_unit': intereses,
+                'tax_ids': [(6, 0, [
+                    tax_iva_105.id,
+                    tax_perc_iibb_caba.id,
+                    tax_perc_iva.id,
+                ])],
+            }),
+
+            # 2) Sellos CABA
+            (0, 0, {
+                'name': 'Impuesto de Sellos: Capital',
+                'account_id': account_impuestos.id,
+                'quantity': 1,
+                'price_unit': sellos,
+                'tax_ids': [(6, 0, [tax_no_corresponde.id])],
+            }),
+
+            # 3) Neto acreditado banco
+            (0, 0, {
+                'name': 'Banco Nacion Argentina CC $',
+                'account_id': account_banco.id,
+                'quantity': 1,
+                'price_unit': neto,
+                'tax_ids': [(6, 0, [tax_no_corresponde.id])],
+            }),
+        ]
+
+        move_vals = {
+            'move_type': 'in_invoice',
+            'partner_id': self.partner_id.id,
+            'company_id': self.company_id.id,
+            'invoice_date': invoice_date,
+            'date': invoice_date,
+            'invoice_date_due': invoice_date,
+            'ref': ref,
+            'tna_porcent': tasa,
+            'invoice_line_ids': invoice_lines,
+        }
+
+        move = self.env['account.move'].with_company(self.company_id).with_context(
+            check_move_validity=False
+        ).create(move_vals)
+
+        move = move.with_context(check_move_validity=False)
+        move._recompute_dynamic_lines(recompute_all_taxes=True)
+        # No tocar IVA 10.5%, ese lo calcula Odoo.
+        self._force_tax_amount(move, tax_perc_iva, tax_perc_iva)
+        self._force_tax_amount(move, tax_perc_iibb_caba, percepcion_iibb_pdf)
+        # Recalcula la línea de proveedor / cuenta a pagar.
+        move._recompute_payment_terms_lines()
+        # Último control.
+        move._check_balanced()
+        attachment.copy({
+            'res_model': 'account.move',
+            'res_id': move.id,
+        })
+
+        _logger.info(
+            'Factura Nación creada: %s | Ref: %s | Intereses: %s | Neto: %s | Sellos: %s | '
+            'IVA PDF: %s | Perc IVA PDF: %s | Perc IIBB PDF: %s | TNA: %s',
+            move.display_name,
+            ref,
+            intereses,
+            neto,
+            sellos,
+            iva_pdf,
+            percepcion_iva_pdf,
+            percepcion_iibb_pdf,
+            tasa,
+        )
+
+        return move
 
     def _parse_provincia_descuento(self, attachment):
         self.ensure_one()
