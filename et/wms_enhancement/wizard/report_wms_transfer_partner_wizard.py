@@ -192,20 +192,15 @@ class ReportWmsTransferPartnerWizard(models.TransientModel):
         gc_marketing_tag_ids = (tag_gc | tag_marketing).ids
         if self.type_partner:
             if self.type_partner == 'general':
-                domain += [('partner_tag_ids', 'not in', gc_marketing_tag_ids)]
+                transfer_line_domain += [('transfer_id.partner_tag_ids', 'not in', gc_marketing_tag_ids)]
 
             elif self.type_partner == 'gc':
                 if tag_gc:
-                    domain += [('partner_tag_ids', 'in', tag_gc.ids)]
-                else:
-                    domain += [('id', '=', False)]
+                    transfer_line_domain += [('transfer_id.partner_tag_ids', 'in', tag_gc.ids)]
 
             elif self.type_partner == 'marketing':
                 if tag_marketing:
-                    domain += [('partner_tag_ids', 'in', tag_marketing.ids)]
-                else:
-                    domain += [('id', '=', False)]            
-            
+                    transfer_line_domain += [('transfer_id.partner_tag_ids', 'in', tag_marketing.ids)]         
         
         if self.type == 'pending':
             transfer_line_domain += [('qty_pending', '>', 0)]

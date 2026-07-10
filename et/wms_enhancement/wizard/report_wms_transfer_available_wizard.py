@@ -203,14 +203,10 @@ class ReportWmsTransferAvailableWizard(models.TransientModel):
             elif self.type_partner == 'gc':
                 if tag_gc:
                     domain += [('partner_tag_ids', 'in', tag_gc.ids)]
-                else:
-                    domain += [('id', '=', False)]
 
             elif self.type_partner == 'marketing':
                 if tag_marketing:
                     domain += [('partner_tag_ids', 'in', tag_marketing.ids)]
-                else:
-                    domain += [('id', '=', False)]
 
         wms_transfers = self.env['wms.transfer'].search(domain)
         if not wms_transfers:
