@@ -102,7 +102,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         string='Archivos PDF',
         required=True
     )
-    journal_id = fields.Many2one('account.journal', string='Diario contable', required=True)
+    journal_id = fields.Many2one('account.journal', string='Diario contable')
     
     liquidation_provider_code = fields.Selection(selection=LIQUIDATION_PROVIDER_SELECTION, string='Tipo de liquidación', readonly=True)
     liquidation_provider_found = fields.Boolean(string='Proveedor reconocido', readonly=True)

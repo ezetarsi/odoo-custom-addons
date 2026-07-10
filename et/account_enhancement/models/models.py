@@ -43,7 +43,6 @@ class AccountMoveInherit(models.Model):
         ('paid', 'Pagado'),
         ('not_paid', 'No Pagado'),
     ], compute='_compute_calendar_color_state', store=False)
-
     total_amount_paid = fields.Float(string="Monto Pagado", compute="_compute_total_amount_paid")
     category_ids = fields.Many2many('product.category', string="Categoría", compute="_compute_category_ids")
     pricelist_id = fields.Many2one('product.pricelist', string="Lista de Precios")
@@ -56,12 +55,11 @@ class AccountMoveInherit(models.Model):
     #Pago Automatico Configuracion por Factura Proveedor
     payment_automatic_bool = fields.Boolean(string="Pago Automático", store=True, readonly=True)
     daily_to_pay = fields.Many2one('account.journal', string='Diario de Pago', domain="[('company_id', '=', company_id)]",
-                                        help='Seleccionar el diario para los pagos automáticos a proveedores de AFIP.')
-    method_to_pay = fields.Selection(string='Método de Pago', selection=[
-        ('cash', 'Efectivo'),
-    ], help='Seleccionar el método de pago para los pagos automáticos a proveedores de AFIP.', default='cash')
-    invoice_payment_term_id = fields.Many2one('account.payment.term', string='Plazos de pago', check_company=True, tracking=True, domain="['|', ('company_id', '=', False), ('company_id', '=', company_id)]")
-
+                                    help='Seleccionar el diario para los pagos automáticos a proveedores de AFIP.')
+    method_to_pay = fields.Selection(string='Método de Pago', selection=[('cash', 'Efectivo')], 
+                                    help='Seleccionar el método de pago para los pagos automáticos a proveedores de AFIP.', default='cash')
+    invoice_payment_term_id = fields.Many2one('account.payment.term', string='Plazos de pago', check_company=True, 
+                                            tracking=True, domain="['|', ('company_id', '=', False), ('company_id', '=', company_id)]")
     amount_percepcion = fields.Monetary(
         string='Imp. Percepciones',
         compute='_compute_tax_split_amounts',
@@ -74,7 +72,8 @@ class AccountMoveInherit(models.Model):
         store=False,
         currency_field='currency_id',
     )
-
+    tna_porcent = fields.Float(string="T.N.A. %", store=True, copy=False, readonly=True, 
+                            help="Tasa Nominal Anual (T.N.A.) expresada en porcentaje, utilizada para calcular los intereses de la factura.")
 
     @api.depends(
         'line_ids.tax_line_id',
