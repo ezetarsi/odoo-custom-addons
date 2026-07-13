@@ -656,7 +656,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             interest_taxes |= tax_iibb
 
         invoice_line_ids.append((0, 0, {
-            'name': 'Intereses por descuento de CHPD',
+            'name': '',
             'account_id': account_interest.id,
             'quantity': 1.0,
             'price_unit': interest_amount,
@@ -665,7 +665,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
 
         # Comisiones agrupadas
         invoice_line_ids.append((0, 0, {
-            'name': 'Intereses por descuento de CHPD',
+            'name': '',
             'account_id': account_interest.id,
             'quantity': 1.0,
             'price_unit': commission_total,
@@ -674,7 +674,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
 
         # Impuesto de Sellos
         invoice_line_ids.append((0, 0, {
-            'name': 'Impuestos Varios',
+            'name': '',
             'account_id': account_stamp.id,
             'quantity': 1.0,
             'price_unit': stamp_amount,
@@ -683,7 +683,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
 
         # Impuesto Ley 25413
         invoice_line_ids.append((0, 0, {
-            'name': 'Impuesto Ley 25413 Computables',
+            'name': '',
             'account_id': account_ley_25413.id,
             'quantity': 1.0,
             'price_unit': ley_25413_amount,
@@ -692,7 +692,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
 
         # Monto acreditado Banco Industrial
         invoice_line_ids.append((0, 0, {
-            'name': 'Banco Industrial (BIND) CC $',
+            'name': '',
             'account_id': account_bind_bank.id,
             'quantity': 1.0,
             'price_unit': amount_acreditation,
@@ -879,32 +879,44 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         # 10,236.45
         # 56,458.74
         # 19,820,539.07
-        macro_top_block = re.search(
-            r'IVA\s+Base:\s*([\d\.,]+)\s*'
-            r'\n\s*([\d\.,]+)\s*'
-            r'\n\s*([\d\.,]+)\s*'
-            r'\n\s*([\d\.,]+)',
+            
+        iva_105_raw = self._regex_value(text, [
+            r'IVA\s+Base:\s*([\d\.,]+)',
+        ])
+
+        iva_percepcion_raw = self._regex_value(text, [
+            r'IVA\s+Percepci[oó]n:\s*([\d\.,]+)',
+            r'IVA\s+Base:\s*[\d\.,]+\s+([\d\.,]+)',
+        ])
+
+        otros_neto_match = re.search(
+            r'Otros\s+Impuestos:\s*Neto\s+Liquidado:\s*([\d\.,]+)\s+([\d\.,]+)',
             text,
-            re.IGNORECASE | re.MULTILINE
+            re.IGNORECASE | re.MULTILINE | re.DOTALL
         )
 
-        iva_105_raw = False
-        iva_percepcion_raw = False
         otros_impuestos_raw = False
         neto_liquidado_raw = False
 
-        if macro_top_block:
-            iva_105_raw = macro_top_block.group(1)
-            iva_percepcion_raw = macro_top_block.group(2)
-            otros_impuestos_raw = macro_top_block.group(3)
-            neto_liquidado_raw = macro_top_block.group(4)
+        if otros_neto_match:
+            otros_impuestos_raw = otros_neto_match.group(1)
+            neto_liquidado_raw = otros_neto_match.group(2)
+
+        if not neto_liquidado_raw:
+            neto_liquidado_raw = self._regex_value(text, [
+                r'Neto\s+Liquidado:\s*(?:[\d\.,]+\s+)?([\d\.,]+)',
+            ])            
+            
 
         percepcion_iibb_raw = self._regex_value(text, [
             r'Percepci[oó]n\s+de\s+IIBB\s+de\s+la\s+Ciudad\s+A\.?\s+de\s+Bs\.?As\.?\s*([\d\.,]+)',
+            r'Percepci[oó]n\s+de\s+IIBB.*?([\d\.,]+)',
         ])
+
         sellos_raw = self._regex_value(text, [
             r'Sellos\s+de\s+Ciudad\s+Autonoma\s+de\s+Buenos\s+Aires\s*([\d\.,]+)',
             r'Sellos\s+de\s+Ciudad\s+Aut[oó]noma\s+de\s+Buenos\s+Aires\s*([\d\.,]+)',
+            r'Sellos.*?Buenos\s+Aires\s*([\d\.,]+)',
         ])
         # Línea de totales:
         # 20,641,319.23 0.00 20,641,319.23 682,429.84 0.00 0.00 19,958,889.39 Totales:
@@ -979,7 +991,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         # 1) Intereses con impuestos.
         # El IVA 10.5%, Percepción IVA y Percepción IIBB los calcula Odoo.
         invoice_lines.append((0, 0, {
-            'name': 'Intereses por descuento de CHPD',
+            'name': '',
             'account_id': account_intereses.id,
             'quantity': 1,
             'price_unit': intereses,
@@ -992,7 +1004,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
 
         # 2) Neto liquidado banco.
         invoice_lines.append((0, 0, {
-            'name': 'Banco Macro CC $',
+            'name': '',
             'account_id': account_banco.id,
             'quantity': 1,
             'price_unit': neto_liquidado,
@@ -1001,7 +1013,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
 
         # 3) Sellos.
         invoice_lines.append((0, 0, {
-            'name': 'Impuesto de Sellos: Capital',
+            'name': '',
             'account_id': account_impuestos.id,
             'quantity': 1,
             'price_unit': sellos,
