@@ -2736,6 +2736,8 @@ class WMSTaskLine(models.Model):
     sale_line_id = fields.Many2one(string="Línea de Pedido de Venta", comodel_name="sale.order.line")
     preselection_line_id = fields.Many2one(string="Línea de Preselección", comodel_name="wms.preselection.line")
     product_id = fields.Many2one(string="Producto", comodel_name="product.product")
+    bultos = fields.Float(string="Bultos", compute="_compute_bultos", store=True)
+    uxb = fields.Float(string="UxB")
     quantity = fields.Integer(string="Demanda")
     quantity_picked = fields.Integer(string="Cantidad pickeada")
     quantity_controlled = fields.Integer(string="Cantidad Controlada")
@@ -2754,6 +2756,14 @@ class WMSTaskLine(models.Model):
     task_digip_state = fields.Selection(string="Estado Digip Tarea", related='task_id.digip_state', store=True)
     task_partner_id = fields.Many2one(string="Cliente de Tarea", related='task_id.partner_id', store=True)
     transfer_id = fields.Many2one(string="Transferencia", related='transfer_line_id.transfer_id', store=True)
+    
+    @api.depends('quantity', 'uxb')
+    def _compute_bultos(self):
+        for record in self:
+            if record.uxb and record.uxb > 0:
+                record.bultos = record.quantity / record.uxb
+            else:
+                record.bultos = 0
 
     @api.depends('product_id', 'product_id.categ_id', 'product_id.categ_id.parent_id')
     def _compute_category_producto_id(self):
