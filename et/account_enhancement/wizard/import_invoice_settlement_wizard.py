@@ -1197,7 +1197,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         move = move.with_context(check_move_validity=False)
         move._recompute_dynamic_lines(recompute_all_taxes=True)
         # No tocar IVA 10.5%, ese lo calcula Odoo.
-        self._force_tax_amount(move, tax_perc_iva, tax_perc_iva)
+        self._force_tax_amount(move, tax_perc_iva, percepcion_iva_pdf)
         self._force_tax_amount(move, tax_perc_iibb_caba, percepcion_iibb_pdf)
         # Recalcula la línea de proveedor / cuenta a pagar.
         move._recompute_payment_terms_lines()
