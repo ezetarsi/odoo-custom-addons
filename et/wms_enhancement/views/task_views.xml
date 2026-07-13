@@ -268,8 +268,8 @@
 
                     <notebook>
                         <page string="Líneas">
-                            <field name="task_line_ids" context="{'default_task_id': active_id}" options="{'no_create': True}">
-                                <tree editable="bottom" string="Líneas de Tarea">
+                            <field name="task_line_ids" context="{'default_task_id': active_id}">
+                                <tree editable="bottom" create="false" string="Líneas de Tarea">
                                     <field name="product_id" attrs="{'readonly': [('id', '!=', False)]}"
                                         options="{'no_create': True, 'no_open': True}"/>
                                     <field name="quantity" force_save="1"
