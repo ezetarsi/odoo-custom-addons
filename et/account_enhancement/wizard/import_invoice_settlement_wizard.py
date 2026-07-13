@@ -361,8 +361,6 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
 
         return (0, 0, vals)
 
-
-
     def action_import_invoice_settlement(self):
         self.ensure_one()
         if not self.attachment_ids:
@@ -863,11 +861,6 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
 
         return move
 
-    def _parse_itau_descuento(self, attachment):
-        self.ensure_one()
-        _logger.info('Importando liquidación ITAU DESCUENTO')
-        return True
-
     def _parse_macro_descuento(self, attachment):
         self.ensure_one()
         text = self._extract_pdf_text(attachment)
@@ -932,7 +925,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         if totals_match:
             total_factura_raw = totals_match.group(1)
             intereses_raw = totals_match.group(4)
-
+        journal_id = self._get_journal_by_name('LIQ DESCUENTO CH')
         invoice_date = self._parse_date_ar(invoice_date_raw)
         tna_porcent = self._parse_amount_mixed(tasa_raw)
         iva_105_pdf = self._parse_amount_mixed(iva_105_raw)
@@ -1025,6 +1018,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             'ref': ref,
             'tna_porcent': tna_porcent,
             'invoice_line_ids': invoice_lines,
+            'journal_id': journal_id.id,
         }
 
         move = self.env['account.move'].with_company(self.company_id).with_context(
@@ -1096,7 +1090,8 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         percepcion_iibb_raw = self._regex_value(text, [
             r'PERC\s+I\.?B\.?CABA\s+PESOS\s+3,00%\s*\$\s*([\d\.\,]+)',
         ])
-
+        
+        journal_id = self._get_journal_by_name('LIQ DESCUENTO CH')
         invoice_date = self._parse_date_ar(invoice_date_raw)
         intereses = self._parse_amount_ar(intereses_raw)
         sellos = self._parse_amount_ar(sellos_raw)
@@ -1188,6 +1183,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             'ref': ref,
             'tna_porcent': tasa,
             'invoice_line_ids': invoice_lines,
+            'journal_id': journal_id.id,
         }
 
         move = self.env['account.move'].with_company(self.company_id).with_context(
@@ -1227,6 +1223,11 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
     def _parse_provincia_descuento(self, attachment):
         self.ensure_one()
         _logger.info('Importando liquidación PROVINCIA DESCUENTO')
+        return True
+
+    def _parse_itau_descuento(self, attachment):
+        self.ensure_one()
+        _logger.info('Importando liquidación ITAU DESCUENTO')
         return True
 
     def _parse_santander_descuento(self, attachment):
