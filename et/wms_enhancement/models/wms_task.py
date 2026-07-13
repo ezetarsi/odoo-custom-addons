@@ -2804,14 +2804,41 @@ class WMSTaskLine(models.Model):
                 transfer_lines.update_qty_pending_done_invoiced_batch()
 
         return res
-
+    
     def unlink(self):
+        skip_wms_recalc = self.env.context.get('skip_wms_recalc')
         transfer_lines = self.mapped('transfer_line_id')
+        # Guardar los datos antes de eliminar las líneas
+        stock_to_restore = {}
+        if not skip_wms_recalc:
+            for line in self:
+                if line.transfer_id.digip_state in ('remitido', 'received', 'completed'):
+                    product_id = line.product_id.id
+                    # Revisar si corresponde quantity o quantity_picked
+                    quantity = line.quantity
+                    stock_to_restore[product_id] = (stock_to_restore.get(product_id, 0.0) + quantity)
+
         res = super().unlink()
-        if transfer_lines and not self.env.context.get('skip_wms_recalc'):
-            transfer_lines.update_qty_pending_done_invoiced_batch()
-            transfer_lines.update_availability_sql()
-        return res
+        # Restaurar stock después de eliminar
+        if stock_to_restore:
+            stock_records = self.env['stock.erp'].search([('product_id', 'in', list(stock_to_restore.keys()))])
+            stock_by_product = {
+                stock.product_id.id: stock
+                for stock in stock_records
+            }
+            for product_id, quantity in stock_to_restore.items():
+                stock_erp = stock_by_product.get(product_id)
+                if stock_erp:
+                    stock_erp.write({
+                        'fisico_unidades': stock_erp.fisico_unidades + quantity,
+                    })
+
+        if transfer_lines and not skip_wms_recalc:
+            existing_transfer_lines = transfer_lines.exists()
+            if existing_transfer_lines:
+                existing_transfer_lines.update_qty_pending_done_invoiced_batch()
+                existing_transfer_lines.update_availability_sql()
+        return res    
 
     def unlink_task_line(self):
         self.unlink()

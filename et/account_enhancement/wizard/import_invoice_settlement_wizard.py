@@ -723,6 +723,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             'res_model': 'account.move',
             'res_id': move.id,
         })
+        self.validation_payment_settlement(move)
         return move
 
     def _parse_credicoop_descuento(self, attachment):
@@ -858,7 +859,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             'res_model': 'account.move',
             'res_id': move.id,
         })
-
+        self.validation_payment_settlement(move)
         return move
 
     def _parse_macro_descuento(self, attachment):
@@ -1048,6 +1049,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             'res_model': 'account.move',
             'res_id': move.id,
         })
+        self.validation_payment_settlement(move)
         return move
 
     def _parse_nacion_descuento(self, attachment):
@@ -1211,21 +1213,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             'res_model': 'account.move',
             'res_id': move.id,
         })
-
-        _logger.info(
-            'Factura Nación creada: %s | Ref: %s | Intereses: %s | Neto: %s | Sellos: %s | '
-            'IVA PDF: %s | Perc IVA PDF: %s | Perc IIBB PDF: %s | TNA: %s',
-            move.display_name,
-            ref,
-            intereses,
-            neto,
-            sellos,
-            iva_pdf,
-            percepcion_iva_pdf,
-            percepcion_iibb_pdf,
-            tasa,
-        )
-
+        self.validation_payment_settlement(move)
         return move
 
     def _parse_provincia_descuento(self, attachment):
@@ -1247,3 +1235,13 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         self.ensure_one()
         _logger.info('Importando liquidación SUPERVIELLE DESCUENTO')
         return True
+    
+    def validation_payment_settlement(self, move):
+        #VERIFICAR EL MONTO TOTAL EN UN PAGO DE PROVEEDOR PARTNER_ID Y X_AMOUNTS_TOTAL
+        payment_group = self.env['account.payment.group'].search([
+            ('partner_id', '=', self.partner_id.id),
+            ('company_id', '=', self.company_id.id),
+            ('x_payments_amount', '=', move.amount_total),
+        ])
+        if not payment_group:
+            move.write({'is_payment_settlement': False})

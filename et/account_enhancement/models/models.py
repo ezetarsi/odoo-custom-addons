@@ -76,6 +76,8 @@ class AccountMoveInherit(models.Model):
                             help="Tasa Nominal Anual (TNA) expresada en porcentaje, utilizada para calcular los intereses de la factura.")
     imp_sello = fields.Float(string="Imp. Sello", store=True, copy=False, readonly=True,
                             help="Impuesto de Sello expresado en porcentaje, utilizado para calcular los intereses de la factura.")
+    is_payment_settlement = fields.Boolean(string="Liquidación de Pago", store=True, copy=False, readonly=True, 
+                                        default=True, help="Indica si la factura es una liquidación de pago generada a partir de un archivo de liquidación de pagos.")
 
     @api.depends(
         'line_ids.tax_line_id',
