@@ -2737,7 +2737,7 @@ class WMSTaskLine(models.Model):
     preselection_line_id = fields.Many2one(string="Línea de Preselección", comodel_name="wms.preselection.line")
     product_id = fields.Many2one(string="Producto", comodel_name="product.product")
     bultos = fields.Float(string="Bultos", compute="_compute_bultos", store=True)
-    uxb = fields.Float(string="UxB")
+    uxb = fields.Integer(string="UxB")
     quantity = fields.Integer(string="Demanda")
     quantity_picked = fields.Integer(string="Cantidad pickeada")
     quantity_controlled = fields.Integer(string="Cantidad Controlada")
