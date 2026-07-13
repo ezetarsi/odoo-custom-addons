@@ -285,18 +285,20 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             return float(value)
         except Exception:
             return 0.0
-
-
+        
     def _parse_date_ar(self, value):
         if not value:
             return False
 
-        value = value.strip()
-        
-        try:
-            return datetime.strptime(value, '%d/%m/%Y').date()
-        except Exception:
-            return False
+        value = str(value).strip()
+
+        for fmt in ('%d/%m/%Y', '%d-%m-%Y'):
+            try:
+                return datetime.strptime(value, fmt).date()
+            except Exception:
+                pass
+
+        return False
 
 
     def _regex_value(self, text, patterns):
