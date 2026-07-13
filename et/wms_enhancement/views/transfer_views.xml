@@ -291,13 +291,13 @@
                                     <field name="product_id"/>
                                     <field name="category_producto_id" widget="badge"/>
                                     <field name="lot_name" optional="hide"/>
-                                    <field name="bultos"/>
+                                    <field name="bultos" sum="Total Bultos"/>
                                     <field name="uxb"/>
-                                    <field name="qty_demand"/>
-                                    <field name="qty_pending"/>
-                                    <field name="qty_preparation"/>
-                                    <field name="qty_done"/>
-                                    <field name="qty_invoiced"/>
+                                    <field name="qty_demand" sum="Total Cantidad Demandada"/>
+                                    <field name="qty_pending" sum="Total Cantidad Pendiente"/>
+                                    <field name="qty_preparation" sum="Total Cantidad en Preparación"/>
+                                    <field name="qty_done" sum="Total Cantidad Hecha"/>
+                                    <field name="qty_invoiced" sum="Total Cantidad Facturada"/>
                                     <field name="bultos_available"/>
                                     <field name="available_percent"/>
                                     <field name="availability"

@@ -320,53 +320,16 @@ class WmsSplitTransferTaskLineWizard(models.TransientModel):
     _name = "wms.split.transfer.task.line.wizard"
     _description = "Líneas del wizard para dividir tareas de transferencia"
 
-    wizard_id = fields.Many2one(
-        "wms.split.transfer.task.wizard",
-        string="Wizard",
-        required=True,
-        ondelete="cascade"
-    )
+    wizard_id = fields.Many2one("wms.split.transfer.task.wizard", string="Wizard", required=True, ondelete="cascade")
+    wms_transfer_line_id = fields.Many2one("wms.transfer.line", string="Línea origen", required=True)
+    product_id = fields.Many2one("product.product", string="Producto", related="wms_transfer_line_id.product_id", store=True)
+    qty_demand = fields.Integer(string="Demanda", related="wms_transfer_line_id.qty_demand", store=True)
+    qty_pending = fields.Integer(string="Pendiente", related="wms_transfer_line_id.qty_pending", store=True)
+    uxb = fields.Integer(string="UxB", related="wms_transfer_line_id.uxb", store=True)
+    bultos = fields.Float(string="Bultos", related="wms_transfer_line_id.bultos", store=True)
+    qty_slip = fields.Integer(string="Cantidad a dividir")
+    bultos_slip = fields.Float(string="Bultos a dividir", store=True)
 
-    wms_transfer_line_id = fields.Many2one(
-        "wms.transfer.line",
-        string="Línea origen",
-        required=True
-    )
-
-    product_id = fields.Many2one(
-        "product.product",
-        string="Producto",
-        related="wms_transfer_line_id.product_id",
-        store=True
-    )
-
-    qty_demand = fields.Integer(
-        string="Demanda Inicial",
-        related="wms_transfer_line_id.qty_demand",
-        store=True
-    )
-    
-    qty_pending = fields.Integer(
-        string="Pendiente",
-        related="wms_transfer_line_id.qty_pending",
-        store=True
-    )
-
-    uxb = fields.Integer(
-        string="UxB",
-        related="wms_transfer_line_id.uxb",
-        store=True
-    )
-
-    bultos = fields.Float(
-        string="Bultos",
-        related="wms_transfer_line_id.bultos",
-        store=True
-    )
-
-    qty_slip = fields.Integer(
-        string="Demanda a dividir",
-    )
     
     @api.onchange('qty_slip')
     def _onchange_qty_slip(self):

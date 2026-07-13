@@ -272,14 +272,14 @@
                                 <tree editable="bottom" create="false" string="Líneas de Tarea">
                                     <field name="product_id" attrs="{'readonly': [('id', '!=', False)]}"
                                         options="{'no_create': True, 'no_open': True}"/>
-                                    <field name="bultos" readonly="1" force_save="1"/>
+                                    <field name="bultos" readonly="1" force_save="1" sum="Total Bultos"/>
                                     <field name="uxb" readonly="1" force_save="1"/>
-                                    <field name="quantity" force_save="1"
+                                    <field name="quantity" force_save="1" sum="Total Cantidad"
                                         groups="wms_enhancement.group_wms_edit_task_line_quantity"/>
-                                    <field name="quantity" readonly="1"  force_save="1"
+                                    <field name="quantity" readonly="1"  force_save="1" sum="Total Cantidad"
                                         groups="!wms_enhancement.group_wms_edit_task_line_quantity"/>
-                                    <field name="quantity_picked" readonly="1"/>
-                                    <field name="quantity_controlled" readonly="1"/>
+                                    <field name="quantity_picked" readonly="1" sum="Total Cantidad Pickeada"/>
+                                    <field name="quantity_controlled" readonly="1" sum="Total Cantidad Controlada"/>
                                     <field name="lot" optional="hide" readonly="1"/>
                                 </tree>
 
