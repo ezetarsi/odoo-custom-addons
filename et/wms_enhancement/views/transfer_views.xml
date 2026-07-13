@@ -211,7 +211,7 @@
                     <notebook>
                         <page string="Líneas de Transferencia">
                             <field name="available_line_ids">
-                                <tree editable="bottom" string="Líneas de Transferencia" default_order="bultos_available desc, available_percent desc">
+                                <tree editable="bottom" string="Líneas de Transferencia" default_order="bultos_available desc, available_percent desc" options="{'no_create': False}">
                                     <field name="state" widget="badge" 
                                         decoration-success="state == 'done'" 
                                         decoration-warning="state == 'pending'" 
@@ -278,7 +278,7 @@
                         <page string="Líneas Pendientes">
                             <field name="available_pending_line_ids">
                                 <tree editable="bottom" string="Líneas Pendientes"
-                                    default_order="bultos_available desc, available_percent desc">
+                                    default_order="bultos_available desc, available_percent desc" options="{'no_create': False}">
                                     <field name="state" widget="badge"
                                         decoration-success="state == 'done'"
                                         decoration-warning="state == 'pending'"
