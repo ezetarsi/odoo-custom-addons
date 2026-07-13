@@ -1096,7 +1096,6 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         intereses = self._parse_amount_ar(intereses_raw)
         sellos = self._parse_amount_ar(sellos_raw)
         neto = self._parse_amount_ar(neto_raw)
-
         # Estos los leo para control/log. El IVA 10.5% lo calcula Odoo.
         iva_pdf = self._parse_amount_ar(iva_raw)
         percepcion_iva_pdf = self._parse_amount_ar(percepcion_iva_raw)
@@ -1118,7 +1117,6 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             raise UserError(_('No se pudo detectar Sellos CABA en %s.') % attachment.name)
 
         ref = 'DTO-%s' % operation_number
-
         existing_move = self.env['account.move'].search([
             ('move_type', '=', 'in_invoice'),
             ('partner_id', '=', self.partner_id.id),
@@ -1134,11 +1132,9 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         account_intereses = self._get_account_by_name('Intereses por descuento de CHPD')
         account_impuestos = self._get_account_by_name('Impuestos Varios')
         account_banco = self._get_account_by_name('Banco Nacion Argentina CC $')
-
         tax_iva_105 = self._get_tax_by_name('IVA 10.5%')
         tax_perc_iibb_caba = self._get_tax_by_name('Percepción IIBB CABA Sufrida')
         tax_perc_iva = self._get_tax_by_name('Percepción IVA Sufrida')
-        tax_no_corresponde = self._get_tax_by_name('IVA No Corresponde')
 
         invoice_lines = [
             # 1) Intereses con impuestos automáticos
@@ -1160,7 +1156,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
                 'account_id': account_impuestos.id,
                 'quantity': 1,
                 'price_unit': sellos,
-                'tax_ids': [(6, 0, [tax_no_corresponde.id])],
+                'tax_ids': [(6, 0, [])],
             }),
 
             # 3) Neto acreditado banco
@@ -1169,7 +1165,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
                 'account_id': account_banco.id,
                 'quantity': 1,
                 'price_unit': neto,
-                'tax_ids': [(6, 0, [tax_no_corresponde.id])],
+                'tax_ids': [(6, 0, [])],
             }),
         ]
 
