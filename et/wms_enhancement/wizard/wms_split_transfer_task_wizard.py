@@ -233,6 +233,7 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
                     'transfer_line_id': line.wms_transfer_line_id.id,
                     'sale_line_id': line.wms_transfer_line_id.sale_line_id.id,
                     'product_id': line.wms_transfer_line_id.product_id.id,
+                    'uxb': line.wms_transfer_line_id.uxb,
                     'quantity': line.qty_slip,
                 })
 
@@ -301,6 +302,7 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
                     'sale_line_id': transfer_line.sale_line_id.id,
                     'product_id': transfer_line.product_id.id,
                     'quantity': qty_slip,
+                    'uxb': transfer_line.uxb,
                 })
 
             task_id.calculate_bultos_demand()
