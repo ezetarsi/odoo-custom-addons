@@ -16,7 +16,7 @@
                 </div>
             </xpath>
             <!-- Incluir campo tna_porcent en facturas de proveedor -->
-            <xpath expr="//field[@name='date_paid']" position="before">
+            <xpath expr="//field[@name='date_paid']" position="after">
                 <field name="tna_porcent" attrs="{'invisible': [('move_type', '!=', 'in_invoice')]}" />
             </xpath>
             <!-- Lo insertamos dentro del <header> del formulario para enviar factura por correo -->
