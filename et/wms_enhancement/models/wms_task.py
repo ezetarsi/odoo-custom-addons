@@ -2811,7 +2811,7 @@ class WMSTaskLine(models.Model):
         # Guardar los datos antes de eliminar las líneas
         if not skip_wms_recalc:
             for line in self:
-                if line.transfer_id.digip_state in ('remitido', 'received', 'completed'):
+                if line.task_id.digip_state in ('remitido', 'received', 'completed'):
                     raise ValidationError(_("No se puede eliminar la línea de tarea porque la transferencia asociada ya fue remitida o recibida."))
         res = super().unlink()
         if transfer_lines and not skip_wms_recalc:
