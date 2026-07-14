@@ -9,7 +9,7 @@
                 <field name="partner_id" optional="hide"/>
                 <field name="partner_shipping_ids" widget="many2many_tags" options="{'no_create': True, 'no_create_edit': True}"/>
                 <field name="product_id" optional="show"/>
-                <field name="rubro_id" widget="many2many_tags" options="{'no_create': True, 'no_create_edit': True}" optional="show"/>
+                <field name="rubro_id" options="{'no_create': True, 'no_create_edit': True}" optional="show"/>
                 <field name="qty_requested" sum="T. C. Pedida" optional="show"/>
                 <field name="qty_delivered" sum="T. C. Entregada" optional="show"/>
                 <field name="qty_invoiced" sum="T. C. Facturada" optional="show"/>
