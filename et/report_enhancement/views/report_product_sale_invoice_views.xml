@@ -18,8 +18,9 @@
                 <field name="qty_delivered" sum="T. C. Entregada" optional="show"/>
                 <field name="qty_invoiced" sum="T. C. Facturada" optional="show"/>
                 <field name="qty_pending" sum="T. C. Pendiente" optional="show"/>
-                <field name="sale_ids" widget="many2many_tags" options="{'no_create': True, 'no_create_edit': True}" optional="show"/>
-                <field name="invoice_ids" widget="many2many_tags" options="{'no_create': True, 'no_create_edit': True}" optional="show"/>
+                <field name="sale_ids" widget="many2many_tags_open" 
+                    options="{'no_create': True, 'no_create_edit': True}" optional="show"/>
+                <field name="invoice_ids" widget="many2many_tags_open" options="{'no_create': True, 'no_create_edit': True}" optional="show"/>
             </tree>
         </field>
     </record>

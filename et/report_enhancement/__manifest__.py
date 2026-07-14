@@ -26,6 +26,7 @@
             'report_enhancement/static/src/js/action_report_xlsx.js',
             'report_enhancement/static/src/js/report_sale_order_tbl.js',
             'report_enhancement/static/src/js/btn_report_product_sale_invoice.js',
+            'report_enhancement/static/src/js/tags_open_report_product_sale_invoice.js'
         ],
         'web.assets_qweb': [
             'report_enhancement/static/src/xml/btn_report_product_sale_invoice.xml',
