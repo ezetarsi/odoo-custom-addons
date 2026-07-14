@@ -163,17 +163,17 @@ class ReportProductSaleInvoice(models.Model):
                 ) AS qty_requested,
 
                 SUM(
-                    COALESCE(sol.qty_delivered, 0)
+                    COALESCE(sol.wms_qty_delivered, 0)
                 ) AS qty_delivered,
 
                 SUM(
-                    COALESCE(sol.qty_invoiced, 0)
+                    COALESCE(sol.wms_qty_invoiced, 0)
                 ) AS qty_invoiced,
 
                 SUM(
                     GREATEST(
                         COALESCE(sol.product_uom_qty, 0)
-                        - COALESCE(sol.qty_invoiced, 0),
+                        - COALESCE(sol.wms_qty_delivered, 0),
                         0
                     )
                 ) AS qty_pending,
