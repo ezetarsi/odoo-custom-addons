@@ -7,7 +7,8 @@
         <field name="arch" type="xml">
             <tree string="Reporte de Análisis de Cliente por Producto" create="0" edit="0" delete="0" default_order="product_id desc">
                 <field name="partner_id" optional="hide"/>
-                <field name="partner_shipping_ids" widget="many2many_tags" options="{'no_create': True, 'no_create_edit': True}"/>
+                <field name="partner_shipping_ids" widget="many2many_tags" 
+                        options="{'no_create': True, 'no_create_edit': True}" optional="hide"/>
                 <field name="product_id" optional="show"/>
                 <field name="rubro_id" options="{'no_create': True, 'no_create_edit': True}" optional="show"/>
                 <field name="qty_requested" sum="T. C. Pedida" optional="show"/>
@@ -44,7 +45,7 @@
                 <filter name="filter_pending" string="Pendiente" domain="[('qty_pending', '>', 0)]"/>
                 <filter name="filter_delivered" string="Entregado" domain="[('qty_delivered', '>', 0)]"/>
                 <filter name="filter_invoiced" string="Facturado" domain="[('qty_invoiced', '>', 0)]"/>
-                <filter name="filter_invoiced_total" string="Facturado Total" domain="[('qty_invoiced', '=', 'qty_requested')]"/>
+                <filter name="filter_invoiced_total" string="Facturado Total" domain="[('qty_pending', '=', 0), ('qty_requested', '>', 0)]"/>
                 <separator/>
                 <group expand="0" string="Agrupar por">
                     <filter name="group_by_rubro" string="Rubro" context="{'group_by': 'rubro_id'}"/>
