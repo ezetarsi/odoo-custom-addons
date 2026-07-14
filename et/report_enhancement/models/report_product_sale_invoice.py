@@ -202,6 +202,7 @@ class ReportProductSaleInvoice(models.Model):
             AND so.date_order::date BETWEEN %s AND %s
             AND sol.product_id IS NOT NULL
             AND sol.display_type IS NULL
+            AND sol.is_compromised IS TRUE
 
             {shipping_condition}
 
