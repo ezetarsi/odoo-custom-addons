@@ -2822,7 +2822,7 @@ class WMSTaskLine(models.Model):
         stock_to_restore = {}
         if not skip_wms_recalc:
             for line in self:
-                if line.transfer_id.digip_state in ('remitido', 'received', 'completed'):
+                if line.task_id.digip_state in ('remitido', 'received', 'completed'):
                     product_id = line.product_id.id
                     # Revisar si corresponde quantity o quantity_picked
                     quantity = line.quantity
