@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <odoo>
-    <!-- TRIAL BALANCE -->
+    <!-- REPORT DE ANALISIS DE CLIENTE POR PRODUCTO -->
     <record id="view_report_product_sale_invoice_tree" model="ir.ui.view">
         <field name="name">report.product.sale.invoice.tree</field>
         <field name="model">report.product.sale.invoice</field>

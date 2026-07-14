@@ -5,8 +5,8 @@
         <field name="name">Report Product Sale Invoice Wizard</field>
         <field name="model">report.product.sale.invoice.wizard</field>
         <field name="arch" type="xml">
-            <form string="Reporte de Facturas-Devoluciones" create="false" edit="false">
-                <group name="reporte_product_sale_invoice" string="Reporte">
+            <form string="Reporte de Análisis de Cliente por Producto" create="false" edit="false">
+                <group name="reporte_product_sale_invoice" string="Reporte de Análisis de Cliente por Producto">
                     <group>
                         <field name="partner_id" options="{'no_create': True}"/>
                         <field name="temporada"/>
@@ -23,7 +23,7 @@
     </record>
 
     <record id="action_report_product_sale_invoice_wizard" model="ir.actions.act_window">
-        <field name="name">Reporte de Facturas-Devoluciones</field>
+        <field name="name">Reporte de Análisis de Cliente por Producto</field>
         <field name="res_model">report.product.sale.invoice.wizard</field>
         <field name="view_mode">form</field>
         <field name="view_id" ref="report_product_sale_invoice_wizard_view" />

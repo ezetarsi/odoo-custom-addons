@@ -62,8 +62,16 @@ class ReportProductSaleInvoiceWizard(models.TransientModel):
         self.date_from = date_from
         self.date_to = date_to
 
+        if self.partner_id.company_type != 'company':
+            partner_shipping_id = self.partner_id
+            partner_id = self.partner_id.parent_id
+        else:
+            partner_shipping_id = False
+            partner_id = self.partner_id
+
         self.env['report.product.sale.invoice'].generate_report(
-            partner_id=self.partner_id.id,
+            partner_id=partner_id.id,
+            partner_shipping_id=partner_shipping_id.id if partner_shipping_id else False,
             temporada=self.temporada,
             date_from=date_from,
             date_to=date_to,
@@ -72,13 +80,13 @@ class ReportProductSaleInvoiceWizard(models.TransientModel):
         action = self.env.ref(
             'report_enhancement.action_report_product_sale_invoice'
         ).read()[0]
-
+    
         action['domain'] = [
             ('user_id', '=', self.env.uid),
-            ('partner_id', '=', self.partner_id.id),
+            ('partner_id', '=', partner_id.id),
             ('temporada', '=', self.temporada),
         ]
-
+            
         action['context'] = {
             'create': False,
             'edit': False,
