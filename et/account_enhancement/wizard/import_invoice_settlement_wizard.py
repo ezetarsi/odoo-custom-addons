@@ -875,39 +875,67 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         tasa_raw = self._regex_value(text, [
             r'T\.?\s*N\.?\s*A\.?:\s*([\d\.,]+)\s*%',
         ])
-        # Bloque superior del PDF:
-        # IVA Base: 71,655.13
-        # 10,236.45
-        # 56,458.74
-        # 19,820,539.07
-            
-        iva_105_raw = self._regex_value(text, [
-            r'IVA\s+Base:\s*([\d\.,]+)',
-        ])
 
-        iva_percepcion_raw = self._regex_value(text, [
-            r'IVA\s+Percepci[oó]n:\s*([\d\.,]+)',
-            r'IVA\s+Base:\s*[\d\.,]+\s+([\d\.,]+)',
-        ])
+        # Formato de importe utilizado por Macro:
+        # 60,146.34
+        # 29,309,787.51
+        # 0.00
+        amount_pattern = r'(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}'
 
-        otros_neto_match = re.search(
-            r'Otros\s+Impuestos:\s*Neto\s+Liquidado:\s*([\d\.,]+)\s+([\d\.,]+)',
-            text,
-            re.IGNORECASE | re.MULTILINE | re.DOTALL
-        )
-
+        iva_105_raw = False
+        iva_percepcion_raw = False
         otros_impuestos_raw = False
         neto_liquidado_raw = False
 
-        if otros_neto_match:
-            otros_impuestos_raw = otros_neto_match.group(1)
-            neto_liquidado_raw = otros_neto_match.group(2)
+        # ---------------------------------------------------------
+        # CASO 1: PDF donde los cuatro valores aparecen juntos:
+        #
+        # IVA Base: 60,146.34
+        # 8,592.33
+        # 48,651.52
+        # 29,309,787.51
+        # ---------------------------------------------------------
+        iva_block = re.search(
+            rf'IVA\s+Base\s*:\s*'
+            rf'({amount_pattern})\s+'
+            rf'({amount_pattern})'
+            rf'(?:\s+({amount_pattern})\s+({amount_pattern}))?',
+            text,
+            re.IGNORECASE | re.MULTILINE
+        )
 
-        if not neto_liquidado_raw:
-            neto_liquidado_raw = self._regex_value(text, [
-                r'Neto\s+Liquidado:\s*(?:[\d\.,]+\s+)?([\d\.,]+)',
-            ])            
-            
+        if iva_block:
+            iva_105_raw = iva_block.group(1)
+            iva_percepcion_raw = iva_block.group(2)
+
+            if iva_block.group(3) and iva_block.group(4):
+                otros_impuestos_raw = iva_block.group(3)
+                neto_liquidado_raw = iva_block.group(4)
+
+
+        # ---------------------------------------------------------
+        # CASO 2: PDF de dos páginas:
+        #
+        # Otros Impuestos:
+        # Neto
+        # Liquidado:
+        # 122,667.48
+        # 28,111,554.61
+        # ---------------------------------------------------------
+        if not otros_impuestos_raw or not neto_liquidado_raw:
+            otros_neto_block = re.search(
+                rf'Otros\s+Impuestos\s*:\s*'
+                rf'Neto\s*Liquidado\s*:\s*'
+                rf'({amount_pattern})\s+'
+                rf'({amount_pattern})',
+                text,
+                re.IGNORECASE | re.MULTILINE | re.DOTALL
+            )
+
+            if otros_neto_block:
+                otros_impuestos_raw = otros_neto_block.group(1)
+                neto_liquidado_raw = otros_neto_block.group(2)
+
 
         percepcion_iibb_raw = self._regex_value(text, [
             r'Percepci[oó]n\s+de\s+IIBB\s+de\s+la\s+Ciudad\s+A\.?\s+de\s+Bs\.?As\.?\s*([\d\.,]+)',
@@ -919,35 +947,92 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             r'Sellos\s+de\s+Ciudad\s+Aut[oó]noma\s+de\s+Buenos\s+Aires\s*([\d\.,]+)',
             r'Sellos.*?Buenos\s+Aires\s*([\d\.,]+)',
         ])
-        # Línea de totales:
-        # 20,641,319.23 0.00 20,641,319.23 682,429.84 0.00 0.00 19,958,889.39 Totales:
+
+
+        # ---------------------------------------------------------
+        # Línea de totales Macro:
+        #
+        # 30,000,000.00
+        # 0.00
+        # 30,000,000.00
+        # 572,822.30
+        # 0.00
+        # 0.00
+        # 29,427,177.70 Totales:
+        # ---------------------------------------------------------
         totals_match = re.search(
-            r'([\d,]+\.\d{2})\s+'
-            r'([\d,]+\.\d{2})\s+'
-            r'([\d,]+\.\d{2})\s+'
-            r'([\d,]+\.\d{2})\s+'
-            r'([\d,]+\.\d{2})\s+'
-            r'([\d,]+\.\d{2})\s+'
-            r'([\d,]+\.\d{2})\s+Totales:',
+            rf'({amount_pattern})\s+'
+            rf'({amount_pattern})\s+'
+            rf'({amount_pattern})\s+'
+            rf'({amount_pattern})\s+'
+            rf'({amount_pattern})\s+'
+            rf'({amount_pattern})\s+'
+            rf'({amount_pattern})\s+Totales\s*:',
             text,
             re.IGNORECASE | re.MULTILINE
         )
 
         total_factura_raw = False
         intereses_raw = False
+        liquidado_antes_impuestos_raw = False
+
         if totals_match:
             total_factura_raw = totals_match.group(1)
             intereses_raw = totals_match.group(4)
+            liquidado_antes_impuestos_raw = totals_match.group(7)
+
+
         journal_id = self._get_journal_by_name('LIQ DESCUENTO CH')
+
         invoice_date = self._parse_date_ar(invoice_date_raw)
         tna_porcent = self._parse_amount_mixed(tasa_raw)
+
         iva_105_pdf = self._parse_amount_mixed(iva_105_raw)
         iva_percepcion_pdf = self._parse_amount_mixed(iva_percepcion_raw)
         percepcion_iibb_pdf = self._parse_amount_mixed(percepcion_iibb_raw)
         sellos = self._parse_amount_mixed(sellos_raw)
         intereses = self._parse_amount_mixed(intereses_raw)
-        neto_liquidado = self._parse_amount_mixed(neto_liquidado_raw)
-        total_factura_pdf = self._parse_amount_mixed(total_factura_raw)
+
+        otros_impuestos_pdf = self._parse_amount_mixed(
+            otros_impuestos_raw
+        )
+
+        neto_liquidado = self._parse_amount_mixed(
+            neto_liquidado_raw
+        )
+
+        liquidado_antes_impuestos = self._parse_amount_mixed(
+            liquidado_antes_impuestos_raw
+        )
+
+        total_factura_pdf = self._parse_amount_mixed(
+            total_factura_raw
+        )
+
+
+        # Si no pudo leer "Otros Impuestos", se calcula:
+        # Percepción IIBB + Sellos
+        if not otros_impuestos_pdf:
+            otros_impuestos_pdf = round(
+                percepcion_iibb_pdf + sellos,
+                2
+            )
+
+
+        # Si no pudo leer el neto final, se calcula:
+        #
+        # Liquidado antes de impuestos
+        # - IVA 10,5%
+        # - Percepción IVA
+        # - Otros impuestos
+        if not neto_liquidado and liquidado_antes_impuestos:
+            neto_liquidado = round(
+                liquidado_antes_impuestos
+                - iva_105_pdf
+                - iva_percepcion_pdf
+                - otros_impuestos_pdf,
+                2
+            )   
 
         if not invoice_date:
             raise UserError(_('No se pudo detectar la fecha en %s.') % attachment.name)
