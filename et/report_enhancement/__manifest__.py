@@ -34,6 +34,8 @@
         'report/templates/report_balance_addition_base.xml',
         'views/report_balance_addition.xml',
         #REPORTS
+        'views/wizards/report_product_sale_invoice_wizard_views.xml',
+        'views/report_product_sale_invoice_views.xml',
         'report/report_balance_addition_reports.xml',
         'views/report_factura_rubros_temp_views.xml',
         'views/report_factura_rubros_temp_nav_views.xml',

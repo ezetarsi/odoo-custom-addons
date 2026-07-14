@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<odoo>
+    <!-- TRIAL BALANCE -->
+    <record id="report_product_sale_invoice_wizard_view" model="ir.ui.view">
+        <field name="name">Report Product Sale Invoice Wizard</field>
+        <field name="model">report.product.sale.invoice.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Reporte de Facturas-Devoluciones" create="false" edit="false">
+                <group name="reporte_product_sale_invoice" string="Reporte">
+                    <group>
+                        <field name="partner_id" options="{'no_create': True}"/>
+                        <field name="temporada"/>
+                        <field name="date_from"/>
+                        <field name="date_to"/>
+                    </group>        
+                </group>
+                <footer>
+                    <button name="action_generate_report" type="object" string="Generar Reporte" class="btn-primary"/>
+                    <button string="Cancelar" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_report_product_sale_invoice_wizard" model="ir.actions.act_window">
+        <field name="name">Reporte de Facturas-Devoluciones</field>
+        <field name="res_model">report.product.sale.invoice.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="report_product_sale_invoice_wizard_view" />
+        <field name="target">new</field>
+    </record>
+</odoo>

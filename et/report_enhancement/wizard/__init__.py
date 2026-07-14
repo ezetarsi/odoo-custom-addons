@@ -1,1 +1,1 @@
-from . import report_balance_addition_wizard, report_composition_debt_wizard
+from . import report_balance_addition_wizard, report_composition_debt_wizard, report_product_sale_invoice_wizard

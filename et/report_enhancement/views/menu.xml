@@ -16,6 +16,12 @@
               action="action_report_sale_order_tbl"
               sequence="2" />
 
+    <menuitem id="menu_report_product_sale_invoice_wizard"
+              name="Reporte de Analisis de Cliente por Producto"
+              parent="menu_root_informes_enhancement"
+              action="action_report_product_sale_invoice_wizard"
+              sequence="3" />
+
     <!--MENU PADRE -->
     <menuitem id="menu_report_report_nico"
         name="Reportes Nico"

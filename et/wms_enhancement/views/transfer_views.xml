@@ -113,7 +113,6 @@
             <form string="Transferencia WMS">
                 <header>
                     <field name="state" widget="statusbar" statusbar_visible="pending,process,finished"/>
-
                     <button name="action_split_into_tasks" type="object" string="Crear Tareas" attrs="{'invisible': [('state', 'in', ['finished', 'cancel'])]}"/>
                     <button name="action_create_task" type="object" string="Crear Tarea Total" invisible="1"/>
                     <button name="action_merge" type="object" string="Merge" groups="wms_enhancement.group_wms_admin" attrs="{'invisible': [('state', 'in', ['finished', 'cancel'])]}"/>
