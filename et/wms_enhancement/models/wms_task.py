@@ -2827,6 +2827,16 @@ class WMSTaskLine(models.Model):
                     # Revisar si corresponde quantity o quantity_picked
                     quantity = line.quantity
                     stock_to_restore[product_id] = (stock_to_restore.get(product_id, 0.0) + quantity)
+                    #agregar mensaje de chatter en tarea
+                    message = _(
+                        "Se elimino el producto %s y se devolvio el stock, la cantidad de %s. de una Tarea ya remitida."
+                    ) % (line.product_id.default_code, quantity)
+                    
+                    line.task_id.message_post(
+                        body=message,
+                        message_type='comment',
+                        subtype_xmlid='mail.mt_note',
+                    )
         res = super().unlink()
         # Restaurar stock después de eliminar
         if stock_to_restore:
