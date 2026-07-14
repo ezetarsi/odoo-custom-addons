@@ -2,11 +2,11 @@
 <templates xml:space="preserve">
 
     <t t-extend="ListView.buttons">
-        <t t-jquery="button.o_list_button_add" t-operation="after">
+        <t t-jquery="div.o_list_buttons" t-operation="append">
 
-            <button t-if="widget.modelName == 'report.product.sale.invoice'"
+            <button t-if="widget.modelName === 'report.product.sale.invoice'"
                     type="button"
-                    class="btn btn-primary ml-2 d-none o_report_selected_button o_change_partner">
+                    class="btn btn-primary ml-2 o_change_partner">
                 Cambiar Cliente
             </button>
         </t>
