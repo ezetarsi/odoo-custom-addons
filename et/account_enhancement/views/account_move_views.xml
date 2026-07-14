@@ -17,8 +17,8 @@
             </xpath>
             <!-- Incluir campo tna_porcent en facturas de proveedor -->
             <xpath expr="//field[@name='date_paid']" position="after">
-                <label for="tna_porcent" attrs="{'invisible': [('move_type', '!=', 'in_invoice')]}"/>
-                <div class="o_row" attrs="{'invisible': [('move_type', '!=', 'in_invoice')]}">
+                <label for="tna_porcent" attrs="{'invisible': [('move_type', '!=', 'in_invoice'), ('journal_id.code', '!=', 'DTOCH')]}"/>
+                <div class="o_row" attrs="{'invisible': [('move_type', '!=', 'in_invoice'), ('journal_id.code', '!=', 'DTOCH')]}">
                     <field name="tna_porcent" nolabel="1"/>
                     <span class="ml-1">%</span>
                 </div>
@@ -67,8 +67,8 @@
         <field name="inherit_id" ref="account.view_invoice_tree"/>
         <field name="arch" type="xml">
             <xpath expr="//field[@name='invoice_date']" position="after">
-                <field name="date_paid" attrs="{'invisible': [('move_type', '!=', 'in_invoice')], 'column_invisible': [('move_type', '!=', 'in_invoice')]}" optional="show"  />
-                <field name="tna_porcent" attrs="{'invisible': [('move_type', '!=', 'in_invoice')], 'column_invisible': [('move_type', '!=', 'in_invoice')]}" optional="show" />
+                <field name="date_paid" attrs="{'invisible': [('move_type', '!=', 'in_invoice')]}" optional="hide"/>
+                <field name="tna_porcent" attrs="{'invisible': [('move_type', '!=', 'in_invoice')]}" optional="hide"/>
             </xpath>
             <!-- sacás el original -->
             <xpath expr="//tree/field[@name='company_id']" position="replace"/>
