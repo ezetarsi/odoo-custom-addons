@@ -2829,7 +2829,7 @@ class WMSTaskLine(models.Model):
                     stock_to_restore[product_id] = (stock_to_restore.get(product_id, 0.0) + quantity)
                     #agregar mensaje de chatter en tarea
                     message = _(
-                        "Se elimino el producto %s y se devolvio el stock, la cantidad de %s. de una Tarea ya remitida."
+                        "Se elimino el producto [%s] y se devolvio el stock, la cantidad de %s. de una Tarea ya remitida."
                     ) % (line.product_id.default_code, quantity)
                     
                     line.task_id.message_post(
