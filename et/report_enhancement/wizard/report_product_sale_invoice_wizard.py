@@ -61,36 +61,44 @@ class ReportProductSaleInvoiceWizard(models.TransientModel):
         date_from, date_to = self._get_temporada_dates()
         self.date_from = date_from
         self.date_to = date_to
-
-        if self.partner_id.company_type != 'company':
-            partner_shipping_id = self.partner_id
-            partner_id = self.partner_id.parent_id
+        selected_partner = self.partner_id
+        partner_id = selected_partner.commercial_partner_id
+        if selected_partner.id != partner_id.id:
+            partner_shipping_id = selected_partner
         else:
             partner_shipping_id = False
-            partner_id = self.partner_id
 
         self.env['report.product.sale.invoice'].generate_report(
             temporada=self.temporada,
             date_from=date_from,
             date_to=date_to,
             partner_id=partner_id.id,
-            partner_shipping_id=partner_shipping_id.id if partner_shipping_id else False
+            partner_shipping_id=(
+                partner_shipping_id.id
+                if partner_shipping_id
+                else False
+            ),
         )
 
-        action = self.env.ref(
-            'report_enhancement.action_report_product_sale_invoice'
-        ).read()[0]
-    
-        action['domain'] = [
+        action = self.env.ref('report_enhancement.action_report_product_sale_invoice').read()[0]
+        domain = [
             ('user_id', '=', self.env.uid),
             ('partner_id', '=', partner_id.id),
             ('temporada', '=', self.temporada),
         ]
-            
+        if partner_shipping_id:
+            domain.append(
+                (
+                    'partner_shipping_ids',
+                    'in',
+                    [partner_shipping_id.id],
+                )
+            )
+
+        action['domain'] = domain
         action['context'] = {
             'create': False,
             'edit': False,
             'delete': False,
         }
-
         return action

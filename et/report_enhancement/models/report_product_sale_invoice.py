@@ -20,7 +20,8 @@ class ReportProductSaleInvoice(models.Model):
     date_from = fields.Date(string='Desde')
     date_to = fields.Date(string='Hasta')
     partner_id = fields.Many2one('res.partner', 'Cliente', readonly=True)
-    partner_shipping_id = fields.Many2one('res.partner', string='Dirección de entrega', readonly=True, index=True)
+    partner_shipping_ids = fields.Many2many('res.partner', 'report_product_sale_invoice_partner_shipping_rel', 'report_id', 'partner_shipping_id',
+        string='Direcciones de Entrega', readonly=True)
     product_id = fields.Many2one('product.product', 'Producto', readonly=True)
     rubro_id = fields.Many2one('product.category', 'Rubro', readonly=True)
     qty_requested = fields.Float('C. Pedidas', readonly=True)
@@ -33,14 +34,25 @@ class ReportProductSaleInvoice(models.Model):
                                 string='Facturas de Venta', readonly=True)
 
     @api.model
-    def generate_report(self, temporada, date_from, date_to,  partner_id, partner_shipping_id=None):
+    def generate_report(self, temporada, date_from, date_to, partner_id, partner_shipping_id=None):
         user_id = self.env.uid
         cr = self.env.cr
+        # ============================================================
+        # 1. Eliminar reporte anterior del usuario
+        # ============================================================
+        # Direcciones de entrega
+        cr.execute("""
+            DELETE FROM report_product_sale_invoice_partner_shipping_rel
+            WHERE report_id IN (
+                SELECT id
+                FROM report_product_sale_invoice
+                WHERE user_id = %s
+            )
+        """, (
+            user_id,
+        ))
 
-        # ---------------------------------------------------------
-        # Limpiar reporte anterior del usuario y compañía actual
-        # ---------------------------------------------------------
-
+        # Pedidos relacionados
         cr.execute("""
             DELETE FROM report_product_sale_invoice_sale_order_rel
             WHERE report_id IN (
@@ -52,6 +64,7 @@ class ReportProductSaleInvoice(models.Model):
             user_id,
         ))
 
+        # Facturas relacionadas
         cr.execute("""
             DELETE FROM report_product_sale_invoice_account_move_rel
             WHERE report_id IN (
@@ -63,6 +76,7 @@ class ReportProductSaleInvoice(models.Model):
             user_id,
         ))
 
+        # Líneas principales
         cr.execute("""
             DELETE FROM report_product_sale_invoice
             WHERE user_id = %s
@@ -70,191 +84,24 @@ class ReportProductSaleInvoice(models.Model):
             user_id,
         ))
 
+        # ============================================================
+        # 2. Condición opcional por dirección de entrega
+        # ============================================================
+
+        shipping_condition = ''
+        shipping_params = []
+
         if partner_shipping_id:
-            # ---------------------------------------------------------
-            # Crear líneas agrupadas por producto
-            # ---------------------------------------------------------
-
-            cr.execute("""
-                INSERT INTO report_product_sale_invoice (
-                    user_id,
-                    temporada,
-                    date_from,
-                    date_to,
-                    partner_id,
-                    product_id,
-                    rubro_id,
-                    qty_requested,
-                    qty_delivered,
-                    qty_invoiced,
-                    qty_pending,
-                    create_uid,
-                    create_date,
-                    write_uid,
-                    write_date
-                )
-                SELECT
-                    %s AS user_id,
-                    %s AS temporada,
-                    %s AS date_from,
-                    %s AS date_to,
-                    so.partner_id,
-                    sol.product_id,
-                    pt.categ_id AS rubro_id,
-
-                    SUM(COALESCE(sol.product_uom_qty, 0))
-                        AS qty_requested,
-
-                    SUM(COALESCE(sol.qty_delivered, 0))
-                        AS qty_delivered,
-
-                    SUM(COALESCE(sol.qty_invoiced, 0))
-                        AS qty_invoiced,
-
-                    SUM(
-                        GREATEST(
-                            COALESCE(sol.product_uom_qty, 0)
-                            - COALESCE(sol.qty_invoiced, 0),
-                            0
-                        )
-                    ) AS qty_pending,
-
-                    %s AS create_uid,
-                    NOW() AS create_date,
-                    %s AS write_uid,
-                    NOW() AS write_date
-
-                FROM sale_order_line sol
-
-                INNER JOIN sale_order so
-                    ON so.id = sol.order_id
-
-                INNER JOIN product_product pp
-                    ON pp.id = sol.product_id
-
-                INNER JOIN product_template pt
-                    ON pt.id = pp.product_tmpl_id
-
-                WHERE so.partner_id = %s
+            shipping_condition = """
                 AND so.partner_shipping_id = %s
-                AND so.state IN ('sale', 'done')
-                AND so.date_order::date BETWEEN %s AND %s
-                AND sol.product_id IS NOT NULL
-                AND sol.display_type IS NULL
+            """
+            shipping_params.append(partner_shipping_id)
 
-                GROUP BY
-                    so.partner_id,
-                    sol.product_id,
-                    pt.categ_id
+        # ============================================================
+        # 3. Crear reporte consolidado por cliente y producto
+        # ============================================================
 
-                ORDER BY
-                    sol.product_id
-            """, (
-                user_id,
-                temporada,
-                date_from,
-                date_to,
-                user_id,
-                user_id,
-                partner_id,
-                date_from,
-                date_to,
-            ))
-
-            # ---------------------------------------------------------
-            # Relacionar pedidos de venta con cada producto
-            # ---------------------------------------------------------
-
-            cr.execute("""
-                INSERT INTO report_product_sale_invoice_sale_order_rel (
-                    report_id,
-                    sale_id
-                )
-                SELECT DISTINCT
-                    report.id,
-                    so.id
-                FROM report_product_sale_invoice report
-
-                INNER JOIN sale_order so
-                    ON so.partner_id = report.partner_id
-                    AND so.partner_shipping_id = report.partner_shipping_id
-
-                INNER JOIN sale_order_line sol
-                    ON sol.order_id = so.id
-                AND sol.product_id = report.product_id
-
-                WHERE report.user_id = %s
-                AND report.partner_id = %s
-                AND report.temporada = %s
-                AND so.state IN ('sale', 'done')
-                AND so.date_order::date BETWEEN %s AND %s
-                AND sol.display_type IS NULL
-
-                ON CONFLICT DO NOTHING
-            """, (
-                user_id,
-                partner_id,
-                temporada,
-                date_from,
-                date_to,
-            ))
-
-            # ---------------------------------------------------------
-            # Relacionar facturas vinculadas a las líneas de venta
-            # ---------------------------------------------------------
-
-            cr.execute("""
-                INSERT INTO report_product_sale_invoice_account_move_rel (
-                    report_id,
-                    invoice_id
-                )
-                SELECT DISTINCT
-                    report.id,
-                    am.id
-                FROM report_product_sale_invoice report
-
-                INNER JOIN sale_order so
-                    ON so.partner_id = report.partner_id
-                AND so.partner_shipping_id = report.partner_shipping_id
-
-                INNER JOIN sale_order_line sol
-                    ON sol.order_id = so.id
-                AND sol.product_id = report.product_id
-
-                INNER JOIN sale_order_line_invoice_rel invoice_rel
-                    ON invoice_rel.order_line_id = sol.id
-
-                INNER JOIN account_move_line aml
-                    ON aml.id = invoice_rel.invoice_line_id
-
-                INNER JOIN account_move am
-                    ON am.id = aml.move_id
-
-                WHERE report.user_id = %s
-                AND report.partner_id = %s
-                AND report.partner_shipping_id = %s
-                AND report.temporada = %s
-                AND so.state IN ('sale', 'done')
-                AND so.date_order::date BETWEEN %s AND %s
-                AND am.state = 'posted'
-                AND am.move_type = 'out_invoice'
-
-                ON CONFLICT DO NOTHING
-            """, (
-                user_id,
-                partner_id,
-                temporada,
-                date_from,
-                date_to,
-            ))
-            self.invalidate_cache()
-            return True
-        
-        # ---------------------------------------------------------
-        # Crear líneas agrupadas por producto
-        # ---------------------------------------------------------
-
-        cr.execute("""
+        insert_report_query = """
             INSERT INTO report_product_sale_invoice (
                 user_id,
                 temporada,
@@ -281,14 +128,17 @@ class ReportProductSaleInvoice(models.Model):
                 sol.product_id,
                 pt.categ_id AS rubro_id,
 
-                SUM(COALESCE(sol.product_uom_qty, 0))
-                    AS qty_requested,
+                SUM(
+                    COALESCE(sol.product_uom_qty, 0)
+                ) AS qty_requested,
 
-                SUM(COALESCE(sol.qty_delivered, 0))
-                    AS qty_delivered,
+                SUM(
+                    COALESCE(sol.qty_delivered, 0)
+                ) AS qty_delivered,
 
-                SUM(COALESCE(sol.qty_invoiced, 0))
-                    AS qty_invoiced,
+                SUM(
+                    COALESCE(sol.qty_invoiced, 0)
+                ) AS qty_invoiced,
 
                 SUM(
                     GREATEST(
@@ -320,6 +170,8 @@ class ReportProductSaleInvoice(models.Model):
             AND sol.product_id IS NOT NULL
             AND sol.display_type IS NULL
 
+            {shipping_condition}
+
             GROUP BY
                 so.partner_id,
                 sol.product_id,
@@ -327,7 +179,11 @@ class ReportProductSaleInvoice(models.Model):
 
             ORDER BY
                 sol.product_id
-        """, (
+        """.format(
+            shipping_condition=shipping_condition,
+        )
+
+        insert_report_params = [
             user_id,
             temporada,
             date_from,
@@ -337,20 +193,28 @@ class ReportProductSaleInvoice(models.Model):
             partner_id,
             date_from,
             date_to,
-        ))
+        ]
 
-        # ---------------------------------------------------------
-        # Relacionar pedidos de venta con cada producto
-        # ---------------------------------------------------------
+        insert_report_params.extend(shipping_params)
 
-        cr.execute("""
-            INSERT INTO report_product_sale_invoice_sale_order_rel (
+        cr.execute(
+            insert_report_query,
+            tuple(insert_report_params),
+        )
+
+        # ============================================================
+        # 4. Registrar direcciones de entrega relacionadas
+        # ============================================================
+
+        insert_shipping_query = """
+            INSERT INTO report_product_sale_invoice_partner_shipping_rel (
                 report_id,
-                sale_id
+                partner_shipping_id
             )
             SELECT DISTINCT
                 report.id,
-                so.id
+                so.partner_shipping_id
+
             FROM report_product_sale_invoice report
 
             INNER JOIN sale_order so
@@ -363,24 +227,99 @@ class ReportProductSaleInvoice(models.Model):
             WHERE report.user_id = %s
             AND report.partner_id = %s
             AND report.temporada = %s
+            AND report.date_from = %s
+            AND report.date_to = %s
+
             AND so.state IN ('sale', 'done')
             AND so.date_order::date BETWEEN %s AND %s
+            AND so.partner_shipping_id IS NOT NULL
             AND sol.display_type IS NULL
 
+            {shipping_condition}
+
             ON CONFLICT DO NOTHING
-        """, (
+        """.format(
+            shipping_condition=shipping_condition,
+        )
+
+        insert_shipping_params = [
             user_id,
             partner_id,
             temporada,
             date_from,
             date_to,
-        ))
+            date_from,
+            date_to,
+        ]
 
-        # ---------------------------------------------------------
-        # Relacionar facturas vinculadas a las líneas de venta
-        # ---------------------------------------------------------
+        insert_shipping_params.extend(shipping_params)
 
-        cr.execute("""
+        cr.execute(
+            insert_shipping_query,
+            tuple(insert_shipping_params),
+        )
+
+        # ============================================================
+        # 5. Registrar pedidos de venta relacionados
+        # ============================================================
+
+        insert_sale_query = """
+            INSERT INTO report_product_sale_invoice_sale_order_rel (
+                report_id,
+                sale_id
+            )
+            SELECT DISTINCT
+                report.id,
+                so.id
+
+            FROM report_product_sale_invoice report
+
+            INNER JOIN sale_order so
+                ON so.partner_id = report.partner_id
+
+            INNER JOIN sale_order_line sol
+                ON sol.order_id = so.id
+            AND sol.product_id = report.product_id
+
+            WHERE report.user_id = %s
+            AND report.partner_id = %s
+            AND report.temporada = %s
+            AND report.date_from = %s
+            AND report.date_to = %s
+
+            AND so.state IN ('sale', 'done')
+            AND so.date_order::date BETWEEN %s AND %s
+            AND sol.display_type IS NULL
+
+            {shipping_condition}
+
+            ON CONFLICT DO NOTHING
+        """.format(
+            shipping_condition=shipping_condition,
+        )
+
+        insert_sale_params = [
+            user_id,
+            partner_id,
+            temporada,
+            date_from,
+            date_to,
+            date_from,
+            date_to,
+        ]
+
+        insert_sale_params.extend(shipping_params)
+
+        cr.execute(
+            insert_sale_query,
+            tuple(insert_sale_params),
+        )
+
+        # ============================================================
+        # 6. Registrar facturas relacionadas
+        # ============================================================
+
+        insert_invoice_query = """
             INSERT INTO report_product_sale_invoice_account_move_rel (
                 report_id,
                 invoice_id
@@ -388,6 +327,7 @@ class ReportProductSaleInvoice(models.Model):
             SELECT DISTINCT
                 report.id,
                 am.id
+
             FROM report_product_sale_invoice report
 
             INNER JOIN sale_order so
@@ -409,19 +349,38 @@ class ReportProductSaleInvoice(models.Model):
             WHERE report.user_id = %s
             AND report.partner_id = %s
             AND report.temporada = %s
+            AND report.date_from = %s
+            AND report.date_to = %s
+
             AND so.state IN ('sale', 'done')
             AND so.date_order::date BETWEEN %s AND %s
+
             AND am.state = 'posted'
             AND am.move_type = 'out_invoice'
 
+            {shipping_condition}
+
             ON CONFLICT DO NOTHING
-        """, (
+        """.format(
+            shipping_condition=shipping_condition,
+        )
+
+        insert_invoice_params = [
             user_id,
             partner_id,
             temporada,
             date_from,
             date_to,
-        ))
+            date_from,
+            date_to,
+        ]
+
+        insert_invoice_params.extend(shipping_params)
+
+        cr.execute(
+            insert_invoice_query,
+            tuple(insert_invoice_params),
+        )
 
         self.invalidate_cache()
 
