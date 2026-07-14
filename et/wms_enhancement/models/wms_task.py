@@ -271,6 +271,25 @@ class WMSTask(models.Model):
     #                      HELPERS
     #
     #--------------------------------------------------
+    def _stract_note_sales(self):
+        note = ""        
+        #IS MERGE
+        if not self.is_merge:
+            if self.transfer_id.sale_id.note:
+                note = self.transfer_id.sale_id.note
+            else:
+                note = self.name
+
+            #convertir a texto normal porque trae html
+            note = note.replace('<p>', '').replace('</p>', '').replace('<br>', '\n')
+        else:
+            sale = self.transfer_ids.mapped('sale_id')
+            note_list = [note for note in sale.mapped('note') if note]
+            if note_list:
+                note_list = [note.replace('<p>', '').replace('</p>', '').replace('<br>', '\n') for note in note_list]
+                note = "\n".join(note_list)[:232]
+
+        return note
     
     def _sync_sale_lines_wms_qtys(self):
         """
@@ -746,6 +765,7 @@ class WMSTask(models.Model):
             'invoice_line_ids': invoice_lines,
             'partner_bank_id': False,
             'wms_code': self.name,
+            'narration': self._stract_note_sales(),
         })
 
         if 'task_id' in self.env['account.move']._fields:
@@ -900,29 +920,19 @@ class WMSTask(models.Model):
         for record in self:
             if record.state_preparation in ['cancel', 'undone']:
                 raise UserError(_("No se puede enviar la tarea a Digip porque su estado es '%s'.") % record.state_preparation)
-            note = ""
+
             codigo_envio = ""
             if record.digip_state != 'no':
                 continue            
             #IS MERGE
             if not record.is_merge:
                 codigo_envio = record.transfer_id.sale_id.name or ""
-                if record.transfer_id.sale_id.note:
-                    note = record.transfer_id.sale_id.note
-                else:
-                    note = record.name
             else:
                 sale = record.transfer_ids.mapped('sale_id')
                 codigo_envio_list = [name for name in sale.mapped('name') if name]
                 codigo_envio = " - ".join(codigo_envio_list)[:232]
 
-                note_list = [note for note in sale.mapped('note') if note]
-                if note_list:
-                    note = "\n".join(note_list)[:232]
-
-            #convertir a texto normal porque trae html
-            note = note.replace('<p>', '').replace('</p>', '').replace('<br>', '\n')
-
+            note = record._stract_note_sales()
             #VERIFICAR CLIENTE
             record.create_update_cliente()
             record.create_update_ubicacion()
@@ -1670,6 +1680,7 @@ class WMSTask(models.Model):
             'pricelist_id': pricelist_id.id,
             'special_price': special_price,
             'transfer_id': self.transfer_id.id if self.transfer_id else False,
+            'narration': self._stract_note_sales(),
         }
     
     def set_due_date_plus_x(self, x):
@@ -2475,6 +2486,7 @@ class WMSTask(models.Model):
             'partner_shipping_id': base_sale.partner_shipping_id.id,
             'invoice_line_ids': invoice_lines,
             'partner_bank_id': False,
+            'narration': self._stract_note_sales(),
         })
 
         if 'wms_code' in self.env['account.move']._fields:
