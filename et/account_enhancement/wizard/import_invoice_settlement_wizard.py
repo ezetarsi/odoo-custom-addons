@@ -1182,13 +1182,39 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             r'IVA\s+PESOS\s+10,50%\s*\$\s*([\d\.\,]+)',
         ])
 
-        percepcion_iva_raw = self._regex_value(text, [
-            r'PERCEP\.?\s+IVA\s+RIN\s+PESOS\s+1,50%\s*\$\s*([\d\.\,]+)',
-        ])
+        # El porcentaje puede ser 1,50%, 3,00%, 3,50% o incluso estar vacío.
+        percepcion_iva_match = re.search(
+            r'PERCEP\.?\s*IVA\s*RIN\s*PESOS'
+            r'(?:\s+([\d\.,]+)\s*%)?'
+            r'\s*\$?\s*([\d\.,]+)',
+            text,
+            re.IGNORECASE
+        )
 
-        percepcion_iibb_raw = self._regex_value(text, [
-            r'PERC\s+I\.?B\.?CABA\s+PESOS\s+3,00%\s*\$\s*([\d\.\,]+)',
-        ])
+        percepcion_iva_rate_raw = False
+        percepcion_iva_raw = False
+
+        if percepcion_iva_match:
+            percepcion_iva_rate_raw = percepcion_iva_match.group(1)
+            percepcion_iva_raw = percepcion_iva_match.group(2)
+
+
+        percepcion_iibb_match = re.search(
+            r'PERC\s*I\.?\s*B\.?\s*CABA\s*PESOS'
+            r'(?:\s+([\d\.,]+)\s*%)?'
+            r'\s*\$?\s*([\d\.,]+)',
+            text,
+            re.IGNORECASE
+        )
+
+        percepcion_iibb_rate_raw = False
+        percepcion_iibb_raw = False
+
+        if percepcion_iibb_match:
+            percepcion_iibb_rate_raw = percepcion_iibb_match.group(1)
+            percepcion_iibb_raw = percepcion_iibb_match.group(2)
+
+
         
         journal_id = self._get_journal_by_name('LIQ DESCUENTO CH')
         invoice_date = self._parse_date_ar(invoice_date_raw)
@@ -1199,6 +1225,9 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         iva_pdf = self._parse_amount_ar(iva_raw)
         percepcion_iva_pdf = self._parse_amount_ar(percepcion_iva_raw)
         percepcion_iibb_pdf = self._parse_amount_ar(percepcion_iibb_raw)
+
+        percepcion_iva_rate = self._parse_amount_ar(percepcion_iva_rate_raw)
+        percepcion_iibb_rate = self._parse_amount_ar(percepcion_iibb_rate_raw)
 
         if not invoice_date:
             raise UserError(_('No se pudo detectar la fecha en %s.') % attachment.name)
