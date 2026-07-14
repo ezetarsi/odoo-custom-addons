@@ -16,8 +16,8 @@ class ReportProductSaleInvoiceWizard(models.TransientModel):
         ('t_nino_2026', 'Temporada Niño 2026'),
         ('t_nav_2026', 'Temporada Navidad 2026'),
     ], required=True, default='t_nino_2026', help='Seleccionar la temporada para el reporte')  
-    date_from = fields.Date(string='Desde', readonly=True)
-    date_to = fields.Date(string='Hasta', readonly=True)
+    date_from = fields.Date(string='Desde')
+    date_to = fields.Date(string='Hasta')
 
 
     @api.onchange('temporada')

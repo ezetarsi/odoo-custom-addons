@@ -20,6 +20,7 @@ class ReportProductSaleInvoice(models.Model):
     date_from = fields.Date(string='Desde')
     date_to = fields.Date(string='Hasta')
     partner_id = fields.Many2one('res.partner', 'Cliente', readonly=True)
+    partner_shipping_id = fields.Many2one('res.partner', string='Dirección de entrega', readonly=True, index=True)
     product_id = fields.Many2one('product.product', 'Producto', readonly=True)
     rubro_id = fields.Many2one('product.category', 'Rubro', readonly=True)
     qty_requested = fields.Float('C. Pedidas', readonly=True)
