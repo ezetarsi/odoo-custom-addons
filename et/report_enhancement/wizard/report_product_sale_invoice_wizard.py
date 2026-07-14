@@ -70,11 +70,11 @@ class ReportProductSaleInvoiceWizard(models.TransientModel):
             partner_id = self.partner_id
 
         self.env['report.product.sale.invoice'].generate_report(
-            partner_id=partner_id.id,
-            partner_shipping_id=partner_shipping_id.id if partner_shipping_id else False,
             temporada=self.temporada,
             date_from=date_from,
             date_to=date_to,
+            partner_id=partner_id.id,
+            partner_shipping_id=partner_shipping_id.id if partner_shipping_id else False
         )
 
         action = self.env.ref(

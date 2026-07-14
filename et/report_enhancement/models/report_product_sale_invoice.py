@@ -32,7 +32,7 @@ class ReportProductSaleInvoice(models.Model):
                                 string='Facturas de Venta', readonly=True)
 
     @api.model
-    def generate_report(self, partner_id, partner_shipping_id, temporada, date_from, date_to):
+    def generate_report(self, temporada, date_from, date_to,  partner_id, partner_shipping_id=None):
         user_id = self.env.uid
         cr = self.env.cr
 
