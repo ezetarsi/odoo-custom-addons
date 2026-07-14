@@ -67,8 +67,8 @@
         <field name="inherit_id" ref="account.view_invoice_tree"/>
         <field name="arch" type="xml">
             <xpath expr="//field[@name='invoice_date']" position="after">
-                <field name="date_paid" attrs="{'invisible': [('move_type', '!=', 'in_invoice')]}" optional="show" />
-                <field name="tna_porcent" attrs="{'invisible': [('move_type', '!=', 'in_invoice')]}" optional="show" />
+                <field name="date_paid" attrs="{'invisible': [('move_type', '!=', 'in_invoice')], 'column_invisible': [('move_type', '!=', 'in_invoice')]}" optional="show"  />
+                <field name="tna_porcent" attrs="{'invisible': [('move_type', '!=', 'in_invoice')], 'column_invisible': [('move_type', '!=', 'in_invoice')]}" optional="show" />
             </xpath>
             <!-- sacás el original -->
             <xpath expr="//tree/field[@name='company_id']" position="replace"/>
