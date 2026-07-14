@@ -1,0 +1,5 @@
+<odoo>
+    <record id="sale.menu_sale_report" model="ir.ui.menu">
+        <field name="active" eval="False"/>
+    </record>
+</odoo>

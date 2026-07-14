@@ -48,6 +48,7 @@
         'views/wizards/report_composition_debt_wizard_views.xml',
         'views/report_sale_order_tbl_views.xml',
         'views/report_factura_rubros_temp_dn_views.xml',
+        'views/sale_menu_views.xml',
         'views/menu.xml',
         'views/templates.xml',
     ],
