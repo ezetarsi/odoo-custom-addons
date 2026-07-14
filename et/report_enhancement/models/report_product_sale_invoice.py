@@ -102,6 +102,36 @@ class ReportProductSaleInvoice(models.Model):
         # ============================================================
 
         insert_report_query = """
+            WITH RECURSIVE category_tree AS (
+                SELECT
+                    pc.id AS category_id,
+                    pc.id AS current_category_id,
+                    pc.parent_id,
+                    0 AS category_level
+                FROM product_category pc
+
+                UNION ALL
+
+                SELECT
+                    category_tree.category_id,
+                    parent.id AS current_category_id,
+                    parent.parent_id,
+                    category_tree.category_level + 1
+                FROM category_tree
+
+                INNER JOIN product_category parent
+                    ON parent.id = category_tree.parent_id
+            ),
+            category_root AS (
+                SELECT DISTINCT ON (category_id)
+                    category_id,
+                    current_category_id AS root_category_id
+                FROM category_tree
+                ORDER BY
+                    category_id,
+                    category_level DESC
+            )
+
             INSERT INTO report_product_sale_invoice (
                 user_id,
                 temporada,
@@ -126,7 +156,7 @@ class ReportProductSaleInvoice(models.Model):
                 %s AS date_to,
                 so.partner_id,
                 sol.product_id,
-                pt.categ_id AS rubro_id,
+                category_root.root_category_id AS rubro_id,
 
                 SUM(
                     COALESCE(sol.product_uom_qty, 0)
@@ -164,6 +194,9 @@ class ReportProductSaleInvoice(models.Model):
             INNER JOIN product_template pt
                 ON pt.id = pp.product_tmpl_id
 
+            LEFT JOIN category_root
+                ON category_root.category_id = pt.categ_id
+
             WHERE so.partner_id = %s
             AND so.state IN ('sale', 'done')
             AND so.date_order::date BETWEEN %s AND %s
@@ -175,7 +208,7 @@ class ReportProductSaleInvoice(models.Model):
             GROUP BY
                 so.partner_id,
                 sol.product_id,
-                pt.categ_id
+                category_root.root_category_id
 
             ORDER BY
                 sol.product_id
