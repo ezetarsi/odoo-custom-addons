@@ -862,104 +862,355 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         self.validation_payment_settlement(move)
         return move
 
+    # def _parse_macro_descuento(self, attachment):
+    #     self.ensure_one()
+    #     text = self._extract_pdf_text(attachment)
+
+    #     invoice_date_raw = self._regex_value(text, [
+    #         r'Fecha\s+Valor:\s*(\d{2}/\d{2}/\d{4})',
+    #     ])
+    #     operation_number = self._regex_value(text, [
+    #         r'Nro\.?\s*Operaci[oó]n:\s*([0-9\-]+)',
+    #     ])
+    #     tasa_raw = self._regex_value(text, [
+    #         r'T\.?\s*N\.?\s*A\.?:\s*([\d\.,]+)\s*%',
+    #     ])
+
+    #     amount_pattern = r'(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}'
+
+    #     iva_105_raw = self._regex_value(text, [
+    #         rf'IVA\s+Base\s*:\s*({amount_pattern})',
+    #         rf'Base\s+Imponible\s+10\.500\s*%\s*({amount_pattern})',
+    #     ])
+
+    #     iva_percepcion_raw = False
+    #     otros_impuestos_raw = False
+    #     neto_liquidado_raw = False
+
+
+    #     # Busca el bloque completo, independientemente de si está en una
+    #     # o varias páginas.
+    #     summary_match = re.search(
+    #         r'IVA\s+Percepci[oó]n\s*:\s*'
+    #         r'Otros\s+Impuestos\s*:\s*'
+    #         r'Neto\s*Liquidado\s*:\s*'
+    #         r'(?P<body>.*?)'
+    #         r'(?='
+    #             r'Recibimos\s+del\s+BANCO\s+MACRO'
+    #             r'|Percepci[oó]n\s+de\s+IIBB'
+    #             r'|P[aá]gina\s+\d+/\d+'
+    #             r'|$'
+    #         r')',
+    #         text,
+    #         re.IGNORECASE | re.MULTILINE | re.DOTALL
+    #     )
+
+    #     summary_values_raw = []
+
+    #     if summary_match:
+    #         summary_values_raw = re.findall(
+    #             amount_pattern,
+    #             summary_match.group('body')
+    #         )
+
+
+    #     # Algunos PDF meten IVA Base dentro del bloque:
+    #     #
+    #     # IVA Base
+    #     # IVA Percepción
+    #     # Otros impuestos
+    #     # Neto liquidado
+    #     #
+    #     # Si el primer importe coincide con IVA Base, se elimina.
+    #     if summary_values_raw and iva_105_raw:
+    #         first_value = self._parse_amount_mixed(summary_values_raw[0])
+    #         iva_value = self._parse_amount_mixed(iva_105_raw)
+
+    #         if abs(first_value - iva_value) <= 0.02:
+    #             summary_values_raw.pop(0)
+
+
+    #     # El último importe del bloque siempre es el neto.
+    #     if summary_values_raw:
+    #         neto_liquidado_raw = summary_values_raw[-1]
+    #         tax_values_raw = summary_values_raw[:-1]
+    #     else:
+    #         tax_values_raw = []
+
+
+
+    #     percepcion_iibb_raw = self._regex_value(text, [
+    #         r'Percepci[oó]n\s+de\s+IIBB\s+de\s+la\s+Ciudad\s+A\.?\s+de\s+Bs\.?As\.?\s*([\d\.,]+)',
+    #         r'Percepci[oó]n\s+de\s+IIBB.*?([\d\.,]+)',
+    #     ])
+
+    #     sellos_raw = self._regex_value(text, [
+    #         r'Sellos\s+de\s+Ciudad\s+Autonoma\s+de\s+Buenos\s+Aires\s*([\d\.,]+)',
+    #         r'Sellos\s+de\s+Ciudad\s+Aut[oó]noma\s+de\s+Buenos\s+Aires\s*([\d\.,]+)',
+    #         r'Sellos.*?Buenos\s+Aires\s*([\d\.,]+)',
+    #     ])
+
+
+    #     # ---------------------------------------------------------
+    #     # Línea de totales Macro:
+    #     #
+    #     # 30,000,000.00
+    #     # 0.00
+    #     # 30,000,000.00
+    #     # 572,822.30
+    #     # 0.00
+    #     # 0.00
+    #     # 29,427,177.70 Totales:
+    #     # ---------------------------------------------------------
+    #     totals_match = re.search(
+    #         rf'({amount_pattern})\s+'
+    #         rf'({amount_pattern})\s+'
+    #         rf'({amount_pattern})\s+'
+    #         rf'({amount_pattern})\s+'
+    #         rf'({amount_pattern})\s+'
+    #         rf'({amount_pattern})\s+'
+    #         rf'({amount_pattern})\s+Totales\s*:',
+    #         text,
+    #         re.IGNORECASE | re.MULTILINE
+    #     )
+
+    #     total_factura_raw = False
+    #     intereses_raw = False
+    #     liquidado_antes_impuestos_raw = False
+
+    #     if totals_match:
+    #         total_factura_raw = totals_match.group(1)
+    #         intereses_raw = totals_match.group(4)
+    #         liquidado_antes_impuestos_raw = totals_match.group(7)
+
+
+    #     journal_id = self._get_journal_by_name('LIQ DESCUENTO CH')
+
+    #     invoice_date = self._parse_date_ar(invoice_date_raw)
+    #     tna_porcent = self._parse_amount_mixed(tasa_raw)
+
+    #     iva_105_pdf = self._parse_amount_mixed(iva_105_raw)
+    #     iva_percepcion_pdf = self._parse_amount_mixed(iva_percepcion_raw)
+    #     percepcion_iibb_pdf = self._parse_amount_mixed(percepcion_iibb_raw)
+    #     sellos = self._parse_amount_mixed(sellos_raw)
+    #     intereses = self._parse_amount_mixed(intereses_raw)
+
+    #     otros_impuestos_pdf = self._parse_amount_mixed(
+    #         otros_impuestos_raw
+    #     )
+
+    #     neto_liquidado = self._parse_amount_mixed(
+    #         neto_liquidado_raw
+    #     )
+
+    #     liquidado_antes_impuestos = self._parse_amount_mixed(
+    #         liquidado_antes_impuestos_raw
+    #     )
+
+    #     total_factura_pdf = self._parse_amount_mixed(
+    #         total_factura_raw
+    #     )
+
+
+    #     # Si no pudo leer "Otros Impuestos", se calcula:
+    #     # Percepción IIBB + Sellos
+    #     if not otros_impuestos_pdf:
+    #         otros_impuestos_pdf = round(
+    #             percepcion_iibb_pdf + sellos,
+    #             2
+    #         )
+
+
+    #     # Si no pudo leer el neto final, se calcula:
+    #     #
+    #     # Liquidado antes de impuestos
+    #     # - IVA 10,5%
+    #     # - Percepción IVA
+    #     # - Otros impuestos
+    #     if not neto_liquidado and liquidado_antes_impuestos:
+    #         neto_liquidado = round(
+    #             liquidado_antes_impuestos
+    #             - iva_105_pdf
+    #             - iva_percepcion_pdf
+    #             - otros_impuestos_pdf,
+    #             2
+    #         )   
+
+    #     if not invoice_date:
+    #         raise UserError(_('No se pudo detectar la fecha en %s.') % attachment.name)
+
+    #     if not operation_number:
+    #         raise UserError(_('No se pudo detectar el número de operación en %s.') % attachment.name)
+
+    #     if not intereses:
+    #         raise UserError(_('No se pudo detectar el interés en %s.') % attachment.name)
+
+    #     if not neto_liquidado:
+    #         raise UserError(_('No se pudo detectar el neto liquidado en %s.') % attachment.name)
+
+    #     if not sellos:
+    #         raise UserError(_('No se pudo detectar el impuesto de sellos en %s.') % attachment.name)
+
+    #     # En tu captura queda DTO-96309.
+    #     # Sale de los últimos 5 dígitos de 935-8996309.
+    #     operation_digits = re.sub(r'\D', '', operation_number)
+    #     ref_number = operation_digits[-5:] if operation_digits else operation_number
+    #     ref = 'DTO-%s' % ref_number
+
+    #     existing_move = self.env['account.move'].search([
+    #         ('move_type', '=', 'in_invoice'),
+    #         ('partner_id', '=', self.partner_id.id),
+    #         ('company_id', '=', self.company_id.id),
+    #         ('ref', '=', ref),
+    #     ], limit=1)
+
+    #     if existing_move:
+    #         raise UserError(_(
+    #             'Ya existe una factura de proveedor para la referencia %s: %s'
+    #         ) % (ref, existing_move.display_name))
+
+    #     account_intereses = self._get_account_by_name('Intereses por descuento de CHPD')
+    #     account_impuestos = self._get_account_by_name('Impuestos Varios')
+    #     account_banco = self._get_account_by_name('Banco Macro CC $')
+    #     tax_iva_105 = self._get_tax_by_name('IVA 10.5%')
+    #     tax_perc_iibb_caba = self._get_tax_by_name('Percepción IIBB CABA Sufrida')
+    #     tax_perc_iva = self._get_tax_by_name('Percepción IVA Sufrida')
+    #     invoice_lines = []
+    #     # 1) Intereses con impuestos.
+    #     # El IVA 10.5%, Percepción IVA y Percepción IIBB los calcula Odoo.
+    #     invoice_lines.append((0, 0, {
+    #         'name': '',
+    #         'account_id': account_intereses.id,
+    #         'quantity': 1,
+    #         'price_unit': intereses,
+    #         'tax_ids': [(6, 0, [
+    #             tax_iva_105.id,
+    #             tax_perc_iibb_caba.id,
+    #             tax_perc_iva.id,
+    #         ])],
+    #     }))
+
+    #     # 2) Neto liquidado banco.
+    #     invoice_lines.append((0, 0, {
+    #         'name': '',
+    #         'account_id': account_banco.id,
+    #         'quantity': 1,
+    #         'price_unit': neto_liquidado,
+    #         'tax_ids': [(6, 0, [])],
+    #     }))
+
+    #     # 3) Sellos.
+    #     invoice_lines.append((0, 0, {
+    #         'name': '',
+    #         'account_id': account_impuestos.id,
+    #         'quantity': 1,
+    #         'price_unit': sellos,
+    #         'tax_ids': [(6, 0, [])],
+    #     }))
+
+    #     move_vals = {
+    #         'move_type': 'in_invoice',
+    #         'partner_id': self.partner_id.id,
+    #         'company_id': self.company_id.id,
+    #         'invoice_date': invoice_date,
+    #         'date': invoice_date,
+    #         'invoice_date_due': invoice_date,
+    #         'ref': ref,
+    #         'tna_porcent': tna_porcent,
+    #         'invoice_line_ids': invoice_lines,
+    #         'journal_id': journal_id.id,
+    #     }
+
+    #     move = self.env['account.move'].with_company(self.company_id).with_context(
+    #                                                 check_move_validity=False).create(move_vals)
+    #     move = move.with_context(check_move_validity=False)
+    #     move._recompute_dynamic_lines(recompute_all_taxes=True)
+    #     # No tocar IVA 10.5%, ese lo calcula Odoo.
+    #     self._force_tax_amount(move, tax_perc_iva, iva_percepcion_pdf)
+    #     self._force_tax_amount(move, tax_perc_iibb_caba, percepcion_iibb_pdf)
+    #     # Recalcula la línea de proveedor / cuenta a pagar.
+    #     move._recompute_payment_terms_lines()
+    #     # Último control.
+    #     move._check_balanced()
+    #     attachment.copy({
+    #         'res_model': 'account.move',
+    #         'res_id': move.id,
+    #     })
+    #     self.validation_payment_settlement(move)
+    #     return move
+    
     def _parse_macro_descuento(self, attachment):
         self.ensure_one()
+
         text = self._extract_pdf_text(attachment)
 
-        invoice_date_raw = self._regex_value(text, [
-            r'Fecha\s+Valor:\s*(\d{2}/\d{2}/\d{4})',
-        ])
-        operation_number = self._regex_value(text, [
-            r'Nro\.?\s*Operaci[oó]n:\s*([0-9\-]+)',
-        ])
-        tasa_raw = self._regex_value(text, [
-            r'T\.?\s*N\.?\s*A\.?:\s*([\d\.,]+)\s*%',
-        ])
-
-        # Formato de importe utilizado por Macro:
-        # 60,146.34
-        # 29,309,787.51
-        # 0.00
-        amount_pattern = r'(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}'
-
-        iva_105_raw = False
-        iva_percepcion_raw = False
-        otros_impuestos_raw = False
-        neto_liquidado_raw = False
-
-        # ---------------------------------------------------------
-        # CASO 1: PDF donde los cuatro valores aparecen juntos:
-        #
-        # IVA Base: 60,146.34
-        # 8,592.33
-        # 48,651.52
-        # 29,309,787.51
-        # ---------------------------------------------------------
-        iva_block = re.search(
-            rf'IVA\s+Base\s*:\s*'
-            rf'({amount_pattern})\s+'
-            rf'({amount_pattern})'
-            rf'(?:\s+({amount_pattern})\s+({amount_pattern}))?',
-            text,
-            re.IGNORECASE | re.MULTILINE
+        _logger.info(
+            'Importando liquidación MACRO DESCUENTO - Archivo: %s',
+            attachment.name
+        )
+        _logger.info(
+            'TEXTO EXTRAÍDO MACRO %s:\n%s',
+            attachment.name,
+            text[:5000]
         )
 
-        if iva_block:
-            iva_105_raw = iva_block.group(1)
-            iva_percepcion_raw = iva_block.group(2)
+        amount_pattern = r'(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}'
 
-            if iva_block.group(3) and iva_block.group(4):
-                otros_impuestos_raw = iva_block.group(3)
-                neto_liquidado_raw = iva_block.group(4)
+        # ==========================================================
+        # CABECERA
+        # ==========================================================
 
+        invoice_date_raw = self._regex_value(text, [
+            r'Fecha\s+Valor\s*:\s*(\d{2}/\d{2}/\d{4})',
+        ])
 
-        # ---------------------------------------------------------
-        # CASO 2: PDF de dos páginas:
-        #
-        # Otros Impuestos:
-        # Neto
-        # Liquidado:
-        # 122,667.48
-        # 28,111,554.61
-        # ---------------------------------------------------------
-        if not otros_impuestos_raw or not neto_liquidado_raw:
-            otros_neto_block = re.search(
-                rf'Otros\s+Impuestos\s*:\s*'
-                rf'Neto\s*Liquidado\s*:\s*'
-                rf'({amount_pattern})\s+'
-                rf'({amount_pattern})',
-                text,
-                re.IGNORECASE | re.MULTILINE | re.DOTALL
-            )
+        operation_number = self._regex_value(text, [
+            r'Nro\.?\s*Operaci[oó]n\s*:\s*([0-9\-]+)',
+        ])
 
-            if otros_neto_block:
-                otros_impuestos_raw = otros_neto_block.group(1)
-                neto_liquidado_raw = otros_neto_block.group(2)
+        tasa_raw = self._regex_value(text, [
+            r'T\.?\s*N\.?\s*A\.?\s*:\s*([\d\.,]+)\s*%',
+        ])
 
+        # ==========================================================
+        # IMPUESTOS IDENTIFICADOS POR ETIQUETA
+        # ==========================================================
+
+        iva_105_raw = self._regex_value(text, [
+            rf'IVA\s+Base\s*:\s*({amount_pattern})',
+            rf'Base\s+Imponible\s+10[.,]500\s*%\s*({amount_pattern})',
+        ])
 
         percepcion_iibb_raw = self._regex_value(text, [
-            r'Percepci[oó]n\s+de\s+IIBB\s+de\s+la\s+Ciudad\s+A\.?\s+de\s+Bs\.?As\.?\s*([\d\.,]+)',
-            r'Percepci[oó]n\s+de\s+IIBB.*?([\d\.,]+)',
+            rf'Percepci[oó]n\s+de\s+IIBB\s+de\s+la\s+Ciudad\s+'
+            rf'A\.?\s+de\s+Bs\.?\s*As\.?\s*({amount_pattern})',
+
+            rf'Percepci[oó]n\s+de\s+IIBB.*?({amount_pattern})',
         ])
 
         sellos_raw = self._regex_value(text, [
-            r'Sellos\s+de\s+Ciudad\s+Autonoma\s+de\s+Buenos\s+Aires\s*([\d\.,]+)',
-            r'Sellos\s+de\s+Ciudad\s+Aut[oó]noma\s+de\s+Buenos\s+Aires\s*([\d\.,]+)',
-            r'Sellos.*?Buenos\s+Aires\s*([\d\.,]+)',
+            rf'Sellos\s+de\s+Ciudad\s+Autonoma\s+de\s+Buenos\s+Aires'
+            rf'\s*({amount_pattern})',
+
+            rf'Sellos\s+de\s+Ciudad\s+Aut[oó]noma\s+de\s+Buenos\s+Aires'
+            rf'\s*({amount_pattern})',
+
+            rf'Sellos.*?Buenos\s+Aires\s*({amount_pattern})',
         ])
 
-
-        # ---------------------------------------------------------
-        # Línea de totales Macro:
+        # ==========================================================
+        # FILA DE TOTALES
         #
-        # 30,000,000.00
+        # Ejemplo:
+        # 108,870,149.77
         # 0.00
-        # 30,000,000.00
-        # 572,822.30
+        # 108,870,149.77
+        # 1,673,276.00
         # 0.00
         # 0.00
-        # 29,427,177.70 Totales:
-        # ---------------------------------------------------------
+        # 107,196,873.77 Totales:
+        # ==========================================================
+
         totals_match = re.search(
             rf'({amount_pattern})\s+'
             rf'({amount_pattern})\s+'
@@ -981,50 +1232,204 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             intereses_raw = totals_match.group(4)
             liquidado_antes_impuestos_raw = totals_match.group(7)
 
-
-        journal_id = self._get_journal_by_name('LIQ DESCUENTO CH')
+        # ==========================================================
+        # CONVERSIÓN DE VALORES INICIALES
+        # ==========================================================
 
         invoice_date = self._parse_date_ar(invoice_date_raw)
         tna_porcent = self._parse_amount_mixed(tasa_raw)
 
         iva_105_pdf = self._parse_amount_mixed(iva_105_raw)
-        iva_percepcion_pdf = self._parse_amount_mixed(iva_percepcion_raw)
-        percepcion_iibb_pdf = self._parse_amount_mixed(percepcion_iibb_raw)
+        percepcion_iibb_pdf = self._parse_amount_mixed(
+            percepcion_iibb_raw
+        )
         sellos = self._parse_amount_mixed(sellos_raw)
+
         intereses = self._parse_amount_mixed(intereses_raw)
 
-        otros_impuestos_pdf = self._parse_amount_mixed(
-            otros_impuestos_raw
-        )
-
-        neto_liquidado = self._parse_amount_mixed(
-            neto_liquidado_raw
+        total_factura_pdf = self._parse_amount_mixed(
+            total_factura_raw
         )
 
         liquidado_antes_impuestos = self._parse_amount_mixed(
             liquidado_antes_impuestos_raw
         )
 
-        total_factura_pdf = self._parse_amount_mixed(
-            total_factura_raw
+        # ==========================================================
+        # RESUMEN DINÁMICO DE MACRO
+        #
+        # Puede venir como:
+        #
+        # IVA Percepción:
+        # Otros Impuestos:
+        # Neto Liquidado:
+        # 25,099.14
+        # 133,601.36
+        # 106,862,479.29
+        #
+        # O puede traer solamente:
+        #
+        # Otros Impuestos:
+        # Neto Liquidado:
+        # 122,667.48
+        # 28,111,554.61
+        #
+        # O puede incluir también IVA Base:
+        #
+        # IVA Base: 60,146.34
+        # 8,592.33
+        # 48,651.52
+        # 29,309,787.51
+        # ==========================================================
+
+        summary_starts = list(re.finditer(
+            r'IVA\s+Percepci[oó]n\s*:|Otros\s+Impuestos\s*:',
+            text,
+            re.IGNORECASE
+        ))
+
+        summary_values_raw = []
+
+        if summary_starts:
+            # Tomamos la última aparición porque suele corresponder
+            # al resumen final del PDF.
+            summary_start = summary_starts[-1].start()
+
+            # Longitud suficiente para cubrir el bloque, pero evitando
+            # procesar todo el PDF.
+            summary_text = text[summary_start:summary_start + 1800]
+
+            stop_positions = []
+
+            stop_patterns = [
+                r'Recibimos\s+del\s+BANCO\s+MACRO',
+                r'Gastos\s+Globales\s*:',
+                r'Liquidaci[oó]n\s+de\s+Operaciones\s+de\s+Descuento',
+                r'P[aá]gina\s+\d+\s*/\s*\d+',
+            ]
+
+            for stop_pattern in stop_patterns:
+                stop_match = re.search(
+                    stop_pattern,
+                    summary_text,
+                    re.IGNORECASE
+                )
+
+                if stop_match and stop_match.start() > 0:
+                    stop_positions.append(stop_match.start())
+
+            if stop_positions:
+                summary_text = summary_text[:min(stop_positions)]
+
+            summary_values_raw = re.findall(
+                amount_pattern,
+                summary_text
+            )
+
+        summary_values = [
+            self._parse_amount_mixed(value)
+            for value in summary_values_raw
+            if self._parse_amount_mixed(value) > 0
+        ]
+
+        # Si IVA Base está dentro del bloque, se elimina porque ya
+        # está identificado por separado.
+        if iva_105_pdf and summary_values:
+            iva_base_index = False
+
+            for index, value in enumerate(summary_values):
+                if abs(value - iva_105_pdf) <= 0.05:
+                    iva_base_index = index
+                    break
+
+            if iva_base_index is not False:
+                summary_values.pop(iva_base_index)
+
+        # Valores que buscamos dentro del resumen.
+        iva_percepcion_pdf = 0.0
+        otros_impuestos_pdf = 0.0
+        neto_liquidado = 0.0
+
+        # El neto liquidado normalmente es el importe más alto
+        # del resumen.
+        if summary_values:
+            neto_liquidado = max(summary_values)
+            summary_values.remove(neto_liquidado)
+
+        # Otros impuestos normalmente es:
+        # percepción IIBB + sellos.
+        expected_otros_impuestos = round(
+            percepcion_iibb_pdf + sellos,
+            2
         )
 
+        # Buscamos dentro del resumen el importe que coincida con
+        # IIBB + Sellos.
+        if summary_values and expected_otros_impuestos:
+            closest_index = min(
+                range(len(summary_values)),
+                key=lambda index: abs(
+                    summary_values[index] - expected_otros_impuestos
+                )
+            )
 
-        # Si no pudo leer "Otros Impuestos", se calcula:
-        # Percepción IIBB + Sellos
+            closest_value = summary_values[closest_index]
+
+            tolerance = max(
+                0.05,
+                abs(expected_otros_impuestos) * 0.0001
+            )
+
+            if abs(closest_value - expected_otros_impuestos) <= tolerance:
+                otros_impuestos_pdf = closest_value
+                summary_values.pop(closest_index)
+
+        # Si no estaba discriminado, usamos IIBB + Sellos.
         if not otros_impuestos_pdf:
-            otros_impuestos_pdf = round(
-                percepcion_iibb_pdf + sellos,
+            otros_impuestos_pdf = expected_otros_impuestos
+
+        # Cualquier importe restante menor al neto corresponde,
+        # normalmente, a la percepción de IVA.
+        if summary_values:
+            positive_values = [
+                value
+                for value in summary_values
+                if value > 0
+            ]
+
+            if positive_values:
+                iva_percepcion_pdf = min(positive_values)
+
+        # ==========================================================
+        # RESPALDO MATEMÁTICO PARA PERCEPCIÓN IVA
+        #
+        # Liquidado antes de impuestos
+        # - Neto liquidado
+        # - IVA 10,5%
+        # - Otros impuestos
+        # = Percepción IVA
+        # ==========================================================
+
+        if (
+            not iva_percepcion_pdf
+            and liquidado_antes_impuestos
+            and neto_liquidado
+        ):
+            residual_iva_percepcion = round(
+                liquidado_antes_impuestos
+                - neto_liquidado
+                - iva_105_pdf
+                - otros_impuestos_pdf,
                 2
             )
 
+            if residual_iva_percepcion > 0.01:
+                iva_percepcion_pdf = residual_iva_percepcion
 
-        # Si no pudo leer el neto final, se calcula:
-        #
-        # Liquidado antes de impuestos
-        # - IVA 10,5%
-        # - Percepción IVA
-        # - Otros impuestos
+        # ==========================================================
+        # RESPALDO PARA NETO LIQUIDADO
+        # ==========================================================
+
         if not neto_liquidado and liquidado_antes_impuestos:
             neto_liquidado = round(
                 liquidado_antes_impuestos
@@ -1032,27 +1437,79 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
                 - iva_percepcion_pdf
                 - otros_impuestos_pdf,
                 2
-            )   
+            )
+
+        # Segundo respaldo usando el total de la factura.
+        if not neto_liquidado and total_factura_pdf:
+            neto_liquidado = round(
+                total_factura_pdf
+                - intereses
+                - sellos
+                - iva_105_pdf
+                - iva_percepcion_pdf
+                - percepcion_iibb_pdf,
+                2
+            )
+
+        # ==========================================================
+        # VALIDACIONES
+        # ==========================================================
 
         if not invoice_date:
-            raise UserError(_('No se pudo detectar la fecha en %s.') % attachment.name)
+            raise UserError(_(
+                'No se pudo detectar la fecha en %s.'
+            ) % attachment.name)
 
         if not operation_number:
-            raise UserError(_('No se pudo detectar el número de operación en %s.') % attachment.name)
+            raise UserError(_(
+                'No se pudo detectar el número de operación en %s.'
+            ) % attachment.name)
 
         if not intereses:
-            raise UserError(_('No se pudo detectar el interés en %s.') % attachment.name)
+            raise UserError(_(
+                'No se pudo detectar el interés en %s.'
+            ) % attachment.name)
 
         if not neto_liquidado:
-            raise UserError(_('No se pudo detectar el neto liquidado en %s.') % attachment.name)
+            raise UserError(_(
+                'No se pudo detectar ni calcular el neto liquidado '
+                'en %s.\n\n'
+                'Total operación: %s\n'
+                'Liquidado antes de impuestos: %s\n'
+                'Intereses: %s\n'
+                'IVA 10,5%%: %s\n'
+                'Percepción IVA: %s\n'
+                'Percepción IIBB: %s\n'
+                'Sellos: %s\n'
+                'Otros impuestos: %s'
+            ) % (
+                attachment.name,
+                total_factura_pdf,
+                liquidado_antes_impuestos,
+                intereses,
+                iva_105_pdf,
+                iva_percepcion_pdf,
+                percepcion_iibb_pdf,
+                sellos,
+                otros_impuestos_pdf,
+            ))
 
-        if not sellos:
-            raise UserError(_('No se pudo detectar el impuesto de sellos en %s.') % attachment.name)
+        # ==========================================================
+        # REFERENCIA
+        # ==========================================================
 
-        # En tu captura queda DTO-96309.
-        # Sale de los últimos 5 dígitos de 935-8996309.
-        operation_digits = re.sub(r'\D', '', operation_number)
-        ref_number = operation_digits[-5:] if operation_digits else operation_number
+        operation_digits = re.sub(
+            r'\D',
+            '',
+            operation_number
+        )
+
+        ref_number = (
+            operation_digits[-5:]
+            if operation_digits
+            else operation_number
+        )
+
         ref = 'DTO-%s' % ref_number
 
         existing_move = self.env['account.move'].search([
@@ -1064,48 +1521,77 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
 
         if existing_move:
             raise UserError(_(
-                'Ya existe una factura de proveedor para la referencia %s: %s'
-            ) % (ref, existing_move.display_name))
+                'Ya existe una factura de proveedor para la referencia '
+                '%s: %s'
+            ) % (
+                ref,
+                existing_move.display_name
+            ))
 
+        # ==========================================================
+        # CUENTAS, DIARIO E IMPUESTOS
+        # ==========================================================
+
+        journal_id = self._get_journal_by_name('LIQ DESCUENTO CH')
         account_intereses = self._get_account_by_name('Intereses por descuento de CHPD')
-        account_impuestos = self._get_account_by_name('Impuestos Varios')
         account_banco = self._get_account_by_name('Banco Macro CC $')
+        account_impuestos = False
+        if sellos > 0:
+            account_impuestos = self._get_account_by_name('Impuestos Varios')
+
         tax_iva_105 = self._get_tax_by_name('IVA 10.5%')
-        tax_perc_iibb_caba = self._get_tax_by_name('Percepción IIBB CABA Sufrida')
-        tax_perc_iva = self._get_tax_by_name('Percepción IVA Sufrida')
-        invoice_lines = []
-        # 1) Intereses con impuestos.
-        # El IVA 10.5%, Percepción IVA y Percepción IIBB los calcula Odoo.
-        invoice_lines.append((0, 0, {
-            'name': '',
-            'account_id': account_intereses.id,
-            'quantity': 1,
-            'price_unit': intereses,
-            'tax_ids': [(6, 0, [
-                tax_iva_105.id,
-                tax_perc_iibb_caba.id,
-                tax_perc_iva.id,
-            ])],
-        }))
+        tax_perc_iibb_caba = False
+        tax_perc_iva = False
+        if percepcion_iibb_pdf > 0:
+            tax_perc_iibb_caba = self._get_tax_by_name('Percepción IIBB CABA Sufrida')
 
-        # 2) Neto liquidado banco.
-        invoice_lines.append((0, 0, {
-            'name': '',
-            'account_id': account_banco.id,
-            'quantity': 1,
-            'price_unit': neto_liquidado,
-            'tax_ids': [(6, 0, [])],
-        }))
+        if iva_percepcion_pdf > 0:
+            tax_perc_iva = self._get_tax_by_name('Percepción IVA Sufrida')
 
-        # 3) Sellos.
-        invoice_lines.append((0, 0, {
-            'name': '',
-            'account_id': account_impuestos.id,
-            'quantity': 1,
-            'price_unit': sellos,
-            'tax_ids': [(6, 0, [])],
-        }))
+        # Solo se agregan los impuestos realmente presentes.
+        interest_tax_ids = [tax_iva_105.id]
+        if tax_perc_iibb_caba:
+            interest_tax_ids.append(tax_perc_iibb_caba.id)
 
+        if tax_perc_iva:
+            interest_tax_ids.append(tax_perc_iva.id)
+
+        # ==========================================================
+        # LÍNEAS DE FACTURA
+        # ==========================================================
+        invoice_lines = [
+            # Intereses
+            (0, 0, {
+                'name': account_intereses.name,
+                'account_id': account_intereses.id,
+                'quantity': 1,
+                'price_unit': intereses,
+                'tax_ids': [(6, 0, interest_tax_ids)],
+            }),
+
+            # Neto liquidado
+            (0, 0, {
+                'name': account_banco.name,
+                'account_id': account_banco.id,
+                'quantity': 1,
+                'price_unit': neto_liquidado,
+                'tax_ids': [(6, 0, [])],
+            }),
+        ]
+
+        # Sellos solo cuando existe.
+        if sellos > 0:
+            invoice_lines.append((0, 0, {
+                'name': 'Impuesto de Sellos: Capital',
+                'account_id': account_impuestos.id,
+                'quantity': 1,
+                'price_unit': sellos,
+                'tax_ids': [(6, 0, [])],
+            }))
+
+        # ==========================================================
+        # CREACIÓN DE FACTURA
+        # ==========================================================
         move_vals = {
             'move_type': 'in_invoice',
             'partner_id': self.partner_id.id,
@@ -1119,23 +1605,36 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             'journal_id': journal_id.id,
         }
 
-        move = self.env['account.move'].with_company(self.company_id).with_context(
-                                                    check_move_validity=False).create(move_vals)
+        move = (self.env['account.move'].with_company(self.company_id).with_context(check_move_validity=False).create(move_vals))
         move = move.with_context(check_move_validity=False)
         move._recompute_dynamic_lines(recompute_all_taxes=True)
-        # No tocar IVA 10.5%, ese lo calcula Odoo.
-        self._force_tax_amount(move, tax_perc_iva, iva_percepcion_pdf)
-        self._force_tax_amount(move, tax_perc_iibb_caba, percepcion_iibb_pdf)
-        # Recalcula la línea de proveedor / cuenta a pagar.
+        # El IVA 10,5% se calcula automáticamente.
+        # Las percepciones se reemplazan por los importes exactos del PDF.
+        if tax_perc_iva and iva_percepcion_pdf > 0:
+            self._force_tax_amount(
+                move,
+                tax_perc_iva,
+                iva_percepcion_pdf
+            )
+            
+        if tax_perc_iibb_caba and percepcion_iibb_pdf > 0:
+            self._force_tax_amount(
+                move,
+                tax_perc_iibb_caba,
+                percepcion_iibb_pdf
+            )
+
+        # Actualiza la cuenta a pagar luego de modificar impuestos.
         move._recompute_payment_terms_lines()
-        # Último control.
         move._check_balanced()
         attachment.copy({
             'res_model': 'account.move',
             'res_id': move.id,
         })
         self.validation_payment_settlement(move)
-        return move
+
+        return move    
+    
 
     def _parse_nacion_descuento(self, attachment):
         self.ensure_one()
