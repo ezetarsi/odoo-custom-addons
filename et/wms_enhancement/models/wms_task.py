@@ -279,9 +279,6 @@ class WMSTask(models.Model):
                 note = self.transfer_id.sale_id.note
             else:
                 note = self.name
-
-            #convertir a texto normal porque trae html
-            note = note.replace('<p>', '').replace('</p>', '').replace('<br>', '\n')
         else:
             sale = self.transfer_ids.mapped('sale_id')
             note_list = [note for note in sale.mapped('note') if note]
@@ -2839,6 +2836,22 @@ class WMSTaskLine(models.Model):
                     # Revisar si corresponde quantity o quantity_picked
                     quantity = line.quantity
                     stock_to_restore[product_id] = (stock_to_restore.get(product_id, 0.0) + quantity)
+                    #actualizar la linea de stock move erp
+                    domain = [('product_id', '=', product_id)]
+                    if line.sale_line_id:
+                        domain.append(('sale_line_id', '=', line.sale_line_id.id))
+                    elif line.preselection_line_id:
+                        domain.append(('preselection_line_id', '=', line.preselection_line_id.id))
+                    
+                    if domain and len(domain) > 1: 
+                        stock_move_erp = self.env['stock.move.erp'].search(domain, limit=1)
+                        if stock_move_erp:
+                            stock_move_erp.write({
+                                'quantity_compromising': stock_move_erp.quantity_compromising + quantity,
+                                'quantity_delivered': stock_move_erp.quantity_delivered - quantity,
+                                'digip': 'no'
+                            })
+
                     #agregar mensaje de chatter en tarea
                     message = _(
                         "Se elimino el producto [%s] y se devolvio el stock, la cantidad de %s. de una Tarea ya remitida."
@@ -2862,6 +2875,7 @@ class WMSTaskLine(models.Model):
                 if stock_erp:
                     stock_erp.write({
                         'fisico_unidades': stock_erp.fisico_unidades + quantity,
+                        'comprometido_unidades': stock_erp.comprometido_unidades + quantity,
                     })
 
         if transfer_lines and not skip_wms_recalc:
