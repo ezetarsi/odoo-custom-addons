@@ -20,7 +20,7 @@
     'version': '0.1',
 
     # any module necessary for this one to work correctly
-    'depends': ['hr', 'base', 'hr_attendance', 'web', 'mail'],
+    'depends': ['hr', 'base', 'web', 'website', 'hr_attendance', 'mail'],
 
     # always loaded
     'data': [
@@ -34,6 +34,7 @@
         'data/hr_license_type_data.xml',
         'data/action_hr_payroll_salary.xml',
         #Vistas
+        'views/hr_website_menu_views.xml',
         'views/hr_work_site_views.xml',
         'views/hr_license_views.xml',
         'views/hr_location_views.xml',

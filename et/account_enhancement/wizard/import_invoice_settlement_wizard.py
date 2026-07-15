@@ -111,6 +111,10 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
     
     liquidation_provider_code = fields.Selection(selection=LIQUIDATION_PROVIDER_SELECTION, string='Tipo de liquidación', readonly=True)
     liquidation_provider_found = fields.Boolean(string='Proveedor reconocido', readonly=True)
+    #pdf_image_mode = fields.Boolean(string='PDF escaneado / imagen', 
+    #    help=('Activar cuando el PDF sea una digitalización sin texto seleccionable. '
+    #        'El archivo se procesará mediante OCR.'),
+    #)
 
 
     def _get_liquidation_provider_config(self, partner):
