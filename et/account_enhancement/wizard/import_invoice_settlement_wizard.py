@@ -732,10 +732,6 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         self.ensure_one()
         text = self._extract_pdf_text(attachment)
         invoice_date_raw = self._regex_value(text, [
-            # Fecha del encabezado: Liquidación de Cheques 04/06/2026 - 17:38
-            r'Liquidaci[oó]n\s+de\s+Cheques\s+(\d{2}/\d{2}/\d{4})\s*-',
-            # Caso pypdf Credicoop: 04/06/2026Fecha:
-            r'(\d{2}/\d{2}/\d{4})\s*Fecha:',
             # Caso normal visual: Fecha: 04/06/2026
             r'Fecha:\s*(\d{2}/\d{2}/\d{4})',
         ])
