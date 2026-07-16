@@ -244,43 +244,65 @@
                                         </div>
                                     </div>
                                     <div>
-                                        <label class="block text-sm font-semibold text-gray-700 mb-1">Área / Departamento</label>
-                                        <select name="department" class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
-                                            <option value="" disabled="disabled" selected="selected">Seleccione su área...</option>
-                                            <option value="Logistica">Logistica</option>
-                                            <option value="Comex">Comex</option>
-                                            <option value="Ventas">Ventas</option>
-                                            <option value="Sistemas">Sistemas</option>
-                                            <option value="RRHH">RRHH</option>
-                                            <option value="Administración">Administración</option>
-                                            <option value="Diseño">Diseño</option>
-                                            <option value="Marketing">Marketing</option>
-                                            <option value="Contabilidad">Contabilidad</option>
-                                            <option value="Facturación">Facturación</option>
-                                            <option value="Showroom">Showroom</option>
+                                        <label class="block text-sm font-semibold text-gray-700 mb-1">
+                                            Área de trabajo
+                                        </label>
+                                        <select id="rrhh_work_area"
+                                                name="department"
+                                                required="required"
+                                                class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
+
+                                            <option value=""disabled="disabled" selected="selected">Seleccione el área...</option>
+                                            <t t-foreach="work_areas" t-as="area">
+                                                <option t-att-value="area.name">
+                                                    <t t-esc="area.name"/>
+                                                </option>
+                                            </t>
                                         </select>
                                     </div>
                                     <div class="md:col-span-2">
-                                        <label class="block text-sm font-semibold text-gray-700 mb-1">Solicitud</label>
-                                        <select name="request_type" class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
-                                            <option value="" disabled="disabled" selected="selected">Seleccione el tipo de solicitud...</option>
-                                            <option value="Licencia por dias de estudios">Licencia por dias de estudios</option>
-                                            <option value="Licencia por mudanza">Licencia por mudanza</option>
-                                            <option value="Licencia por maternidad">Licencia por maternidad</option>
-                                            <option value="Licencia por paternidad">Licencia por paternidad</option>
-                                            <option value="Licencia por casamiento">Licencia por casamiento</option>
-                                            <option value="Licencia in itinere">Licencia in itinere</option>
-                                            <option value="Vacaciones">Vacaciones</option>
+                                        <label class="block text-sm font-semibold text-gray-700 mb-1">
+                                            Solicitud
+                                        </label>
+
+                                        <select id="rrhh_license_type"
+                                                name="request_type"
+                                                required="required"
+                                                class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
+
+                                            <option value=""
+                                                    disabled="disabled"
+                                                    selected="selected">
+                                                Seleccione el tipo de licencia...
+                                            </option>
+
+                                            <t t-foreach="license_types" t-as="license_type">
+                                                <option t-att-value="license_type.name"
+                                                        t-att-title="license_type.description or ''">
+                                                    <t t-esc="license_type.name"/>
+                                                </option>
+                                            </t>
                                         </select>
                                     </div>
                                     <div>
                                         <label class="block text-sm font-semibold text-gray-700 mb-1">Fecha de Inicio</label>
-                                        <input type="date" name="start_date" 
+                                        <input type="date"
+                                            name="start_date"
+                                            required="required"
+                                            t-att-value="today"
+                                            t-att-min="today"
+                                            t-att-max="today"
                                             class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67] text-gray-700"/>
                                     </div>
+
                                     <div>
                                         <label class="block text-sm font-semibold text-gray-700 mb-1">Fecha de Fin</label>
-                                        <input type="date" name="end_date" 
+                                        <input type="date"
+                                            name="end_date"
+                                            required="required"
+                                            t-att-value="today"
+                                            t-att-min="today"
+                                            t-att-max="today"
                                             class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67] text-gray-700"/>
                                     </div>
                                 </div>

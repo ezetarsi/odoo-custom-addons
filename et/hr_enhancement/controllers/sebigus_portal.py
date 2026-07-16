@@ -2,7 +2,7 @@
 
 import time
 
-from odoo import http, _
+from odoo import http, _, fields
 from odoo.http import request
 import json
 import time
@@ -56,16 +56,26 @@ class SebigusPortal(http.Controller):
             request.session.pop('sebigus_portal_until', None)
 
             return request.redirect('/sebigus_portal')
+        work_areas = request.env['hr.work.area'].sudo().search([('active', '=', True)], order='sequence asc, name asc')
+        license_types = request.env['hr.license.type'].sudo().search([('active', '=', True)], order='name asc')
+        today = fields.Date.context_today(request.env.user)
+        today_string = fields.Date.to_string(today)
 
         return request.render(
             'hr_enhancement.sebigus_internal',
-            {}
+            {
+                'work_areas': work_areas,
+                'license_types': license_types,
+                'today': today_string,
+            }
         )
         
     @http.route('/sebigus/employees/search', type='http', auth='public', website=True, methods=['GET'], csrf=False)
     def sebigus_employee_search(self, term='', **kwargs):
         portal_ok = request.session.get('sebigus_portal_ok')
         portal_until = request.session.get('sebigus_portal_until', 0)
+        
+
 
         # Solo permitir búsquedas con la sesión del portal activa
         if not portal_ok or portal_until <= time.time():
@@ -97,11 +107,14 @@ class SebigusPortal(http.Controller):
 
         employees = request.env['hr.employee'].sudo().search([('state', '!=', 'inactive'), ('name', 'ilike', term)], limit=10, order='name asc')
         items = []
+
         for employee in employees:
+            work_area = employee.work_area_id
             items.append({
                 'id': employee.id,
                 'name': employee.name or '',
-                'department': employee.department_id.name or '',
+                'work_area_id': work_area.id if work_area else False,
+                'work_area_name': work_area.name if work_area else '',
                 'job_title': employee.job_title or '',
             })
 
