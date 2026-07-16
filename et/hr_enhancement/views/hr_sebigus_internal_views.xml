@@ -252,7 +252,7 @@
                                                 required="required"
                                                 class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
 
-                                            <option value=""disabled="disabled" selected="selected">Seleccione el área...</option>
+                                            <option value="" disabled="disabled" selected="selected">Seleccione el área...</option>
                                             <t t-foreach="work_areas" t-as="area">
                                                 <option t-att-value="area.name">
                                                     <t t-esc="area.name"/>
@@ -270,12 +270,7 @@
                                                 required="required"
                                                 class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
 
-                                            <option value=""
-                                                    disabled="disabled"
-                                                    selected="selected">
-                                                Seleccione el tipo de licencia...
-                                            </option>
-
+                                            <option value="" disabled="disabled" selected="selected">Seleccione el tipo de licencia...</option>
                                             <t t-foreach="license_types" t-as="license_type">
                                                 <option t-att-value="license_type.name"
                                                         t-att-title="license_type.description or ''">
