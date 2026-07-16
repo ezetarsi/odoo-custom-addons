@@ -2168,12 +2168,13 @@ class WMSTask(models.Model):
         for record in self:
             declared_value = 0.0
             partner = record.partner_id
+            partner_address_id = record.partner_address_id
             # Por defecto siempre limpiar el valor declarado
             record.declared_value = 0.0
             if not partner:
                 continue
 
-            carrier = partner.property_delivery_carrier_id
+            carrier = partner_address_id.property_delivery_carrier_id
             # Si es Reparto Propio, no calcula valor declarado
             if carrier and carrier.name == 'Reparto Propio':
                 continue

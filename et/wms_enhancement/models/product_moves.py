@@ -1,0 +1,27 @@
+from odoo import models, fields, api, _
+from odoo.exceptions import AccessError, UserError, ValidationError
+
+
+class ProductMoves(models.Model):
+    _name = 'product.moves'
+
+    stock_erp = fields.Many2one(comodel_name="stock.erp", string="Stock ERP")
+    product_id = fields.Many2one(comodel_name="product.product", string="Producto")
+    date = fields.Datetime(string="Fecha", default=fields.Datetime.now)
+    type = fields.Selection([
+        ('income', 'Ingreso'),
+        ('internal', 'Interno'),
+        ('delivery', 'Entrega')
+    ], string="Tipo")
+    reason = fields.Selection([
+        ('purchase', 'Compra'),
+        ('return', 'Devolución'),
+        ('disassembly', 'Desarmado'),
+        ('sale', 'Venta')
+    ], string="Motivo")
+    origin = fields.Char(string="Documento")
+    china_purchase_id = fields.Char(string="Compra China")
+    return_id = fields.Many2one(comodel_name="return.move", string="Devolución")
+    sale_id = fields.Many2one(comodel_name="sale.order", string="Pedido de Venta")
+    task_id = fields.Many2one(comodel_name="wms.task", string="Tarea Asociada")
+    quantity = fields.Float(string="Cantidad")  

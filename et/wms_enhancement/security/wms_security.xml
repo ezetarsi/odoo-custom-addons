@@ -27,4 +27,9 @@
         <field name="name">Ventas - Cancelacion de Pendientes o Total</field>
         <field name="category_id" ref="wms_enhancement.module_category_wms_enhancement"/>
     </record>
+
+    <record id="group_wms_create_task_total_user" model="res.groups">
+        <field name="name">Permiso - Crear Tarea Total</field>
+        <field name="category_id" ref="wms_enhancement.module_category_wms_enhancement"/>
+    </record>
 </odoo>
