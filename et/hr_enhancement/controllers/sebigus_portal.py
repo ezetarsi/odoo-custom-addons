@@ -10,25 +10,17 @@ import time
 
 class SebigusPortal(http.Controller):
 
-    @http.route(
-        '/sebigus_portal',
-        type='http',
-        auth='public',
-        website=True,
-        methods=['GET', 'POST'],
-    )
+    @http.route('/sebigus_portal', type='http', auth='public', website=True, methods=['GET', 'POST'])
     def sebigus_portal_access(self, **post):
         msg = None
 
         portal_ok = request.session.get('sebigus_portal_ok')
         portal_until = request.session.get('sebigus_portal_until', 0)
-
         if portal_ok and portal_until > time.time():
             return request.redirect('/sebigus-internal')
 
         request.session.pop('sebigus_portal_ok', None)
         request.session.pop('sebigus_portal_until', None)
-
         if request.httprequest.method == 'POST':
             configured_password = (
                 request.env['ir.config_parameter']
@@ -38,7 +30,6 @@ class SebigusPortal(http.Controller):
             )
 
             entered_password = post.get('password') or ''
-
             if configured_password and entered_password == configured_password:
                 request.session['sebigus_portal_ok'] = True
                 request.session['sebigus_portal_until'] = (
@@ -46,7 +37,6 @@ class SebigusPortal(http.Controller):
                 )
 
                 return request.redirect('/sebigus-internal')
-
             msg = _("Contraseña incorrecta. Intenta nuevamente.")
 
         return request.render(
@@ -56,13 +46,7 @@ class SebigusPortal(http.Controller):
             }
         )
 
-    @http.route(
-        '/sebigus-internal',
-        type='http',
-        auth='public',
-        website=True,
-        methods=['GET'],
-    )
+    @http.route('/sebigus-internal', type='http', auth='public', website=True, methods=['GET'])
     def sebigus_internal(self, **kwargs):
         portal_ok = request.session.get('sebigus_portal_ok')
         portal_until = request.session.get('sebigus_portal_until', 0)
@@ -111,7 +95,7 @@ class SebigusPortal(http.Controller):
                 ],
             )
 
-        employees = request.env['hr.employee'].sudo().search([('active', '=', True), ('name', 'ilike', term)], limit=10, order='name asc')
+        employees = request.env['hr.employee'].sudo().search([('state', '!=', 'inactive'), ('name', 'ilike', term)], limit=10, order='name asc')
         items = []
         for employee in employees:
             items.append({

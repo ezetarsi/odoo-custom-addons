@@ -54,11 +54,11 @@
         groups="hr_enhancement.group_hr_master"/>
 
     <menuitem id="menu_hr_employee_offboard_masive_wizard"
-              name="Registrar bajas Masivas"
-              parent="hr_enhancement.menu_hr_attendance"
-              action="action_hr_employee_offboard_masive_wizard"
-              groups="hr_enhancement.group_hr_administrador"
-              sequence="5"/>
+        name="Registrar bajas Masivas"
+        parent="hr_enhancement.menu_hr_attendance"
+        action="action_hr_employee_offboard_masive_wizard"
+        groups="hr_enhancement.group_hr_administrador"
+        sequence="5"/>
 
     <!-- ===== Solicitudes ===== -->
     <menuitem 
@@ -156,27 +156,11 @@
         sequence="1"
         groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
 
-    <!-- ===== Configuración RR.HH. ===== -->
-    <menuitem id="hr_enhancement.menu_hr_work_location_root"
-              name="Ubicaciones Laborales"
-              parent="hr.menu_human_resources_configuration"
-              sequence="30"/>
 
-    <menuitem id="hr_enhancement.menu_hr_work_site"
-              name="Sedes / Establecimientos"
-              parent="hr_enhancement.menu_hr_work_location_root"
-              action="hr_enhancement.action_hr_work_site"
-              sequence="10"/>
-
-    <menuitem id="hr_enhancement.menu_hr_work_area"
-              name="Áreas de trabajo"
-              parent="hr_enhancement.menu_hr_work_location_root"
-              action="hr_enhancement.action_hr_work_area"
-              sequence="20"/>
-
+    <!-- ===== Configuración de Costos y Horarios Laborales ===== -->
     <menuitem 
         id="hr_enhancement.menu_hr_season_labor_cost_config"
-        name="Recursos Humanos"
+        name="Costos/Horarios Laborales"
         parent="hr.menu_human_resources_configuration"
         sequence="25"
         groups="hr_enhancement.group_hr_administrador"/>
@@ -222,4 +206,29 @@
         action="action_hr_temp_attendance"
         sequence="4"
         groups="hr_enhancement.group_hr_administrador"/>
+
+
+    <!-- ===== Configuración Ubicaciones Laborales ===== -->
+    <menuitem id="hr_enhancement.menu_hr_work_location_root"
+        name="Ubicaciones Laborales"
+        parent="hr.menu_human_resources_configuration"
+        sequence="30"/>
+
+    <menuitem id="hr_enhancement.menu_hr_work_site"
+        name="Sedes / Establecimientos"
+        parent="hr_enhancement.menu_hr_work_location_root"
+        action="hr_enhancement.action_hr_work_site"
+        sequence="10"/>
+
+    <menuitem id="hr_enhancement.menu_hr_work_area"
+        name="Áreas de trabajo"
+        parent="hr_enhancement.menu_hr_work_location_root"
+        action="hr_enhancement.action_hr_work_area"
+        sequence="20"/>
+
+    <menuitem id="hr_enhancement.menu_action_hr_license_type"
+        name="Tipos de Licencias"
+        parent="hr_enhancement.menu_hr_work_location_root"
+        action="hr_enhancement.action_hr_license_type"
+        sequence="30"/>
 </odoo>

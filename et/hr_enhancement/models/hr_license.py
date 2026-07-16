@@ -25,8 +25,8 @@ class hrLicense(models.Model):
     approver_date = fields.Datetime('Fecha de Aprobación')
     reject_id = fields.Many2one('res.users', string="Rechazador")
     reject_date = fields.Datetime('Fecha de Rechazo')
-    document = fields.Binary('Documento de Licencia', required=True, tracking=True)
-    document_name = fields.Char('Nombre del Documento', required=True, tracking=True)
+    document = fields.Binary('Documento de Licencia', tracking=True)
+    document_name = fields.Char('Nombre del Documento', tracking=True)
     
     #CAMPOS PARA UNA LICENCIA DE TIPO LICENCIA POR ART
     art_case_number = fields.Char('N° Siniestro ART')

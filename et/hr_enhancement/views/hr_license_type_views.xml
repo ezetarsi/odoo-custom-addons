@@ -27,4 +27,18 @@
             </form>
         </field>
     </record>
+
+    <record id="action_hr_license_type" model="ir.actions.act_window">
+        <field name="name">Tipos de Licencias</field>
+        <field name="res_model">hr.license.type</field>
+        <field name="view_mode">tree,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                No hay tipos de licencias registrados.
+            </p>
+            <p>
+                Haga clic en el botón de abajo para crear un nuevo tipo de licencia.
+            </p>
+        </field>
+    </record>
 </odoo>
