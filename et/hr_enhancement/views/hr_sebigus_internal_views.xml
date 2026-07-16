@@ -219,7 +219,10 @@
                                 </div>
                                 <button type="button" onclick="showWelcome()" class="text-xs bg-white border border-gray-300 text-gray-600 px-4 py-2 rounded-lg hover:bg-gray-100 font-medium shadow-sm transition">Descartar</button>
                             </div>
-                            <form id="rrhh-license-form" action="http://localhost:5000/api/v1/tickets/rrhh" method="POST" class="bg-odoo-form p-8 space-y-6">
+                            <form id="rrhh-license-form" 
+                                action="http://localhost:5000/api/v1/tickets/rrhh" 
+                                method="POST" 
+                                class="bg-odoo-form p-8 space-y-6">
                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-5">
                                     <div class="relative">
                                         <label class="block text-sm font-semibold text-gray-700 mb-1">
@@ -232,8 +235,7 @@
                                             required="required"
                                             autocomplete="off"
                                             class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]"
-                                            placeholder="Escriba al menos 2 letras, por ejemplo José..."/>
-
+                                            placeholder="Escriba al menos 2 letras, por ejemplo José..." />
                                         <!-- Además envía el ID real de hr.employee -->
                                         <input type="hidden" id="rrhh_employee_id" name="employee_id"/>
                                         <!-- Resultados del autocompletado -->
@@ -296,6 +298,7 @@
             </div>
 
             <script type="text/javascript">
+                <![CDATA[
                 const welcomeScreen =
                     document.getElementById('welcome-screen');
 
@@ -345,25 +348,223 @@
 
                 function toggleOtrosField() {
                     if (ticketTypeSelect.value === 'Otros') {
-                        customTypeContainer.classList.remove(
-                            'hidden-section'
-                        );
-
-                        customTypeInput.setAttribute(
-                            'required',
-                            'required'
-                        );
-
+                        customTypeContainer.classList.remove('hidden-section');
+                        customTypeInput.setAttribute('required', 'required');
                         customTypeInput.focus();
                     } else {
-                        customTypeContainer.classList.add(
-                            'hidden-section'
-                        );
-
+                        customTypeContainer.classList.add('hidden-section');
                         customTypeInput.removeAttribute('required');
                         customTypeInput.value = '';
                     }
                 }
+
+
+                /*
+                * Autocompletado de empleados
+                */
+                const rrhhUsername =
+                    document.getElementById('rrhh_username');
+
+                const rrhhEmployeeId =
+                    document.getElementById('rrhh_employee_id');
+
+                const rrhhEmployeeResults =
+                    document.getElementById('rrhh_employee_results');
+
+                const rrhhDepartment =
+                    document.getElementById('rrhh_department');
+
+                const rrhhLicenseForm =
+                    document.getElementById('rrhh-license-form');
+
+                let employeeSearchTimer = null;
+
+
+                function hideEmployeeResults() {
+                    rrhhEmployeeResults.innerHTML = '';
+                    rrhhEmployeeResults.classList.add('hidden-section');
+                }
+
+
+                function selectEmployee(employee) {
+                    rrhhUsername.value = employee.name;
+                    rrhhEmployeeId.value = employee.id;
+                    rrhhUsername.setCustomValidity('');
+
+                    /*
+                    * Completar automáticamente el departamento cuando coincide
+                    * con alguna opción del select.
+                    */
+                    if (employee.department && rrhhDepartment) {
+                        const employeeDepartment =
+                            employee.department.trim().toLowerCase();
+
+                        const departmentOption =
+                            Array.from(rrhhDepartment.options).find(function (option) {
+                                return (
+                                    option.value &&
+                                    option.value.trim().toLowerCase() === employeeDepartment
+                                );
+                            });
+
+                        if (departmentOption) {
+                            rrhhDepartment.value = departmentOption.value;
+                        }
+                    }
+
+                    hideEmployeeResults();
+                }
+
+
+                function renderEmployeeResults(employees) {
+                    rrhhEmployeeResults.innerHTML = '';
+
+                    if (!employees.length) {
+                        const emptyResult = document.createElement('div');
+
+                        emptyResult.className =
+                            'px-4 py-3 text-sm text-gray-500';
+
+                        emptyResult.textContent =
+                            'No se encontraron empleados.';
+
+                        rrhhEmployeeResults.appendChild(emptyResult);
+                        rrhhEmployeeResults.classList.remove('hidden-section');
+                        return;
+                    }
+
+                    employees.forEach(function (employee) {
+                        const resultButton = document.createElement('button');
+
+                        resultButton.type = 'button';
+                        resultButton.className =
+                            'w-full px-4 py-3 text-left border-b border-gray-100 hover:bg-gray-100 focus:bg-gray-100 outline-none';
+
+                        const employeeName = document.createElement('div');
+
+                        employeeName.className =
+                            'text-sm font-semibold text-gray-800';
+
+                        employeeName.textContent = employee.name;
+
+                        const employeeDetails = document.createElement('div');
+
+                        employeeDetails.className =
+                            'text-xs text-gray-500 mt-1';
+
+                        const details = [];
+
+                        if (employee.department) {
+                            details.push(employee.department);
+                        }
+
+                        if (employee.job_title) {
+                            details.push(employee.job_title);
+                        }
+
+                        employeeDetails.textContent = details.join(' · ');
+
+                        resultButton.appendChild(employeeName);
+
+                        if (details.length) {
+                            resultButton.appendChild(employeeDetails);
+                        }
+
+                        resultButton.addEventListener('mousedown', function (event) {
+                            event.preventDefault();
+                            selectEmployee(employee);
+                        });
+
+                        rrhhEmployeeResults.appendChild(resultButton);
+                    });
+
+                    rrhhEmployeeResults.classList.remove('hidden-section');
+                }
+
+
+                async function searchEmployees(term) {
+                    try {
+                        const response = await fetch(
+                            '/sebigus/employees/search?term=' +
+                            encodeURIComponent(term),
+                            {
+                                method: 'GET',
+                                credentials: 'same-origin',
+                                headers: {
+                                    'Accept': 'application/json'
+                                }
+                            }
+                        );
+
+                        if (!response.ok) {
+                            hideEmployeeResults();
+                            return;
+                        }
+
+                        const data = await response.json();
+
+                        renderEmployeeResults(data.items || []);
+                    } catch (error) {
+                        console.error(
+                            'Error buscando empleados:',
+                            error
+                        );
+
+                        hideEmployeeResults();
+                    }
+                }
+
+
+                if (rrhhUsername) {
+                    rrhhUsername.addEventListener('input', function () {
+                        const term = rrhhUsername.value.trim();
+
+                        /*
+                        * Si modifica el texto, se elimina la selección anterior.
+                        */
+                        rrhhEmployeeId.value = '';
+                        rrhhUsername.setCustomValidity('');
+
+                        clearTimeout(employeeSearchTimer);
+
+                        if (term.length < 2) {
+                            hideEmployeeResults();
+                            return;
+                        }
+
+                        employeeSearchTimer = setTimeout(function () {
+                            searchEmployees(term);
+                        }, 300);
+                    });
+
+                    rrhhUsername.addEventListener('blur', function () {
+                        setTimeout(function () {
+                            hideEmployeeResults();
+                        }, 200);
+                    });
+                }
+
+
+                /*
+                * Obligar a seleccionar un empleado real de hr.employee.
+                */
+                if (rrhhLicenseForm) {
+                    rrhhLicenseForm.addEventListener('submit', function (event) {
+                        if (!rrhhEmployeeId.value) {
+                            event.preventDefault();
+
+                            rrhhUsername.setCustomValidity(
+                                'Seleccione un empleado de la lista.'
+                            );
+
+                            rrhhUsername.reportValidity();
+                            rrhhUsername.focus();
+                        } else {
+                            rrhhUsername.setCustomValidity('');
+                        }
+                    });
+                }
+                ]]>
             </script>
 
         </t>
