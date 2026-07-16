@@ -163,11 +163,11 @@
                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-5">
                                     <div>
                                         <label class="block text-sm font-semibold text-gray-700 mb-1">Nombre de Usuario</label>
-                                        <input type="text" name="username" required class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]" placeholder="Ej. juan.perez">
+                                        <input type="text" name="username" class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]" placeholder="Ej. juan.perez">
                                     </div>
                                     <div>
                                         <label class="block text-sm font-semibold text-gray-700 mb-1">Área / Departamento</label>
-                                        <select name="department" required class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
+                                        <select name="department" class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
                                             <option value="" disabled selected>Seleccione su área...</option>
                                             <option value="Logistica">Logistica</option>
                                             <option value="Comex">Comex</option>
@@ -184,7 +184,7 @@
                                     </div>
                                     <div>
                                         <label class="block text-sm font-semibold text-gray-700 mb-1">Tipo de Incidencia</label>
-                                        <select id="ticket_type" name="ticket_type" required onchange="toggleOtrosField()" class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
+                                        <select id="ticket_type" name="ticket_type" onchange="toggleOtrosField()" class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
                                             <option value="" disabled selected>Seleccione una opción...</option>
                                             <option value="Mal funcionamiento">Mal funcionamiento</option>
                                             <option value="Solicitud de equipo y/o accesorios">Solicitud de equipo y/o accesorios</option>
@@ -200,7 +200,7 @@
                                 </div>
                                 <div>
                                     <label class="block text-sm font-semibold text-gray-700 mb-1">Descripción</label>
-                                    <textarea name="description" rows="5" required class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]" placeholder="Describa los detalles técnicos del inconveniente..."></textarea>
+                                    <textarea name="description" rows="5" class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]" placeholder="Describa los detalles técnicos del inconveniente..."></textarea>
                                 </div>
                                 <div class="pt-2">
                                     <button type="submit" class="bg-odoo-purple text-white font-medium px-6 py-2.5 rounded-lg shadow-sm hover:bg-[#5a3c52] transition text-sm">Guardar Ticket</button>
@@ -229,11 +229,11 @@
                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-5">
                                     <div>
                                         <label class="block text-sm font-semibold text-gray-700 mb-1">Nombre de Usuario</label>
-                                        <input type="text" name="username" required class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]" placeholder="Ej. maria.gomez">
+                                        <input type="text" name="username" class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]" placeholder="Ej. maria.gomez">
                                     </div>
                                     <div>
                                         <label class="block text-sm font-semibold text-gray-700 mb-1">Área / Departamento</label>
-                                        <select name="department" required class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
+                                        <select name="department" class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
                                             <option value="" disabled selected>Seleccione su área...</option>
                                             <option value="Logistica">Logistica</option>
                                             <option value="Comex">Comex</option>
@@ -250,7 +250,7 @@
                                     </div>
                                     <div class="md:col-span-2">
                                         <label class="block text-sm font-semibold text-gray-700 mb-1">Solicitud</label>
-                                        <select name="request_type" required class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
+                                        <select name="request_type" class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
                                             <option value="" disabled selected>Seleccione el tipo de solicitud...</option>
                                             <option value="Licencia por dias de estudios">Licencia por dias de estudios</option>
                                             <option value="Licencia por mudanza">Licencia por mudanza</option>
@@ -263,11 +263,11 @@
                                     </div>
                                     <div>
                                         <label class="block text-sm font-semibold text-gray-700 mb-1">Fecha de Inicio</label>
-                                        <input type="date" name="start_date" required class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67] text-gray-700">
+                                        <input type="date" name="start_date" class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67] text-gray-700">
                                     </div>
                                     <div>
                                         <label class="block text-sm font-semibold text-gray-700 mb-1">Fecha de Fin</label>
-                                        <input type="date" name="end_date" required class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67] text-gray-700">
+                                        <input type="date" name="end_date" class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67] text-gray-700">
                                     </div>
                                 </div>
                                 <div>
