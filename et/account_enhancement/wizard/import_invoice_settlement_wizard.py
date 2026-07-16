@@ -873,7 +873,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         # ==========================================================
 
         invoice_date_raw = self._regex_value(text, [
-            r'Fecha\s*:\s*(\d{2}/\d{2}/\d{4})',
+            r'Fecha\s+Valor\s*:\s*(\d{2}/\d{2}/\d{4})',
         ])
 
         operation_number = self._regex_value(text, [
