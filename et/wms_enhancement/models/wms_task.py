@@ -2844,7 +2844,7 @@ class WMSTaskLine(models.Model):
                         domain.append(('preselection_line_id', '=', line.preselection_line_id.id))
                     
                     if domain and len(domain) > 1: 
-                        stock_move_erp = self.env['stock.move.erp'].search(domain, limit=1)
+                        stock_move_erp = self.env['stock.moves.erp'].search(domain, limit=1)
                         if stock_move_erp:
                             stock_move_erp.write({
                                 'quantity_compromising': stock_move_erp.quantity_compromising + quantity,
