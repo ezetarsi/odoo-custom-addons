@@ -1,33 +1,36 @@
-<template id="sebigus_portal" name="Acceso al portal de Sebigus">
-    <t t-call="website.layout">
-        <t t-set="main_object" t-value="request.website"/>
-        <t t-set="title">Acceso al portal de Sebigus</t>
-        <div id="wrap" class="oe_structure">
-            <section class="container my-5" style="max-width: 480px;">
-                <div class="card shadow-sm">
-                    <div class="card-body">
-                        <h3 class="mb-3">Acceso al portal de Sebigus</h3>
-                        <t t-if="msg">
-                            <div class="alert alert-danger" role="alert">
-                                <t t-esc="msg"/>
-                            </div>
-                        </t>
-                        <form action="/sebigus_portal" method="post">
-                            <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
-                            <div class="form-group mb-3">
-                                <label for="portal_password">Contraseña</label>
-                                <input id="portal_password"
-                                       class="form-control"
-                                       name="password"
-                                       type="password"
-                                       required="required"
-                                       autofocus="autofocus"/>
-                            </div>
-                            <button class="btn btn-primary btn-block w-100" type="submit">Entrar</button>
-                        </form>
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <template id="sebigus_portal" name="Acceso al portal de Sebigus">
+        <t t-call="website.layout">
+            <t t-set="main_object" t-value="request.website"/>
+            <t t-set="title">Acceso al portal de Sebigus</t>
+            <div id="wrap" class="oe_structure">
+                <section class="container my-5" style="max-width: 480px;">
+                    <div class="card shadow-sm">
+                        <div class="card-body">
+                            <h3 class="mb-3">Acceso al portal de Sebigus</h3>
+                            <t t-if="msg">
+                                <div class="alert alert-danger" role="alert">
+                                    <t t-esc="msg"/>
+                                </div>
+                            </t>
+                            <form action="/sebigus_portal" method="post">
+                                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                <div class="form-group mb-3">
+                                    <label for="portal_password">Contraseña</label>
+                                    <input id="portal_password"
+                                        class="form-control"
+                                        name="password"
+                                        type="password"
+                                        required="required"
+                                        autofocus="autofocus"/>
+                                </div>
+                                <button class="btn btn-primary btn-block w-100" type="submit">Entrar</button>
+                            </form>
+                        </div>
                     </div>
-                </div>
-            </section>
-        </div>
-    </t>
-</template>
+                </section>
+            </div>
+        </t>
+    </template>
+</odoo>
