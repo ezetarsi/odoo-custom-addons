@@ -83,6 +83,20 @@
                             </div>
                         </div>
                     </div>
+                    <!-- Contraseña de acceso a /shop -->
+                    <div class="col-12 col-lg-6 o_setting_box" name="setting_shop_gate_password"
+                        title="Contraseña requerida para ingresar a /shop (puerta de la tienda).">
+                        <div class="o_setting_left_pane">
+                        </div>
+                        <div class="o_setting_right_pane">
+                            <label for="shop_gate_password" string="Contraseña de acceso a /sebigus-interno"/>
+                            <div class="text-muted">
+                                Se pedirá esta contraseña antes de permitir el acceso al Portal Interno de Sebigus. Podés cambiarla cuando quieras.
+                            </div>
+                            <!-- El atributo password hace que el input se muestre oculto -->
+                            <field name="shop_gate_password" placeholder="••••••••"/>
+                        </div>
+                    </div>
                 </div>
             </xpath>
         </field>
