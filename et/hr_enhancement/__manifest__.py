@@ -35,6 +35,8 @@
         'data/action_hr_payroll_salary.xml',
         #Vistas
         'views/hr_website_menu_views.xml',
+        'views/hr_sebigus_portal_views.xml',
+        'views/hr_sebigus_internal_views.xml',
         'views/hr_work_site_views.xml',
         'views/hr_license_views.xml',
         'views/hr_location_views.xml',
