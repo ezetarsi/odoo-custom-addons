@@ -9,6 +9,7 @@ class hrLicense(models.Model):
 
     description = fields.Text('Descripción', tracking=True)
     employee_id = fields.Many2one('hr.employee', string="Empleado", required=True, tracking=True)
+    employee_name = fields.Char(string="Nombre del Empleado", store=True, readonly=True)
     requested_date = fields.Datetime('Fecha solicitada', default=lambda self: fields.Datetime.now())
     start_date = fields.Date('Fecha Inicio', required=True, default=fields.Date.today, tracking=True)
     end_date = fields.Date('Fecha Fin', store=True, default=fields.Date.today, tracking=True)
@@ -49,8 +50,17 @@ class hrLicense(models.Model):
         employee = self.env['hr.employee'].search([('user_id', '=', self.env.uid)], limit=1)
         if employee:
             res['employee_id'] = employee.id
+            res['employee_name'] = employee.name or ''
         return res
     
+    @api.constrains('employee_id', 'employee_name')
+    def _check_employee_identification(self):
+        for record in self:
+            if not record.employee_id and not (record.employee_name or '').strip():
+                raise ValidationError(
+                    'Debe seleccionar un empleado o ingresar su nombre.'
+                )
+        
     # ============NOTIFICACIONES=============
     def _notify_hr_admins(self, subject, body_html):
         """Notifica a todos los usuarios del grupo HR Administrador."""
@@ -160,15 +170,44 @@ class hrLicense(models.Model):
             )
             record._notify_employee(subject, body)
             
-    @api.onchange('start_date', 'end_date')
+    @api.depends('start_date', 'end_date')
     def _compute_days_qty(self):
         for record in self:
-            if record.start_date and record.end_date:
-                if record.start_date > record.end_date:
-                    raise ValidationError("La Fecha de Inicio no debe ser mayor a la Fecha Final de la Licencia.")
-                # Si quieres ambos días INCLUSIVOS (ej: 2024-06-01 a 2024-06-03 = 3 días)
-                delta = (record.end_date - record.start_date).days + 1
-                record.days_qty = delta if delta > 0 else 0
+            if (
+                record.start_date
+                and record.end_date
+                and record.end_date >= record.start_date
+            ):
+                record.days_qty = (
+                    record.end_date - record.start_date
+                ).days + 1
             else:
                 record.days_qty = 0
+                
+    @api.constrains('start_date', 'end_date')
+    def _check_license_dates(self):
+        for record in self:
+            if (
+                record.start_date
+                and record.end_date
+                and record.start_date > record.end_date
+            ):
+                raise ValidationError(
+                    'La Fecha de Inicio no debe ser mayor '
+                    'a la Fecha Final de la Licencia.'
+                )
+                
+    #================= OVERRIDE CREATE =================
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            employee_id = vals.get('employee_id')
+
+            if employee_id:
+                employee = self.env['hr.employee'].browse(employee_id).exists()
+
+                if employee:
+                    vals['employee_name'] = employee.name
+
+        return super().create(vals_list)
                 

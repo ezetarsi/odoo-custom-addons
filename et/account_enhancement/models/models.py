@@ -72,7 +72,7 @@ class AccountMoveInherit(models.Model):
         store=False,
         currency_field='currency_id',
     )
-    tna_porcent = fields.Float(string="Tasa (TNA)", store=True, copy=False, readonly=True, 
+    tna_porcent = fields.Float(string="Tasa (TNA)", store=True, copy=False, tracking=True,
                             help="Tasa Nominal Anual (TNA) expresada en porcentaje, utilizada para calcular los intereses de la factura.")
     imp_sello = fields.Float(string="Imp. Sello", store=True, copy=False, readonly=True,
                             help="Impuesto de Sello expresado en porcentaje, utilizado para calcular los intereses de la factura.")

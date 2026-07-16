@@ -130,3 +130,145 @@ class SebigusPortal(http.Controller):
                 ('Cache-Control', 'no-store'),
             ],
         )
+        
+    @http.route('/sebigus-internal/license/create', type='http', auth='public', website=True, methods=['POST'], csrf=True)
+    def sebigus_create_license(self, **post):
+        portal_ok = request.session.get('sebigus_portal_ok')
+        portal_until = request.session.get('sebigus_portal_until', 0)
+
+        if not portal_ok or portal_until <= time.time():
+            request.session.pop('sebigus_portal_ok', None)
+            request.session.pop('sebigus_portal_until', None)
+            return request.redirect('/sebigus_portal')
+
+        try:
+            username = (post.get('username') or '').strip()
+            notes = (post.get('notes') or '').strip()
+            employee_id_value = post.get('employee_id')
+            license_type_id_value = post.get('license_type_id')
+            work_area_id_value = post.get('work_area_id')
+            start_date_value = post.get('start_date')
+            end_date_value = post.get('end_date')
+
+            # ---------------------------------------------------------
+            # Empleado: puede existir o puede quedar solamente el nombre
+            # ---------------------------------------------------------
+            employee = False
+            if employee_id_value:
+                try:
+                    employee_id = int(employee_id_value)
+                except (TypeError, ValueError):
+                    employee_id = False
+
+                if employee_id:
+                    employee = request.env['hr.employee'].sudo().search(
+                        [
+                            ('id', '=', employee_id),
+                            ('state', '!=', 'inactive'),
+                        ],
+                        limit=1,
+                    )
+
+                if not employee:
+                    raise ValueError(
+                        'El empleado seleccionado no existe o está inactivo.'
+                    )
+
+            if not employee and not username:
+                raise ValueError(
+                    'Debe seleccionar un empleado o escribir su nombre.'
+                )
+
+            # ---------------------------------------------------------
+            # Tipo de licencia
+            # ---------------------------------------------------------
+            try:
+                license_type_id = int(license_type_id_value or 0)
+            except (TypeError, ValueError):
+                license_type_id = 0
+
+            license_type = request.env['hr.license.type'].sudo().search(
+                [
+                    ('id', '=', license_type_id),
+                    ('active', '=', True),
+                ],
+                limit=1,
+            )
+
+            if not license_type:
+                raise ValueError(
+                    'Debe seleccionar un tipo de licencia válido.'
+                )
+
+            # ---------------------------------------------------------
+            # Área de trabajo
+            # ---------------------------------------------------------
+            work_area = False
+            if work_area_id_value:
+                try:
+                    work_area_id = int(work_area_id_value)
+                except (TypeError, ValueError):
+                    work_area_id = 0
+
+                work_area = request.env['hr.work.area'].sudo().search(
+                    [
+                        ('id', '=', work_area_id),
+                        ('active', '=', True),
+                    ],
+                    limit=1,
+                )
+
+                if not work_area:
+                    raise ValueError(
+                        'El área seleccionada no es válida.'
+                    )
+
+            # ---------------------------------------------------------
+            # Fechas
+            # ---------------------------------------------------------
+            try:
+                start_date = fields.Date.from_string(start_date_value)
+                end_date = fields.Date.from_string(end_date_value)
+            except (TypeError, ValueError):
+                raise ValueError(
+                    'Las fechas ingresadas no son válidas.'
+                )
+
+            if not start_date or not end_date:
+                raise ValueError(
+                    'Debe ingresar la fecha de inicio y la fecha de fin.'
+                )
+
+            today = fields.Date.context_today(request.env.user)
+
+            # Según la regla indicada: ambas fechas deben ser hoy
+            if start_date != today or end_date != today:
+                raise ValueError(
+                    'La fecha de inicio y la fecha de fin deben ser '
+                    'iguales a la fecha de hoy.'
+                )
+
+            # ---------------------------------------------------------
+            # Crear solicitud
+            # ---------------------------------------------------------
+            employee_name = (employee.name if employee else username)
+            license_vals = {
+                'employee_id': employee.id if employee else False,
+                'employee_name': employee_name,
+                'license_type_id': license_type.id,
+                'work_area_id': work_area.id if work_area else False,
+                'start_date': start_date,
+                'end_date': end_date,
+                'description': notes,
+                'reason': notes[:255] if notes else False,
+            }
+
+            license_record = (request.env['hr.license'].sudo().create(license_vals))
+            # Pasa de Borrador a Pendiente y notifica a RRHH
+            license_record.action_confirm()
+            request.session['sebigus_license_success'] = ('La solicitud de licencia fue enviada correctamente a RRHH.')
+        except Exception as error:
+            request.session['sebigus_license_error'] = str(error)
+        return request.redirect(
+            '/sebigus-internal?section=rrhh'
+        )

@@ -127,7 +127,7 @@
                                     <p class="text-gray-400 text-xs mt-1 uppercase tracking-wider font-semibold">RRHH</p>
                                 </div>
                                 <div class="p-6 flex-grow flex flex-col justify-between items-center text-center bg-gray-50/50">
-                                    <p class="text-sm text-gray-500 leading-relaxed">Gestione y solicite licencias especiales por estudio, mudanza, casamiento, nacimientos o planifique su período vacacional.</p>
+                                    <p class="text-sm text-gray-500 leading-relaxed">Gestione y solicite Permisos o licencias especiales por estudio, mudanza, casamiento, nacimientos o planifique su período vacacional.</p>
                                     <button onclick="showForm('rrhh')" class="mt-5 bg-odoo-purple text-white font-medium px-6 py-2.5 rounded-lg hover:bg-[#5a3c52] transition shadow-sm text-xs uppercase tracking-wider w-full">
                                         Abrir Aplicación
                                     </button>
