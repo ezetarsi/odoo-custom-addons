@@ -226,6 +226,118 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
 
         return tax    
     
+    def _get_credicoop_operation_date(self, text):
+        """
+        Busca específicamente la fecha de operación de Credicoop,
+        evitando tomar la fecha del encabezado de la liquidación.
+        """
+        if not text:
+            return False
+
+        text_norm = normalize_text(text)
+
+        date_pattern = r'\d{1,2}\s*[/-]\s*\d{1,2}\s*[/-]\s*\d{4}'
+
+        # ---------------------------------------------------------
+        # CASO 1:
+        # FECHA: 13/07/2026
+        # NRO. DE OPERACION: 263218082
+        # ---------------------------------------------------------
+        match = re.search(
+            r'DATOS\s+DE\s+LA\s+OPERACION'
+            r'.*?'
+            r'FECHA\s*:?\s*'
+            r'(' + date_pattern + r')',
+            text_norm,
+            re.IGNORECASE | re.DOTALL
+        )
+
+        if match:
+            return re.sub(r'\s+', '', match.group(1))
+
+        # ---------------------------------------------------------
+        # CASO 2: pypdf invierte la posición
+        #
+        # 13/07/2026 FECHA:
+        # 263218082
+        # CO - COMPRA
+        # ---------------------------------------------------------
+        match = re.search(
+            r'(' + date_pattern + r')'
+            r'\s*FECHA\s*:?\s*'
+            r'[0-9]{6,}\s*'
+            r'CO\s*-\s*COMPRA',
+            text_norm,
+            re.IGNORECASE | re.DOTALL
+        )
+
+        if match:
+            return re.sub(r'\s+', '', match.group(1))
+
+        # ---------------------------------------------------------
+        # CASO 3:
+        # FECHA: 13/07/2026 263218082 CO - COMPRA
+        # ---------------------------------------------------------
+        match = re.search(
+            r'FECHA\s*:?\s*'
+            r'(' + date_pattern + r')'
+            r'\s*[0-9]{6,}\s*'
+            r'CO\s*-\s*COMPRA',
+            text_norm,
+            re.IGNORECASE | re.DOTALL
+        )
+
+        if match:
+            return re.sub(r'\s+', '', match.group(1))
+
+        # ---------------------------------------------------------
+        # CASO 4:
+        # Busca cualquier fecha dentro del bloque de operación.
+        # ---------------------------------------------------------
+        block_match = re.search(
+            r'DATOS\s+DE\s+LA\s+OPERACION'
+            r'(?P<block>.*?)'
+            r'(?='
+                r'RETENCIONES'
+                r'|CHEQUES'
+                r'|LIQUIDACION\s*-\s*DETALLE'
+                r'|$'
+            r')',
+            text_norm,
+            re.IGNORECASE | re.DOTALL
+        )
+
+        if block_match:
+            dates = re.findall(
+                date_pattern,
+                block_match.group('block'),
+                re.IGNORECASE
+            )
+
+            if dates:
+                return re.sub(r'\s+', '', dates[0])
+
+        # ---------------------------------------------------------
+        # CASO 5:
+        # Fecha próxima al número y tipo de operación.
+        # ---------------------------------------------------------
+        match = re.search(
+            r'(' + date_pattern + r')'
+            r'.{0,150}?'
+            r'[0-9]{6,}'
+            r'.{0,100}?'
+            r'CO\s*-\s*COMPRA',
+            text_norm,
+            re.IGNORECASE | re.DOTALL
+        )
+
+        if match:
+            return re.sub(r'\s+', '', match.group(1))
+
+        # No usamos como respaldo la fecha del encabezado porque
+        # puede ser distinta de la fecha de operación.
+        return False    
+    
     def _extract_pdf_text(self, attachment):
         self.ensure_one()
         if not attachment.datas:
@@ -728,22 +840,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
     def _parse_credicoop_descuento(self, attachment):
         self.ensure_one()
         text = self._extract_pdf_text(attachment)
-        invoice_date_match = re.search(
-            r'Datos\s+de\s+la\s+Operaci[oó]n'
-            r'.*?'
-            r'Fecha\s*:?\s*'
-            r'(\d{1,2}[/-]\d{1,2}[/-]\d{4})',
-            text,
-            re.IGNORECASE | re.DOTALL
-        )
-        
-        invoice_date_raw = (invoice_date_match.group(1) if invoice_date_match else False)
-        # Respaldo: busca "Fecha:" en cualquier posición.
-        if not invoice_date_raw:
-            invoice_date_raw = self._regex_value(text, [
-                r'Fecha\s*:?\s*(\d{1,2}[/-]\d{1,2}[/-]\d{4})',
-            ])
-
+        invoice_date_raw = self._get_credicoop_operation_date(text)
         operation_number = self._regex_value(text, [
             r'Nro\.?\s*de\s*Operaci[oó]n:\s*([0-9]+)',
             # Caso Credicoop pypdf: fecha invertida y después número
@@ -785,7 +882,15 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         percepcion_agip = self._parse_amount_ar(percepcion_agip_raw)
 
         if not invoice_date:
-            raise UserError(_('No se pudo detectar la fecha en %s.') % attachment.name)
+            raise UserError(_(
+                'No se pudo detectar la fecha de operación en %s.\n\n'
+                'Valor encontrado: %r\n\n'
+                'Texto extraído:\n%s'
+            ) % (
+                attachment.name,
+                invoice_date_raw,
+                text[:2500],
+            ))
 
         if not operation_number:
             raise UserError(_('No se pudo detectar el número de operación en %s.') % attachment.name)
