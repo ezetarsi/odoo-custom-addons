@@ -14,16 +14,23 @@
             <xpath expr="//page[@name='delivered']" position="after">
                 <page string="Historial de Movimientos" name="product_moves">
                     <field name="product_moves_ids" mode="tree" readonly="1">
-                        <tree string="Histórico de Movimientos de Productos" default_order="create_date desc">      
-                            <field name="date" widget="remaining_days" string="Fecha"/>
+                        <tree string="Histórico de Movimientos de Productos" default_order="create_date desc">     
                             <field name="stock_erp_id" optional="hide"/>
-                            <field name="product_id" optional="hide"/>
+                            <field name="product_id" optional="hide"/> 
+                            <field name="date" widget="remaining_days" string="Fecha"/>
+                            <field name="type" widget='badge' optional="show"
+                                decoration-info="type== 'delivery'"
+                                decoration-muted="type == 'internal'"
+                                decoration-warning="type == 'income'"/>
+                            <field name="reason" widget='badge' optional="show"
+                                decoration-info="reason== 'disassembly'"
+                                decoration-success="reason == 'sale'"
+                                decoration-warning="reason == 'purchase'"
+                                decoration-danger="reason == 'return'"/>
                             <field name="origin"/>
-                            <field name="type" widget="badge" options="{'color_field':'color'}" optional="show"/>
-                            <field name="reason" widget="badge" options="{'color_field':'color'}" optional="show"/>
+                            <field name="task_id" widget="badge" options="{'color_field':'color'}" optional="show"/>
                             <field name="return_id" optional="hide"/>
                             <field name="sale_id" optional="hide"/>
-                            <field name="task_id" widget="badge" options="{'color_field':'color'}" optional="show"/>
                             <field name="china_purchase_id" widget="badge" options="{'color_field':'color'}" optional="hide"/>
                             <field name="quantity" optional="show"/>
                         </tree>
