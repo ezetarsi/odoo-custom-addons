@@ -23,7 +23,7 @@
                                 decoration-muted="type == 'internal'"
                                 decoration-warning="type == 'income'"/>
                             <field name="reason" widget='badge' optional="show"
-                                decoration-info="reason== 'disassembly'"
+                                decoration-muted="reason== 'disassembly'"
                                 decoration-success="reason == 'sale'"
                                 decoration-warning="reason == 'purchase'"
                                 decoration-danger="reason == 'return'"/>
