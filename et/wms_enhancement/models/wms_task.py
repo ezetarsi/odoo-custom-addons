@@ -292,6 +292,8 @@ class WMSTask(models.Model):
                     'product_id': product_id,
                     'quantity': quantity,
                     'date': fields.Datetime.now(),
+                    'type': 'delivery',
+                    'reason': 'sale',
                 })
     
     def _stract_note_sales(self):
