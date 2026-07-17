@@ -3156,7 +3156,6 @@ class WMSTaskLine(models.Model):
                         'fisico_unidades': stock_erp.fisico_unidades + quantity,
                         'comprometido_unidades': stock_erp.comprometido_unidades + quantity,
                     })
-                self._create_product_moves(product_id, quantity, self.task_id, stock_erp)
 
         if transfer_lines and not skip_wms_recalc:
             existing_transfer_lines = transfer_lines.exists()
