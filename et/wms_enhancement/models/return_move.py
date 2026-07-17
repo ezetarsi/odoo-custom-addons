@@ -22,6 +22,19 @@ class ReturnMove(models.Model):
                     continue
                 stock_erp = self.env['stock.erp'].search([('product_id', '=', line.product_id.id)], limit=1)
                 if stock_erp:
+                    return_move.action_create_product_moves(stock_erp, line)
                     stock_erp.write({
                         'fisico_unidades': stock_erp.fisico_unidades + line.quantity_healthy
                     })
+                    
+    def action_create_product_moves(self, stock_erp, line):
+        self.env['product.moves'].create({
+            'origin': self.name,
+            'stock_erp_id': stock_erp.id,
+            'return_id': self.id,
+            'product_id': line.product_id.id,
+            'quantity': line.quantity_healthy,
+            'date': fields.Datetime.now(),
+            'type': 'income',
+            'reason': 'return',
+        })
