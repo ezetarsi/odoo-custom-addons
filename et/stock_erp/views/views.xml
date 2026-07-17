@@ -86,7 +86,7 @@
                         </field>
                     </page>
                     <page string="Entregado En">
-                        <field name="move_lines_delivered" mode="tree" readonly="1" name="move_lines_delivered">
+                        <field name="move_lines_delivered" mode="tree" readonly="1">
                             <tree editable="bottom" string="Delivered Items">
                                 <field name="partner_id" string="Cliente" optional="show"/>
                                 <field name="quantity" string="Cantidad" sum="Total" optional="show"/>
@@ -109,7 +109,6 @@
     </record>
 
     <!-- Acción para abrir la vista tree -->
-
     <record id="action_stock_erp_tree" model="ir.actions.act_window">
         <field name="name">Stock ERP</field>
         <field name="res_model">stock.erp</field>
