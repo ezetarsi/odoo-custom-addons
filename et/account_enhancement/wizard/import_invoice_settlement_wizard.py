@@ -295,15 +295,12 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             return False
 
         value = str(value).strip()
-
-        for fmt in ('%d/%m/%Y', '%d-%m-%Y'):
+        for date_format in ('%d/%m/%Y', '%d-%m-%Y'):
             try:
-                return datetime.strptime(value, fmt).date()
-            except Exception:
-                pass
-
+                return datetime.strptime(value, date_format).date()
+            except ValueError:
+                continue
         return False
-
 
     def _regex_value(self, text, patterns):
         for pattern in patterns:
