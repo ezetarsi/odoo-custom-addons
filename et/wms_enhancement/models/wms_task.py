@@ -271,6 +271,30 @@ class WMSTask(models.Model):
     #                      HELPERS
     #
     #--------------------------------------------------
+    def _create_product_moves(self):
+        for task in self:
+            #agrupar las task_line_ids por producto_id y sumar la cantidad
+            product_quantities = {}
+            for line in task.task_line_ids:
+                if line.product_id.id not in product_quantities:
+                    product_quantities[line.product_id.id] = 0
+                
+                product_quantities[line.product_id.id] += line.quantity_picked
+            
+            for product_id, quantity in product_quantities.items():
+                stock_erp = self.env['stock.erp'].search([('product_id', '=', product_id)], limit=1)
+                if not stock_erp:
+                    continue
+
+                self.env['product.moves'].create({
+                    'origin': task.name,
+                    'stock_erp_id': stock_erp.id,
+                    'task_id': task.id,
+                    'product_id': product_id,
+                    'quantity': quantity,
+                    'date': fields.Datetime.now(),
+                })
+    
     def _stract_note_sales(self):
         note = ""        
         #IS MERGE
@@ -1091,6 +1115,7 @@ class WMSTask(models.Model):
             task.increase_sale_qty_delivered()
             task.actualizar_tms_ruteo_hdr()
             task.action_update_declared_value()
+            task._create_product_moves()
         return True
     
     def get_digip(self):
