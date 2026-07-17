@@ -16,7 +16,7 @@ _logger = logging.getLogger(__name__)
 class StockERP(models.Model):
     _inherit = 'stock.erp'
     
-        
+    product_moves_ids = fields.One2many(comodel_name="product.moves", inverse_name="stock_erp_id", string="Movimientos de Productos")
     def action_update_comprometido(self):
         return
     

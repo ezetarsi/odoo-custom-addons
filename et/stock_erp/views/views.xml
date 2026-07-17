@@ -58,7 +58,7 @@
                     <separator string="Movimientos Relacionados"/>
 
                     <notebook>
-                    <page string="Comprometido En">
+                    <page string="Comprometido En" name="committed">
                         <field name="move_lines_reserved" mode="tree" readonly="1">
                             <tree string="Return Items" decoration-danger="not is_compromised" default_order="is_compromised desc, id asc">
                                 <field name="id" invisible="1"/>
@@ -75,7 +75,7 @@
                             </tree>
                         </field>
                     </page>
-                    <page string="Preparado En" invisible="1">
+                    <page string="Preparado En" invisible="1" name="prepared">
                         <field name="move_lines_prepared" mode="tree" readonly="1">
                             <tree editable="bottom" string="Delivered Items">
                                 <field name="partner_id" string="Cliente" optional="show"/>
@@ -86,7 +86,7 @@
                         </field>
                     </page>
                     <page string="Entregado En">
-                        <field name="move_lines_delivered" mode="tree" readonly="1">
+                        <field name="move_lines_delivered" mode="tree" readonly="1" name="move_lines_delivered">
                             <tree editable="bottom" string="Delivered Items">
                                 <field name="partner_id" string="Cliente" optional="show"/>
                                 <field name="quantity" string="Cantidad" sum="Total" optional="show"/>
