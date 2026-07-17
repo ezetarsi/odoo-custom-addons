@@ -1,11 +1,13 @@
 <odoo>
     <!-- MENU PROVEEDORES -->
     <!-- Submenú de Proveedores -->
-    <menuitem id="menu_account_move_calendar_to_pay"
-                name="Calendario de Pagos"
-                parent="account.menu_finance_payables"
-                action="action_account_move_calendar_to_pay"
-                sequence="40"/>
+    <!--
+        <menuitem id="menu_account_move_calendar_to_pay"
+            name="Calendario de Pagos"
+            parent="account.menu_finance_payables"
+            action="action_account_move_calendar_to_pay"
+            sequence="40"/> 
+    -->
 
     <!-- Submenu report de factura de proveedores -->
     <menuitem id="menu_report_factura_proveedor"

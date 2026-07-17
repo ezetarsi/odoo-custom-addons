@@ -731,10 +731,21 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
     def _parse_credicoop_descuento(self, attachment):
         self.ensure_one()
         text = self._extract_pdf_text(attachment)
-        invoice_date_raw = self._regex_value(text, [
-            # Caso normal visual: Fecha: 04/06/2026
-            r'Fecha:\s*(\d{2}/\d{2}/\d{4})',
-        ])
+        invoice_date_match = re.search(
+            r'Datos\s+de\s+la\s+Operaci[oó]n'
+            r'.*?'
+            r'Fecha\s*:?\s*'
+            r'(\d{1,2}[/-]\d{1,2}[/-]\d{4})',
+            text,
+            re.IGNORECASE | re.DOTALL
+        )
+        
+        invoice_date_raw = (invoice_date_match.group(1) if invoice_date_match else False)
+        # Respaldo: busca "Fecha:" en cualquier posición.
+        if not invoice_date_raw:
+            invoice_date_raw = self._regex_value(text, [
+                r'Fecha\s*:?\s*(\d{1,2}[/-]\d{1,2}[/-]\d{4})',
+            ])
 
         operation_number = self._regex_value(text, [
             r'Nro\.?\s*de\s*Operaci[oó]n:\s*([0-9]+)',

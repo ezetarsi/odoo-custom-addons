@@ -1,0 +1,409 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- =========================================================
+        PRODUCT MOVES - ACTION
+    ========================================================== -->
+    <record id="action_product_moves" model="ir.actions.act_window">
+        <field name="name">Tareas</field>
+        <field name="res_model">product.moves</field>
+        <field name="view_mode">tree,form</field>
+        <field name="search_view_id" ref="view_product_moves_search"/>
+        <field name="context">{'search_default_not_cancel': True}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                HISTORICO DE MOVIMIENTOS DE PRODUCTOS
+            </p>
+        </field>
+    </record>
+
+    <!-- =========================================================
+        PRODUCT MOVES x- TREE
+    ========================================================== -->
+    <record id="view_product_moves_tree" model="ir.ui.view">
+        <field name="name">product.moves.tree</field>
+        <field name="model">product.moves</field>
+        <field name="arch" type="xml">
+            <tree string="Histórico de Movimientos de Productos" decoration-warning="is_not_receive==True" decoration-danger="is_debtor==True" 
+                                    decoration-success="is_priority==True" decoration-muted="state_preparation in ['cancel', 'undone']" 
+                                    js_class="selection_sum_list_task" default_order="create_date desc">
+                <header>
+                    <!--
+                        <button name="send_and_receive_digip" type="object" string="Enviar y Recibir Digip"/>   
+                        <button name="action_enviar_compartido" type="object" string="Enviar a Compartido"/>
+                    -->
+                </header>        
+                <field name="create_date" widget="remaining_days" string="Fecha"/>
+                <field name="name" string="Tarea"/>                
+                <field name="partner_id" string="Contacto"/>
+                <field name="partner_tag_ids" widget="many2many_tags" options="{'color_field':'color'}" optional="show"/>
+                <field name="partner_address_id" string="Dirección de Entrega" optional="hide"/>
+                <field name="assigned_user_id"/>
+                <field name="transfer_id"/>
+                <field name="origin"/>
+    
+                <field name="priority" optional="hide"/>
+                <field name="category_producto_ids" widget="many2many_tags" string="Categorías Producto" optional="show"/>
+                <field name="bultos_count" string="Bultos" optional="show"/>
+                <field name="bultos_prepared" string="Bultos Preparados" optional="show" decoration-danger="bultos_count!=bultos_prepared"/>
+
+                <field name="date_start" optional="hide"/>
+                <field name="date_done" optional="hide"/>
+
+                <field name="container" optional="hide"/>
+                <field name="dispatch" optional="hide"/>
+                <field name="license" optional="hide" widget="badge"/>
+                <field name="percent_complete" widget="progressbar" options="{'max_value': 100}" optional="show"/>
+                <field name="type" widget="badge" decoration-danger="type=='return'" decoration-info="type=='reception'" decoration-primary="type=='fraction'" decoration-success="type=='preparation'" decoration-warning="type=='replenish'" decoration-bf="type=='relocate'"/>
+                <field name="digip_state" widget="badge" decoration-warning="digip_state == 'sent'" decoration-success="digip_state == 'received'" decoration-info="digip_state == 'remitido'" decoration-danger="digip_state == 'pending'" decoration-primary="digip_state == 'preparation'"/>
+                <field name="invoice_state" widget="badge" decoration-success="invoice_state== 'invoiced'"/>
+                <field name="state_preparation" widget="badge" decoration-danger="state_preparation in ['cancel', 'undone']" 
+                        decoration-success="state_preparation=='delivery'" decoration-warning="state_preparation=='pending'" 
+                        decoration-info="state_preparation=='preparation'" optional="hide"/>
+                <field name="is_debtor" optional="hide"/>
+                <field name="is_not_receive" optional="hide"/>
+                <field name="is_priority" optional="hide"/>
+            </tree>
+        </field>
+    </record>
+
+
+    <!-- =========================================================
+        WMS TASK - SEARCH
+    ========================================================== -->
+    <record id="view_wms_task_search" model="ir.ui.view">
+        <field name="name">wms.task.search</field>
+        <field name="model">wms.task</field>
+        <field name="arch" type="xml">
+            <search string="Buscar Tareas">
+                <field name="name" string="Tarea"/>
+                <field name="partner_id"/>
+                <field name="product_ids"/>
+                <field name="assigned_user_id"/>
+                <field name="transfer_id"/>
+                <field name="container"/>
+                <field name="dispatch"/>
+                <!-- Estados -->
+                <!-- <filter string="Borrador" name="st_draft" domain="[('state','=','draft')]"/>
+                <filter string="Pendiente" name="st_pending" domain="[('state','=','pending')]"/>
+                <filter string="Confirmado" name="st_confirmed" domain="[('state','=','confirmed')]"/>
+                <filter string="En Proceso" name="st_process" domain="[('state','=','process')]"/>
+                <filter string="Hecho" name="st_done" domain="[('state','=','done')]"/> -->
+                <separator/>
+                <!-- Tipos -->
+                <filter string="Recepción" name="tp_reception" domain="[('type','=','reception')]"/>
+                <filter string="Preparación" name="tp_preparation" domain="[('type','=','preparation')]"/>
+                <filter string="Control" name="tp_control" domain="[('type','=','control')]"/>
+                <filter string="Desarmar" name="tp_undo" domain="[('type','=','undo')]"/>
+                <filter string="Fraccionado" name="tp_fraction" domain="[('type','=','fraction')]"/>
+                <filter string="Reposición" name="tp_replenish" domain="[('type','=','replenish')]"/>
+                <filter string="No cancelados" name="not_cancel" domain="[('state_preparation','not in', ['cancel', 'undone'])]"/>
+
+                <group expand="0" string="Agrupar por">
+                    <filter string="Tipo" name="group_type" context="{'group_by':'type'}"/>
+                    <!-- <filter string="Estado" name="group_state" context="{'group_by':'state'}"/> -->
+                    <filter string="Asignado a" name="group_user" context="{'group_by':'assigned_user_id'}"/>
+                    <filter string="Transferencia" name="group_transfer" context="{'group_by':'transfer_id'}"/>
+                    <filter string="Pedido" name="group_order" context="{'group_by':'origin'}"/>
+                    <filter string="Etiqueta" name="group_partner_tag" context="{'group_by':'partner_tag_ids'}"/>
+                    <filter string="Categoría Producto" name="group_category_producto" context="{'group_by':'category_producto_ids'}"/>
+                    <filter string="Digip" name="group_digip" context="{'group_by':'digip_state'}"/>
+                    <filter string="Fecha" name="group_date" context="{'group_by':'create_date:month'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <!-- =========================================================
+        WMS TASK - FORM
+    ========================================================== -->
+    <record id="view_wms_task_form" model="ir.ui.view">
+        <field name="name">wms.task.form</field>
+        <field name="model">wms.task</field>
+        <field name="arch" type="xml">
+            <form string="Tarea WMS">
+                <header>
+                    <field name="invoice_state" invisible="1"/>
+                    <button name="action_send_task_to_digip" type="object" string="Enviar a Digip" 
+                                attrs="{'invisible': ['|', ('digip_state', '!=', 'no'), ('state_preparation', 'in', ['cancel', 'undone'])]}"/>
+                    <button name="action_receive_task_digip" type="object" string="Recibir en Digip" 
+                                attrs="{'invisible': ['|', ('digip_state', 'not in', ['sent', 'pending', 'preparation']), ('state_preparation', 'in', ['cancel', 'undone'])]}"/>
+                    <button name="action_print_remito" class="oe_highlight" type="object" string="IMPRIMIR REMITO" 
+                                attrs="{'invisible': ['|', ('digip_state', 'not in', ['received', 'remitido']), ('state_preparation', 'in', ['cancel', 'undone'])]}"/>
+                    <button name="action_create_invoice_from_picking_smart" class="oe_highlight" type="object" string="CREAR FACTURA" 
+                                attrs="{'invisible': ['|', '|', ('digip_state', 'not in', ['received', 'remitido']), ('invoice_state', '=', 'invoiced'), ('state_preparation', 'in', ['cancel', 'undone'])]}"/>
+                    <!--
+                        <button name="action_enviar_compartido" type="object" string="ENVIAR A COMPARTIDO" attrs="{'invisible': ['|', ('digip_state', '!=', 'sent'), ('state_preparation', 'in', ['cancel', 'undone'])]}"/>     
+                    -->
+                    <button name="crear_tms_stock_picking" type="object" string="CREAR RUTEO TMS" attrs="{'invisible': ['|', ('digip_state', '!=', 'sent'), ('state_preparation', 'in', ['cancel', 'undone'])]}"/> 
+                    <field name="state_preparation" widget="statusbar" statusbar_visible="pending,preparation,control,delivery"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <!-- RUTEO TMS -->
+                        <field name="tms_stock_picking_id" invisible="1"/>
+                        <button name="action_open_tms_stock_picking"
+                                type="object"
+                                class="oe_stat_button"
+                                icon="fa-file-excel-o"
+                                attrs="{'invisible': [('tms_stock_picking_id', '=', False)]}">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Ruteo TMS</span>
+                            </div>
+                        </button>
+                        <!--TRANSFERENCIA-->
+                        <field name="is_merge" invisible="1"/>
+                        <field name="transfer_id" invisible="1"/>
+                        <button name="action_open_wms_transfer"
+                                type="object"
+                                class="oe_stat_button"
+                                icon="fa-exchange"
+                                attrs="{'invisible': ['|', ('transfer_id', '=', False), ('is_merge', '=', True)]}">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Transferencia</span>
+                            </div>
+                        </button>
+
+                        <button name="action_open_wms_transfers"
+                                type="object"
+                                class="oe_stat_button"
+                                icon="fa-exchange"
+                                attrs="{'invisible': [('is_merge', '=', False)]}">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Transferencias</span>
+                            </div>
+                        </button>
+
+                        <button type="object"
+                                name="action_open_task_invoices"
+                                class="oe_stat_button"
+                                icon="fa-shopping-cart">
+                            <field name="invoice_count" widget="statinfo" string="Facturas"/>
+                        </button>
+                        <!-- TMS.ROADMAP-->
+                    </div>
+                    <!-- No Enviado -->
+                    <widget name="web_ribbon" title="No Enviado" bg_color="bg-info"
+                        attrs="{'invisible': ['|', ('digip_state','!=','no'), ('state_preparation','in',['cancel','undone'])]}"/>
+                    <!-- Enviado -->
+                    <widget name="web_ribbon" title="Enviado" bg_color="bg-warning"
+                        attrs="{'invisible': ['|', ('digip_state','!=','sent'), ('state_preparation','in',['cancel','undone'])]}"/>
+                    <!-- Pendiente -->
+                    <widget name="web_ribbon" title="Pendiente" bg_color="bg-warning"
+                        attrs="{'invisible': ['|', ('digip_state','!=','pending'), ('state_preparation','in',['cancel','undone'])]}"/>
+                    <!-- En Preparacion -->
+                    <widget name="web_ribbon" title="En Preparación" bg_color="bg-warning"
+                        attrs="{'invisible': ['|', ('digip_state','!=','preparation'), ('state_preparation','in',['cancel','undone'])]}"/>
+                    <!-- Recibido -->
+                    <widget name="web_ribbon" title="Recibido" bg_color="bg-success"
+                        attrs="{'invisible': ['|', ('digip_state','!=','received'), ('state_preparation','in',['cancel','undone'])]}"/>
+                    <!-- Remitido -->
+                    <widget name="web_ribbon" title="Remitido" bg_color="bg-success"
+                        attrs="{'invisible': ['|', ('digip_state','!=','remitido'), ('state_preparation','in',['cancel','undone'])]}"/>
+                    <!-- Completado -->
+                    <widget name="web_ribbon" title="Completado" bg_color="bg-success"
+                        attrs="{'invisible': ['|', ('digip_state','!=','completed'), ('state_preparation','in',['cancel','undone'])]}"/>
+                    <!-- Deshecho -->
+                    <widget name="web_ribbon" title="Deshecho" bg_color="bg-danger"
+                        attrs="{'invisible': [('state_preparation','!=','undone')]}"/>
+
+                    <!-- Cancelado -->
+                    <widget name="web_ribbon" title="Cancelado" bg_color="bg-danger"
+                        attrs="{'invisible': [('state_preparation','!=','cancel')]}"/>
+                    <div class="oe_title">
+                        <h1>
+                            <field name="name" placeholder="T012345..." />
+                        </h1>
+                    </div>
+                    <field name="is_debtor" invisible="1"/>
+                    <field name="is_not_receive" invisible="1"/>
+
+                    <div class="alert alert-danger text-center"
+                        attrs="{'invisible': [('is_debtor', '=', False)]}"
+                        style="font-size: 22px; font-weight: bold; margin-bottom: 12px;">
+                        🚫 EL CLIENTE SE ENCUENTRA BLOQUEADO 🚫
+                    </div>
+
+                    <div class="alert alert-warning text-center"
+                        attrs="{'invisible': [('is_not_receive', '=', False)]}"
+                        style="font-size: 22px; font-weight: bold; margin-bottom: 12px;">
+                        ⚠️ EL CLIENTE SE ENCUENTRA SIN RECEPCIÓN ⚠️
+                    </div>
+                    <group>
+                        <group string="Operación">                        
+                            <field name="partner_id" string="Cliente"/>
+                            <field name="partner_address_id" string="Dirección de Entrega"/>                    
+                            <field name="type"/>
+                            <field name="assigned_user_id"/>                            
+                            <field name="company_id"/>
+                            <field name="invoicing_type"/>
+                            <field name="declared_value"/>
+                            <field name="digip_state" widget="badge" decoration-warning="digip_state == 'sent'" decoration-success="digip_state == 'received'" decoration-info="digip_state == 'remitido'" decoration-danger="digip_state == 'pending'" decoration-primary="digip_state == 'preparation'"/>
+                        </group>
+                        <group string="Tiempos / KPIs">
+                            <field name="percent_complete"/>
+                            <field name="bultos_count" readonly="1"/>
+                            <field name="bultos_prepared"/>
+                            <field name="packages_count"/>
+                            <field name="date_start"/>
+                            <field name="date_done"/>
+                            <field name="preparation_time"/>
+                        </group>
+                    </group>
+
+                    <notebook>
+                        <page string="Líneas">
+                            <field name="task_line_ids" context="{'default_task_id': active_id}">
+                                <tree editable="bottom" create="false" string="Líneas de Tarea">
+                                    <field name="product_id" attrs="{'readonly': [('id', '!=', False)]}"
+                                        options="{'no_create': True, 'no_open': True}"/>
+                                    <field name="bultos" readonly="1" force_save="1" sum="Total Bultos"/>
+                                    <field name="uxb" readonly="1" force_save="1"/>
+                                    <field name="quantity" force_save="1" sum="Total Cantidad"
+                                        groups="wms_enhancement.group_wms_edit_task_line_quantity"/>
+                                    <field name="quantity" readonly="1"  force_save="1" sum="Total Cantidad"
+                                        groups="!wms_enhancement.group_wms_edit_task_line_quantity"/>
+                                    <field name="quantity_picked" readonly="1" sum="Total Cantidad Pickeada"/>
+                                    <field name="quantity_controlled" readonly="1" sum="Total Cantidad Controlada"/>
+                                    <field name="lot" optional="hide" readonly="1"/>
+                                </tree>
+
+                                <form string="Línea de Tarea">
+                                    <group>
+                                        <field name="task_id" readonly="1"/>
+                                        <field name="product_id"/>
+                                    </group>
+                                    <group string="Cantidades">
+                                        <group>
+                                            <field name="quantity"/>
+                                            <field name="quantity_picked"/>
+                                        </group>
+                                        <group>
+                                            <field name="quantity_controlled"/>
+                                        </group>
+                                    </group>
+                                </form>
+                            </field>
+                        </page>
+                        <page string="Detalle">
+                            <!-- RECEPCIÓN -->
+                            <group string="General">
+                                <field name="transfer_id"/>
+                                <field name="transfer_ids" widget="many2many_tags" attrs="{'invisible': [('is_merge','=', False)]}" readonly="1"/>
+                                <field name="is_merge" attrs="{'invisible': [('is_merge','=', False)]}" readonly="1"/>
+                                <field name="tms_stock_picking_id"/>
+                            </group>
+                            <group>
+                                <group string="Recepción" attrs="{'invisible':[('type','!=','reception')]}">
+                                    <group>
+                                        <field name="partner_id" string="Proveedor"/>
+                                    </group>
+                                    <group>
+                                        <field name="dispatch"/>
+                                        <field name="container"/>
+                                        <field name="license"/>
+                                    </group>
+                                </group>
+                            </group>
+                        </page>
+                    </notebook>
+                </sheet>
+                <div class="oe_chatter">
+                    <field name="message_follower_ids"/>
+                    <field name="activity_ids"/>
+                    <field name="message_ids"/>
+                </div>
+            </form>
+        </field>
+    </record>
+
+
+    <!-- =========================================================
+        WMS TASK LINE - TREE
+    ========================================================== -->
+    <record id="view_wms_task_line_tree" model="ir.ui.view">
+        <field name="name">wms.task.line.tree</field>
+        <field name="model">wms.task.line</field>
+        <field name="arch" type="xml">
+            <tree string="Líneas de Tarea">
+                <field name="task_id"/>
+                <field name="product_id"/>
+                <field name="task_partner_id"/>
+                <field name="task_digip_state"/>
+                <field name="quantity"/>
+                <field name="quantity_picked"/>
+                <field name="quantity_controlled"/>
+            </tree>
+        </field>
+    </record>
+
+
+    <!-- =========================================================
+        WMS TASK LINE - SEARCH
+    ========================================================== -->
+    <record id="view_wms_task_line_search" model="ir.ui.view">
+        <field name="name">wms.task.line.search</field>
+        <field name="model">wms.task.line</field>
+        <field name="arch" type="xml">
+            <search string="Buscar Líneas de Tarea">
+                <field name="task_id"/>
+                <field name="product_id"/>
+                <field name="task_partner_id"/>
+                <group expand="0" string="Agrupar por">
+                    <filter string="Tarea" name="group_task" context="{'group_by':'task_id'}"/>
+                    <filter string="Producto" name="group_product" context="{'group_by':'product_id'}"/>
+                    <filter string="Estado Digip" name="group_digip" context="{'group_by':'task_digip_state'}"/>
+                    <filter string="Cliente" name="group_partner" context="{'group_by':'task_partner_id'}"/>
+                </group>
+                <filter string="Remitido y Recibido" name="st_remitido" domain="[('task_digip_state','in',['remitido','received'])]"/>
+            </search>
+        </field>
+    </record>
+
+
+    <!-- =========================================================
+        WMS TASK LINE - FORM
+    ========================================================== -->
+    <record id="view_wms_task_line_form" model="ir.ui.view">
+        <field name="name">wms.task.line.form</field>
+        <field name="model">wms.task.line</field>
+        <field name="arch" type="xml">
+            <form string="Línea de Tarea">
+                <sheet>
+                    <div class="oe_title">
+                        <h1>
+                            <field name="name" placeholder="Línea..." />
+                        </h1>
+                    </div>
+
+                    <group>
+                        <field name="task_id"/>
+                        <field name="product_id"/>
+                    </group>
+
+                    <group string="Cantidades">
+                        <group>
+                            <field name="quantity"/>
+                            <field name="quantity_picked"/>
+                        </group>
+                        <group>
+                            <field name="quantity_controlled"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+
+    <!-- =========================================================
+        WMS TASK LINE - ACTION
+    ========================================================== -->
+    <record id="action_wms_task_line" model="ir.actions.act_window">
+        <field name="name">Líneas de Tarea</field>
+        <field name="res_model">wms.task.line</field>
+        <field name="view_mode">tree,form</field>
+        <field name="search_view_id" ref="view_wms_task_line_search"/>
+        <field name="context">{}</field>
+    </record>
+</odoo>
