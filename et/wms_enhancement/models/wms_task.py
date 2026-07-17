@@ -3173,6 +3173,8 @@ class WMSTaskLine(models.Model):
             'product_id': product_id,
             'quantity': quantity,
             'date': fields.Datetime.now(),
+            'type': 'return',
+            'reason': 'disassembly',
         })
 
     def unlink_task_line(self):
