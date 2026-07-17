@@ -85,7 +85,7 @@
                             </tree>
                         </field>
                     </page>
-                    <page string="Entregado En">
+                    <page string="Entregado En" name="delivered">
                         <field name="move_lines_delivered" mode="tree" readonly="1">
                             <tree editable="bottom" string="Delivered Items">
                                 <field name="partner_id" string="Cliente" optional="show"/>

@@ -11,7 +11,7 @@
                 <field name="origin"/>
 
             </xpath>
-            <xpath expr="//page[@name='move_lines_delivered']" position="after">
+            <xpath expr="//page[@name='delivered']" position="after">
                 <page string="Historial de Movimientos" name="product_moves">
                     <field name="product_moves_ids" mode="tree" readonly="1">
                         <tree string="Histórico de Movimientos de Productos" default_order="create_date desc">      
