@@ -3174,7 +3174,7 @@ class WMSTaskLine(models.Model):
     
     def _create_product_moves(self, product_id, quantity, task_id, stock_erp_id):
         origin = task_id.transfer_id.sale_id.name if task_id.transfer_id else task_id.name
-        if self.is_merge:
+        if task_id.is_merge:
             transfer_ids = task_id.transfer_ids
             if transfer_ids:
                 origin = ", ".join(transfer_ids.mapped('sale_id.name'))
