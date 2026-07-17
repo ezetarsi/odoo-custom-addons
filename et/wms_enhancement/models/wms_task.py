@@ -3130,7 +3130,10 @@ class WMSTaskLine(models.Model):
                                 'quantity_delivered': stock_move_erp.quantity_delivered - quantity,
                                 'digip': 'no'
                             })
-
+                    #crear el product.moves 
+                    stock_erp = self.env['stock.erp'].search([('product_id', '=', product_id)], limit=1)
+                    if stock_erp:
+                        self._create_product_moves(product_id, quantity, line.task_id, stock_erp)
                     #agregar mensaje de chatter en tarea
                     message = _(
                         "Se elimino el producto [%s] y se devolvio el stock, la cantidad de %s. de una Tarea ya remitida."
