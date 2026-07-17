@@ -787,96 +787,6 @@ class WMSTask(models.Model):
         return self.env['account.move'].with_company(company).create(vals)
     
 
-    def _create_merge_invoice_by_kind_forced(
-        self,
-        sale_ids,
-        company,
-        invoice_kind,
-        proportion_blanco,
-        proportion_negro,
-    ):
-        self.ensure_one()
-        invoice_lines = []
-        sequence = 1
-
-        task_lines = self.task_line_ids.filtered(
-            lambda line:
-                line.sale_line_id
-                and line.quantity > 0
-        )
-
-        for line in task_lines:
-            qty_total = int(line.quantity or 0)
-
-            if qty_total <= 0:
-                continue
-
-            qty_blanco = int(math.floor(qty_total * proportion_blanco))
-            qty_negro = qty_total - qty_blanco
-            qty = qty_blanco if invoice_kind == 'blanco' else qty_negro
-            # CLAVE: evita líneas en 0
-            if qty <= 0:
-                continue
-
-            vals_line = line.sale_line_id._prepare_invoice_line(sequence=sequence)
-            vals_line.update({
-                'quantity': qty,
-                'company_id': company.id,
-            })
-
-            if invoice_kind == 'blanco':
-                taxes = line.sale_line_id.tax_id
-                vals_line['tax_ids'] = [(6, 0, taxes.ids)] if taxes else False
-            else:
-                vals_line['tax_ids'] = False
-                # Negro TIPO 2 y TIPO 4 con precio + IVA.
-                # TIPO 3 mantiene precio.
-                if self.invoicing_type != 'TIPO 3':
-                    vals_line['price_unit'] = vals_line.get('price_unit', 0.0) * 1.21
-            invoice_lines.append((0, 0, vals_line))
-            sequence += 1
-
-        # CLAVE: evita crear factura sin líneas
-        if not invoice_lines:
-            return self.env['account.move']
-        base_sale = sale_ids[0]
-        vals = base_sale._prepare_invoice()
-        vals.update({
-            'move_type': 'out_invoice',
-            'company_id': company.id,
-            'invoice_origin': ', '.join(sale_ids.mapped('name')),
-            'invoice_user_id': base_sale.user_id.id,
-            'invoice_payment_term_id': base_sale.payment_term_id.id,
-            'fiscal_position_id': sale_ids[0].fiscal_position_id.id if sale_ids[0].fiscal_position_id else False,
-            'currency_id': base_sale.currency_id.id,
-            'partner_id': base_sale.partner_invoice_id.id,
-            'partner_shipping_id': base_sale.partner_shipping_id.id,
-            'invoice_line_ids': invoice_lines,
-            'partner_bank_id': False,
-            'wms_code': self.name,
-            'narration': self._stract_note_sales(),
-        })
-
-        if 'task_id' in self.env['account.move']._fields:
-            vals['task_id'] = self.id
-            
-        if 'task_ids' in self.env['account.move']._fields:
-            vals['task_ids'] = [(6, 0, [self.id])]
-
-        if 'is_merge' in self.env['account.move']._fields:
-            vals['is_merge'] = True
-
-        if 'sale_ids' in self.env['account.move']._fields:
-            vals['sale_ids'] = [(6, 0, sale_ids.ids)]
-
-        if 'transfer_id' in self.env['account.move']._fields:
-            transfers = self.transfer_ids.filtered(lambda t: t.sale_id in sale_ids)
-            if len(transfers) == 1:
-                vals['transfer_id'] = transfers.id
-
-        journal = self._get_merge_invoice_journal(company, invoice_kind)
-        vals['journal_id'] = journal.id
-        return self.env['account.move'].with_company(company).create(vals)
         
     def _validate_merge_invoice_sales(self, sale_ids):
         self.ensure_one()
@@ -1362,76 +1272,6 @@ class WMSTask(models.Model):
         company_negra = self.env['res.company'].browse(1)
 
         if proportion_blanco > 0:
-            invoice_blanca = self._create_merge_invoice_by_kind_forced(
-                sale_ids=sale_ids,
-                company=company_blanca,
-                invoice_kind='blanco',
-                proportion_blanco=proportion_blanco,
-                proportion_negro=proportion_negro,
-            )
-            invoices |= invoice_blanca
-
-        if proportion_negro > 0:
-            invoice_negra = self._create_merge_invoice_by_kind_forced(
-                sale_ids=sale_ids,
-                company=company_negra,
-                invoice_kind='negro',
-                proportion_blanco=proportion_blanco,
-                proportion_negro=proportion_negro,
-            )
-            invoices |= invoice_negra
-
-        if not invoices:
-            raise UserError(_("No hay cantidades preparadas para facturar."))
-
-        self.invoice_state = 'invoiced'
-        self._sync_sale_lines_wms_qtys()
-        if len(invoices) == 1:
-            return {
-                'type': 'ir.actions.act_window',
-                'name': _('Factura'),
-                'res_model': 'account.move',
-                'view_mode': 'form',
-                'views': [(False, 'form')],
-                'res_id': invoices.id,
-                'target': 'current',
-            }
-
-        return {
-            'type': 'ir.actions.act_window',
-            'name': _('Facturas'),
-            'res_model': 'account.move',
-            'view_mode': 'tree,form',
-            'views': [(False, 'tree'), (False, 'form')],
-            'domain': [('id', 'in', invoices.ids)],
-            'target': 'current',
-        }
-
-
-    def _action_create_invoice_from_merge_consolidated_forced(self):
-        self.ensure_one()
-
-        if not self.is_merge:
-            return self.action_create_invoice_from_picking()
-
-        if self.invoice_state == 'invoiced':
-            raise UserError(_("La tarea ya fue facturada."))
-
-        sale_ids = self.task_line_ids.mapped('sale_line_id.order_id')
-
-        if not sale_ids:
-            raise UserError(_("La tarea mergeada no tiene líneas vinculadas a pedidos de venta."))
-
-        self._validate_merge_invoice_sales(sale_ids)
-
-        proportion_blanco, proportion_negro = self._get_invoice_proportions()
-
-        invoices = self.env['account.move']
-
-        company_blanca = self.company_id
-        company_negra = self.env['res.company'].browse(1)
-
-        if proportion_blanco > 0:
             invoice_blanca = self._create_merge_invoice_by_kind(
                 sale_ids=sale_ids,
                 company=company_blanca,
@@ -1475,7 +1315,8 @@ class WMSTask(models.Model):
             'views': [(False, 'tree'), (False, 'form')],
             'domain': [('id', 'in', invoices.ids)],
             'target': 'current',
-        } 
+        }
+
         
     def _build_remito_pdf(self, task, proportion, company_id, type):
         remito = self._prepare_remito_data(task, proportion, company_id, type)
@@ -2502,6 +2343,7 @@ class WMSTask(models.Model):
         )
 
         return True
+        
 
 
     def _validate_same_task_field(self, field_name, error_message, required=True):
@@ -2681,6 +2523,8 @@ class WMSTask(models.Model):
         vals['journal_id'] = journal.id
 
         return self.env['account.move'].with_company(company).create(vals)
+    
+
 
     def _prepare_selected_tasks_remito_data(self, company_id, proportion=1.0, remito_type=False):
         tasks = self
@@ -2898,6 +2742,252 @@ class WMSTask(models.Model):
             'target': 'new',
         }
 
+
+    ####################
+    #  FORCED VERSION  #
+    ####################
+
+    def action_create_invoice_from_selected_tasks_forced(self):
+        """
+        Crea factura consolidada desde varias tareas seleccionadas.
+        No modifica los métodos existentes de facturación individual/merge.
+        """
+        tasks = self
+        tasks._validate_selected_tasks_for_consolidation_forced(require_not_invoiced=True)
+
+        sale_ids = tasks._get_selected_tasks_sales()
+        tasks._validate_selected_tasks_sales(sale_ids)
+
+        base_task = tasks[0]
+        proportion_blanco, proportion_negro = base_task._get_invoice_proportions()
+
+        company_blanca = base_task.company_id
+        company_negra = self.env['res.company'].browse(1)
+
+        invoices = self.env['account.move']
+
+        if proportion_blanco > 0:
+            invoice_blanca = tasks._create_selected_tasks_invoice_by_kind_forced(
+                sale_ids=sale_ids,
+                company=company_blanca,
+                invoice_kind='blanco',
+                proportion_blanco=proportion_blanco,
+                proportion_negro=proportion_negro,
+            )
+            invoices |= invoice_blanca
+
+        if proportion_negro > 0:
+            invoice_negra = tasks._create_selected_tasks_invoice_by_kind_forced(
+                sale_ids=sale_ids,
+                company=company_negra,
+                invoice_kind='negro',
+                proportion_blanco=proportion_blanco,
+                proportion_negro=proportion_negro,
+            )
+            invoices |= invoice_negra
+
+        if not invoices:
+            raise UserError(_("No hay cantidades preparadas para facturar."))
+
+        tasks.write({'invoice_state': 'invoiced'})
+
+        # Actualiza wms_qty_delivered / wms_qty_invoiced en sale.order.line
+        tasks._sync_sale_lines_wms_qtys()
+        body = "Se genero una Factura Consolidada"
+        for task in tasks:
+            task.message_post(
+                body=body,
+                message_type='comment',
+                subtype_xmlid='mail.mt_note',
+            )
+
+        if len(invoices) == 1:
+            return {
+                'type': 'ir.actions.act_window',
+                'name': _('Factura consolidada'),
+                'res_model': 'account.move',
+                'view_mode': 'form',
+                'views': [(False, 'form')],
+                'res_id': invoices.id,
+                'target': 'current',
+            }
+
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Facturas consolidadas'),
+            'res_model': 'account.move',
+            'view_mode': 'tree,form',
+            'views': [(False, 'tree'), (False, 'form')],
+            'domain': [('id', 'in', invoices.ids)],
+            'target': 'current',
+        }
+    
+
+
+    def _create_selected_tasks_invoice_by_kind_forced(
+        self,
+        sale_ids,
+        company,
+        invoice_kind,
+        proportion_blanco,
+        proportion_negro,
+    ):
+        tasks = self
+        base_task = tasks[0]
+        base_sale = sale_ids[0]
+
+        invoice_lines = []
+        sequence = 1
+
+        task_lines = tasks.mapped('task_line_ids').filtered(
+            lambda line:
+                line.sale_line_id
+                and line.quantity > 0
+        )
+
+        for line in task_lines:
+            qty_total = int(line.quantity or 0)
+            if qty_total <= 0:
+                continue
+
+            qty_blanco = int(math.floor(qty_total * proportion_blanco))
+            qty_negro = qty_total - qty_blanco
+
+            qty = qty_blanco if invoice_kind == 'blanco' else qty_negro
+
+            if qty <= 0:
+                continue
+
+            vals_line = line.sale_line_id._prepare_invoice_line(sequence=sequence)
+
+            vals_line.update({
+                'quantity': qty,
+                'company_id': company.id,
+            })
+
+            if invoice_kind == 'blanco':
+                taxes = line.sale_line_id.tax_id
+                vals_line['tax_ids'] = [(6, 0, taxes.ids)] if taxes else False
+            else:
+                vals_line['tax_ids'] = False
+
+                # Misma regla que ya usás:
+                # TIPO 3 mantiene precio.
+                # TIPO 2 y TIPO 4 precio + IVA.
+                if base_task.invoicing_type != 'TIPO 3':
+                    vals_line['price_unit'] = vals_line.get('price_unit', 0.0) * 1.21
+
+            invoice_lines.append((0, 0, vals_line))
+            sequence += 1
+
+        if not invoice_lines:
+            return self.env['account.move']
+
+        invoice_origin = ", ".join(sale_ids.mapped('name'))
+        wms_code = ", ".join(tasks.mapped('name'))
+
+        vals = base_sale._prepare_invoice()
+
+        vals.update({
+            'move_type': 'out_invoice',
+            'company_id': company.id,
+            'invoice_origin': invoice_origin,
+            'invoice_user_id': base_sale.user_id.id,
+            'invoice_payment_term_id': base_sale.payment_term_id.id,
+            'fiscal_position_id': base_sale.fiscal_position_id.id if base_sale.fiscal_position_id else False,
+            'currency_id': base_sale.currency_id.id,
+            'partner_id': base_sale.partner_invoice_id.id,
+            'partner_shipping_id': base_sale.partner_shipping_id.id,
+            'invoice_line_ids': invoice_lines,
+            'partner_bank_id': False,
+            'narration': self._stract_note_sales(),
+        })
+
+        if 'wms_code' in self.env['account.move']._fields:
+            vals['wms_code'] = wms_code[:250]
+
+        # Como task_id es Many2one, dejamos la primera tarea como principal.
+        if 'task_id' in self.env['account.move']._fields:
+            vals['task_id'] = base_task.id
+        
+        if 'task_ids' in self.env['account.move']._fields:
+            vals['task_ids'] = [(6, 0, tasks.ids)]
+
+        # Si tenés o agregás un Many2many en account.move, lo completa.
+        # Campo sugerido: wms_task_ids = fields.Many2many('wms.task', ...)
+        if 'wms_task_ids' in self.env['account.move']._fields:
+            vals['wms_task_ids'] = [(6, 0, tasks.ids)]
+
+        if 'is_merge' in self.env['account.move']._fields:
+            vals['is_merge'] = True
+
+        if 'sale_ids' in self.env['account.move']._fields:
+            vals['sale_ids'] = [(6, 0, sale_ids.ids)]
+
+        if 'pricelist_id' in self.env['account.move']._fields:
+            vals['pricelist_id'] = base_sale.pricelist_id.id
+
+        if 'special_price' in self.env['account.move']._fields:
+            vals['special_price'] = getattr(base_sale, 'special_price', False)
+
+        journal = base_task._get_merge_invoice_journal(company, invoice_kind)
+        vals['journal_id'] = journal.id
+
+        return self.env['account.move'].with_company(company).create(vals)
+    
+
+    def _validate_selected_tasks_for_consolidation_forced(self, require_not_invoiced=False):
+        tasks = self
+
+        if not tasks:
+            raise UserError(_("Debe seleccionar al menos una tarea."))
+
+
+        bad_state = tasks.filtered(lambda t: t.state_preparation in ('cancel', 'undone'))
+        if bad_state:
+            raise UserError(_(
+                "No se pueden consolidar tareas canceladas o deshechas:\n%s"
+            ) % "\n".join(bad_state.mapped('name')))
+
+        if require_not_invoiced:
+            already_invoiced = tasks.filtered(lambda t: t.invoice_state == 'invoiced')
+            if already_invoiced:
+                raise UserError(_(
+                    "Estas tareas ya están facturadas:\n%s"
+                ) % "\n".join(already_invoiced.mapped('name')))
+
+        tasks._validate_same_task_field(
+            field_name='partner_id',
+            error_message=_("Todas las tareas deben tener el mismo cliente."),
+            required=True,
+        )
+
+        tasks._validate_same_task_field(
+            field_name='partner_address_id',
+            error_message=_("Todas las tareas deben tener la misma dirección de entrega."),
+            required=True,
+        )
+
+        tasks._validate_same_task_field(
+            field_name='company_id',
+            error_message=_("Todas las tareas deben tener la misma compañía."),
+            required=True,
+        )
+
+        tasks._validate_same_task_field(
+            field_name='invoicing_type',
+            error_message=_("Todas las tareas deben tener el mismo tipo de facturación."),
+            required=True,
+        )
+
+        # Recomendado para remito/ruteo.
+        tasks._validate_same_task_field(
+            field_name='carrier_id',
+            error_message=_("Todas las tareas deben tener el mismo transporte."),
+            required=False,
+        )
+
+        return True
 
 
 class WMSTaskLine(models.Model):
