@@ -278,7 +278,6 @@ class WMSTask(models.Model):
             for line in task.task_line_ids:
                 if line.product_id.id not in product_quantities:
                     product_quantities[line.product_id.id] = 0
-                
                 product_quantities[line.product_id.id] += line.quantity_picked
             
             for product_id, quantity in product_quantities.items():
@@ -3155,6 +3154,7 @@ class WMSTaskLine(models.Model):
                         'fisico_unidades': stock_erp.fisico_unidades + quantity,
                         'comprometido_unidades': stock_erp.comprometido_unidades + quantity,
                     })
+                self._create_product_moves(product_id, quantity, self.task_id, stock_erp)
 
         if transfer_lines and not skip_wms_recalc:
             existing_transfer_lines = transfer_lines.exists()
@@ -3162,9 +3162,20 @@ class WMSTaskLine(models.Model):
                 existing_transfer_lines.update_qty_pending_done_invoiced_batch()
                 existing_transfer_lines.update_availability_sql()
         return res     
+    
+    def _create_product_moves(self, product_id, quantity, task_id, stock_erp_id):
+        self.env['product.moves'].create({
+            'origin': task_id.name,
+            'stock_erp_id': stock_erp_id.id,
+            'task_id': task_id.id,
+            'product_id': product_id,
+            'quantity': quantity,
+            'date': fields.Datetime.now(),
+        })
 
     def unlink_task_line(self):
-        self.unlink()
+        for line in self:
+            line.unlink()
         return True
 
     @api.onchange('transfer_line_id', 'quantity')
