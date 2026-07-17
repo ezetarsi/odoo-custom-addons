@@ -2900,7 +2900,6 @@ class WMSTask(models.Model):
             'partner_shipping_id': base_sale.partner_shipping_id.id,
             'invoice_line_ids': invoice_lines,
             'partner_bank_id': False,
-            'narration': self._stract_note_sales(),
         })
 
         if 'wms_code' in self.env['account.move']._fields:
