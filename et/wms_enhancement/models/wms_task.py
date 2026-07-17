@@ -274,6 +274,11 @@ class WMSTask(models.Model):
     def _create_product_moves(self):
         for task in self:
             #agrupar las task_line_ids por producto_id y sumar la cantidad
+            if task.is_merge:
+                origin = ", ".join(task.transfer_ids.mapped('sale_id.name'))
+            else:
+                origin = task.transfer_id.sale_id.name if task.transfer_id else task.name
+
             product_quantities = {}
             for line in task.task_line_ids:
                 if line.product_id.id not in product_quantities:
@@ -286,7 +291,7 @@ class WMSTask(models.Model):
                     continue
 
                 self.env['product.moves'].create({
-                    'origin': task.name,
+                    'origin': origin,
                     'stock_erp_id': stock_erp.id,
                     'task_id': task.id,
                     'product_id': product_id,
@@ -3168,8 +3173,14 @@ class WMSTaskLine(models.Model):
         return res     
     
     def _create_product_moves(self, product_id, quantity, task_id, stock_erp_id):
+        origin = task_id.transfer_id.sale_id.name if task_id.transfer_id else task_id.name
+        if self.is_merge:
+            transfer_ids = task_id.transfer_ids
+            if transfer_ids:
+                origin = ", ".join(transfer_ids.mapped('sale_id.name'))
+
         self.env['product.moves'].create({
-            'origin': task_id.name,
+            'origin': origin,
             'stock_erp_id': stock_erp_id.id,
             'task_id': task_id.id,
             'product_id': product_id,
