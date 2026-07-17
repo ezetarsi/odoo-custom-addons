@@ -1343,6 +1343,9 @@ class WMSTask(models.Model):
         if self.invoice_state == 'invoiced':
             raise UserError(_("La tarea ya fue facturada."))
 
+        if self.digip_state not in ('received', 'remitido', 'completed'):
+            raise UserError(_("La tarea debe estar recibida para generar la factura."))
+
 
         sale_ids = self.task_line_ids.mapped('sale_line_id.order_id')
 
@@ -1413,9 +1416,6 @@ class WMSTask(models.Model):
 
         if self.invoice_state == 'invoiced':
             raise UserError(_("La tarea ya fue facturada."))
-
-        if self.digip_state not in ('received', 'remitido', 'completed'):
-            raise UserError(_("La tarea debe estar recibida para generar la factura."))
 
         sale_ids = self.task_line_ids.mapped('sale_line_id.order_id')
 
