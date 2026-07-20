@@ -274,18 +274,10 @@ class WMSTask(models.Model):
     def _create_product_moves(self):
         for task in self:
             #agrupar las task_line_ids por producto_id y sumar la cantidad
-            if task.is_merge:
-                origin = ", ".join(task.transfer_ids.mapped('sale_id.name'))
-            else:
-                origin = task.transfer_id.sale_id.name if task.transfer_id else task.name
-
-            product_quantities = {}
             for line in task.task_line_ids:
-                if line.product_id.id not in product_quantities:
-                    product_quantities[line.product_id.id] = 0
-                product_quantities[line.product_id.id] += line.quantity_picked
-            
-            for product_id, quantity in product_quantities.items():
+                origin = line.transfer_line_id.transfer_id.origin
+                product_id = line.product_id.id
+                quantity = line.quantity_picked
                 stock_erp = self.env['stock.erp'].search([('product_id', '=', product_id)], limit=1)
                 if not stock_erp:
                     continue
@@ -3117,7 +3109,6 @@ class WMSTaskLine(models.Model):
             for line in self:
                 if line.task_id.digip_state in ('remitido', 'received', 'completed'):
                     product_id = line.product_id.id
-                    # Revisar si corresponde quantity o quantity_picked
                     quantity = line.quantity
                     stock_to_restore[product_id] = (stock_to_restore.get(product_id, 0.0) + quantity)
                     #actualizar la linea de stock move erp
@@ -3138,7 +3129,7 @@ class WMSTaskLine(models.Model):
                     #crear el product.moves 
                     stock_erp = self.env['stock.erp'].search([('product_id', '=', product_id)], limit=1)
                     if stock_erp:
-                        self._create_product_moves(product_id, quantity, line.task_id, stock_erp)
+                        line._create_product_moves(stock_erp)
                     #agregar mensaje de chatter en tarea
                     message = _(
                         "Se elimino el producto [%s] y se devolvio el stock, la cantidad de %s. de una Tarea ya remitida."
@@ -3172,19 +3163,15 @@ class WMSTaskLine(models.Model):
                 existing_transfer_lines.update_availability_sql()
         return res     
     
-    def _create_product_moves(self, product_id, quantity, task_id, stock_erp_id):
-        origin = task_id.transfer_id.sale_id.name if task_id.transfer_id else task_id.name
-        if task_id.is_merge:
-            transfer_ids = task_id.transfer_ids
-            if transfer_ids:
-                origin = ", ".join(transfer_ids.mapped('sale_id.name'))
-
+    def _create_product_moves(self, stock_erp):
+        task_id = self.task_id
+        origin = self.transfer_line_id.transfer_id.origin if self.transfer_line_id else ''
         self.env['product.moves'].create({
             'origin': origin,
-            'stock_erp_id': stock_erp_id.id,
+            'stock_erp_id': stock_erp.id,
             'task_id': task_id.id,
-            'product_id': product_id,
-            'quantity': quantity,
+            'product_id': self.product_id.id,
+            'quantity': self.quantity_picked,
             'date': fields.Datetime.now(),
             'type': 'income',
             'reason': 'disassembly',
