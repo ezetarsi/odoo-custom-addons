@@ -95,9 +95,9 @@ LIQUIDATION_PROVIDER_SELECTION = [
 
 class ImportInvoiceSettlementWizard(models.TransientModel):
     _name = 'import.invoice.settlement.wizard'
-    _description = 'Wizard: Importar Liquidación de Cheques'
+    _description = 'Wizard: Importar Liquidación de Cheques Bancarios'
 
-    partner_id = fields.Many2one('res.partner', string='Proveedor', required=True)
+    partner_id = fields.Many2one('res.partner', string='Banco', required=True)
     company_id = fields.Many2one('res.company', string='Compañía a Facturar', required=True,default=lambda self: self.env.company)
     attachment_ids = fields.Many2many(
         comodel_name='ir.attachment',
@@ -111,12 +111,28 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
     
     liquidation_provider_code = fields.Selection(selection=LIQUIDATION_PROVIDER_SELECTION, string='Tipo de liquidación', readonly=True)
     liquidation_provider_found = fields.Boolean(string='Proveedor reconocido', readonly=True)
-    #pdf_image_mode = fields.Boolean(string='PDF escaneado / imagen', 
-    #    help=('Activar cuando el PDF sea una digitalización sin texto seleccionable. '
-    #        'El archivo se procesará mediante OCR.'),
-    #)
-
-
+    account_payment_group_id = fields.Many2one('account.payment.group', string='O. P.', help='Grupo de pagos al que se asociará la factura generada.')
+    account_payment_group_ids = fields.Many2many('account.payment.group', string='O. P.', help='Grupos de pagos al que se asociará la factura generada.') 
+    is_mav = fields.Boolean(string='MAV', readonly=True, help='Indica si la liquidación es de tipo MAV.')    
+    
+    
+    @api.onchange('partner_id', 'company_id')
+    def _onchange_partner_id_company_id(self):
+        for record in self:
+            record.account_payment_group_ids = False
+            if record.partner_id and record.company_id:
+                domain = [
+                    ('partner_id', '=', record.partner_id.id),
+                    ('company_id', '=', record.company_id.id),
+                ]
+                
+                return {
+                    'domain': {
+                        'account_payment_group_ids': domain,
+                        'account_payment_group_id': domain,
+                    }
+                }
+    
     def _get_liquidation_provider_config(self, partner):
         if not partner:
             return False, False
