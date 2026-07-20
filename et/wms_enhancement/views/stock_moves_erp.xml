@@ -24,7 +24,7 @@
             <xpath expr="//page[@name='delivered']" position="after">
                 <page string="Historial de Movimientos" name="product_moves">
                     <field name="product_moves_ids" mode="tree" readonly="1">
-                        <tree string="Histórico de Movimientos de Productos" default_order="create_date desc">     
+                        <tree string="Histórico de Movimientos de Productos" default_order="date desc">     
                             <field name="stock_erp_id" optional="hide"/>
                             <field name="product_id" optional="hide"/> 
                             <field name="date" widget="remaining_days" string="Fecha"/>

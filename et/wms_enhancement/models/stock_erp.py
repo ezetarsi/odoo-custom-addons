@@ -32,7 +32,7 @@ class StockERP(models.Model):
     def _compute_qty_incoming(self):
         for record in self:
             if record.date_start and record.date_end:
-                record.qty_incoming = sum(move.quantity for move in record.product_moves_ids if move.type == 'income' and record.date_start <= move.create_date <= record.date_end)
+                record.qty_incoming = sum(move.quantity for move in record.product_moves_ids if move.type == 'income' and record.date <= move.create_date <= record.date_end)
             else:
                 record.qty_incoming = sum(move.quantity for move in record.product_moves_ids if move.type == 'income')
 
@@ -40,7 +40,7 @@ class StockERP(models.Model):
     def _compute_qty_delivered(self):
         for record in self:
             if record.date_start and record.date_end:
-                record.qty_delivered = sum(move.quantity for move in record.product_moves_ids if move.type == 'delivery' and record.date_start <= move.create_date <= record.date_end)
+                record.qty_delivered = sum(move.quantity for move in record.product_moves_ids if move.type == 'delivery' and record.date <= move.create_date <= record.date_end)
             else:
                 record.qty_delivered = sum(move.quantity for move in record.product_moves_ids if move.type == 'delivery')
 
@@ -48,7 +48,7 @@ class StockERP(models.Model):
     def _compute_qty_internal(self):
         for record in self:
             if record.date_start and record.date_end:
-                record.qty_internal = sum(move.quantity for move in record.product_moves_ids if move.type == 'internal' and record.date_start <= move.create_date <= record.date_end)
+                record.qty_internal = sum(move.quantity for move in record.product_moves_ids if move.type == 'internal' and record.date <= move.create_date <= record.date_end)
             else:
                 record.qty_internal = sum(move.quantity for move in record.product_moves_ids if move.type == 'internal')
 
