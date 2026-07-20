@@ -34,7 +34,7 @@ class StockERP(models.Model):
             if record.date_start and record.date_end:
                 record.qty_incoming = sum(move.quantity for move in record.product_moves_ids if move.type == 'income' and record.date_start <= move.date <= record.date_end)
             else:
-                record.qty_incoming = sum(move.quantity for move in record.product_moves_ids if move.type == 'income')
+                record.qty_incoming = 0
 
     @api.depends('product_moves_ids')
     def _compute_qty_delivered(self):
@@ -42,7 +42,7 @@ class StockERP(models.Model):
             if record.date_start and record.date_end:
                 record.qty_delivered = sum(move.quantity for move in record.product_moves_ids if move.type == 'delivery' and record.date_start <= move.date <= record.date_end)
             else:
-                record.qty_delivered = sum(move.quantity for move in record.product_moves_ids if move.type == 'delivery')
+                record.qty_delivered = 0
 
     @api.depends('product_moves_ids')
     def _compute_qty_internal(self):
@@ -50,7 +50,7 @@ class StockERP(models.Model):
             if record.date_start and record.date_end:
                 record.qty_internal = sum(move.quantity for move in record.product_moves_ids if move.type == 'internal' and record.date_start <= move.date <= record.date_end)
             else:
-                record.qty_internal = sum(move.quantity for move in record.product_moves_ids if move.type == 'internal')
+                record.qty_internal = 0
 
     def action_update_comprometido(self):
         return
