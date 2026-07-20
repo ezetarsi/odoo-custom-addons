@@ -281,6 +281,7 @@ class WMSTask(models.Model):
                 stock_erp = self.env['stock.erp'].search([('product_id', '=', product_id)], limit=1)
                 if not stock_erp:
                     continue
+
                 type = 'delivery'
                 if line.transfer_line_id.transfer_id.operation_type == 'internal':
                     type = 'internal'
