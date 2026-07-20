@@ -213,6 +213,7 @@ class ImportContainerExcelTaskWizard(models.TransientModel):
                 vals_line = {
                     'task_id': wms_task.id,
                     'product_id': product.id,
+                    'uxb': product.packaging_ids[:1].qty if product.packaging_ids else 1.0,
                     'quantity': qty_cantidad,
                 }
                 line_vals_to_create.append(vals_line)
