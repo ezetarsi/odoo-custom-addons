@@ -496,6 +496,7 @@ class ImportContainerExcelTaskWizard(models.TransientModel):
                 containers,
             ))
 
+        self.update_transfer_line()
         # -------- 3) Volver mostrando los contenedores importados en tareas --------
         if not created_wms_task_ids:
             raise UserError(_("No se creó ningún contenedor desde el archivo."))
@@ -508,4 +509,10 @@ class ImportContainerExcelTaskWizard(models.TransientModel):
             'target': 'current',
             'name': _('Contenedores Importados en Tareas'),
         }
+        
+    def update_transfer_line(self):
+        """Actualiza las líneas de transferencia asociadas a la transferencia seleccionada.
+        """
+        self.ensure_one()
+        self.wms_transfer_id.action_update_wms_transfer_lines()
 
