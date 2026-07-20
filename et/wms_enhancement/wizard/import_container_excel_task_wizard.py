@@ -64,6 +64,38 @@ class ImportContainerExcelTaskWizard(models.TransientModel):
             text = text.split('/', 1)[0]
         text = text.strip()
         return text or False
+    
+    def _get_or_create_transfer_line(self, product):
+        """
+        Busca la línea de transferencia del producto.
+        Si no existe, la crea.
+        """
+        transfer_line = self.env['wms.transfer.line'].search([
+            ('transfer_id', '=', self.wms_transfer_id.id),
+            ('product_id', '=', product.id),
+        ], order='id asc', limit=1)
+
+        created = False
+
+        if not transfer_line:
+            uxb = (
+                product.packaging_ids[:1].qty
+                if product.packaging_ids
+                else 1.0
+            )
+
+            transfer_line = self.env['wms.transfer.line'].create({
+                'transfer_id': self.wms_transfer_id.id,
+                'product_id': product.id,
+                'qty_pending': 0.0,
+                'qty_demand': 0.0,
+                'invoice_state': 'no',
+                'state': 'pending',
+                'uxb': uxb,
+                'bultos': 0.0,
+            })
+            created = True
+        return transfer_line, created
 
     # ----------------- IMPORT PRINCIPAL -----------------
     def import_data(self):
@@ -147,7 +179,9 @@ class ImportContainerExcelTaskWizard(models.TransientModel):
         # N° de licencia arriba: "PACKING LIST - LIC. 22508"
         license_number = self._find_license_number(ws)
         created_wms_task_ids = []
-
+        # Productos importados en todo el Excel.
+        # Se usa para actualizar cada transfer_line una sola vez.
+        imported_product_map = {}
         # -------- 2) Recorrer CADA CONTENEDOR (A, B, ...) --------
         header_rows = sorted(header_rows)
         container_rows = sorted(container_rows, key=lambda x: x['row'])
@@ -191,45 +225,114 @@ class ImportContainerExcelTaskWizard(models.TransientModel):
             created_wms_task_ids.append(wms_task.id)
 
             # ---- Crear líneas del contenedor ----
-            line_vals_to_create = []
+            # --------------------------------------------------
+            # AGRUPAR LAS FILAS DEL CONTENEDOR POR PRODUCTO
+            # --------------------------------------------------
+            container_product_map = {}
             missing_codes = []
 
             for r in range(start_row, end_row + 1):
-                sb_val = ws.cell(row=r, column=col_sb_code).value if col_sb_code else None
+                sb_val = (
+                    ws.cell(row=r, column=col_sb_code).value
+                    if col_sb_code
+                    else None
+                )
+
                 sb_code = self._normalize_code(sb_val)
+
                 if not sb_code:
-                    # filas de totales parciales (solo números) se saltan solas
                     continue
 
-                product = self.env['product.product'].search(
-                    [('default_code', '=', sb_code)], limit=1
-                )
+                product = self.env['product.product'].search([
+                    ('default_code', '=', sb_code)
+                ], limit=1)
+
                 if not product:
                     missing_codes.append(sb_code)
                     continue
-                
-                qty_cantidad = ws.cell(row=r, column=col_pcs).value if col_pcs else 0
+
+                qty_cantidad = (
+                    ws.cell(row=r, column=col_pcs).value
+                    if col_pcs
+                    else 0
+                )
                 qty_cantidad = self._to_float(qty_cantidad)
-                vals_line = {
-                    'task_id': wms_task.id,
-                    'product_id': product.id,
-                    'uxb': product.packaging_ids[:1].qty if product.packaging_ids else 1.0,
-                    'quantity': qty_cantidad,
-                }
-                line_vals_to_create.append(vals_line)
+
+                if qty_cantidad <= 0:
+                    continue
+
+                if product.id not in container_product_map:
+                    container_product_map[product.id] = {
+                        'product': product,
+                        'quantity': 0.0,
+                    }
+
+                # Si el producto aparece varias veces en el contenedor,
+                # se suman las cantidades.
+                container_product_map[product.id]['quantity'] += qty_cantidad
+
 
             if missing_codes:
                 missing_txt = ', '.join(sorted(set(missing_codes)))
+
                 raise UserError(_(
                     "En el bloque del contenedor %s los siguientes 'SB CODE' "
                     "no se encontraron como productos en Odoo (default_code):\n%s"
-                ) % (cont_code, missing_txt))
+                ) % (
+                    cont_code,
+                    missing_txt,
+                ))
 
-            for vals_line in line_vals_to_create:
-                self.env['wms.task.line'].create(vals_line)
-            # actualizar límite para el próximo bloque
+
+            # --------------------------------------------------
+            # CREAR UNA SOLA TASK LINE POR PRODUCTO
+            # --------------------------------------------------
+            for product_id, product_data in container_product_map.items():
+                product = product_data['product']
+                total_quantity = product_data['quantity']
+
+                transfer_line, transfer_line_created = (
+                    self._get_or_create_transfer_line(product)
+                )
+
+                uxb = (
+                    transfer_line.uxb
+                    or (
+                        product.packaging_ids[:1].qty
+                        if product.packaging_ids
+                        else 1.0
+                    )
+                )
+
+                self.env['wms.task.line'].create({
+                    'task_id': wms_task.id,
+                    'transfer_line_id': transfer_line.id,
+                    'product_id': product.id,
+                    'uxb': uxb,
+                    'quantity': total_quantity,
+                })
+
+                # Acumular solamente lo importado en este archivo.
+                if product_id not in imported_product_map:
+                    imported_product_map[product_id] = {
+                        'product': product,
+                        'transfer_line': transfer_line,
+                        'total_qty': 0.0,
+                        'containers': set(),
+                        'transfer_line_created': False,
+                    }
+
+                imported_product_map[product_id]['total_qty'] += total_quantity
+                imported_product_map[product_id]['containers'].add(cont_code)
+
+                if transfer_line_created:
+                    imported_product_map[product_id][
+                        'transfer_line_created'
+                    ] = True
+
+            # Actualizar límite para el próximo bloque.
             prev_container_row = cont_row
-                
+
             # --------------------------------------------------
             # 1) AGRUPAR POR PRODUCTO
             # --------------------------------------------------
@@ -347,6 +450,51 @@ class ImportContainerExcelTaskWizard(models.TransientModel):
                         new_qty_pending,
                         containers,
                     ))
+
+
+            # --------------------------------------------------
+        # ACTUALIZAR CADA TRANSFER LINE UNA SOLA VEZ
+        # --------------------------------------------------
+        for product_id, data in imported_product_map.items():
+            product = data['product']
+            transfer_line = data['transfer_line']
+            total_qty = data['total_qty']
+            containers = ', '.join(sorted(data['containers'])) or '-'
+            qty_pending_before = transfer_line.qty_pending or 0.0
+            qty_demand_before = transfer_line.qty_demand or 0.0
+            new_qty_pending = max(qty_pending_before - total_qty, 0.0)
+            overflow = max(total_qty - qty_pending_before, 0.0)
+            new_qty_demand = qty_demand_before + overflow
+
+            transfer_line.write({
+                'qty_pending': new_qty_pending,
+                'qty_demand': new_qty_demand,
+            })
+
+            action_text = (
+                "Se creó"
+                if data['transfer_line_created']
+                else "Se actualizó"
+            )
+
+            self.wms_transfer_id.message_post(body=_(
+                "%s la línea del producto <b>%s</b>.<br/>"
+                "Cantidad importada total: <b>%s</b><br/>"
+                "Demanda antes: <b>%s</b><br/>"
+                "Demanda después: <b>%s</b><br/>"
+                "Pendiente antes: <b>%s</b><br/>"
+                "Pendiente después: <b>%s</b><br/>"
+                "Contenedor(es): <b>%s</b>"
+            ) % (
+                action_text,
+                product.display_name,
+                total_qty,
+                qty_demand_before,
+                new_qty_demand,
+                qty_pending_before,
+                new_qty_pending,
+                containers,
+            ))
 
         # -------- 3) Volver mostrando los contenedores importados en tareas --------
         if not created_wms_task_ids:
