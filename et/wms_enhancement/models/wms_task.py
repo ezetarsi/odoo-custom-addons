@@ -281,6 +281,11 @@ class WMSTask(models.Model):
                 stock_erp = self.env['stock.erp'].search([('product_id', '=', product_id)], limit=1)
                 if not stock_erp:
                     continue
+                type = 'delivery'
+                if line.transfer_line_id.transfer_id.operation_type == 'internal':
+                    type = 'internal'
+                elif line.transfer_line_id.transfer_id.operation_type in ['incoming', 'return']:
+                    type = 'income'
 
                 self.env['product.moves'].create({
                     'origin': origin,
@@ -290,7 +295,7 @@ class WMSTask(models.Model):
                     'product_id': product_id,
                     'quantity': quantity,
                     'date': fields.Datetime.now(),
-                    'type': 'delivery',
+                    'type': type,
                     'reason': 'sale',
                 })
     
