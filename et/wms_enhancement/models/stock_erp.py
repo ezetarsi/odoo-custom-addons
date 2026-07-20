@@ -24,9 +24,9 @@ class StockERP(models.Model):
     
     date_start = fields.Datetime(string="Fecha de Inicio", default=fields.Datetime.now)
     date_end = fields.Datetime(string="Fecha de Fin", default=fields.Datetime.now)
-    qty_incoming = fields.Float(string="Cantidad Ingresadas", compute="_compute_qty_incoming")
-    qty_delivered = fields.Float(string="Cantidad Entregadas", compute="_compute_qty_delivered")
-    qty_internal = fields.Float(string="Cantidad Internas", compute="_compute_qty_internal")
+    qty_incoming = fields.Integer(string="Cantidad Ingresadas", compute="_compute_qty_incoming")
+    qty_delivered = fields.Integer(string="Cantidad Entregadas", compute="_compute_qty_delivered")
+    qty_internal = fields.Integer(string="Cantidad Internas", compute="_compute_qty_internal")
     
     @api.depends('product_moves_ids')
     def _compute_qty_incoming(self):

@@ -14,8 +14,8 @@
             <xpath expr="//group[@name='general_info']" position="after">
                 <group string="Resumen historial de movimientos" name="product_moves_total">
                     <field name="season" widget="selection" options="{'no_create': True}" placeholder="Temporada"/>
-                    <field name="date_start" placeholder="Fecha Inicio"/>
-                    <field name="date_end" placeholder="Fecha Fin"/>
+                    <field name="date_start" placeholder="Fecha Inicio" widget="date"/>
+                    <field name="date_end" placeholder="Fecha Fin" widget="date"/>
                     <field name="qty_incoming" placeholder="Cantidad Ingresadas"/>
                     <field name="qty_delivered" placeholder="Cantidad Entregadas"/>
                     <field name="qty_internal" placeholder="Cantidad Internas"/>
