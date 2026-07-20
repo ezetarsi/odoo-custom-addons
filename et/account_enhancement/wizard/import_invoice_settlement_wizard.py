@@ -108,12 +108,12 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         required=True
     )
     journal_id = fields.Many2one('account.journal', string='Diario contable')
-    
     liquidation_provider_code = fields.Selection(selection=LIQUIDATION_PROVIDER_SELECTION, string='Tipo de liquidación', readonly=True)
     liquidation_provider_found = fields.Boolean(string='Proveedor reconocido', readonly=True)
     account_payment_group_id = fields.Many2one('account.payment.group', string='O. P.', help='Grupo de pagos al que se asociará la factura generada.')
     account_payment_group_ids = fields.Many2many('account.payment.group', string='O. P.', help='Grupos de pagos al que se asociará la factura generada.') 
-    is_mav = fields.Boolean(string='MAV', readonly=True, help='Indica si la liquidación es de tipo MAV.')    
+    is_mav = fields.Boolean(string='MAV', help='Indica si la liquidación es de tipo MAV.')
+    validate = fields.Boolean(string='Validar', default=True, help='Si está activo, la factura se validará automáticamente después de la importación.')    
     
     
     @api.onchange('partner_id', 'company_id')
@@ -124,6 +124,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
                 domain = [
                     ('partner_id', '=', record.partner_id.id),
                     ('company_id', '=', record.company_id.id),
+                    ('state', 'in', ['confirmed', 'posted']),
                 ]
                 
                 return {
