@@ -118,11 +118,18 @@
                     <!--
                         <button name="action_split_into_tasks" type="object" string="Crear Tareas" attrs="{'invisible': [('state', 'in', ['finished', 'cancel'])]}"/>
                     -->
-                    <button name="action_create_task" type="object" string="Crear Tarea Total" groups="wms_enhancement.group_wms_create_task_total_user"/>
-                    <button name="action_merge" type="object" string="Crear Tareas" groups="wms_enhancement.group_wms_admin" attrs="{'invisible': [('state', 'in', ['finished', 'cancel'])]}"/>
+                    <field name="operation_type" invisible="1"/>
+                    <button name="action_create_task" type="object" string="Crear Tarea Total" 
+                            groups="wms_enhancement.group_wms_create_task_total_user"
+                            attrs="{'invisible': [('operation_type', '=', 'incoming')]}"/>
+                    <button name="action_merge" type="object" string="Crear Tareas" 
+                            groups="wms_enhancement.group_wms_admin" 
+                            attrs="{'invisible': ['|', ('operation_type', '=', 'incoming'), ('state', 'in', ['finished', 'cancel'])]}"/>
                     <!--IMPORTAR CONTENEDORES DESDE EXCEL COMO TAREAS-->
-                    <button name="action_open_import_container_excel_task_wizard" type="object" string="Crear Tareas" class="oe_secondary" attrs="{'invisible': ['|', ('operation_type', '!=', 'incoming'), ('state', 'in', ['finished', 'cancel'])]}"/>
-                    <button name="action_open_split_transfer_task_wizard" type="object" string="Dividir" class="oe_secondary" attrs="{'invisible': [('state', 'in', ['finished', 'cancel'])]}"/>
+                    <button name="action_open_import_container_excel_task_wizard" type="object" string="Crear Tareas" class="oe_secondary" 
+                            attrs="{'invisible': ['|', ('operation_type', '!=', 'incoming'), ('state', 'in', ['finished', 'cancel'])]}"/>
+                    <button name="action_open_split_transfer_task_wizard" type="object" string="Dividir" class="oe_secondary" 
+                            attrs="{'invisible': ['|', ('operation_type', '=', 'incoming'), ('state', 'in', ['finished', 'cancel'])]}"/>
                 </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">

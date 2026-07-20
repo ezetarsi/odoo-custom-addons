@@ -1937,7 +1937,7 @@ class WMSTask(models.Model):
                     # poner qty_demand en 0 para que no quede pendiente en la transferencia
                     line.sale_line_id.action_release_stock()
                     if stock_erp:
-                        stock_erp.write({'fisico_unidades': stock_erp.fisico_unidades + line.quantity})
+                        stock_erp.write({'fisico_unidades': stock_erp.fisico_unidades + line.quantity_picked})
                     line.transfer_line_id.write({'qty_demand': 0, 'qty_pending': 0, 'is_available': False})
                 else:
                     # si la cantidad de la línea es menor a la demandada, se actualiza la cantidad demandada para que refleje la cancelación
@@ -1945,7 +1945,8 @@ class WMSTask(models.Model):
                     line.transfer_line_id.write({'qty_demand': new_qty_demand})
                     line.sale_line_id.with_context(skip_wms_update=True).write({'product_uom_qty': line.sale_line_id.product_uom_qty - line.quantity})
                     if stock_erp:
-                        stock_erp.write({'fisico_unidades': stock_erp.fisico_unidades + line.quantity})
+                        stock_erp.write({'fisico_unidades': stock_erp.fisico_unidades + line.quantity_picked})
+                line._create_product_moves(stock_erp)
             # PRIMERO QUITAMOS LAS LINEAS DE STOCK_MOVE_ERP PARA QUE NO QUEDEN MOVIMIENTOS DE STOCK PENDIENTES CON REFERENCIA A ESTA TAREA
             record.write({'state_preparation': 'cancel', 'digip_state': 'no'})
             # cancelar el ruteo de inventario asociado
