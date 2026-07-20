@@ -284,6 +284,7 @@ class WMSTask(models.Model):
 
                 self.env['product.moves'].create({
                     'origin': origin,
+                    'sale_id': line.transfer_line_id.transfer_id.sale_id.id if line.transfer_line_id.transfer_id.sale_id else False,
                     'stock_erp_id': stock_erp.id,
                     'task_id': task.id,
                     'product_id': product_id,
@@ -3168,6 +3169,7 @@ class WMSTaskLine(models.Model):
         origin = self.transfer_line_id.transfer_id.origin if self.transfer_line_id else ''
         self.env['product.moves'].create({
             'origin': origin,
+            'sale_id': self.transfer_line_id.transfer_id.sale_id.id if self.transfer_line_id.transfer_id.sale_id else False,
             'stock_erp_id': stock_erp.id,
             'task_id': task_id.id,
             'product_id': self.product_id.id,
