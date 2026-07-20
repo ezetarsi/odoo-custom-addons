@@ -11,6 +11,16 @@
                 <field name="origin"/>
 
             </xpath>
+            <xpath expr="//group[@name='general_info']" position="after">
+                <group string="Resumen historial de movimientos" name="product_moves_total">
+                    <field name="season" widget="selection" options="{'no_create': True}" placeholder="Temporada"/>
+                    <field name="date_start" placeholder="Fecha Inicio"/>
+                    <field name="date_end" placeholder="Fecha Fin"/>
+                    <field name="qty_incoming" placeholder="Cantidad Ingresadas"/>
+                    <field name="qty_delivered" placeholder="Cantidad Entregadas"/>
+                    <field name="qty_internal" placeholder="Cantidad Internas"/>
+                </group>
+            </xpath>
             <xpath expr="//page[@name='delivered']" position="after">
                 <page string="Historial de Movimientos" name="product_moves">
                     <field name="product_moves_ids" mode="tree" readonly="1">

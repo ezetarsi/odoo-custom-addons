@@ -17,9 +17,43 @@ class StockERP(models.Model):
     _inherit = 'stock.erp'
     
     product_moves_ids = fields.One2many(comodel_name="product.moves", inverse_name="stock_erp_id", string="Movimientos de Productos")
+    season = fields.Selection(string='Temporada', selection=[
+        ('t_nino_2026', 'Temporada Niño 2026'),
+        ('t_nav_2026', 'Temporada Navidad 2026'),
+    ], required=True, default='t_nino_2026', help='Seleccionar la temporada para el reporte')  
+    
+    date_start = fields.Datetime(string="Fecha de Inicio", default=fields.Datetime.now)
+    date_end = fields.Datetime(string="Fecha de Fin", default=fields.Datetime.now)
+    qty_incoming = fields.Float(string="Cantidad Ingresadas", compute="_compute_qty_incoming")
+    qty_delivered = fields.Float(string="Cantidad Entregadas", compute="_compute_qty_delivered")
+    qty_internal = fields.Float(string="Cantidad Internas", compute="_compute_qty_internal")
+    
+    @api.depends('product_moves_ids')
+    def _compute_qty_incoming(self):
+        for record in self:
+            record.qty_incoming = sum(move.qty for move in record.product_moves_ids if move.type == 'incoming')
+
+    @api.depends('product_moves_ids')
+    def _compute_qty_delivered(self):
+        for record in self:
+            record.qty_delivered = sum(move.qty for move in record.product_moves_ids if move.type == 'delivered')
+
+    @api.depends('product_moves_ids')
+    def _compute_qty_internal(self):
+        for record in self:
+            record.qty_internal = sum(move.qty for move in record.product_moves_ids if move.type == 'internal')
+
     def action_update_comprometido(self):
         return
     
+    @api.onchange('season')
+    def _onchange_season(self):
+        if self.season == 't_nino_2026':
+            self.date_start = datetime(2026, 3, 1)
+            self.date_end = datetime(2026, 9, 30)
+        elif self.season == 't_nav_2026':
+            self.date_start = datetime(2026, 10, 1)
+            self.date_end = datetime(2027, 2, 28)
 
 
 class StockMovesERPInherit(models.Model):
