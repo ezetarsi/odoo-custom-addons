@@ -452,7 +452,7 @@ class ImportContainerExcelTaskWizard(models.TransientModel):
                     ))
 
 
-            # --------------------------------------------------
+        # --------------------------------------------------
         # ACTUALIZAR CADA TRANSFER LINE UNA SOLA VEZ
         # --------------------------------------------------
         for product_id, data in imported_product_map.items():

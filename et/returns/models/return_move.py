@@ -195,6 +195,7 @@ class ReturnMove(models.Model):
             ('product_id', 'in', product_ids.ids),
             ('parent_state', '=', 'posted'),
             ('move_id.move_type', '=', 'out_invoice'),
+            ('move_id.l10n_latam_document_type_id.internal_type', '=', 'invoice'),
             ('move_id.payment_state', '!=', 'reversed'),
             ('display_type', '=', False),
             ('quantity', '>', 0),
