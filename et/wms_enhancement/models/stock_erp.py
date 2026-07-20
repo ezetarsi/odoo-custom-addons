@@ -22,26 +22,35 @@ class StockERP(models.Model):
         ('t_nav_2026', 'Temporada Navidad 2026'),
     ], required=True, default='t_nino_2026', help='Seleccionar la temporada para el reporte')  
     
-    date_start = fields.Datetime(string="Fecha de Inicio", default=fields.Datetime.now)
-    date_end = fields.Datetime(string="Fecha de Fin", default=fields.Datetime.now)
-    qty_incoming = fields.Integer(string="Cantidad Ingresadas", compute="_compute_qty_incoming")
-    qty_delivered = fields.Integer(string="Cantidad Entregadas", compute="_compute_qty_delivered")
-    qty_internal = fields.Integer(string="Cantidad Internas", compute="_compute_qty_internal")
+    date_start = fields.Datetime(string="Fecha de Inicio", default=fields.Datetime.now, required=True, help='Fecha de inicio para el reporte')
+    date_end = fields.Datetime(string="Fecha de Fin", default=fields.Datetime.now, required=True, help='Fecha de fin para el reporte')
+    qty_incoming = fields.Float(string="Cantidad Ingresadas", compute="_compute_qty_incoming")
+    qty_delivered = fields.Float(string="Cantidad Entregadas", compute="_compute_qty_delivered")
+    qty_internal = fields.Float(string="Cantidad Internas", compute="_compute_qty_internal")
     
     @api.depends('product_moves_ids')
     def _compute_qty_incoming(self):
         for record in self:
-            record.qty_incoming = sum(move.qty for move in record.product_moves_ids if move.type == 'incoming')
+            if record.date_start and record.date_end:
+                record.qty_incoming = sum(move.quantity for move in record.product_moves_ids if move.type == 'income' and record.date_start <= move.create_date <= record.date_end)
+            else:
+                record.qty_incoming = sum(move.quantity for move in record.product_moves_ids if move.type == 'income')
 
     @api.depends('product_moves_ids')
     def _compute_qty_delivered(self):
         for record in self:
-            record.qty_delivered = sum(move.qty for move in record.product_moves_ids if move.type == 'delivered')
+            if record.date_start and record.date_end:
+                record.qty_delivered = sum(move.quantity for move in record.product_moves_ids if move.type == 'delivery' and record.date_start <= move.create_date <= record.date_end)
+            else:
+                record.qty_delivered = sum(move.quantity for move in record.product_moves_ids if move.type == 'delivery')
 
     @api.depends('product_moves_ids')
     def _compute_qty_internal(self):
         for record in self:
-            record.qty_internal = sum(move.qty for move in record.product_moves_ids if move.type == 'internal')
+            if record.date_start and record.date_end:
+                record.qty_internal = sum(move.quantity for move in record.product_moves_ids if move.type == 'internal' and record.date_start <= move.create_date <= record.date_end)
+            else:
+                record.qty_internal = sum(move.quantity for move in record.product_moves_ids if move.type == 'internal')
 
     def action_update_comprometido(self):
         return
