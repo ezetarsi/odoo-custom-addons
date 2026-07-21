@@ -1963,6 +1963,8 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         total_importe_neto = 0.0
         total_intereses = 0.0
         pdf_details = []
+        common_invoice_date = False
+        common_tna = False
         for attachment in attachments.sorted(key=lambda att: att.name or ''):
             text = self._extract_pdf_text(attachment)
             common_data = self._extract_bind_mav_common_data(attachment, text)
@@ -1971,9 +1973,8 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             # -----------------------------------------------------
             # VALIDAR FECHA DE LIQUIDACIÓN
             # -----------------------------------------------------
-            if 'common_invoice_date' not in locals():
+            if not common_invoice_date:
                 common_invoice_date = invoice_date
-
             elif invoice_date != common_invoice_date:
                 raise UserError(_(
                     'Los PDF no tienen la misma Fecha de Liquidación.'
@@ -1990,9 +1991,8 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             # -----------------------------------------------------
             # VALIDAR TNA
             # -----------------------------------------------------
-            if 'common_tna' not in locals():
+            if not common_tna:
                 common_tna = tna
-
             elif float_compare(tna, common_tna, precision_digits=4) != 0:
                 raise UserError(_(
                     'Los PDF no tienen la misma T.N.A.'
@@ -2163,72 +2163,140 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
     
     def _extract_bind_mav_common_data(self, attachment, text):
         """
-        Extrae la fecha de liquidación y la TNA de un boleto BIND MAV.
+        Extrae y valida:
+        - Fecha de liquidación.
+        - T.N.A.
+
+        Tolera texto intercalado por pypdf entre el encabezado
+        y los valores.
         """
+        self.ensure_one()
+
         text_normalized = normalize_text(text)
 
-        # ---------------------------------------------------------
-        # FECHA DE LIQUIDACIÓN
-        #
-        # Encabezado:
-        # Comitente F.Operacion F.Liquidacion Numero
-        # 234047   24/06/2026  25/06/2026  00056782
-        # ---------------------------------------------------------
-        header_match = re.search(
-            r'COMITENTE\s+'
-            r'F\.?\s*OPERACION\s+'
-            r'F\.?\s*LIQUIDACION\s+'
-            r'NUMERO\s+'
-            r'\d+\s+'
-            r'(\d{2}/\d{2}/\d{4})\s+'
-            r'(\d{2}/\d{2}/\d{4})\s+'
-            r'\d+',
-            text_normalized,
-            re.IGNORECASE
-        )
+        date_pattern = r'\d{2}[/-]\d{2}[/-]\d{4}'
 
         liquidation_date_raw = False
 
-        if header_match:
-            # group(1): fecha operación
-            # group(2): fecha liquidación
-            liquidation_date_raw = header_match.group(2)
+        # ---------------------------------------------------------
+        # MÉTODO PRINCIPAL
+        #
+        # Localiza el encabezado:
+        # COMITENTE F.OPERACION F.LIQUIDACION NUMERO
+        #
+        # Luego busca las primeras dos fechas cercanas:
+        # Primera fecha  = F. Operación
+        # Segunda fecha  = F. Liquidación
+        # ---------------------------------------------------------
+        header_match = re.search(
+            r'COMITENTE'
+            r'.{0,80}?'
+            r'F\.?\s*OPERACION'
+            r'.{0,80}?'
+            r'F\.?\s*LIQUIDACION'
+            r'.{0,80}?'
+            r'NUMERO',
+            text_normalized,
+            re.IGNORECASE | re.DOTALL,
+        )
 
-        # Respaldo para otra extracción del PDF.
+        if header_match:
+            # Tomamos solamente un bloque cercano al encabezado.
+            header_block = text_normalized[
+                header_match.end():
+                header_match.end() + 500
+            ]
+
+            header_dates = re.findall(
+                date_pattern,
+                header_block,
+                re.IGNORECASE,
+            )
+
+            if len(header_dates) >= 2:
+                # Primera fecha: operación.
+                # Segunda fecha: liquidación.
+                liquidation_date_raw = header_dates[1]
+
+        # ---------------------------------------------------------
+        # RESPALDO 1
+        #
+        # Busca:
+        # 234047 24/06/2026 25/06/2026 00056782
+        #
+        # Permite texto intercalado antes del número de comitente.
+        # ---------------------------------------------------------
+        if not liquidation_date_raw:
+            row_match = re.search(
+                r'\b\d{4,}\b'
+                r'\s+'
+                r'(' + date_pattern + r')'
+                r'\s+'
+                r'(' + date_pattern + r')'
+                r'\s+'
+                r'\d{4,}\b',
+                text_normalized,
+                re.IGNORECASE | re.DOTALL,
+            )
+
+            if row_match:
+                liquidation_date_raw = row_match.group(2)
+
+        # ---------------------------------------------------------
+        # RESPALDO 2
+        #
+        # Algunos extractores pueden dejar:
+        # F.LIQUIDACION 25/06/2026
+        # ---------------------------------------------------------
         if not liquidation_date_raw:
             liquidation_date_raw = self._regex_value(
                 text_normalized,
                 [
-                    r'F\.?\s*LIQUIDACION\s*:?\s*'
-                    r'(\d{2}/\d{2}/\d{4})',
-
-                    r'F\.?\s*OPERACION\s+'
-                    r'F\.?\s*LIQUIDACION\s+'
-                    r'NUMERO\s+'
-                    r'\d+\s+'
-                    r'\d{2}/\d{2}/\d{4}\s+'
-                    r'(\d{2}/\d{2}/\d{4})',
-                ]
+                    r'F\.?\s*LIQUIDACION'
+                    r'\s*:?\s*'
+                    r'(' + date_pattern + r')',
+                ],
             )
 
         if not liquidation_date_raw:
+            # Mostrar una porción del texto para facilitar diagnóstico.
+            header_debug = ''
+
+            header_position = text_normalized.find('COMITENTE')
+
+            if header_position >= 0:
+                header_debug = text_normalized[
+                    header_position:
+                    header_position + 700
+                ]
+            else:
+                header_debug = text_normalized[:700]
+
             raise UserError(_(
                 'No se pudo detectar la Fecha de Liquidación '
-                'en el archivo "%s".'
-            ) % attachment.name)
+                'en el archivo "%s".\n\n'
+                'Texto del encabezado detectado:\n%s'
+            ) % (
+                attachment.name,
+                header_debug,
+            ))
 
-        liquidation_date = self._parse_date_ar(liquidation_date_raw)
+        liquidation_date = self._parse_date_ar(
+            liquidation_date_raw
+        )
+
         if not liquidation_date:
             raise UserError(_(
                 'La Fecha de Liquidación detectada en "%s" '
-                'no es válida.\n\nValor detectado: %s'
+                'no es válida.\n\n'
+                'Valor detectado: %s'
             ) % (
                 attachment.name,
                 liquidation_date_raw,
             ))
 
         # ---------------------------------------------------------
-        # TNA
+        # T.N.A.
         #
         # Ejemplo:
         # Operacion: Venta MAV T.N.A.: 19.9900
@@ -2236,9 +2304,10 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         tna_raw = self._regex_value(
             text_normalized,
             [
-                r'T\.?\s*N\.?\s*A\.?\s*:?\s*'
+                r'T\.?\s*N\.?\s*A\.?'
+                r'\s*:?\s*'
                 r'([\d\.,]+)',
-            ]
+            ],
         )
 
         if not tna_raw:
@@ -2251,15 +2320,24 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
 
         if tna <= 0:
             raise UserError(_(
-                'La T.N.A. detectada en "%s" no es válida.'
-                '\n\nValor detectado: %s'
+                'La T.N.A. detectada en "%s" no es válida.\n\n'
+                'Valor detectado: %s'
             ) % (
                 attachment.name,
                 tna_raw,
             ))
 
+        _logger.info(
+            'BIND MAV - Datos comunes extraídos - '
+            'Archivo: %s - '
+            'Fecha liquidación: %s - '
+            'TNA: %.4f',
+            attachment.name,
+            liquidation_date.strftime('%d/%m/%Y'),
+            tna,
+        )
+
         return {
             'invoice_date': liquidation_date,
             'tna': round(tna, 4),
         }
-        
