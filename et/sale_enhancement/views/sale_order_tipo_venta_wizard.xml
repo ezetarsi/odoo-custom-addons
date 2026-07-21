@@ -7,6 +7,7 @@
                 <group string="Datos del pedido original">
                     <field name="sale_id" readonly="1"/>
                     <field name="company_id" options="{'no_create': True}"/>
+                    <field name="condicion_m2m_id" options="{'no_create': True}"/>
                     <field name="pricelist_id" options="{'no_create': True}"/>
                 </group>
                 <footer>
