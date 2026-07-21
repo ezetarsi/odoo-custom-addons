@@ -1701,9 +1701,58 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
     
     def _parse_bind_descuento_mav(self, attachment):
         sequence_attachments = self._search_zip()
-        attachments = self._validate_account_payment_group_attach_mav(sequence_attachments)
-        _logger.info('Importando liquidación BIND DESCUENTO MAV')
-        return True
+        data = self._validate_account_payment_group_attach_mav(sequence_attachments)
+        if not data:
+            raise UserError(_('No se pudo validar la liquidación BIND DESCUENTO MAV.'))
+        
+        journal_id = self._get_journal_by_name('LIQ DESCUENTO CH')
+        move_vals = self._prepare_move_vals_bind_mav(data, journal_id)
+        move = self.env['account.move'].with_company(self.company_id).with_context(check_move_validity=False).create(move_vals)
+        move = move.with_context(check_move_validity=False)
+        move._recompute_dynamic_lines(recompute_all_taxes=True)
+        # Recalcula la línea de proveedor / cuenta a pagar.
+        move._recompute_payment_terms_lines()
+        # Último control.
+        move._check_balanced()
+        attachment.copy({
+            'res_model': 'account.move',
+            'res_id': move.id,
+        })
+        self.validation_payment_settlement(move)
+        return move
+    
+    def _prepare_move_vals_bind_mav(self, data, journal_id):
+        invoice_lines = []
+        if data['total_importe_neto'] > 0:
+            invoice_lines.append((0, 0, {
+                'name': '',
+                'account_id': self._get_account_by_name('Banco Industrial').id,
+                'quantity': 1.0,
+                'price_unit': data['total_importe_neto'],
+                'tax_ids': [(6, 0, [])],
+            }))
+        if data['total_intereses'] > 0:
+            invoice_lines.append((0, 0, {
+                'name': '',
+                'account_id': self._get_account_by_name('Intereses por descuento de CHPD').id,
+                'quantity': 1.0,
+                'price_unit': data['total_intereses'],
+                'tax_ids': [(6, 0, [])],
+            }))
+
+        move_vals = {
+            'move_type': 'in_invoice',
+            'partner_id': self.partner_id.id,
+            'company_id': self.company_id.id,
+            'invoice_date': data['invoice_date'],
+            'date': data['invoice_date'],
+            'invoice_date_due': data['invoice_date'],
+            'ref': data['ref'],
+            'invoice_line_ids': invoice_lines,
+            'tna_porcent': data['tna'],
+            'journal_id': journal_id.id,
+        }
+        return move_vals
     
     def _search_zip(self):
         zip_attachments = self.attachment_ids.filtered(lambda att: att.name and att.name.lower().endswith('.zip'))
@@ -1911,16 +1960,56 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             raise UserError(_('Debe seleccionar al menos una Orden de Pago.'))
 
         currency = self.company_id.currency_id
-
         total_importe_neto = 0.0
         total_intereses = 0.0
         pdf_details = []
-
-        for attachment in attachments.sorted(
-            key=lambda att: att.name or ''
-        ):
+        for attachment in attachments.sorted(key=lambda att: att.name or ''):
             text = self._extract_pdf_text(attachment)
+            common_data = self._extract_bind_mav_common_data(attachment, text)
+            invoice_date = common_data['invoice_date']
+            tna = common_data['tna']
+            # -----------------------------------------------------
+            # VALIDAR FECHA DE LIQUIDACIÓN
+            # -----------------------------------------------------
+            if 'common_invoice_date' not in locals():
+                common_invoice_date = invoice_date
 
+            elif invoice_date != common_invoice_date:
+                raise UserError(_(
+                    'Los PDF no tienen la misma Fecha de Liquidación.'
+                    '\n\n'
+                    'Fecha esperada: %s\n'
+                    'Archivo diferente: %s\n'
+                    'Fecha encontrada: %s'
+                ) % (
+                    common_invoice_date.strftime('%d/%m/%Y'),
+                    attachment.name,
+                    invoice_date.strftime('%d/%m/%Y'),
+                ))
+
+            # -----------------------------------------------------
+            # VALIDAR TNA
+            # -----------------------------------------------------
+            if 'common_tna' not in locals():
+                common_tna = tna
+
+            elif float_compare(tna, common_tna, precision_digits=4) != 0:
+                raise UserError(_(
+                    'Los PDF no tienen la misma T.N.A.'
+                    '\n\n'
+                    'T.N.A. esperada: %.4f%%\n'
+                    'Archivo diferente: %s\n'
+                    'T.N.A. encontrada: %.4f%%'
+                ) % (common_tna, attachment.name, tna))
+
+            _logger.info(
+                'BIND MAV - PDF: %s - '
+                'Fecha liquidación: %s - '
+                'TNA: %.4f%%',
+                attachment.name,
+                invoice_date.strftime('%d/%m/%Y'),
+                tna,
+            )            
             # -----------------------------------------------------
             # VALOR NOMINAL
             #
@@ -1929,7 +2018,6 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             # -----------------------------------------------------
             valor_nominal_raw = self._regex_value(text, [
                 r'V\s*/\s*N\s*:?\s*\$?\s*([\d\.,]+)',
-
                 # Respaldo usando la fila anterior a D. Mercado.
                 r'([\d\.,]+)\s+[\d\.,]+\s+'
                 r'ARANCEL\s+[\d\.,]+\s*%\s*P\.?\s*A\.?',
@@ -2016,34 +2104,18 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
                 intereses,
             )
 
-        total_importe_neto = currency.round(
-            total_importe_neto
-        )
-
-        total_intereses = currency.round(
-            total_intereses
-        )
-
+        total_importe_neto = currency.round(total_importe_neto)
+        total_intereses = currency.round(total_intereses)
+        total_neto = total_importe_neto + total_intereses
         # ---------------------------------------------------------
         # TOTAL DE LAS ÓRDENES DE PAGO
         # ---------------------------------------------------------
-        total_payment_groups = currency.round(sum(
-            self.account_payment_group_ids.mapped(
-                'x_payments_amount'
-            )
-        ))
-
+        total_payment_groups = currency.round(sum(self.account_payment_group_ids.mapped('x_payments_amount')))
         # ---------------------------------------------------------
         # COMPARAR IMPORTE NETO CONTRA ÓRDENES DE PAGO
         # ---------------------------------------------------------
-        if currency.compare_amounts(
-            total_importe_neto,
-            total_payment_groups,
-        ) != 0:
-            difference = currency.round(
-                total_importe_neto - total_payment_groups
-            )
-
+        if currency.compare_amounts(total_neto, total_payment_groups) != 0:
+            difference = currency.round(total_neto - total_payment_groups)
             pdf_lines = '\n'.join(
                 '- %s: nominal %.2f | neto %.2f | intereses %.2f' % (
                     detail['name'],
@@ -2058,13 +2130,13 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
                 'El total neto de los PDF no coincide con el total '
                 'de las Órdenes de Pago.\n\n'
                 'Detalle de los PDF:\n%s\n\n'
-                'Total Importe Neto PDF: %.2f\n'
+                'Total Neto PDF: %.2f\n'
                 'Total Órdenes de Pago: %.2f\n'
                 'Diferencia: %.2f\n\n'
                 'Total intereses/descuentos: %.2f'
             ) % (
                 pdf_lines,
-                total_importe_neto,
+                total_neto,
                 total_payment_groups,
                 difference,
                 total_intereses,
@@ -2075,10 +2147,119 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             'Total neto: %.2f - '
             'Total O.P.: %.2f - '
             'Total intereses: %.2f',
-            total_importe_neto,
+            total_neto,
             total_payment_groups,
             total_intereses,
         )
 
-        return attachments
+        return {
+            'attachments': attachments,
+            'tna': common_tna,
+            'invoice_date': common_invoice_date,
+            'total_importe_neto': total_importe_neto,
+            'total_intereses': total_intereses,
+            'total_neto': total_neto,
+        }
+    
+    def _extract_bind_mav_common_data(self, attachment, text):
+        """
+        Extrae la fecha de liquidación y la TNA de un boleto BIND MAV.
+        """
+        text_normalized = normalize_text(text)
+
+        # ---------------------------------------------------------
+        # FECHA DE LIQUIDACIÓN
+        #
+        # Encabezado:
+        # Comitente F.Operacion F.Liquidacion Numero
+        # 234047   24/06/2026  25/06/2026  00056782
+        # ---------------------------------------------------------
+        header_match = re.search(
+            r'COMITENTE\s+'
+            r'F\.?\s*OPERACION\s+'
+            r'F\.?\s*LIQUIDACION\s+'
+            r'NUMERO\s+'
+            r'\d+\s+'
+            r'(\d{2}/\d{2}/\d{4})\s+'
+            r'(\d{2}/\d{2}/\d{4})\s+'
+            r'\d+',
+            text_normalized,
+            re.IGNORECASE
+        )
+
+        liquidation_date_raw = False
+
+        if header_match:
+            # group(1): fecha operación
+            # group(2): fecha liquidación
+            liquidation_date_raw = header_match.group(2)
+
+        # Respaldo para otra extracción del PDF.
+        if not liquidation_date_raw:
+            liquidation_date_raw = self._regex_value(
+                text_normalized,
+                [
+                    r'F\.?\s*LIQUIDACION\s*:?\s*'
+                    r'(\d{2}/\d{2}/\d{4})',
+
+                    r'F\.?\s*OPERACION\s+'
+                    r'F\.?\s*LIQUIDACION\s+'
+                    r'NUMERO\s+'
+                    r'\d+\s+'
+                    r'\d{2}/\d{2}/\d{4}\s+'
+                    r'(\d{2}/\d{2}/\d{4})',
+                ]
+            )
+
+        if not liquidation_date_raw:
+            raise UserError(_(
+                'No se pudo detectar la Fecha de Liquidación '
+                'en el archivo "%s".'
+            ) % attachment.name)
+
+        liquidation_date = self._parse_date_ar(liquidation_date_raw)
+        if not liquidation_date:
+            raise UserError(_(
+                'La Fecha de Liquidación detectada en "%s" '
+                'no es válida.\n\nValor detectado: %s'
+            ) % (
+                attachment.name,
+                liquidation_date_raw,
+            ))
+
+        # ---------------------------------------------------------
+        # TNA
+        #
+        # Ejemplo:
+        # Operacion: Venta MAV T.N.A.: 19.9900
+        # ---------------------------------------------------------
+        tna_raw = self._regex_value(
+            text_normalized,
+            [
+                r'T\.?\s*N\.?\s*A\.?\s*:?\s*'
+                r'([\d\.,]+)',
+            ]
+        )
+
+        if not tna_raw:
+            raise UserError(_(
+                'No se pudo detectar la T.N.A. '
+                'en el archivo "%s".'
+            ) % attachment.name)
+
+        tna = self._parse_amount_mixed(tna_raw)
+
+        if tna <= 0:
+            raise UserError(_(
+                'La T.N.A. detectada en "%s" no es válida.'
+                '\n\nValor detectado: %s'
+            ) % (
+                attachment.name,
+                tna_raw,
+            ))
+
+        return {
+            'invoice_date': liquidation_date,
+            'tna': round(tna, 4),
+        }
         
