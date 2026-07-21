@@ -1776,7 +1776,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             'invoice_date': data['invoice_date'],
             'date': data['invoice_date'],
             'invoice_date_due': data['invoice_date'],
-            'ref': data['ref'],
+            'ref': 'BIND MAV',
             'invoice_line_ids': invoice_lines,
             'tna_porcent': data['tna'],
             'journal_id': journal_id.id,
