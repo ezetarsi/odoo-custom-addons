@@ -4,6 +4,7 @@ from odoo.exceptions import UserError
 import re, unicodedata, logging, base64
 from io import BytesIO
 from datetime import datetime
+from odoo.tools.float_utils import float_compare
 try:
     from pypdf import PdfReader
 except Exception:
@@ -1699,114 +1700,340 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         return move
     
     def _parse_bind_descuento_mav(self, attachment):
-        attachments = self._validate_account_payment_group_ids_zip()
+        sequence_attachments = self._search_zip()
+        attachments = self._validate_account_payment_group_attach_mav(sequence_attachments)
         _logger.info('Importando liquidación BIND DESCUENTO MAV')
         return True
     
-    def _validate_account_payment_group_ids_zip(self):
-        zip_attachments = self.attachment_ids.filtered(
-            lambda attachment:
-                attachment.name
-                and attachment.name.lower().endswith('.zip')
-        )
-
+    def _search_zip(self):
+        zip_attachments = self.attachment_ids.filtered(lambda att: att.name and att.name.lower().endswith('.zip'))
         if not zip_attachments:
             raise UserError(_('No se adjuntó ningún archivo ZIP.'))
 
-        pdf_names = []
         created_attachments = self.env['ir.attachment']
+        # PDF que pertenecen a la secuencia principal.
+        pdf_sequence = []
+        pdf_outliers = []
+        pdf_without_dd = []
         for zip_attachment in zip_attachments:
             if not zip_attachment.datas:
                 raise UserError(_('El archivo ZIP "%s" está vacío.') % zip_attachment.name)
-
             try:
                 zip_bytes = base64.b64decode(zip_attachment.datas)
                 with zipfile.ZipFile(BytesIO(zip_bytes), mode='r') as zip_file:
-                    file_infos = [
-                        file_info
-                        for file_info in zip_file.infolist()
-                        if not file_info.is_dir()
-                        and file_info.filename.lower().endswith('.pdf')
-                    ]
-
-                    if not file_infos:
-                        raise UserError(_('El archivo ZIP "%s" no contiene archivos PDF.') % zip_attachment.name)
-
-                    for file_info in file_infos:
-                        # Ejemplo:
-                        # carpeta/liquidacion_123.pdf
-                        full_filename = file_info.filename
-
-                        # Solamente el nombre, sin las carpetas internas.
-                        pdf_filename = full_filename.replace('\\', '/').split('/')[-1]
-
-                        if not pdf_filename:
+                    pdf_files = []
+                    for file_info in zip_file.infolist():
+                        if file_info.is_dir():
                             continue
 
-                        pdf_names.append(pdf_filename)
+                        if not file_info.filename.lower().endswith('.pdf'):
+                            continue
+
+                        full_filename = file_info.filename
+                        pdf_filename = (full_filename.replace('\\', '/').split('/')[-1])
+                        # Busca DD seguido de números.
+                        # Ejemplo:
+                        # Boleto_Cliente_BANCO INDUSTRIAL S.A._DD058256.pdf
+                        dd_match = re.search(
+                            r'DD\s*0*(\d+)(?=\.pdf$)',
+                            pdf_filename,
+                            re.IGNORECASE
+                        )
+
+                        dd_number = (
+                            int(dd_match.group(1))
+                            if dd_match
+                            else False
+                        )
+
+                        pdf_files.append({
+                            'file_info': file_info,
+                            'filename': pdf_filename,
+                            'dd_number': dd_number,
+                        })
+
+                    if not pdf_files:
+                        raise UserError(_(
+                            'El archivo ZIP "%s" no contiene archivos PDF.'
+                        ) % zip_attachment.name)
+
+                    # -------------------------------------------------
+                    # SEPARAR PDF CON DD Y SIN DD
+                    # -------------------------------------------------
+                    pdf_with_dd = [
+                        pdf
+                        for pdf in pdf_files
+                        if pdf['dd_number'] is not False
+                    ]
+
+                    pdf_without_dd.extend([
+                        pdf
+                        for pdf in pdf_files
+                        if pdf['dd_number'] is False
+                    ])
+
+                    # Ordenar de menor a mayor por número DD.
+                    pdf_with_dd.sort(
+                        key=lambda pdf: pdf['dd_number']
+                    )
+
+                    # -------------------------------------------------
+                    # BUSCAR LA SECUENCIA CONSECUTIVA MÁS LARGA
+                    # -------------------------------------------------
+                    consecutive_groups = []
+                    current_group = []
+                    for pdf in pdf_with_dd:
+                        if not current_group:
+                            current_group = [pdf]
+                            continue
+
+                        previous_number = current_group[-1]['dd_number']
+                        current_number = pdf['dd_number']
+                        if current_number == previous_number + 1:
+                            current_group.append(pdf)
+                        else:
+                            consecutive_groups.append(current_group)
+                            current_group = [pdf]
+
+                    if current_group:
+                        consecutive_groups.append(current_group)
+
+                    # La secuencia principal será el grupo consecutivo
+                    # que tenga mayor cantidad de archivos.
+                    main_sequence = []
+                    if consecutive_groups:
+                        main_sequence = max(consecutive_groups, key=len)
+
+                    main_sequence_numbers = {
+                        pdf['dd_number']
+                        for pdf in main_sequence
+                    }
+
+                    current_outliers = [
+                        pdf
+                        for pdf in pdf_with_dd
+                        if pdf['dd_number'] not in main_sequence_numbers
+                    ]
+
+                    pdf_sequence.extend(main_sequence)
+                    pdf_outliers.extend(current_outliers)
+
+                    # -------------------------------------------------
+                    # LOG DE LA SECUENCIA PRINCIPAL
+                    # -------------------------------------------------
+                    _logger.info(
+                        'ZIP %s - Secuencia principal DD: %s',
+                        zip_attachment.name,
+                        ', '.join(
+                            'DD%06d' % pdf['dd_number']
+                            for pdf in main_sequence
+                        ) or 'Sin secuencia'
+                    )
+
+                    # -------------------------------------------------
+                    # LOG DE LOS PDF FUERA DE SECUENCIA
+                    # -------------------------------------------------
+                    _logger.info(
+                        'ZIP %s - PDF fuera de secuencia: %s',
+                        zip_attachment.name,
+                        ', '.join(
+                            pdf['filename']
+                            for pdf in current_outliers
+                        ) or 'Ninguno'
+                    )
+
+                    # -------------------------------------------------
+                    # PROCESAR PRIMERO LA SECUENCIA PRINCIPAL
+                    # -------------------------------------------------
+                    ordered_pdf_files = (main_sequence + current_outliers)
+                    for pdf_data in ordered_pdf_files:
+                        file_info = pdf_data['file_info']
+                        pdf_filename = pdf_data['filename']
 
                         _logger.info(
-                            'PDF encontrado dentro de %s: %s',
-                            zip_attachment.name,
+                            'Procesando PDF: %s - Número DD: %s',
                             pdf_filename,
+                            pdf_data['dd_number'],
                         )
 
                         pdf_bytes = zip_file.read(file_info)
-
                         if not pdf_bytes:
-                            raise UserError(_('El archivo PDF "%s" está vacío.') % pdf_filename)
+                            raise UserError(_(
+                                'El archivo PDF "%s" está vacío.'
+                            ) % pdf_filename)
 
                         attachment = self.env['ir.attachment'].create({
                             'name': pdf_filename,
                             'datas': base64.b64encode(pdf_bytes),
                             'type': 'binary',
                             'mimetype': 'application/pdf',
-
-                            # El PDF temporal pertenece al wizard,
-                            # no directamente a account.payment.group.
                             'res_model': self._name,
                             'res_id': self.id,
                         })
-
                         created_attachments |= attachment
 
             except zipfile.BadZipFile:
                 raise UserError(_('El archivo "%s" no es un ZIP válido o está dañado.') % zip_attachment.name)
 
-            except RuntimeError as error:
-                raise UserError(_('No se pudo abrir el ZIP "%s". '
-                    'Puede estar protegido con contraseña.\n\nDetalle: %s'
+        # ---------------------------------------------------------
+        # VARIABLES RESULTANTES
+        # ---------------------------------------------------------
+        sequence_names = [pdf['filename'] for pdf in pdf_sequence]
+        outlier_names = [pdf['filename'] for pdf in pdf_outliers]
+        without_dd_names = [pdf['filename'] for pdf in pdf_without_dd]
+
+        _logger.info('Secuencia principal completa: %s', sequence_names)
+        _logger.warning('PDF separados por estar fuera de secuencia: %s', outlier_names)
+        _logger.warning('PDF sin número DD: %s', without_dd_names)
+
+        # Procesar únicamente los PDF de la secuencia principal.
+        sequence_attachment_names = set(sequence_names)
+        sequence_attachments = created_attachments.filtered(
+            lambda att: att.name in sequence_attachment_names
+        )
+
+        return sequence_attachments
+        
+    def _validate_account_payment_group_attach_mav(self, attachments):
+        """
+        Lee el campo "Importe Neto" de cada PDF y compara la suma
+        contra la suma de x_payments_amount de las O.P. seleccionadas.
+
+        Retorna los mismos attachments cuando la validación es correcta.
+        """
+        attachments = attachments.exists()
+        if not attachments:
+            raise UserError(_('No se encontraron archivos PDF para validar.'))
+
+        if not self.account_payment_group_ids:
+            raise UserError(_('Debe seleccionar al menos una Orden de Pago.'))
+        # ---------------------------------------------------------
+        # VALIDAR LAS ÓRDENES DE PAGO SELECCIONADAS
+        # ---------------------------------------------------------
+        invalid_payment_groups = self.account_payment_group_ids.filtered(
+            lambda payment_group:
+                payment_group.partner_id != self.partner_id
+                or payment_group.company_id != self.company_id
+                or payment_group.state not in ('confirmed', 'posted')
+        )
+
+        if invalid_payment_groups:
+            raise UserError(_(
+                'Las siguientes Órdenes de Pago no pertenecen al banco, '
+                'compañía o estado seleccionado:\n\n%s'
+            ) % '\n'.join(invalid_payment_groups.mapped('display_name')))
+
+        currency = self.company_id.currency_id
+        total_pdf = 0.0
+        pdf_details = []
+
+        # ---------------------------------------------------------
+        # LEER EL IMPORTE NETO DE CADA PDF
+        # ---------------------------------------------------------
+        importe_neto_pattern = (
+            r'IMPORTE\s*NETO'
+            r'\s*:?\s*'
+            r'(?:ARS\s*)?'
+            r'\$?\s*'
+            r'([0-9][0-9\.,]*[\.,][0-9]{2})'
+        )
+
+        for attachment in attachments.sorted(key=lambda current_attachment: current_attachment.name or ''):
+            text = self._extract_pdf_text(attachment)
+            importe_neto_matches = re.findall(importe_neto_pattern, text, re.IGNORECASE | re.MULTILINE)
+            if not importe_neto_matches:
+                raise UserError(_(
+                    'No se pudo encontrar el campo "Importe Neto" '
+                    'en el archivo:\n\n%s'
+                ) % attachment.name)
+
+            # Si por algún motivo aparece más de una vez,
+            # tomamos la última aparición del PDF.
+            importe_neto_raw = importe_neto_matches[-1]
+            importe_neto = self._parse_amount_mixed(importe_neto_raw)
+            if importe_neto <= 0:
+                raise UserError(_(
+                    'El valor de "Importe Neto" del archivo "%s" '
+                    'no es válido.\n\nValor detectado: %s'
                 ) % (
-                    zip_attachment.name,
-                    error,
+                    attachment.name,
+                    importe_neto_raw,
                 ))
 
-        # ---------------------------------------------------------
-        # VALIDACIÓN DE NOMBRES DUPLICADOS
-        # ---------------------------------------------------------
-        normalized_names = [
-            name.strip().lower()
-            for name in pdf_names
-        ]
-
-        duplicated_names = sorted({
-            name
-            for name in normalized_names
-            if normalized_names.count(name) > 1
-        })
-
-        if duplicated_names:
-            raise UserError(_('Existen archivos PDF duplicados dentro del ZIP:\n\n%s') % '\n'.join(duplicated_names))
-
-        # ---------------------------------------------------------
-        # PROCESAR CADA PDF
-        # ---------------------------------------------------------
-        for attachment in created_attachments:
-            self._parse_bind_descuento_standard(attachment)
-
-        _logger.info('PDF encontrados en los ZIP: %s',', '.join(pdf_names),)
-
-        return pdf_names
-                        
+            importe_neto = currency.round(importe_neto)
+            total_pdf += importe_neto
+            pdf_details.append({
+                'attachment': attachment,
+                'name': attachment.name,
+                'amount': importe_neto,
+                'raw_amount': importe_neto_raw,
+            })
+            _logger.info('BIND MAV - PDF: %s - Importe Neto: %.2f', attachment.name, importe_neto)
         
+        total_pdf = currency.round(total_pdf)
+        # ---------------------------------------------------------
+        # SUMAR EL TOTAL DE LAS ÓRDENES DE PAGO
+        # ---------------------------------------------------------
+        payment_group_details = []
+        total_payment_groups = 0.0
+        for payment_group in self.account_payment_group_ids:
+            payment_group_amount = currency.round(payment_group.x_payments_amount or 0.0)
+            total_payment_groups += payment_group_amount
+
+            payment_group_details.append({
+                'payment_group': payment_group,
+                'name': payment_group.display_name,
+                'amount': payment_group_amount,
+            })
+
+        total_payment_groups = currency.round(total_payment_groups)
+        # ---------------------------------------------------------
+        # COMPARAR AMBOS TOTALES
+        # ---------------------------------------------------------
+        comparison = float_compare(total_pdf, total_payment_groups, precision_rounding=currency.rounding)
+        pdf_lines = '\n'.join(
+            '- %s: %s %.2f' % (
+                detail['name'],
+                currency.symbol or '$',
+                detail['amount'],
+            )
+            for detail in pdf_details
+        )
+
+        payment_group_lines = '\n'.join(
+            '- %s: %s %.2f' % (
+                detail['name'],
+                currency.symbol or '$',
+                detail['amount'],
+            )
+            for detail in payment_group_details
+        )
+
+        if comparison != 0:
+            difference = currency.round(total_pdf - total_payment_groups)
+            raise UserError(_(
+                'El total de los PDF no coincide con el total '
+                'de las Órdenes de Pago.\n\n'
+                'PDF procesados:\n%s\n\n'
+                'Total PDF: %s %.2f\n\n'
+                'Órdenes de Pago:\n%s\n\n'
+                'Total O.P.: %s %.2f\n\n'
+                'Diferencia: %s %.2f'
+            ) % (
+                pdf_lines,
+                currency.symbol or '$',
+                total_pdf,
+                payment_group_lines,
+                currency.symbol or '$',
+                total_payment_groups,
+                currency.symbol or '$',
+                difference,
+            ))
+
+        _logger.info('Validación BIND MAV correcta. '
+            'Total PDF: %.2f - Total O.P.: %.2f',
+            total_pdf,
+            total_payment_groups,
+        )
+        return attachments
         
