@@ -1896,144 +1896,189 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         
     def _validate_account_payment_group_attach_mav(self, attachments):
         """
-        Lee el campo "Importe Neto" de cada PDF y compara la suma
-        contra la suma de x_payments_amount de las O.P. seleccionadas.
+        Lee cada boleto BIND MAV.
 
-        Retorna los mismos attachments cuando la validación es correcta.
+        - Suma el Importe Neto de todos los PDF.
+        - Calcula intereses como Valor Nominal - Importe Neto.
+        - Compara el total neto contra las órdenes de pago.
         """
-        attachments = attachments.exists()
+        self.ensure_one()
+
         if not attachments:
             raise UserError(_('No se encontraron archivos PDF para validar.'))
 
         if not self.account_payment_group_ids:
             raise UserError(_('Debe seleccionar al menos una Orden de Pago.'))
-        # ---------------------------------------------------------
-        # VALIDAR LAS ÓRDENES DE PAGO SELECCIONADAS
-        # ---------------------------------------------------------
-        invalid_payment_groups = self.account_payment_group_ids.filtered(
-            lambda payment_group:
-                payment_group.partner_id != self.partner_id
-                or payment_group.company_id != self.company_id
-                or payment_group.state not in ('confirmed', 'posted')
-        )
-
-        if invalid_payment_groups:
-            raise UserError(_(
-                'Las siguientes Órdenes de Pago no pertenecen al banco, '
-                'compañía o estado seleccionado:\n\n%s'
-            ) % '\n'.join(invalid_payment_groups.mapped('display_name')))
 
         currency = self.company_id.currency_id
-        total_pdf = 0.0
+
+        total_importe_neto = 0.0
+        total_intereses = 0.0
         pdf_details = []
 
-        # ---------------------------------------------------------
-        # LEER EL IMPORTE NETO DE CADA PDF
-        # ---------------------------------------------------------
-        importe_neto_pattern = (
-            r'IMPORTE\s*NETO'
-            r'\s*:?\s*'
-            r'(?:ARS\s*)?'
-            r'\$?\s*'
-            r'([0-9][0-9\.,]*[\.,][0-9]{2})'
-        )
-
-        for attachment in attachments.sorted(key=lambda current_attachment: current_attachment.name or ''):
+        for attachment in attachments.sorted(
+            key=lambda att: att.name or ''
+        ):
             text = self._extract_pdf_text(attachment)
-            importe_neto_matches = re.findall(importe_neto_pattern, text, re.IGNORECASE | re.MULTILINE)
-            if not importe_neto_matches:
+
+            # -----------------------------------------------------
+            # VALOR NOMINAL
+            #
+            # Ejemplo:
+            # V/N: 1.444.075,00
+            # -----------------------------------------------------
+            valor_nominal_raw = self._regex_value(text, [
+                r'V\s*/\s*N\s*:?\s*\$?\s*([\d\.,]+)',
+
+                # Respaldo usando la fila anterior a D. Mercado.
+                r'([\d\.,]+)\s+[\d\.,]+\s+'
+                r'ARANCEL\s+[\d\.,]+\s*%\s*P\.?\s*A\.?',
+            ])
+
+            if not valor_nominal_raw:
                 raise UserError(_(
-                    'No se pudo encontrar el campo "Importe Neto" '
-                    'en el archivo:\n\n%s'
+                    'No se pudo detectar el Valor Nominal/V.N. '
+                    'en el archivo "%s".'
                 ) % attachment.name)
 
-            # Si por algún motivo aparece más de una vez,
-            # tomamos la última aparición del PDF.
-            importe_neto_raw = importe_neto_matches[-1]
-            importe_neto = self._parse_amount_mixed(importe_neto_raw)
-            if importe_neto <= 0:
+            valor_nominal = self._parse_amount_mixed(
+                valor_nominal_raw
+            )
+
+            # -----------------------------------------------------
+            # IMPORTE NETO
+            #
+            # Ejemplo:
+            # Importe Neto 1,397,455.31
+            # -----------------------------------------------------
+            importe_neto_raw = self._regex_value(text, [
+                r'IMPORTE\s+NETO\s*:?\s*'
+                r'(?:ARS\s*)?\$?\s*([\d\.,]+)',
+            ])
+
+            if not importe_neto_raw:
                 raise UserError(_(
-                    'El valor de "Importe Neto" del archivo "%s" '
-                    'no es válido.\n\nValor detectado: %s'
+                    'No se pudo detectar el Importe Neto '
+                    'en el archivo "%s".'
+                ) % attachment.name)
+
+            importe_neto = self._parse_amount_mixed(
+                importe_neto_raw
+            )
+
+            # -----------------------------------------------------
+            # INTERESES TOTALES / DESCUENTO TOTAL
+            #
+            # Valor nominal menos importe neto.
+            # Incluye:
+            # - Interés financiero
+            # - Derecho de Mercado
+            # - Arancel
+            # - Gastos
+            # - IVA
+            # - Otros descuentos
+            # -----------------------------------------------------
+            intereses = currency.round(
+                valor_nominal - importe_neto
+            )
+
+            if intereses < 0:
+                raise UserError(_(
+                    'El Importe Neto es superior al Valor Nominal '
+                    'en el archivo "%s".\n\n'
+                    'Valor Nominal: %.2f\n'
+                    'Importe Neto: %.2f'
                 ) % (
                     attachment.name,
-                    importe_neto_raw,
+                    valor_nominal,
+                    importe_neto,
                 ))
 
-            importe_neto = currency.round(importe_neto)
-            total_pdf += importe_neto
+            total_importe_neto += importe_neto
+            total_intereses += intereses
+
             pdf_details.append({
                 'attachment': attachment,
                 'name': attachment.name,
-                'amount': importe_neto,
-                'raw_amount': importe_neto_raw,
-            })
-            _logger.info('BIND MAV - PDF: %s - Importe Neto: %.2f', attachment.name, importe_neto)
-        
-        total_pdf = currency.round(total_pdf)
-        # ---------------------------------------------------------
-        # SUMAR EL TOTAL DE LAS ÓRDENES DE PAGO
-        # ---------------------------------------------------------
-        payment_group_details = []
-        total_payment_groups = 0.0
-        for payment_group in self.account_payment_group_ids:
-            payment_group_amount = currency.round(payment_group.x_payments_amount or 0.0)
-            total_payment_groups += payment_group_amount
-
-            payment_group_details.append({
-                'payment_group': payment_group,
-                'name': payment_group.display_name,
-                'amount': payment_group_amount,
+                'valor_nominal': valor_nominal,
+                'importe_neto': importe_neto,
+                'intereses': intereses,
             })
 
-        total_payment_groups = currency.round(total_payment_groups)
-        # ---------------------------------------------------------
-        # COMPARAR AMBOS TOTALES
-        # ---------------------------------------------------------
-        comparison = float_compare(total_pdf, total_payment_groups, precision_rounding=currency.rounding)
-        pdf_lines = '\n'.join(
-            '- %s: %s %.2f' % (
-                detail['name'],
-                currency.symbol or '$',
-                detail['amount'],
+            _logger.info(
+                'BIND MAV - PDF: %s - '
+                'Valor nominal: %.2f - '
+                'Importe neto: %.2f - '
+                'Intereses totales: %.2f',
+                attachment.name,
+                valor_nominal,
+                importe_neto,
+                intereses,
             )
-            for detail in pdf_details
+
+        total_importe_neto = currency.round(
+            total_importe_neto
         )
 
-        payment_group_lines = '\n'.join(
-            '- %s: %s %.2f' % (
-                detail['name'],
-                currency.symbol or '$',
-                detail['amount'],
-            )
-            for detail in payment_group_details
+        total_intereses = currency.round(
+            total_intereses
         )
 
-        if comparison != 0:
-            difference = currency.round(total_pdf - total_payment_groups)
+        # ---------------------------------------------------------
+        # TOTAL DE LAS ÓRDENES DE PAGO
+        # ---------------------------------------------------------
+        total_payment_groups = currency.round(sum(
+            self.account_payment_group_ids.mapped(
+                'x_payments_amount'
+            )
+        ))
+
+        # ---------------------------------------------------------
+        # COMPARAR IMPORTE NETO CONTRA ÓRDENES DE PAGO
+        # ---------------------------------------------------------
+        if currency.compare_amounts(
+            total_importe_neto,
+            total_payment_groups,
+        ) != 0:
+            difference = currency.round(
+                total_importe_neto - total_payment_groups
+            )
+
+            pdf_lines = '\n'.join(
+                '- %s: nominal %.2f | neto %.2f | intereses %.2f' % (
+                    detail['name'],
+                    detail['valor_nominal'],
+                    detail['importe_neto'],
+                    detail['intereses'],
+                )
+                for detail in pdf_details
+            )
+
             raise UserError(_(
-                'El total de los PDF no coincide con el total '
+                'El total neto de los PDF no coincide con el total '
                 'de las Órdenes de Pago.\n\n'
-                'PDF procesados:\n%s\n\n'
-                'Total PDF: %s %.2f\n\n'
-                'Órdenes de Pago:\n%s\n\n'
-                'Total O.P.: %s %.2f\n\n'
-                'Diferencia: %s %.2f'
+                'Detalle de los PDF:\n%s\n\n'
+                'Total Importe Neto PDF: %.2f\n'
+                'Total Órdenes de Pago: %.2f\n'
+                'Diferencia: %.2f\n\n'
+                'Total intereses/descuentos: %.2f'
             ) % (
                 pdf_lines,
-                currency.symbol or '$',
-                total_pdf,
-                payment_group_lines,
-                currency.symbol or '$',
+                total_importe_neto,
                 total_payment_groups,
-                currency.symbol or '$',
                 difference,
+                total_intereses,
             ))
 
-        _logger.info('Validación BIND MAV correcta. '
-            'Total PDF: %.2f - Total O.P.: %.2f',
-            total_pdf,
+        _logger.info(
+            'BIND MAV validado correctamente - '
+            'Total neto: %.2f - '
+            'Total O.P.: %.2f - '
+            'Total intereses: %.2f',
+            total_importe_neto,
             total_payment_groups,
+            total_intereses,
         )
+
         return attachments
         
