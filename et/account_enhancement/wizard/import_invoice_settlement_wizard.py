@@ -1723,10 +1723,39 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
     
     def _prepare_move_vals_bind_mav(self, data, journal_id):
         invoice_lines = []
+        def _find_account(code=None, name=None, required=True):
+            domain = [('company_id', '=', self.company_id.id), ('deprecated', '=', False)]
+            if code:
+                account = self.env['account.account'].search(domain + [('code', '=', code)], limit=1)
+                if account:
+                    return account
+
+            if name:
+                account = self.env['account.account'].search(domain + [('name', 'ilike', name)], limit=1)
+                if account:
+                    return account
+
+            if required:
+                raise UserError(
+                    'No se encontró la cuenta contable: %s %s' %
+                    (code or '', name or '')
+                )
+
+            return self.env['account.account']
+
+        account_bind_bank = _find_account(
+            code='1.1.1.02.001',
+            name='Banco Industrial'
+        )
+        account_intereses = _find_account(
+            code='4.1.1.01.001',
+            name='Intereses por descuento de CHPD'
+        )
+            
         if data['total_importe_neto'] > 0:
             invoice_lines.append((0, 0, {
                 'name': '',
-                'account_id': self._get_account_by_name('Banco Industrial').id,
+                'account_id': account_bind_bank.id,
                 'quantity': 1.0,
                 'price_unit': data['total_importe_neto'],
                 'tax_ids': [(6, 0, [])],
@@ -1734,7 +1763,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         if data['total_intereses'] > 0:
             invoice_lines.append((0, 0, {
                 'name': '',
-                'account_id': self._get_account_by_name('Intereses por descuento de CHPD').id,
+                'account_id': account_intereses.id,
                 'quantity': 1.0,
                 'price_unit': data['total_intereses'],
                 'tax_ids': [(6, 0, [])],
