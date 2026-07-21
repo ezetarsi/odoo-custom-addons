@@ -498,36 +498,6 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
 
         return (0, 0, vals)
 
-    def action_import_invoice_settlement(self):
-        self.ensure_one()
-        if not self.attachment_ids:
-            raise UserError(_('Por favor, seleccione al menos un archivo PDF para importar.'))
-        
-        code, config = self._get_liquidation_provider_config(self.partner_id)
-        if not code:
-            raise UserError(_(
-                'El proveedor "%s" no está configurado para importar liquidaciones PDF.'
-            ) % self.partner_id.display_name)
-
-        parser_method_name = config.get('parser')
-        parser_method = getattr(self, parser_method_name, False)
-        if not parser_method:
-            raise UserError(_('No existe el método parser "%s".') % parser_method_name)
-
-        created_moves = self.env['account.move']
-        for attachment in self.attachment_ids:
-            move = parser_method(attachment)
-            if move:
-                created_moves |= move
-            
-        return {
-            'type': 'ir.actions.act_window',
-            'name': 'Facturas creadas',
-            'res_model': 'account.move',
-            'view_mode': 'tree,form',
-            'domain': [('id', 'in', created_moves.ids)],
-        }
-
     def _parse_afip_aduana(self, attachment):
         self.ensure_one()
         _logger.info('Importando liquidación AFIP ADUANA')
@@ -1707,28 +1677,6 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         self.validation_payment_settlement(move)
         return move
     
-    def _parse_bind_descuento_mav(self, attachment):
-        sequence_attachments = self._search_zip()
-        data = self._validate_account_payment_group_attach_mav(sequence_attachments)
-        if not data:
-            raise UserError(_('No se pudo validar la liquidación BIND DESCUENTO MAV.'))
-        
-        journal_id = self._get_journal_by_name('LIQ DESCUENTO CH')
-        move_vals = self._prepare_move_vals_bind_mav(data, journal_id)
-        move = self.env['account.move'].with_company(self.company_id).with_context(check_move_validity=False).create(move_vals)
-        move = move.with_context(check_move_validity=False)
-        move._recompute_dynamic_lines(recompute_all_taxes=True)
-        # Recalcula la línea de proveedor / cuenta a pagar.
-        move._recompute_payment_terms_lines()
-        # Último control.
-        move._check_balanced()
-        attachment.copy({
-            'res_model': 'account.move',
-            'res_id': move.id,
-        })
-        self.validation_payment_settlement(move)
-        return move
-    
     def _prepare_move_vals_bind_mav(self, data, journal_id):
         invoice_lines = []
         def _find_account(code=None, name=None, required=True):
@@ -1790,195 +1738,6 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             'journal_id': journal_id.id,
         }
         return move_vals
-    
-    def _search_zip(self):
-        zip_attachments = self.attachment_ids.filtered(lambda att: att.name and att.name.lower().endswith('.zip'))
-        if not zip_attachments:
-            raise UserError(_('No se adjuntó ningún archivo ZIP.'))
-
-        created_attachments = self.env['ir.attachment']
-        # PDF que pertenecen a la secuencia principal.
-        pdf_sequence = []
-        pdf_outliers = []
-        pdf_without_dd = []
-        for zip_attachment in zip_attachments:
-            if not zip_attachment.datas:
-                raise UserError(_('El archivo ZIP "%s" está vacío.') % zip_attachment.name)
-            try:
-                zip_bytes = base64.b64decode(zip_attachment.datas)
-                with zipfile.ZipFile(BytesIO(zip_bytes), mode='r') as zip_file:
-                    pdf_files = []
-                    for file_info in zip_file.infolist():
-                        if file_info.is_dir():
-                            continue
-
-                        if not file_info.filename.lower().endswith('.pdf'):
-                            continue
-
-                        full_filename = file_info.filename
-                        pdf_filename = (full_filename.replace('\\', '/').split('/')[-1])
-                        # Busca DD seguido de números.
-                        # Ejemplo:
-                        # Boleto_Cliente_BANCO INDUSTRIAL S.A._DD058256.pdf
-                        dd_match = re.search(
-                            r'DD\s*0*(\d+)(?=\.pdf$)',
-                            pdf_filename,
-                            re.IGNORECASE
-                        )
-
-                        dd_number = (
-                            int(dd_match.group(1))
-                            if dd_match
-                            else False
-                        )
-
-                        pdf_files.append({
-                            'file_info': file_info,
-                            'filename': pdf_filename,
-                            'dd_number': dd_number,
-                        })
-
-                    if not pdf_files:
-                        raise UserError(_(
-                            'El archivo ZIP "%s" no contiene archivos PDF.'
-                        ) % zip_attachment.name)
-
-                    # -------------------------------------------------
-                    # SEPARAR PDF CON DD Y SIN DD
-                    # -------------------------------------------------
-                    pdf_with_dd = [
-                        pdf
-                        for pdf in pdf_files
-                        if pdf['dd_number'] is not False
-                    ]
-
-                    pdf_without_dd.extend([
-                        pdf
-                        for pdf in pdf_files
-                        if pdf['dd_number'] is False
-                    ])
-
-                    # Ordenar de menor a mayor por número DD.
-                    pdf_with_dd.sort(
-                        key=lambda pdf: pdf['dd_number']
-                    )
-
-                    # -------------------------------------------------
-                    # BUSCAR LA SECUENCIA CONSECUTIVA MÁS LARGA
-                    # -------------------------------------------------
-                    consecutive_groups = []
-                    current_group = []
-                    for pdf in pdf_with_dd:
-                        if not current_group:
-                            current_group = [pdf]
-                            continue
-
-                        previous_number = current_group[-1]['dd_number']
-                        current_number = pdf['dd_number']
-                        if current_number == previous_number + 1:
-                            current_group.append(pdf)
-                        else:
-                            consecutive_groups.append(current_group)
-                            current_group = [pdf]
-
-                    if current_group:
-                        consecutive_groups.append(current_group)
-
-                    # La secuencia principal será el grupo consecutivo
-                    # que tenga mayor cantidad de archivos.
-                    main_sequence = []
-                    if consecutive_groups:
-                        main_sequence = max(consecutive_groups, key=len)
-
-                    main_sequence_numbers = {
-                        pdf['dd_number']
-                        for pdf in main_sequence
-                    }
-
-                    current_outliers = [
-                        pdf
-                        for pdf in pdf_with_dd
-                        if pdf['dd_number'] not in main_sequence_numbers
-                    ]
-
-                    pdf_sequence.extend(main_sequence)
-                    pdf_outliers.extend(current_outliers)
-
-                    # -------------------------------------------------
-                    # LOG DE LA SECUENCIA PRINCIPAL
-                    # -------------------------------------------------
-                    _logger.info(
-                        'ZIP %s - Secuencia principal DD: %s',
-                        zip_attachment.name,
-                        ', '.join(
-                            'DD%06d' % pdf['dd_number']
-                            for pdf in main_sequence
-                        ) or 'Sin secuencia'
-                    )
-
-                    # -------------------------------------------------
-                    # LOG DE LOS PDF FUERA DE SECUENCIA
-                    # -------------------------------------------------
-                    _logger.info(
-                        'ZIP %s - PDF fuera de secuencia: %s',
-                        zip_attachment.name,
-                        ', '.join(
-                            pdf['filename']
-                            for pdf in current_outliers
-                        ) or 'Ninguno'
-                    )
-
-                    # -------------------------------------------------
-                    # PROCESAR PRIMERO LA SECUENCIA PRINCIPAL
-                    # -------------------------------------------------
-                    ordered_pdf_files = (main_sequence + current_outliers)
-                    for pdf_data in ordered_pdf_files:
-                        file_info = pdf_data['file_info']
-                        pdf_filename = pdf_data['filename']
-
-                        _logger.info(
-                            'Procesando PDF: %s - Número DD: %s',
-                            pdf_filename,
-                            pdf_data['dd_number'],
-                        )
-
-                        pdf_bytes = zip_file.read(file_info)
-                        if not pdf_bytes:
-                            raise UserError(_(
-                                'El archivo PDF "%s" está vacío.'
-                            ) % pdf_filename)
-
-                        attachment = self.env['ir.attachment'].create({
-                            'name': pdf_filename,
-                            'datas': base64.b64encode(pdf_bytes),
-                            'type': 'binary',
-                            'mimetype': 'application/pdf',
-                            'res_model': self._name,
-                            'res_id': self.id,
-                        })
-                        created_attachments |= attachment
-
-            except zipfile.BadZipFile:
-                raise UserError(_('El archivo "%s" no es un ZIP válido o está dañado.') % zip_attachment.name)
-
-        # ---------------------------------------------------------
-        # VARIABLES RESULTANTES
-        # ---------------------------------------------------------
-        sequence_names = [pdf['filename'] for pdf in pdf_sequence]
-        outlier_names = [pdf['filename'] for pdf in pdf_outliers]
-        without_dd_names = [pdf['filename'] for pdf in pdf_without_dd]
-
-        _logger.info('Secuencia principal completa: %s', sequence_names)
-        _logger.warning('PDF separados por estar fuera de secuencia: %s', outlier_names)
-        _logger.warning('PDF sin número DD: %s', without_dd_names)
-
-        # Procesar únicamente los PDF de la secuencia principal.
-        sequence_attachment_names = set(sequence_names)
-        sequence_attachments = created_attachments.filtered(
-            lambda att: att.name in sequence_attachment_names
-        )
-
-        return sequence_attachments
         
     def _validate_account_payment_group_attach_mav(self, attachments):
         """
@@ -2378,3 +2137,698 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             'invoice_date': liquidation_date,
             'tna': round(tna, 4),
         }
+        
+    def _search_zip(self, max_sequence_gap=10):
+        """
+        Abre los ZIP y divide los PDF en secuencias según el número DD.
+
+        Ejemplo con max_sequence_gap=10:
+
+            DD058249
+            DD058250
+            DD058252   -> misma secuencia, falta solamente un número
+
+            DD061420   -> nueva secuencia por diferencia alta
+
+        Para exigir secuencia estrictamente consecutiva, usar:
+            max_sequence_gap=1
+        """
+        self.ensure_one()
+
+        zip_attachments = self.attachment_ids.filtered(
+            lambda att:
+                att.name
+                and att.name.lower().endswith('.zip')
+        )
+
+        if not zip_attachments:
+            raise UserError(_('No se adjuntó ningún archivo ZIP.'))
+
+        sequences = []
+        attachments_without_dd = self.env['ir.attachment']
+        sequence_index = 1
+
+        for zip_attachment in zip_attachments:
+            if not zip_attachment.datas:
+                raise UserError(_(
+                    'El archivo ZIP "%s" está vacío.'
+                ) % zip_attachment.name)
+
+            try:
+                zip_bytes = base64.b64decode(zip_attachment.datas)
+
+                with zipfile.ZipFile(
+                    BytesIO(zip_bytes),
+                    mode='r'
+                ) as zip_file:
+
+                    pdf_items = []
+
+                    for file_info in zip_file.infolist():
+                        if file_info.is_dir():
+                            continue
+
+                        if not file_info.filename.lower().endswith('.pdf'):
+                            continue
+
+                        pdf_filename = (
+                            file_info.filename
+                            .replace('\\', '/')
+                            .split('/')[-1]
+                        )
+
+                        pdf_bytes = zip_file.read(file_info)
+
+                        if not pdf_bytes:
+                            raise UserError(_(
+                                'El archivo PDF "%s" está vacío.'
+                            ) % pdf_filename)
+
+                        pdf_attachment = self.env[
+                            'ir.attachment'
+                        ].create({
+                            'name': pdf_filename,
+                            'datas': base64.b64encode(pdf_bytes),
+                            'type': 'binary',
+                            'mimetype': 'application/pdf',
+                            'res_model': self._name,
+                            'res_id': self.id,
+                        })
+
+                        dd_match = re.search(
+                            r'DD\s*0*(\d+)(?=\.pdf$)',
+                            pdf_filename,
+                            re.IGNORECASE,
+                        )
+
+                        if not dd_match:
+                            attachments_without_dd |= pdf_attachment
+
+                            _logger.warning(
+                                'PDF sin número DD: %s',
+                                pdf_filename,
+                            )
+                            continue
+
+                        pdf_items.append({
+                            'filename': pdf_filename,
+                            'dd_number': int(dd_match.group(1)),
+                            'attachment': pdf_attachment,
+                            'zip_name': zip_attachment.name,
+                        })
+
+                    if not pdf_items:
+                        _logger.warning(
+                            'El ZIP %s no contiene PDF con número DD.',
+                            zip_attachment.name,
+                        )
+                        continue
+
+                    # Orden numérico por DD.
+                    pdf_items.sort(
+                        key=lambda item: (
+                            item['dd_number'],
+                            item['filename'],
+                        )
+                    )
+
+                    # -------------------------------------------------
+                    # CREAR TODAS LAS SECUENCIAS
+                    # -------------------------------------------------
+                    groups = []
+                    current_group = []
+
+                    for pdf_item in pdf_items:
+                        if not current_group:
+                            current_group = [pdf_item]
+                            continue
+
+                        previous_dd = current_group[-1]['dd_number']
+                        current_dd = pdf_item['dd_number']
+                        gap = current_dd - previous_dd
+
+                        # gap 0: número duplicado.
+                        # gap <= límite: misma secuencia.
+                        if 0 <= gap <= max_sequence_gap:
+                            current_group.append(pdf_item)
+                        else:
+                            groups.append(current_group)
+                            current_group = [pdf_item]
+
+                    if current_group:
+                        groups.append(current_group)
+
+                    # -------------------------------------------------
+                    # CONVERTIR CADA GRUPO EN UNA SECUENCIA
+                    # -------------------------------------------------
+                    for group in groups:
+                        group_attachments = self.env['ir.attachment']
+
+                        for pdf_item in group:
+                            group_attachments |= pdf_item['attachment']
+
+                        sequence_name = 'secuencia_%s' % sequence_index
+
+                        sequence = {
+                            'name': sequence_name,
+                            'zip_name': zip_attachment.name,
+                            'start_dd': group[0]['dd_number'],
+                            'end_dd': group[-1]['dd_number'],
+                            'dd_numbers': [
+                                item['dd_number']
+                                for item in group
+                            ],
+                            'attachments': group_attachments,
+                        }
+
+                        sequences.append(sequence)
+
+                        _logger.info(
+                            'BIND MAV - %s - ZIP: %s - '
+                            'DD inicial: %s - DD final: %s - '
+                            'Cantidad PDF: %s',
+                            sequence_name,
+                            zip_attachment.name,
+                            sequence['start_dd'],
+                            sequence['end_dd'],
+                            len(group_attachments),
+                        )
+
+                        sequence_index += 1
+
+            except zipfile.BadZipFile:
+                raise UserError(_(
+                    'El archivo "%s" no es un ZIP válido o está dañado.'
+                ) % zip_attachment.name)
+
+            except RuntimeError as error:
+                raise UserError(_(
+                    'No se pudo abrir el ZIP "%s". '
+                    'Puede estar protegido con contraseña.\n\n%s'
+                ) % (
+                    zip_attachment.name,
+                    error,
+                ))
+
+        if not sequences:
+            raise UserError(_(
+                'No se encontraron secuencias de PDF con número DD.'
+            ))
+
+        return {
+            'sequences': sequences,
+            'attachments_without_dd': attachments_without_dd,
+        }
+        
+    def _extract_bind_mav_pdf_data(self, attachment):
+        self.ensure_one()
+
+        currency = self.company_id.currency_id
+        text = self._extract_pdf_text(attachment)
+
+        common_data = self._extract_bind_mav_common_data(
+            attachment,
+            text,
+        )
+
+        # ---------------------------------------------------------
+        # VALOR NOMINAL
+        # ---------------------------------------------------------
+        valor_nominal_raw = self._regex_value(text, [
+            r'V\s*/\s*N\s*:?\s*\$?\s*([\d\.,]+)',
+
+            r'([\d\.,]+)\s+[\d\.,]+\s+'
+            r'ARANCEL\s+[\d\.,]+\s*%\s*P\.?\s*A\.?',
+        ])
+
+        if not valor_nominal_raw:
+            raise UserError(_(
+                'No se pudo detectar el Valor Nominal/V.N. '
+                'en el archivo "%s".'
+            ) % attachment.name)
+
+        valor_nominal = currency.round(
+            self._parse_amount_mixed(valor_nominal_raw)
+        )
+
+        # ---------------------------------------------------------
+        # IMPORTE NETO
+        # ---------------------------------------------------------
+        importe_neto_raw = self._regex_value(text, [
+            r'IMPORTE\s+NETO\s*:?\s*'
+            r'(?:ARS\s*)?\$?\s*([\d\.,]+)',
+        ])
+
+        if not importe_neto_raw:
+            raise UserError(_(
+                'No se pudo detectar el Importe Neto '
+                'en el archivo "%s".'
+            ) % attachment.name)
+
+        importe_neto = currency.round(
+            self._parse_amount_mixed(importe_neto_raw)
+        )
+
+        intereses = currency.round(
+            valor_nominal - importe_neto
+        )
+
+        if intereses < 0:
+            raise UserError(_(
+                'El Importe Neto es superior al Valor Nominal '
+                'en el archivo "%s".\n\n'
+                'Valor nominal: %.2f\n'
+                'Importe neto: %.2f'
+            ) % (
+                attachment.name,
+                valor_nominal,
+                importe_neto,
+            ))
+
+        return {
+            'attachment': attachment,
+            'name': attachment.name,
+            'invoice_date': common_data['invoice_date'],
+            'tna': common_data['tna'],
+            'valor_nominal': valor_nominal,
+            'importe_neto': importe_neto,
+            'intereses': intereses,
+        }
+        
+    def _get_bind_mav_sequence_data(self, sequence):
+        """
+        Calcula los totales de una sola secuencia.
+
+        Dentro de la secuencia valida que:
+        - Todos los PDF tengan la misma fecha de liquidación.
+        - Todos los PDF tengan la misma TNA.
+        """
+        self.ensure_one()
+
+        currency = self.company_id.currency_id
+        attachments = sequence['attachments']
+
+        if not attachments:
+            raise UserError(_(
+                'La secuencia "%s" no contiene archivos PDF.'
+            ) % sequence['name'])
+
+        common_invoice_date = False
+        common_tna = False
+
+        total_importe_neto = 0.0
+        total_intereses = 0.0
+        total_valor_nominal = 0.0
+        pdf_details = []
+
+        for attachment in attachments.sorted(
+            key=lambda att: att.name or ''
+        ):
+            pdf_data = self._extract_bind_mav_pdf_data(
+                attachment
+            )
+
+            invoice_date = pdf_data['invoice_date']
+            tna = pdf_data['tna']
+
+            # -----------------------------------------------------
+            # FECHA COMÚN DE LA SECUENCIA
+            # -----------------------------------------------------
+            if not common_invoice_date:
+                common_invoice_date = invoice_date
+
+            elif invoice_date != common_invoice_date:
+                raise UserError(_(
+                    'Los PDF de "%s" no tienen la misma '
+                    'Fecha de Liquidación.\n\n'
+                    'Fecha esperada: %s\n'
+                    'Archivo diferente: %s\n'
+                    'Fecha encontrada: %s'
+                ) % (
+                    sequence['name'],
+                    common_invoice_date.strftime('%d/%m/%Y'),
+                    attachment.name,
+                    invoice_date.strftime('%d/%m/%Y'),
+                ))
+
+            # -----------------------------------------------------
+            # TNA COMÚN DE LA SECUENCIA
+            # -----------------------------------------------------
+            if common_tna is False:
+                common_tna = tna
+
+            elif float_compare(
+                tna,
+                common_tna,
+                precision_digits=4,
+            ) != 0:
+                raise UserError(_(
+                    'Los PDF de "%s" no tienen la misma T.N.A.\n\n'
+                    'T.N.A. esperada: %.4f%%\n'
+                    'Archivo diferente: %s\n'
+                    'T.N.A. encontrada: %.4f%%'
+                ) % (
+                    sequence['name'],
+                    common_tna,
+                    attachment.name,
+                    tna,
+                ))
+
+            total_importe_neto += pdf_data['importe_neto']
+            total_intereses += pdf_data['intereses']
+            total_valor_nominal += pdf_data['valor_nominal']
+
+            pdf_details.append(pdf_data)
+
+        total_importe_neto = currency.round(
+            total_importe_neto
+        )
+
+        total_intereses = currency.round(
+            total_intereses
+        )
+
+        total_valor_nominal = currency.round(
+            total_valor_nominal
+        )
+
+        _logger.info(
+            'BIND MAV - %s calculada - '
+            'DD%s a DD%s - '
+            'Total nominal: %.2f - '
+            'Total neto: %.2f - '
+            'Total intereses: %.2f',
+            sequence['name'],
+            sequence['start_dd'],
+            sequence['end_dd'],
+            total_valor_nominal,
+            total_importe_neto,
+            total_intereses,
+        )
+
+        return {
+            'sequence_name': sequence['name'],
+            'start_dd': sequence['start_dd'],
+            'end_dd': sequence['end_dd'],
+            'dd_numbers': sequence['dd_numbers'],
+            'attachments': attachments,
+            'pdf_details': pdf_details,
+
+            'invoice_date': common_invoice_date,
+            'tna': common_tna,
+
+            'total_importe_neto': total_importe_neto,
+            'total_intereses': total_intereses,
+
+            # Este es el monto que actualmente comparás
+            # contra x_payments_amount.
+            'total_valor_nominal': total_valor_nominal,
+
+            # Mantener compatibilidad con tu código actual.
+            'total_neto': total_valor_nominal,
+
+            'payment_group': self.env['account.payment.group'],
+        }
+        
+    def _match_bind_mav_sequences_with_payments(self, sequence_data_list):
+        """
+        Relaciona cada secuencia con una sola Orden de Pago.
+
+        Reglas:
+        - Una secuencia puede utilizar una sola O.P.
+        - Una O.P. puede utilizarse una sola vez.
+        - Las diferencias no generan UserError.
+        - Se devuelven mensajes de advertencia.
+        """
+        self.ensure_one()
+
+        if not self.account_payment_group_ids:
+            raise UserError(_(
+                'Debe seleccionar al menos una Orden de Pago.'
+            ))
+
+        currency = self.company_id.currency_id
+
+        available_payment_groups = (
+            self.account_payment_group_ids.sorted(
+                key=lambda payment_group: payment_group.id
+            )
+        )
+
+        notifications = []
+
+        for sequence_data in sequence_data_list:
+            sequence_amount = sequence_data[
+                'total_valor_nominal'
+            ]
+
+            candidates = available_payment_groups.filtered(
+                lambda payment_group:
+                    currency.compare_amounts(
+                        payment_group.x_payments_amount or 0.0,
+                        sequence_amount,
+                    ) == 0
+            )
+
+            if candidates:
+                # Usa una sola O.P.
+                payment_group = candidates[:1]
+
+                sequence_data['payment_group'] = payment_group
+
+                # La O.P. ya no puede utilizarse para otra secuencia.
+                available_payment_groups = (
+                    available_payment_groups - payment_group
+                )
+
+                _logger.info(
+                    'BIND MAV - %s coincide con O.P. %s - '
+                    'Monto: %.2f',
+                    sequence_data['sequence_name'],
+                    payment_group.display_name,
+                    sequence_amount,
+                )
+
+            else:
+                sequence_data['payment_group'] = self.env[
+                    'account.payment.group'
+                ]
+
+                notifications.append(
+                    _(
+                        '%s — DD%06d a DD%06d — '
+                        'Total: %s %.2f — '
+                        'No coincide con ninguna Orden de Pago.'
+                    ) % (
+                        sequence_data['sequence_name'],
+                        sequence_data['start_dd'],
+                        sequence_data['end_dd'],
+                        currency.symbol or '$',
+                        sequence_amount,
+                    )
+                )
+
+                _logger.warning(
+                    'BIND MAV - %s sin Orden de Pago coincidente. '
+                    'Monto: %.2f',
+                    sequence_data['sequence_name'],
+                    sequence_amount,
+                )
+
+        # Órdenes seleccionadas que no fueron utilizadas.
+        for payment_group in available_payment_groups:
+            notifications.append(
+                _(
+                    'La Orden de Pago "%s" por %s %.2f '
+                    'no coincide con ninguna secuencia.'
+                ) % (
+                    payment_group.display_name,
+                    currency.symbol or '$',
+                    payment_group.x_payments_amount or 0.0,
+                )
+            )
+
+        return sequence_data_list, notifications
+    
+    def _parse_bind_descuento_mav(self, attachment=False):
+        self.ensure_one()
+
+        zip_data = self._search_zip(
+            max_sequence_gap=10
+        )
+
+        sequences = zip_data['sequences']
+
+        sequence_data_list = []
+
+        for sequence in sequences:
+            sequence_data = self._get_bind_mav_sequence_data(
+                sequence
+            )
+
+            sequence_data_list.append(sequence_data)
+
+        sequence_data_list, notifications = (
+            self._match_bind_mav_sequences_with_payments(
+                sequence_data_list
+            )
+        )
+
+        journal = self._get_journal_by_name(
+            'LIQ DESCUENTO CH'
+        )
+
+        created_moves = self.env['account.move']
+
+        for data in sequence_data_list:
+            payment_group = data['payment_group']
+
+            data['ref'] = (
+                'BIND MAV DD%06d-DD%06d'
+                % (
+                    data['start_dd'],
+                    data['end_dd'],
+                )
+            )
+
+            move_vals = self._prepare_move_vals_bind_mav(
+                data,
+                journal,
+            )
+
+            move = (
+                self.env['account.move']
+                .with_company(self.company_id)
+                .with_context(check_move_validity=False)
+                .create(move_vals)
+            )
+
+            move = move.with_context(
+                check_move_validity=False
+            )
+
+            move._recompute_dynamic_lines(
+                recompute_all_taxes=True
+            )
+
+            move._recompute_payment_terms_lines()
+            move._check_balanced()
+
+            # Adjuntar los PDF de esta secuencia a su factura.
+            for pdf_attachment in data['attachments']:
+                pdf_attachment.copy({
+                    'res_model': 'account.move',
+                    'res_id': move.id,
+                })
+
+            # Vincular la O.P., solamente si account.move
+            # posee ese campo.
+            if (
+                payment_group
+                and 'account_payment_group_id' in move._fields
+            ):
+                move.account_payment_group_id = payment_group.id
+
+            if 'is_payment_settlement' in move._fields:
+                move.is_payment_settlement = bool(
+                    payment_group
+                )
+
+            if payment_group:
+                move.message_post(
+                    body=_(
+                        'Secuencia DD%06d-DD%06d vinculada '
+                        'a la Orden de Pago %s.'
+                    ) % (
+                        data['start_dd'],
+                        data['end_dd'],
+                        payment_group.display_name,
+                    )
+                )
+            else:
+                move.message_post(
+                    body=_(
+                        'No se encontró una Orden de Pago '
+                        'que coincida con el total de esta secuencia.'
+                    )
+                )
+
+            created_moves |= move
+
+        return created_moves, notifications
+    
+    def action_import_invoice_settlement(self):
+        self.ensure_one()
+
+        if not self.attachment_ids:
+            raise UserError(_(
+                'Por favor, seleccione al menos un archivo.'
+            ))
+
+        code, config = self._get_liquidation_provider_config(
+            self.partner_id
+        )
+
+        if not code:
+            raise UserError(_(
+                'El proveedor "%s" no está configurado.'
+            ) % self.partner_id.display_name)
+
+        created_moves = self.env['account.move']
+        notifications = []
+
+        # ---------------------------------------------------------
+        # BIND MAV: procesar todos los ZIP una sola vez
+        # ---------------------------------------------------------
+        if code == 'bind_descuento' and self.is_mav:
+            moves, mav_notifications = (
+                self._parse_bind_descuento_mav()
+            )
+
+            created_moves |= moves
+            notifications.extend(mav_notifications)
+
+        else:
+            parser_method_name = config.get('parser')
+            parser_method = getattr(
+                self,
+                parser_method_name,
+                False,
+            )
+
+            if not parser_method:
+                raise UserError(_(
+                    'No existe el método parser "%s".'
+                ) % parser_method_name)
+
+            for attachment in self.attachment_ids:
+                move = parser_method(attachment)
+
+                if move:
+                    created_moves |= move
+
+        move_action = {
+            'type': 'ir.actions.act_window',
+            'name': _('Facturas creadas'),
+            'res_model': 'account.move',
+            'view_mode': 'tree,form',
+            'domain': [('id', 'in', created_moves.ids)],
+        }
+
+        # No bloquea. Muestra una advertencia y luego abre facturas.
+        if notifications:
+            return {
+                'type': 'ir.actions.client',
+                'tag': 'display_notification',
+                'params': {
+                    'title': _(
+                        'Importación completada con observaciones'
+                    ),
+                    'message': '\n'.join(notifications),
+                    'type': 'warning',
+                    'sticky': True,
+                    'next': move_action,
+                },
+            }
+
+        return move_action
