@@ -54,8 +54,6 @@ class ReportWmsTransferWizard(models.TransientModel):
                 ('parent_id', 'in', self.partner_ids.ids),
             ]
 
-            #parent_ids = self.env['res.partner'].search(domain_parent_ids)
-            #self.parent_ids = [(6, 0, parent_ids.ids)]
         return {
             'domain': {
                 'parent_ids': domain_parent_ids
