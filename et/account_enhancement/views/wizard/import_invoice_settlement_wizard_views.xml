@@ -8,9 +8,9 @@
                 <group>
                     <field name="partner_id" options="{'no_create': True}"/>
                     <field name="account_payment_group_id" options="{'no_create': True}" 
-                        attrs="{'invisible': [('is_mav', '=', True)]}"/>
+                        attrs="{'invisible': [('is_mav', '=', True)], 'required': [('is_mav', '=', False)]}"/>
                     <field name="account_payment_group_ids" options="{'no_create': True}" widget="many2many_tags" 
-                        attrs="{'invisible': [('is_mav', '=', False)]}"/>
+                        attrs="{'invisible': [('is_mav', '=', False)], 'required': [('is_mav', '=', True)]}"/>
                     <field name="company_id" options="{'no_create': True}"/>
                     <field name="liquidation_provider_code" readonly="1"/>
                     <field name="liquidation_provider_found" invisible="1"/>

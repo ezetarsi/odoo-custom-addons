@@ -5,6 +5,8 @@ import re, unicodedata, logging, base64
 from io import BytesIO
 from datetime import datetime
 from odoo.tools.float_utils import float_compare
+import zipfile
+
 try:
     from pypdf import PdfReader
 except Exception:
@@ -14,10 +16,8 @@ try:
     import fitz  # PyMuPDF
 except Exception:
     fitz = None
-import zipfile
 
 _logger = logging.getLogger(__name__)
-
 
 def normalize_text(value):
     if not value:
