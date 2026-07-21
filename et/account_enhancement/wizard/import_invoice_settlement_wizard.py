@@ -115,8 +115,16 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
     account_payment_group_id = fields.Many2one('account.payment.group', string='O. P.', help='Grupo de pagos al que se asociará la factura generada.')
     account_payment_group_ids = fields.Many2many('account.payment.group', string='O. P.', help='Grupos de pagos al que se asociará la factura generada.') 
     is_mav = fields.Boolean(string='MAV', help='Indica si la liquidación es de tipo MAV.')
-    validate = fields.Boolean(string='Validar', default=True, help='Si está activo, la factura se validará automáticamente después de la importación.')    
+    validate = fields.Boolean(string='Validar BIN', compute='_compute_validate')
     
+    @api.onchange('partner_id', 'company_id')    
+    def _compute_validate(self):
+        for record in self:
+            record.validate = False
+            if record.partner_id and record.company_id:
+                code, config = record._get_liquidation_provider_config(record.partner_id)
+                if code == 'bind_descuento':
+                    record.validate = True
     
     @api.onchange('partner_id', 'company_id')
     def _onchange_partner_id_company_id(self):

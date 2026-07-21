@@ -14,8 +14,9 @@
                     <field name="company_id" options="{'no_create': True}"/>
                     <field name="liquidation_provider_code" readonly="1"/>
                     <field name="liquidation_provider_found" invisible="1"/>
-                    <field name="is_mav" widget="boolean_button" options="{'terminology': 'checkbox'}"/>
-                    <field name="validate" widget="boolean_button" options="{'terminology': 'checkbox'}"/>
+                    <field name="is_mav" widget="boolean_button" options="{'terminology': 'checkbox'}"
+                        attrs="{'invisible': [('validate', '!=', True)]}"/>
+                    <field name="validate" widget="boolean_button" options="{'terminology': 'checkbox'}" invisible="1"/>
                     <field name="attachment_ids" widget="many2many_binary"/>
                 </group>
                 <footer>
