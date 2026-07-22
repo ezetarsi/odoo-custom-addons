@@ -25,12 +25,12 @@ class PurchaseOrderInherit(models.Model):
            'target': 'current',
         }
        
-    def _create_picking(self):
-        """
-        Impide crear recepciones y movimientos de stock
-        al aprobar/confirmar la orden de compra.
-        """
-        return True       
+    # def _create_picking(self):
+    #     """
+    #     Impide crear recepciones y movimientos de stock
+    #     al aprobar/confirmar la orden de compra.
+    #     """
+    #     return True       
 
     def button_confirm(self):
         res = super().button_confirm()
@@ -188,19 +188,19 @@ class PurchaseOrderLineInherit(models.Model):
 
             uxb = line.product_packaging_id.qty or 0
 
-            # Si la línea está inactiva, WMS debe quedar en 0
-            if line.wms_line_state == 'cancel':
-                if transfer_line:
-                    transfer_line.write({
-                        'qty_demand': 0,
-                        'qty_pending': 0,
-                        'qty_preparation': 0,
-                        'bultos': 0,
-                        'uxb': uxb,
-                        'is_available': False,
-                    })
-                    transfer_line.update_qty_pending_done_invoiced()
-                return
+            # # Si la línea está inactiva, WMS debe quedar en 0
+            # if line.wms_line_state == 'cancel':
+            #     if transfer_line:
+            #         transfer_line.write({
+            #             'qty_demand': 0,
+            #             'qty_pending': 0,
+            #             'qty_preparation': 0,
+            #             'bultos': 0,
+            #             'uxb': uxb,
+            #             'is_available': False,
+            #         })
+            #         transfer_line.update_qty_pending_done_invoiced()
+            #     return
 
             # Línea activa: validaciones normales
             line_tasks = self.env['wms.task.line'].search([('purchase_line_id', '=', line.id)])

@@ -88,6 +88,9 @@
                     <filter name="groupby_partner_tag"
                         string="Etiquetas del Cliente"
                         context="{'group_by': 'partner_tag_ids'}"/>
+                    <filter name="groupby_pricelist_id"
+                        string="Lista de Precio"
+                        context="{'group_by':'pricelist_id'}"/>
                     <separator/>
                 </xpath>
             </field>
