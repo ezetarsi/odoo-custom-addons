@@ -128,9 +128,7 @@ class PurchaseOrderLineInherit(models.Model):
 
         fields_wms = {'product_uom_qty', 'product_packaging_qty'}
         check_wms = bool(fields_wms.intersection(vals.keys()))
-
         old_values = {}
-
         if check_wms:
             for line in self:
                 old_values[line.id] = {
@@ -141,7 +139,7 @@ class PurchaseOrderLineInherit(models.Model):
         res = super().write(vals)
 
         if check_wms:
-            lines_to_update = self.env['sale.order.line']
+            lines_to_update = self.env['purchase.order.line']
 
             for line in self:
                 old = old_values.get(line.id, {})

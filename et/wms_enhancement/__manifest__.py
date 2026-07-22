@@ -50,6 +50,7 @@
         'views/wms_partner_blocked_views.xml',
         'views/transfer_views.xml',
         'views/task_views.xml',
+        'views/purchase_order_views.xml',
         'views/sale_order_views.xml',
         'views/invoice_views.xml',
         'views/product_lot.xml',

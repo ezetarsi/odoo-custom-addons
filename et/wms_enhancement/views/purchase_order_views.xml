@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="purchase_order_form_inherit_wms" model="ir.ui.view">
+        <field name="name">purchase.order.form.inherit.wms</field>
+        <field name="model">purchase.order</field>
+        <field name="inherit_id" ref="purchase.purchase_order_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//sheet/div[@name='button_box']" position="inside">
+                <field name="transfer_id" invisible="1"/>
+                <button type="object"
+                        name="action_open_wms_transfer"
+                        class="oe_stat_button"
+                        icon="fa-exchange"
+                        attrs="{'invisible': [('transfer_id', '=', False)]}">
+                    <div class="o_stat_info">
+                        <span class="o_stat_text">Transferencia</span>
+                    </div>
+                </button>
+            </xpath>
+        </field>
+    </record>
+</odoo>
