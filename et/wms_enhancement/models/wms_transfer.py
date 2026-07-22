@@ -1073,6 +1073,7 @@ class WMSTransferLine(models.Model):
     state_transfer = fields.Selection(string="Estado Transferencia", related="transfer_id.state", store=True)
     product_id = fields.Many2one(string="Producto", comodel_name="product.product")
     sale_line_id = fields.Many2one(string="Línea del Pedido de Venta", comodel_name="sale.order.line")
+    purchase_line_id = fields.Many2one(string="Línea del Pedido de Compra", comodel_name="purchase.order.line")
     preselection_line_id = fields.Many2one(string="Línea de Preselección", comodel_name="wms.preselection.line")
     lot_name = fields.Char(string="Lote")
     uxb = fields.Integer(string="UxB")
