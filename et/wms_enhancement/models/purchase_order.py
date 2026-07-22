@@ -25,8 +25,8 @@ class PurchaseOrderInherit(models.Model):
            'target': 'current',
         }
 
-    def action_confirm(self):
-        res = super().action_confirm()
+    def button_confirm(self):
+        res = super().button_confirm()
 
         Transfer = self.env['wms.transfer']
         TransferLine = self.env['wms.transfer.line']
