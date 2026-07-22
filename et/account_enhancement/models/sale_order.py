@@ -147,7 +147,17 @@ class SaleOrderInherit(models.Model):
         action['context'] = dict(self.env.context, default_sale_id=self.id)
         return action    
 
+    def _compute_tax_totals_json(self):
+        """
+        Comparte una caché temporal entre todas las líneas de la orden.
 
+        Una orden con 162 líneas y dos percepciones llamaba 324 veces
+        a get_partner_alicuot(). Con esta caché, la consulta pesada se
+        realiza una vez por impuesto, cliente, fecha y compañía.
+        """
+        cache = {}
+        records = self.with_context(_partner_alicuota_percepcion_cache=cache)
+        return super(SaleOrderInherit, records)._compute_tax_totals_json()
 
 
 class SaleOrderLineInherit(models.Model):
