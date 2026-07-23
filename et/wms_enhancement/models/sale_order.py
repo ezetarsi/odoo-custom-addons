@@ -498,7 +498,8 @@ class SaleOrderLineInherit(models.Model):
             qty_not_sent_task = sum(not_sent_task_lines.mapped('quantity'))
 
             qty_to_keep = qty_complet_task + qty_not_sent_task + qty_sent_task
-            qty_product_uom = line.product_uom_qty - qty_to_keep
+            qty_product_uom = qty_complet_task + qty_not_sent_task
+            product_canceled = line.product_uom_qty - qty_product_uom
             # Cancela o elimina tareas no enviadas a DIGIP
             line._cancel_not_sent_wms_task_qty(not_sent_task_lines)
             # CASO 1: no hay nada firme, se cancela toda la línea
@@ -528,10 +529,7 @@ class SaleOrderLineInherit(models.Model):
                 line.order_id.message_post(body=_(
                     "La línea de pedido '%s' fue cancelada completamente. "
                     "Cantidad anterior: %s."
-                ) % (
-                    line.name,
-                    old_qty,
-                ))
+                ) % (line.name, old_qty))
 
                 stock_erp = self.env['stock.erp'].search([('product_id', '=', line.product_id.id)], limit=1)
                 if stock_erp:
@@ -560,7 +558,7 @@ class SaleOrderLineInherit(models.Model):
                 line.name,
                 line.product_uom_qty,
                 qty_product_uom,
-                qty_to_keep,
+                product_canceled,
             ))
 
         return True
