@@ -728,26 +728,20 @@ class WMSTask(models.Model):
             'TIPO 4': (0.25, 0.75),
         }.get(self.invoicing_type, (1.0, 0.0))
         
-    def _create_merge_invoice_by_kind(
-        self,
-        sale_ids,
-        company,
-        invoice_kind,
-        proportion_blanco,
-        proportion_negro,
-    ):
+    def _create_merge_invoice_by_kind(self, sale_ids, company, invoice_kind, proportion_blanco, proportion_negro, is_invoice_advanced=False):
         self.ensure_one()
         invoice_lines = []
         sequence = 1
-
-        task_lines = self.task_line_ids.filtered(
-            lambda line:
-                line.sale_line_id
-                and line.quantity_picked > 0
-        )
+        if not is_invoice_advanced:
+            task_lines = self.task_line_ids.filtered(lambda line: line.sale_line_id and line.quantity_picked > 0)
+        else:
+            task_lines = self.task_line_ids.filtered(lambda line: line.sale_line_id and line.quantity > 0)
 
         for line in task_lines:
-            qty_total = int(line.quantity_picked or 0)
+            if not is_invoice_advanced:
+                qty_total = int(line.quantity_picked or 0)
+            else:
+                qty_total = int(line.quantity or 0)
 
             if qty_total <= 0:
                 continue
@@ -813,14 +807,12 @@ class WMSTask(models.Model):
         if 'transfer_id' in self.env['account.move']._fields:
             transfers = self.transfer_ids.filtered(lambda t: t.sale_id in sale_ids)
             if len(transfers) == 1:
-                vals['transfer_id'] = transfers.id
+                vals['transfer_id'] = transfers[0].id
 
         journal = self._get_merge_invoice_journal(company, invoice_kind)
         vals['journal_id'] = journal.id
         return self.env['account.move'].with_company(company).create(vals)
     
-
-        
     def _validate_merge_invoice_sales(self, sale_ids):
         self.ensure_one()
 
@@ -1281,12 +1273,20 @@ class WMSTask(models.Model):
             return self._action_create_invoice_from_merge_consolidated()
 
         return self.action_create_invoice_from_picking()
+    
+    def action_create_invoice_advanced(self):
+        self.ensure_one()
+
+        if self.is_merge:
+            return self._action_create_invoice_from_merge_consolidated(is_invoice_advanced=True)
+
+        return self.action_create_invoice_from_picking(is_invoice_advanced=True)
         
-    def _action_create_invoice_from_merge_consolidated(self):
+    def _action_create_invoice_from_merge_consolidated(self, is_invoice_advanced=False):
         self.ensure_one()
 
         if not self.is_merge:
-            return self.action_create_invoice_from_picking()
+            return self.action_create_invoice_from_picking(is_invoice_advanced=is_invoice_advanced)
 
         if self.invoice_state == 'invoiced':
             raise UserError(_("La tarea ya fue facturada."))
@@ -1316,6 +1316,7 @@ class WMSTask(models.Model):
                 invoice_kind='blanco',
                 proportion_blanco=proportion_blanco,
                 proportion_negro=proportion_negro,
+                is_invoice_advanced=is_invoice_advanced
             )
             invoices |= invoice_blanca
 
@@ -1326,6 +1327,7 @@ class WMSTask(models.Model):
                 invoice_kind='negro',
                 proportion_blanco=proportion_blanco,
                 proportion_negro=proportion_negro,
+                is_invoice_advanced=is_invoice_advanced
             )
             invoices |= invoice_negra
 
@@ -1509,7 +1511,7 @@ class WMSTask(models.Model):
             }
 
     # INVOICE
-    def action_create_invoice_from_picking(self):
+    def action_create_invoice_from_picking(self, is_invoice_advanced=False):
         self.ensure_one()
 
         # if self.is_merge:
@@ -1540,13 +1542,18 @@ class WMSTask(models.Model):
             if not line.sale_line_id:
                 continue
 
-            if line.quantity == 0 or line.quantity_picked == 0:
+            if (line.quantity == 0 or line.quantity_picked == 0) and not is_invoice_advanced:
                 continue
 
             base_vals = line.sale_line_id._prepare_invoice_line(sequence=sequence)
-            qty_total = int(line.quantity_picked or 0)
-            qty_blanco = int(math.floor(qty_total * proportion_blanco))
-            qty_negro = qty_total - qty_blanco
+            if not is_invoice_advanced:
+                qty_total = int(line.quantity_picked or 0)
+                qty_blanco = int(math.floor(qty_total * proportion_blanco))
+                qty_negro = qty_total - qty_blanco
+            else:
+                qty_total = int(line.quantity or 0)
+                qty_blanco = int(math.floor(qty_total * proportion_blanco))
+                qty_negro = qty_total - qty_blanco
 
             if qty_blanco > 0:
                 blanco_vals = base_vals.copy()
@@ -1624,7 +1631,7 @@ class WMSTask(models.Model):
         })
 
         self.invoice_ids = [(6, 0, invoices.ids)]
-        self.invoice_state = 'invoiced'
+        self.write({'invoice_state': 'invoiced', 'is_invoice_advanced': is_invoice_advanced})
         self._sync_sale_lines_wms_qtys()
 
         if len(self.invoice_ids) == 1:

@@ -139,6 +139,7 @@
             <form string="Tarea WMS">
                 <header>
                     <field name="invoice_state" invisible="1"/>
+                    <field name="is_invoice_advanced" invisible="1"/>
                     <button name="action_send_task_to_digip" type="object" string="Enviar a Digip" 
                                 attrs="{'invisible': ['|', ('digip_state', '!=', 'no'), ('state_preparation', 'in', ['cancel', 'undone'])]}"/>
                     <button name="action_receive_task_digip" type="object" string="Recibir en Digip" 
@@ -147,6 +148,8 @@
                                 attrs="{'invisible': ['|', ('digip_state', 'not in', ['received', 'remitido']), ('state_preparation', 'in', ['cancel', 'undone'])]}"/>
                     <button name="action_create_invoice_from_picking_smart" class="oe_highlight" type="object" string="CREAR FACTURA" 
                                 attrs="{'invisible': ['|', '|', ('digip_state', 'not in', ['received', 'remitido']), ('invoice_state', '=', 'invoiced'), ('state_preparation', 'in', ['cancel', 'undone'])]}"/>
+                    <button name="action_create_invoice_advanced" class="oe_highlight" type="object" string="CREAR FACTURA ADELANTADA" 
+                                attrs="{'invisible': [('state_preparation', 'in', ['cancel', 'undone']), ('is_invoice_advanced', '=', True)]}"/>
                     <!--
                         <button name="action_enviar_compartido" type="object" string="ENVIAR A COMPARTIDO" attrs="{'invisible': ['|', ('digip_state', '!=', 'sent'), ('state_preparation', 'in', ['cancel', 'undone'])]}"/>     
                     -->
