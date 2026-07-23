@@ -2,6 +2,7 @@ from odoo import models, fields, api, _
 from odoo.exceptions import UserError, ValidationError
 from odoo.tools.float_utils import float_compare
 from time import perf_counter
+from datetime import timedelta
 import math
 import logging
 _logger = logging.getLogger(__name__)
@@ -268,7 +269,12 @@ class SaleOrderInherit(models.Model):
                 'view_mode': 'tree,form',
                 'domain': [('id', 'in', invoices.ids)],
             }
-            
+
+    def set_due_date_plus_x(self, x):
+        today = fields.Date.context_today(self)
+        new_date = today + timedelta(days=x)
+        return new_date
+    
     def _prepare_invoice_base_vals(self, company):
         invoice_date_due = fields.Date.context_today(self)
         #MERGE 
