@@ -156,11 +156,16 @@ class SaleOrderInherit(models.Model):
             
     def action_create_invoice_advanced(self):
         self.ensure_one()
+        validate = False
+        if self.state == 'draft':
+            self.action_confirm()
+            validate = True
 
-        # if self.is_merge:
-        #     sale_ids = self.transfer_ids.mapped('sale_id') #ejemplo: transfer_ids = [transfer1, transfer2], sale_ids = [sale1, sale2]
-        #     invoice_user_id = sale_ids[0].user_id 
-        #else:
+        if not validate:
+            if self.transfer_id.all_task_ids.filtered(lambda t: t.state_preparation not in ['undone', 'cancel']):
+                raise ValidationError(_("No se puede generar la factura adelantada porque ya hay tareas en preparación o completadas."))
+
+        #VALIDACIONES
         invoice_user_id = self.user_id
         tipo = self.condicion_m2m.name if self.condicion_m2m else 'TIPO 1'
         proportion_blanco, proportion_negro = {
@@ -252,6 +257,7 @@ class SaleOrderInherit(models.Model):
         invoices.write({'invoice_origin': self.name})
         order_line._recompute_wms_qtys_from_tasks()
         self.write({'is_invoice_advanced': True})
+        self.transfer_id.write({'is_invoice_advanced': True})
 
         if len(invoices) == 1:
             return {

@@ -36,6 +36,9 @@ class SaleOrderCancelPendingWizard(models.TransientModel):
             ('product_uom_qty', '>', 0),
         ])
 
+        #FILTRAR TAREA SI ESTA ENVIADO,REMITIO, RECIBIDA
+        
+        
         pending_lines = lines.filtered(lambda l: float_compare(
             l.product_uom_qty,
             l.wms_qty_delivered or 0.0,

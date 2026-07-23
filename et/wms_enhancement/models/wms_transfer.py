@@ -98,6 +98,7 @@ class WMSTransfer(models.Model):
     is_debtor = fields.Boolean(string="Deudor", store=True)
     is_not_receive = fields.Boolean(string="No Recibe", store=True)
     is_priority = fields.Boolean(string="Prioritario", store=True)
+    is_invoice_advanced = fields.Boolean(string="Factura Adelantada", store=True, default=False)
 
 
     # --------------------------------------

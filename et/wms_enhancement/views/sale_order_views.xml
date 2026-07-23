@@ -34,7 +34,7 @@
                     type="object"
                     class="btn-secondary"
                     confirm="¿Está seguro de crear la factura adelantada?"
-                    attrs="{'invisible': [('state', 'not in', ['sale', 'done']), ('is_invoice_advanced', '=', True)]}"
+                    attrs="{'invisible': [('is_invoice_advanced', '=', True)]}"
                 />
             </xpath>    
 
