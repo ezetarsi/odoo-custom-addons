@@ -17,7 +17,8 @@ class ProductMoves(models.Model):
         ('purchase', 'Compra'),
         ('return', 'Devolución'),
         ('disassembly', 'Desarmado'),
-        ('sale', 'Venta')
+        ('sale', 'Venta'),
+        ('adjustment', 'Ajuste')
     ], string="Motivo")
     origin = fields.Char(string="Documento")
     china_purchase_id = fields.Char(string="Compra China")

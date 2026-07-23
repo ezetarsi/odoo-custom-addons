@@ -1,9 +1,11 @@
-from odoo import _, models, fields, api
-from time import perf_counter
-from odoo.exceptions import ValidationError
+from odoo import models, fields, api, _
+from odoo.exceptions import UserError, ValidationError
 from odoo.tools.float_utils import float_compare
+from time import perf_counter
+import math
 import logging
 _logger = logging.getLogger(__name__)
+
 
 class SaleOrderInherit(models.Model):
     _inherit = 'sale.order'
@@ -12,6 +14,7 @@ class SaleOrderInherit(models.Model):
     transfer_id = fields.Many2one(string="Transferencia", comodel_name="wms.transfer", copy=False)
     preselection_id = fields.Many2one(string="Preselección", comodel_name="wms.preselection", copy=False)
     is_fraction = fields.Boolean(string="Es Fraccionado?", default=False, compute="_compute_is_fraction", copy=False)
+    is_invoice_advanced = fields.Boolean(string="Factura adelantada", default=False, copy=False)
 
     def action_open_wms_transfer(self):
        self.ensure_one()
@@ -150,6 +153,154 @@ class SaleOrderInherit(models.Model):
             'target': 'new',
         }
             
+    def action_create_invoice_advanced(self):
+        self.ensure_one()
+
+        # if self.is_merge:
+        #     sale_ids = self.transfer_ids.mapped('sale_id') #ejemplo: transfer_ids = [transfer1, transfer2], sale_ids = [sale1, sale2]
+        #     invoice_user_id = sale_ids[0].user_id 
+        #else:
+        invoice_user_id = self.user_id
+        tipo = self.condicion_m2m.name if self.condicion_m2m else 'TIPO 1'
+        proportion_blanco, proportion_negro = {
+            'TIPO 1': (1.0, 0.0),
+            'TIPO 2': (0.5, 0.5),
+            'TIPO 3': (0.0, 1.0),
+            'TIPO 4': (0.25, 0.75),
+        }.get(tipo, (1.0, 0.0))
+
+        company_blanca = self.company_id
+        company_negra = self.env['res.company'].browse(1)
+
+        invoice_lines_blanco = []
+        invoice_lines_negro = []
+        sequence = 1
+        order_line = self.order_line.filtered(lambda l: l.product_id and l.is_compromised)
+        for line in order_line:
+            if not line:
+                continue
+
+            if line.product_uom_qty <= 0:
+                continue
+
+            base_vals = line._prepare_invoice_line(sequence=sequence)
+            qty_total = line.product_uom_qty
+            qty_blanco = int(math.floor(qty_total * proportion_blanco))
+            qty_negro = qty_total - qty_blanco
+
+            if qty_blanco > 0:
+                blanco_vals = base_vals.copy()
+                blanco_vals['quantity'] = qty_blanco
+                blanco_vals['company_id'] = company_blanca.id
+                taxes = line.tax_id
+                blanco_vals['tax_ids'] = [(6, 0, taxes.ids)] if taxes else False
+                invoice_lines_blanco.append((0, 0, blanco_vals))
+
+            if qty_negro > 0:
+                negro_vals = base_vals.copy()
+                negro_vals['quantity'] = qty_negro
+                negro_vals['company_id'] = company_negra.id
+                if tipo != 'TIPO 3':
+                    negro_vals['price_unit'] = negro_vals.get('price_unit', 0.0) * 1.21
+        
+                negro_vals['tax_ids'] = False
+                invoice_lines_negro.append((0, 0, negro_vals))
+            sequence += 1
+        invoices = self.env['account.move']
+
+        # Crear factura blanca
+        if invoice_lines_blanco:            
+            vals_blanco = self._prepare_invoice_base_vals(company_blanca)
+            vals_blanco['invoice_line_ids'] = invoice_lines_blanco
+            vals_blanco['invoice_user_id'] = invoice_user_id
+            vals_blanco['partner_bank_id'] = False            
+            vals_blanco['company_id'] = company_blanca.id
+
+            if not vals_blanco.get('journal_id'):
+                journal = self.env['account.journal'].search([
+                    ('type', '=', 'sale'),
+                    ('company_id', '=', company_blanca.id),                    
+                    ('code', '=', '00010')
+                ], limit=1)
+                if not journal:
+                    raise UserError(f"No se encontr\u00f3 un diario de ventas para la compa\u00f1\u00eda {self.company_id.name}.")
+                vals_blanco['journal_id'] = journal.id
+            invoices += self.env['account.move'].with_company(company_blanca).create(vals_blanco)
+
+        # Crear factura negra
+        if invoice_lines_negro:
+            vals_negro = self._prepare_invoice_base_vals(company_negra)
+            vals_negro['invoice_line_ids'] = invoice_lines_negro
+            vals_negro['invoice_user_id'] = invoice_user_id                        
+            vals_negro['company_id'] = company_negra.id
+            # Asignar journal correcto
+            journal = self.env['account.journal'].search([
+                ('type', '=', 'sale'),
+                ('company_id', '=', company_negra.id)
+            ], limit=1)
+            if not journal:
+                raise UserError("No se encontró un diario de ventas para Producción B.")
+            vals_negro['journal_id'] = journal.id
+            vals_negro['partner_bank_id'] = False
+            invoices += self.env['account.move'].with_company(company_negra).create(vals_negro)
+
+        if not invoice_lines_blanco and not invoice_lines_negro:
+            raise UserError("No se pudieron crear las facturas. Verifique que debe tener líneas de tarea válidas.")
+        
+        # Relacionar con la transferencia
+        invoices.write({'invoice_origin': self.name})
+        order_line._recompute_wms_qtys_from_tasks()
+        self.write({'is_invoice_advanced': True})
+
+        if len(invoices) == 1:
+            return {
+                'name': "Factura generada",
+                'type': 'ir.actions.act_window',
+                'res_model': 'account.move',
+                'view_mode': 'form',
+                'res_id': invoices[0].id,
+            }
+        else:
+            return {
+                'name': "Facturas generadas",
+                'type': 'ir.actions.act_window',
+                'res_model': 'account.move',
+                'view_mode': 'tree,form',
+                'domain': [('id', 'in', invoices.ids)],
+            }
+            
+    def _prepare_invoice_base_vals(self, company):
+        invoice_date_due = fields.Date.context_today(self)
+        #MERGE 
+        payment_term_id = self.payment_term_id
+        pricelist_id = self.pricelist_id
+        special_price = self.special_price
+        partner_invoice_id = self.partner_invoice_id
+        fiscal_position_id = self.fiscal_position_id.id if self.fiscal_position_id else False
+
+        if payment_term_id:
+            extra_days = max(payment_term_id.line_ids.mapped('days') or [0])
+            invoice_date_due = self.set_due_date_plus_x(extra_days)
+        
+        return {
+            'move_type': 'out_invoice',
+            'partner_id': partner_invoice_id.id,
+            'partner_shipping_id': self.partner_address_id.id,
+            'invoice_date': fields.Date.context_today(self),
+            'invoice_date_due': invoice_date_due,
+            'company_id': self.company_id.id,
+            'currency_id': self.company_id.currency_id.id,
+            'invoice_origin': self.name,
+            'payment_reference': self.name,
+            'fiscal_position_id': fiscal_position_id,
+            'invoice_payment_term_id': payment_term_id.id,
+            'wms_code': self.name,
+            'pricelist_id': pricelist_id.id,
+            'special_price': special_price,
+            'transfer_id': self.transfer_id.id if self.transfer_id else False,
+            'narration': self.note,
+        }
+
                 
 class SaleOrderLineInherit(models.Model):
     _inherit = 'sale.order.line'

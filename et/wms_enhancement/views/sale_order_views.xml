@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-
     <record id="sale_order_form_inherit_wms_transfer_button" model="ir.ui.view">
         <field name="name">sale.order.form.inherit.wms.transfer.button</field>
         <field name="model">sale.order</field>
@@ -23,11 +22,18 @@
 
             <xpath expr="//header" position="inside">
                 <button name="action_open_sale_order_cancel_pending_wizard"
-                        string="Cancelar líneas Pendientes"
-                        type="object"
-                        class="btn-secondary"
-                        attrs="{'invisible': [('state', 'in', ['draft', 'cancel'])]}"
-                        groups="wms_enhancement.group_wms_cancel_sale_line_admin"
+                    string="Cancelar líneas Pendientes"
+                    type="object"
+                    class="btn-secondary"
+                    attrs="{'invisible': [('state', 'in', ['draft', 'cancel'])]}"
+                    groups="wms_enhancement.group_wms_cancel_sale_line_admin"
+                />
+                <button name="action_create_invoice_advanced"
+                    string="Facturación Adelantada"
+                    type="object"
+                    class="btn-secondary"
+                    attrs="{'invisible': [('state', 'not in', ['draft', 'cancel'])]}"
+                    groups="wms_enhancement.group_wms_cancel_sale_line_admin"
                 />
             </xpath>    
 
