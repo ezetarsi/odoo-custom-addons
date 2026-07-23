@@ -194,9 +194,13 @@
                         ⚠️ EL CLIENTE SE ENCUENTRA SIN RECEPCIÓN ⚠️
                     </div>
                     <group>
-                        <group string="Cliente / Entrega">
+                        <group string="Cliente / Entrega" attrs="{'invisible': [('operation_type', '=', 'incoming')]}">
                             <field name="partner_id" readonly="1"/>
                             <field name="partner_address_id" readonly="1"/>
+                            <field name="province_partner_address_id" readonly="1"/>
+                        </group>
+                        <group string="Proveedores / Ingreso" attrs="{'invisible': [('operation_type', '!=', 'incoming')]}">
+                            <field name="partner_id" readonly="1" string="Proveedor"/>
                             <field name="province_partner_address_id" readonly="1"/>
                         </group>
 
@@ -215,7 +219,7 @@
                         <group string="Total Bultos">
                             <field name="total_bultos"/>
                             <field name="total_bultos_prepared"/>
-                            <field name="total_bultos_invoiced"/>
+                            <field name="total_bultos_invoiced" attrs="{'invisible': [('operation_type', '=', 'incoming')]}"/>
                         </group>
                     </group>
 
@@ -243,8 +247,8 @@
                                     <field name="qty_preparation"/>
                                     <field name="qty_done"/>
                                     <field name="qty_invoiced" attrs="{'column_invisible': [('parent.operation_type', '=', 'incoming')]}"/>
-                                    <field name="bultos_available"/>                     
-                                    <field name="available_percent"/>                   
+                                    <field name="bultos_available" attrs="{'column_invisible': [('parent.operation_type', '=', 'incoming')]}"/>
+                                    <field name="available_percent" attrs="{'column_invisible': [('parent.operation_type', '=', 'incoming')]}"/>
                                     <field name="availability"
                                         widget="badge"
                                         decoration-success="availability in ('completed', 'available')"
