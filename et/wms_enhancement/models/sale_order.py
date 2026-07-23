@@ -493,16 +493,11 @@ class SaleOrderLineInherit(models.Model):
             sent_task_lines = active_task_lines.filtered(lambda t: t.task_digip_state in ['sent', 'pending', 'preparation'])
             not_sent_task_lines = active_task_lines.filtered(lambda t: t.task_digip_state == 'no')
 
+            qty_sent_task = sum(sent_task_lines.mapped('quantity'))
             qty_complet_task = sum(complet_task_lines.mapped('quantity_picked'))
             qty_not_sent_task = sum(not_sent_task_lines.mapped('quantity'))
 
-            if sent_task_lines:
-                task_names = ', '.join(sent_task_lines.mapped('task_id.name'))
-                raise ValidationError(_(
-                    "No se puede cancelar la línea de pedido porque tiene tareas enviadas a DIGIP: %s."
-                ) % task_names)
-
-            qty_to_keep = qty_complet_task + qty_not_sent_task
+            qty_to_keep = qty_complet_task + qty_not_sent_task + qty_sent_task
             qty_product_uom = line.product_uom_qty - qty_to_keep
             # Cancela o elimina tareas no enviadas a DIGIP
             line._cancel_not_sent_wms_task_qty(not_sent_task_lines)

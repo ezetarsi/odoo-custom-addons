@@ -35,17 +35,22 @@ class SaleOrderCancelPendingWizard(models.TransientModel):
             ('wms_line_state', '=', 'active'),
             ('product_uom_qty', '>', 0),
         ])
-
-        #FILTRAR TAREA SI ESTA ENVIADO,REMITIO, RECIBIDA
         
-        
-        pending_lines = lines.filtered(lambda l: float_compare(
-            l.product_uom_qty,
-            l.wms_qty_delivered or 0.0,
-            precision_rounding=l.product_uom.rounding
-        ) > 0)
-
-        return pending_lines
+        for line in lines:
+            #FILTRAR TAREA SI ESTA ENVIADO,REMITIO, RECIBIDA
+            task_line_ids = self.env['wms.task.line'].search([
+                ('sale_line_id', '=', line.id),
+                ('state_operation', 'not in', ['cancel', 'undone'])])
+            
+            if task_line_ids:
+                product_uom_qty = line.product_uom_qty
+                qty_sent = sum(task_line_ids.filtered(lambda l: l.digip_state in ['no', 'sent', 'pending', 'preparation']).mapped('quantity'))
+                qty_delivered = sum(task_line_ids.filtered(lambda l: l.digip_state in ['remitido', 'completed', 'received']).mapped('quantity_picked'))
+                qty_sent_delivered = qty_sent + qty_delivered
+                
+                if qty_sent_delivered == product_uom_qty:
+                    lines -= line
+        return lines
 
     def action_line_total_order_ids(self):
         """
@@ -86,11 +91,7 @@ class SaleOrderCancelPendingWizard(models.TransientModel):
         if self.is_cancelled_total:
             sale_line_ids = self._get_pending_sale_lines()
         else:
-            sale_line_ids = self.sale_line_ids.filtered(lambda l: float_compare(
-                l.product_uom_qty,
-                l.wms_qty_delivered or 0.0,
-                precision_rounding=l.product_uom.rounding
-            ) > 0)
+            sale_line_ids = self.sale_line_ids
 
         if not sale_line_ids:
             raise ValidationError("No hay líneas pendientes para cancelar.")
