@@ -498,7 +498,7 @@ class SaleOrderLineInherit(models.Model):
             qty_not_sent_task = sum(not_sent_task_lines.mapped('quantity'))
 
             qty_to_keep = qty_complet_task + qty_not_sent_task + qty_sent_task
-            qty_product_uom = qty_complet_task + qty_not_sent_task
+            qty_product_uom = qty_complet_task + qty_sent_task
             product_canceled = line.product_uom_qty - qty_product_uom
             # Cancela o elimina tareas no enviadas a DIGIP
             line._cancel_not_sent_wms_task_qty(not_sent_task_lines)
