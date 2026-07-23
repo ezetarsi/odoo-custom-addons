@@ -553,7 +553,7 @@ class StockERP(models.Model):
     def unlink(self):
         for record in self:
             if record.move_lines:
-                raise UserError('No se puede eliminar la transferencia porque tiene movimientos.')
+                raise UserError('No se puede eliminar stock ERP, porque tiene movimientos.')
         return super().unlink()
 
 class StockPickingInherit(models.Model):
