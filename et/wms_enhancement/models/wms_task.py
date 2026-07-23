@@ -180,23 +180,27 @@ class WMSTask(models.Model):
         return super().create(vals)
     
     def write(self, vals):
-        if 'partner_id' in vals or 'partner_address_id' in vals:
-            partner_id = vals.get('partner_id', self.partner_id.id)
-            partner_address_id = vals.get('partner_address_id', self.partner_address_id.id)
-            wms_partner_blocked = self.env['wms.partner.blocked'].search(['|', ('partner_id', '=', partner_id), 
-                                                                        ('partner_id', '=', partner_address_id)], limit=1)
-            if wms_partner_blocked:
-                vals['is_debtor'] = wms_partner_blocked.is_debtor
-                vals['is_not_receive'] = wms_partner_blocked.is_not_receive
-                vals['is_priority'] = wms_partner_blocked.is_priority
-            else:
-                vals['is_debtor'] = False
-                vals['is_not_receive'] = False
-                vals['is_priority'] = False
+        if 'partner_id' not in vals and 'partner_address_id' not in vals:
+            return super(WMSTask, self).write(vals)
 
-        return super().write(vals)
-    
-    
+        for record in self:
+            record_vals = dict(vals)
+            partner_id = record_vals.get('partner_id', record.partner_id.id or False)
+            partner_address_id = record_vals.get('partner_address_id', record.partner_address_id.id or False)
+            partner_ids = [
+                partner
+                for partner in (partner_id, partner_address_id)
+                if partner
+            ]
+            wms_partner_blocked = self.env['wms.partner.blocked'].search([('partner_id', 'in', partner_ids)], limit=1)
+            record_vals.update({
+                'is_debtor': wms_partner_blocked.is_debtor if wms_partner_blocked else False,
+                'is_not_receive': wms_partner_blocked.is_not_receive if wms_partner_blocked else False,
+                'is_priority': wms_partner_blocked.is_priority if wms_partner_blocked else False,
+            })
+            super(WMSTask, record).write(record_vals)
+        return True
+        
     
     #--------------------------------------------------
     #
