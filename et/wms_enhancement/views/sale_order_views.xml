@@ -35,6 +35,7 @@
                     class="btn-secondary"
                     confirm="¿Está seguro de crear la factura adelantada?"
                     attrs="{'invisible': [('is_invoice_advanced', '=', True)]}"
+                    groups="wms_enhancement.group_wms_create_sale_invoice_advanced"
                 />
             </xpath>    
 
