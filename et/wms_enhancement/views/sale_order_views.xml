@@ -32,8 +32,6 @@
                     string="Facturación Adelantada"
                     type="object"
                     class="btn-secondary"
-                    attrs="{'invisible': [('state', 'not in', ['draft', 'cancel'])]}"
-                    groups="wms_enhancement.group_wms_cancel_sale_line_admin"
                 />
             </xpath>    
 
