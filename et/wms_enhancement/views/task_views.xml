@@ -149,7 +149,7 @@
                     <button name="action_create_invoice_from_picking_smart" class="oe_highlight" type="object" string="CREAR FACTURA" 
                                 attrs="{'invisible': ['|', '|', ('digip_state', 'not in', ['received', 'remitido']), ('invoice_state', '=', 'invoiced'), ('state_preparation', 'in', ['cancel', 'undone'])]}"/>
                     <button name="action_create_invoice_advanced" class="oe_highlight" type="object" string="CREAR FACTURA ADELANTADA" 
-                                attrs="{'invisible': [('state_preparation', 'in', ['cancel', 'undone']), ('is_invoice_advanced', '=', True)]}"/>
+                                attrs="{'invisible': ['|', ('state_preparation', 'in', ['cancel', 'undone']), ('is_invoice_advanced', '=', True)]}"/>
                     <!--
                         <button name="action_enviar_compartido" type="object" string="ENVIAR A COMPARTIDO" attrs="{'invisible': ['|', ('digip_state', '!=', 'sent'), ('state_preparation', 'in', ['cancel', 'undone'])]}"/>     
                     -->
