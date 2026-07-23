@@ -40,7 +40,7 @@ class SaleOrderCancelPendingWizard(models.TransientModel):
             #FILTRAR TAREA SI ESTA ENVIADO,REMITIO, RECIBIDA
             task_line_ids = self.env['wms.task.line'].search([
                 ('sale_line_id', '=', line.id),
-                ('state_operation', 'not in', ['cancel', 'undone'])])
+                ('state_preparation', 'not in', ['cancel', 'undone'])])
             
             if task_line_ids:
                 product_uom_qty = line.product_uom_qty
