@@ -598,13 +598,14 @@ class SaleOrderLineInherit(models.Model):
     
     def _recompute_wms_qtys_from_tasks(self):
         """
-        Recalcula cantidades WMS desde wms.task.line.
-        No suma incrementalmente para evitar duplicados.
+        Recalcula:
+        - wms_qty_delivered desde las líneas de tareas WMS.
+        - wms_qty_invoiced desde las facturas de cliente vinculadas
+        a la línea de venta.
         """
         if not self:
             return True
 
-        Task = self.env['wms.task']
         TaskLine = self.env['wms.task.line']
 
         done_states = ('received', 'remitido', 'completed')
@@ -613,60 +614,42 @@ class SaleOrderLineInherit(models.Model):
         sale_line_ids = self.ids
 
         delivered_by_line = dict.fromkeys(sale_line_ids, 0.0)
-        invoiced_by_line = dict.fromkeys(sale_line_ids, 0.0)
 
-        # -----------------------------
-        # ENTREGADO
-        # -----------------------------
+        # ---------------------------------------------------------
+        # ENTREGADO: depende de las tareas WMS
+        # ---------------------------------------------------------
         delivered_data = TaskLine.read_group(
             domain=[
                 ('sale_line_id', 'in', sale_line_ids),
                 ('task_id.state_preparation', 'not in', inactive_states),
                 ('task_id.digip_state', 'in', done_states),
             ],
-            fields=['sale_line_id', 'quantity_picked:sum'],
+            fields=[
+                'sale_line_id',
+                'quantity_picked:sum',
+            ],
             groupby=['sale_line_id'],
             lazy=False,
         )
 
         for row in delivered_data:
             sale_line = row.get('sale_line_id')
+
             if sale_line:
-                delivered_by_line[sale_line[0]] = row.get('quantity_picked', 0.0) or 0.0
+                delivered_by_line[sale_line[0]] = (
+                    row.get('quantity_picked', 0.0) or 0.0
+                )
 
-        # -----------------------------
-        # FACTURADO
-        # -----------------------------
-        # Buscamos tareas facturadas primero para evitar duplicar por TIPO 2 / TIPO 4,
-        # donde puede haber 2 facturas para la misma tarea.
-        invoiced_tasks = Task.search([
-            ('state_preparation', 'not in', inactive_states),
-            ('digip_state', 'in', done_states),
-            '|',
-                ('invoice_state', '=', 'invoiced'),
-                ('invoice_ids.state', '!=', 'cancel'),
-        ])
-
-        if invoiced_tasks:
-            invoiced_data = TaskLine.read_group(
-                domain=[
-                    ('sale_line_id', 'in', sale_line_ids),
-                    ('task_id', 'in', invoiced_tasks.ids),
-                ],
-                fields=['sale_line_id', 'quantity_picked:sum'],
-                groupby=['sale_line_id'],
-                lazy=False,
-            )
-
-            for row in invoiced_data:
-                sale_line = row.get('sale_line_id')
-                if sale_line:
-                    invoiced_by_line[sale_line[0]] = row.get('quantity_picked', 0.0) or 0.0
-
+        # ---------------------------------------------------------
+        # ACTUALIZACIÓN
+        # ---------------------------------------------------------
         for line in self:
             line.write({
                 'wms_qty_delivered': delivered_by_line.get(line.id, 0.0),
-                'wms_qty_invoiced': invoiced_by_line.get(line.id, 0.0),
+
+                # Campo estándar de sale.order.line.
+                # Se calcula directamente desde account.move.line.
+                'wms_qty_invoiced': line.qty_invoiced or 0.0,
             })
 
         return True
