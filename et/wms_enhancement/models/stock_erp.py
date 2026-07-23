@@ -71,7 +71,6 @@ class StockMovesERPInherit(models.Model):
     origin = fields.Char(string="Pedido", compute="_compute_origin", store=True)
     preselection_id = fields.Many2one('wms.preselection')
     preselection_line_id = fields.Many2one('wms.preselection.line')
-
     task_id = fields.Many2one(string="Tarea", comodel_name="wms.task")
 
     @api.depends('sale_id', 'preselection_id')

@@ -711,8 +711,7 @@ class WMSTask(models.Model):
                     domain += [('preselection_id', '=', line.preselection_line_id.preselection_id.id)]
                 stock_move_erp = self.env['stock.moves.erp'].search(domain, limit=1)
                 if stock_move_erp:
-                    stock_move_erp.digip = 'sent'
-                    stock_move_erp.task_id = record.id
+                    stock_move_erp.write({'digip': 'sent', 'task_id': record.id})
 
     def _get_invoice_proportions(self):
         self.ensure_one()
@@ -1024,13 +1023,17 @@ class WMSTask(models.Model):
 
             if task.digip_state not in ('sent','pending', 'preparation'):
                 continue
-            task.get_digip()
-            task.get_digip_preparations()        
-            task.consume_stock()
-            task.increase_sale_qty_delivered()
-            task.actualizar_tms_ruteo_hdr()
-            task.action_update_declared_value()
-            task._create_product_moves()
+            if task.type != 'reception':
+                task.get_digip()
+                task.get_digip_preparations()        
+                task.consume_stock()
+                task.increase_sale_qty_delivered()
+                task.actualizar_tms_ruteo_hdr()
+                task.action_update_declared_value()
+                task._create_product_moves()
+            elif task.type == 'reception':
+                task.get_digip()
+                task.get_digip_preparations()
         return True
     
     def get_digip(self):

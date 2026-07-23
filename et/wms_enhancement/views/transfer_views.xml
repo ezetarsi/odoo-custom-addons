@@ -203,7 +203,8 @@
                         <group string="Operación">
                             <field name="create_date" string="Fecha Transferencia"/>
                             <field name="operation_type" readonly="1"/>
-                            <field name="sale_type" string="Tipo de Facturación" readonly="1"/>
+                            <field name="sale_type" string="Tipo de Facturación" 
+                                readonly="1" attrs="{'invisible': [('operation_type', '=', 'incoming')]}"/>
                         </group>                        
                     </group>
 
@@ -230,7 +231,8 @@
                                     <field name="invoice_state" widget="badge" 
                                         decoration-success="state == 'total'" 
                                         decoration-warning="state == 'partial'" 
-                                        decoration-danger="state == 'no'"/>
+                                        decoration-danger="state == 'no'"
+                                        attrs="{'column_invisible': [('parent.operation_type', '=', 'incoming')]}" />
                                     <field name="product_id"/>
                                     <field name="category_producto_id" widget="badge"/>
                                     <field name="lot_name" optional="hide"/>
@@ -240,7 +242,7 @@
                                     <field name="qty_pending"/>
                                     <field name="qty_preparation"/>
                                     <field name="qty_done"/>
-                                    <field name="qty_invoiced"/>
+                                    <field name="qty_invoiced" attrs="{'column_invisible': [('parent.operation_type', '=', 'incoming')]}"/>
                                     <field name="bultos_available"/>                     
                                     <field name="available_percent"/>                   
                                     <field name="availability"
@@ -249,12 +251,13 @@
                                         decoration-info="availability == 'arrives_today'"
                                         decoration-warning="availability == 'incoming'"
                                         decoration-muted="availability == 'partial'"
-                                        decoration-danger="availability == 'no_stock'"/>
-                                    <field name="incoming_qty" optional="hide"/>
-                                    <field name="incoming_bultos" optional="hide"/>
-                                    <field name="incoming_eta" optional="hide"/>
-                                    <field name="incoming_license" optional="hide"/>
-                                    <field name="sale_line_id" optional="hide"/>
+                                        decoration-danger="availability == 'no_stock'"
+                                        attrs="{'column_invisible': [('parent.operation_type', '=', 'incoming')]}" />
+                                    <field name="incoming_qty" optional="hide" attrs="{'column_invisible': [('parent.operation_type', '=', 'incoming')]}"/>
+                                    <field name="incoming_bultos" optional="hide" attrs="{'column_invisible': [('parent.operation_type', '=', 'incoming')]}"/>
+                                    <field name="incoming_eta" optional="hide" attrs="{'column_invisible': [('parent.operation_type', '=', 'incoming')]}"/>
+                                    <field name="incoming_license" optional="hide" attrs="{'column_invisible': [('parent.operation_type', '=', 'incoming')]}"/>
+                                    <field name="sale_line_id" optional="hide" attrs="{'column_invisible': [('parent.operation_type', '=', 'incoming')]}"/>
                                 </tree>
 
                                 <form string="Línea de Transferencia">
@@ -262,7 +265,7 @@
                                         <group>
                                             <field name="transfer_id" readonly="1"/>
                                             <field name="state"/>
-                                            <field name="invoice_state"/>
+                                            <field name="invoice_state" />
                                             <field name="product_id"/>
                                             <field name="sale_line_id"/>
                                         </group>
@@ -297,7 +300,8 @@
                                     <field name="invoice_state" widget="badge"
                                         decoration-success="invoice_state == 'total'"
                                         decoration-warning="invoice_state == 'partial'"
-                                        decoration-danger="invoice_state == 'no'"/>
+                                        decoration-danger="invoice_state == 'no'"
+                                        attrs="{'column_invisible': [('parent.operation_type', '=', 'incoming')]}"/>
                                     <field name="product_id"/>
                                     <field name="category_producto_id" widget="badge"/>
                                     <field name="lot_name" optional="hide"/>
@@ -307,21 +311,22 @@
                                     <field name="qty_pending" sum="Total Cantidad Pendiente"/>
                                     <field name="qty_preparation" sum="Total Cantidad en Preparación"/>
                                     <field name="qty_done" sum="Total Cantidad Hecha"/>
-                                    <field name="qty_invoiced" sum="Total Cantidad Facturada"/>
-                                    <field name="bultos_available"/>
-                                    <field name="available_percent"/>
+                                    <field name="qty_invoiced" sum="Total Cantidad Facturada" attrs="{'column_invisible': [('parent.operation_type', '=', 'incoming')]}"/>
+                                    <field name="bultos_available" attrs="{'column_invisible': [('parent.operation_type', '=', 'incoming')]}"/>
+                                    <field name="available_percent" attrs="{'column_invisible': [('parent.operation_type', '=', 'incoming')]}"/>
                                     <field name="availability"
                                         widget="badge"
                                         decoration-success="availability in ('completed', 'available')"
                                         decoration-info="availability == 'arrives_today'"
                                         decoration-warning="availability == 'incoming'"
                                         decoration-muted="availability == 'partial'"
-                                        decoration-danger="availability == 'no_stock'"/>
-                                    <field name="incoming_qty" optional="hide"/>
-                                    <field name="incoming_bultos" optional="hide"/>
-                                    <field name="incoming_eta" optional="hide"/>
-                                    <field name="incoming_license" optional="hide"/>
-                                    <field name="sale_line_id" optional="hide"/>
+                                        decoration-danger="availability == 'no_stock'"
+                                        attrs="{'column_invisible': [('parent.operation_type', '=', 'incoming')]}"/>
+                                    <field name="incoming_qty" optional="hide" attrs="{'column_invisible': [('parent.operation_type', '=', 'incoming')]}"/>
+                                    <field name="incoming_bultos" optional="hide" attrs="{'column_invisible': [('parent.operation_type', '=', 'incoming')]}"/>
+                                    <field name="incoming_eta" optional="hide" attrs="{'column_invisible': [('parent.operation_type', '=', 'incoming')]}"/>
+                                    <field name="incoming_license" optional="hide" attrs="{'column_invisible': [('parent.operation_type', '=', 'incoming')]}"/>
+                                    <field name="sale_line_id" optional="hide" attrs="{'column_invisible': [('parent.operation_type', '=', 'incoming')]}"/>
                                 </tree>
                             </field>
                         </page>

@@ -28,7 +28,6 @@ class StockMovesERP(models.Model):
     uxb = fields.Integer()
     type = fields.Selection(selection=[('reserve', 'Reserva'), ('delivery', 'Entrega'), ('preparation', 'Preparación')])
     is_compromised = fields.Boolean(string="Comprometido", default=False)
-
     digip = fields.Selection(string="Digip", selection=[
         ('sent', 'Enviado'),
         ('no', 'No Enviado'),
