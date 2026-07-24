@@ -84,18 +84,21 @@ class AccountMoveInherit(models.Model):
     def unlink(self):
         tasks = self.mapped('task_ids') | self.mapped('task_id')
         res = super().unlink()
+        if tasks:
+            for task in tasks:
+                remaining_moves_count = self.env['account.move'].search_count([
+                    ('move_type', '=', 'out_invoice'),
+                    '|',
+                    ('task_id', '=', task.id),
+                    ('task_ids', 'in', task.id),
+                ])
 
-        for task in tasks:
-            remaining_moves_count = self.env['account.move'].search_count([
-                ('move_type', '=', 'out_invoice'),
-                '|',
-                ('task_id', '=', task.id),
-                ('task_ids', 'in', task.id),
-            ])
-
-            if not remaining_moves_count:
-                task.invoice_state = 'no'
-                task._sync_sale_lines_wms_qtys()
+                if not remaining_moves_count:
+                    task.invoice_state = 'no'
+                    if task.type != 'reception':                    
+                        task._sync_sale_lines_wms_qtys()
+                    else:
+                        task.is_invoice_advanced = False
         return res
 
     def _get_invoice_transfer_lines(self):

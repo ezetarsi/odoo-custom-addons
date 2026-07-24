@@ -451,6 +451,7 @@ class WMSTransfer(models.Model):
             'partner_id': self.partner_id.id,
             'partner_address_id': self.partner_address_id.id,
             'company_id': self.company_id.id,
+            'is_invoice_advanced': self.is_invoice_advanced,
         })
 
         grouped = {}
@@ -494,6 +495,7 @@ class WMSTransfer(models.Model):
                 'partner_id': record.partner_id.id,
                 'partner_address_id': record.partner_address_id.id,
                 'company_id': record.company_id.id,
+                'is_invoice_advanced': record.is_invoice_advanced,
             })
 
             product_list = []
@@ -996,6 +998,7 @@ class WMSTransfer(models.Model):
             'company_id': base_transfer.company_id.id,
             'origin': bucket_transfers._smart_origin(),
             'is_merge': is_merge_task,
+            'is_invoice_advanced': base_transfer.is_invoice_advanced,
         }
 
         if is_merge_task:
