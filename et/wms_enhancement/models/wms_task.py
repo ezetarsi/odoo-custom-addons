@@ -179,14 +179,14 @@ class WMSTask(models.Model):
             vals['is_priority'] = False
         res = super().create(vals)
         for task in res:
-            if task.is_invoice_advanced:
-                account_moves_line = self.env['account.move.line'].search([('sale_line_id', 'in', task.task_line_ids.sale_line_id.ids)])
-                moves = account_moves_line.mapped('move_id')
-                for move in moves:
-                    if move.move_type == 'out_invoice':
-                        move.write({'task_ids': [(4, task.id)]})
-                        task.write({'invoice_state': 'invoiced'})
-                task._compute_invoice_count()
+            #if task.is_invoice_advanced:
+            account_moves_line = self.env['account.move.line'].search([('sale_line_id', 'in', task.task_line_ids.sale_line_id.ids)])
+            moves = account_moves_line.mapped('move_id')
+            for move in moves:
+                if move.move_type == 'out_invoice':
+                    move.write({'task_ids': [(4, task.id)]})
+                    task.write({'invoice_state': 'invoiced'})
+            task._compute_invoice_count()
         return res
     
     def write(self, vals):
