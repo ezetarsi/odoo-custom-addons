@@ -197,6 +197,10 @@ class SaleOrderLineInherit(models.Model):
                                     #Agregado por TITO, no actualizaba la linea de la cantidad de stock_move_erp.
                                     stock_move_erp.quantity = new_demand
                                     stock_move_erp.quantity_compromising = new_demand - stock_move_erp.quantity_delivered
+
+                                    # Actualizar comprometido total
+
+                                    stock_erp.corregir_comprometido_total()
                                 else:
                                     raise UserError(f'Para el producto: [{record.product_id.default_code}] {record.product_id.name} : Está intentando comprometer: {new_demand} unidades pero no hay disponible suficiente.')
                             
@@ -205,6 +209,11 @@ class SaleOrderLineInherit(models.Model):
                                 stock_erp.comprometido_unidades -= compromised_diff
                                 stock_move_erp.quantity = new_demand                                
                                 stock_move_erp.quantity_compromising = new_demand - stock_move_erp.quantity_delivered
+
+
+                                # Actualizar comprometido total
+
+                                stock_erp.corregir_comprometido_total()
                         else: # linea roja o amarilla
                             
                             if new_demand <= disponible:
