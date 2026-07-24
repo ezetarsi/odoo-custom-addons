@@ -177,7 +177,15 @@ class WMSTask(models.Model):
             vals['is_debtor'] = False
             vals['is_not_receive'] = False
             vals['is_priority'] = False
-        return super().create(vals)
+        res = super().create(vals)
+        for task in res:
+            if task.is_invoice_advanced:
+                account_moves_line = self.env['account.move.line'].search([('sale_line_id', 'in', task.task_line_ids.sale_line_id.ids)])
+                moves = account_moves_line.mapped('move_id')
+                for move in moves:
+                    if move.move_type == 'out_invoice':
+                        move.task_ids |= task
+        return res
     
     def write(self, vals):
         if 'partner_id' not in vals and 'partner_address_id' not in vals:
