@@ -3240,11 +3240,19 @@ class WMSTaskLine(models.Model):
     def create(self, vals):
         res = super().create(vals)
         for line in res:
+            if not line.task_id:
+                continue
+            
+            if not line.task_id.is_invoice_advanced:
+                continue
+
             if line.task_id.is_invoice_advanced:
-                account_moves_line = self.env['account.move.line'].search([('sale_line_ids', 'in', line.sale_line_id.id)])
+                account_moves_line = self.env['account.move.line'].search([('sale_line_ids', 'in', [line.sale_line_id.id]), ('move_type', '=', 'out_invoice')])
+                if not account_moves_line:
+                    continue
+
                 moves = account_moves_line.mapped('move_id')
                 for move in moves:
-                    if move.move_type == 'out_invoice':
-                        if line.task_id not in move.task_ids: #ejemplo: si la tarea no está en move.task_ids, entonces la agregamos
-                            move.write({'task_ids': [(4, line.task_id.id)]})
-                            line.task_id.write({'invoice_state': 'invoiced'})
+                    if line.task_id not in move.task_ids: #ejemplo: si la tarea no está en move.task_ids, entonces la agregamos
+                        move.write({'task_ids': [(4, line.task_id.id)]})
+                        line.task_id.write({'invoice_state': 'invoiced'})
