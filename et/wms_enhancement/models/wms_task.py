@@ -3239,9 +3239,8 @@ class WMSTaskLine(models.Model):
     @api.model
     def create(self, vals):
         res = super().create(vals)
-        _logger.warning("WMS TASK CREATED: %s" % res.name)
         for line in res:
-            if line.task_id.transfer_id and line.task_id.transfer_id.is_invoice_advanced:
+            if line.task_id.is_invoice_advanced:
                 account_moves_line = self.env['account.move.line'].search([('sale_line_ids', 'in', line.sale_line_id.id)])
                 moves = account_moves_line.mapped('move_id')
                 for move in moves:
