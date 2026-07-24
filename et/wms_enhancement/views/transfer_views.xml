@@ -239,9 +239,9 @@
                                         attrs="{'column_invisible': [('parent.operation_type', '=', 'incoming')]}" />
                                     <field name="product_id"/>
                                     <field name="category_producto_id" widget="badge"/>
-                                    <field name="lot_name" optional="hide"/>
-                                    <field name="bultos"/>
-                                    <field name="uxb"/>
+                                    <field name="lot_name" optional="hide" attrs="{'column_invisible': [('parent.operation_type', 'in', ['import', 'incoming'])]}"/>
+                                    <field name="bultos" attrs="{'column_invisible': [('parent.operation_type', '=', 'incoming')]}"/>
+                                    <field name="uxb" attrs="{'column_invisible': [('parent.operation_type', '=', 'incoming')]}"/>
                                     <field name="qty_demand"/>
                                     <field name="qty_pending"/>
                                     <field name="qty_preparation"/>
