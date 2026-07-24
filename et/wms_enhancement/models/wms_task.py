@@ -185,6 +185,7 @@ class WMSTask(models.Model):
                 for move in moves:
                     if move.move_type == 'out_invoice':
                         move.write({'task_ids': [(4, task.id)]})
+                        task.write({'invoice_state': 'invoiced'})
                 task._compute_invoice_count()
         return res
     
