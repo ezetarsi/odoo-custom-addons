@@ -3247,7 +3247,7 @@ class WMSTaskLine(models.Model):
                 continue
 
             if line.task_id.is_invoice_advanced:
-                account_moves_line = self.env['account.move.line'].search([('sale_line_ids', 'in', [line.sale_line_id.id]), ('move_type', '=', 'out_invoice')])
+                account_moves_line = self.env['account.move.line'].search([('sale_line_ids', 'in', [line.sale_line_id.id]), ('move_id.move_type', '=', 'out_invoice')])
                 if not account_moves_line:
                     continue
 
