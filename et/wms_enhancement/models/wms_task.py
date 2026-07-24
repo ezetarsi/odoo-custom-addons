@@ -3256,3 +3256,4 @@ class WMSTaskLine(models.Model):
                     if line.task_id not in move.task_ids: #ejemplo: si la tarea no está en move.task_ids, entonces la agregamos
                         move.write({'task_ids': [(4, line.task_id.id)]})
                         line.task_id.write({'invoice_state': 'invoiced'})
+        return res
