@@ -3051,6 +3051,16 @@ class WMSTask(models.Model):
         )
 
         return True
+    
+    def action_task_received_manual(self):
+        for record in self:
+            if not record.date_done:
+                raise UserError(_("La tarea debe tener una fecha de finalización para recibir manualmente."))
+
+            if record.digip_state == 'no':
+                record.digip_state = 'received'
+            else:
+                raise UserError(_("La tarea ya tiene un estado de Digip distinto a 'no', no se puede recibir manualmente."))
 
 
 class WMSTaskLine(models.Model):
@@ -3071,7 +3081,6 @@ class WMSTaskLine(models.Model):
 
     is_broken = fields.Boolean(string="¿Está roto?")
     has_pending = fields.Boolean(string="Tiene pendiente", compute="_compute_has_pending", store=True, default=False)
-    location_id = fields.Many2one(string="Ubicación de Picking")
     category_producto_id = fields.Many2one(
         'product.category',
         string='Categoría Padre',

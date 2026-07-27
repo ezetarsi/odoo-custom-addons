@@ -39,8 +39,8 @@ class StockMovesERP(models.Model):
         records = super().create(vals)
 
         for record in records:
-            if record.quantity <= record.stock_erp.disponible_unidades:
-                record.update_compromised(record.quantity)
+            if record.quantity_compromising <= record.stock_erp.disponible_unidades:
+                record.update_compromised(record.quantity_compromising)
         return records
 
 
@@ -54,13 +54,13 @@ class StockMovesERP(models.Model):
     def unreserve_stock_from_sale(self):
         for record in self:
             if record.is_compromised:
-                record.stock_erp.comprometido_unidades -= record.quantity
+                record.stock_erp.comprometido_unidades -= record.quantity_compromising
             record.unlink()
     
     def compromised_stock(self):
         for record in self:
             if not record.is_compromised:
-                if record.quantity <= record.stock_erp.disponible_unidades:
+                if record.quantity_compromising <= record.stock_erp.disponible_unidades:
                     record.update_compromised(record.quantity)
                     #message_post 
                     record.stock_erp.message_post(body=_("Se ha comprometido el stock del pedido: %s, en la cantidad de %s unidades.") % (record.origin, record.quantity))
@@ -70,7 +70,7 @@ class StockMovesERP(models.Model):
     def unreserve_stock(self):
         for record in self:
             if record.is_compromised:
-                record.stock_erp.comprometido_unidades -= record.quantity
+                record.stock_erp.comprometido_unidades -= record.quantity_compromising
                 record.is_compromised = False
                 record.sale_line_id.is_compromised = False
                 #message_post 

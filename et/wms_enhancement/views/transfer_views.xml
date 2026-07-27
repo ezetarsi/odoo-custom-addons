@@ -56,7 +56,7 @@
                 <field name="partner_tag_ids" widget="many2many_tags" options="{'color_field':'color'}" optional="show"/>
                 <field name="province_partner_address_id" optional="show"/>
                 <field name="category_producto_ids" widget="many2many_tags" string="Categorías Producto" optional="show"/>
-                <field name="operation_type" string="Tipo" widget="badge" decoration-info="operation_type=='incoming'" decoration-danger="operation_type=='return'" decoration-primary="operation_type=='outgoing'" optional="show"/>
+                <field name="operation_type" string="Tipo" widget="badge" decoration-info="operation_type=='incoming'" decoration-primary="operation_type=='import'" optional="show"/>
                 <field name="state" widget="badge" decoration-danger="state=='no'" decoration-warning="state=='pending'" decoration-info="state=='process'" decoration-success="state=='finished'" optional="show"/>
                 <field name="is_debtor" optional="hide"/>
                 <field name="is_not_receive" optional="hide"/>

@@ -555,6 +555,80 @@ class StockERP(models.Model):
             if record.move_lines:
                 raise UserError('No se puede eliminar stock ERP, porque tiene movimientos.')
         return super().unlink()
+    
+    def update_state_digip(self):
+        for record in self:
+            for line in record.move_lines_reserved:
+                line.digip = 'no'
+                task_lines = False
+                if line.sale_line_id:
+                    task_lines = self.env['wms.task.line'].search([('sale_line_id', '=', line.sale_line_id.id), 
+                                                                ('task_id', '!=', False), 
+                                                                ('digip_state', '!=', 'no'), 
+                                                                ('task_id.state_preparation', 'not in', ('undone', 'cancel'))], limit=1)
+                
+                #if line.preselection_line_id:
+                #  task_lines = env['wms.task.line'].search([('preselection_line_id', '=', line.preselection_line_id.id), ('task_id', '!=', False)])
+                
+                if task_lines:
+                    task = task_lines.task_id
+                    if task.digip_state in ('sent', 'pending', 'preparation'):
+                        line.digip = 'sent'
+                        line.task_id = task.id
+                    elif task.digip_state in ('received', 'remitido', 'completed'):
+                        if task_lines.quantity_picked == '0':
+                            line.digip = 'no'
+                            line.task_id = False
+                        else:
+                            line.digip = 'sent'
+                            line.task_id = task.id
+                else:
+                    line.task_id = False
+                    
+    def update_send_quantity_digip(self):
+        for record in self:
+            record.enviado_digip_unidades = 0
+            task_lines = False
+            for line in record.move_lines_reserved:
+                if line.sale_line_id:
+                    task_lines = self.env['wms.task.line'].search([('sale_line_id', '=', line.sale_line_id.id), 
+                                                                ('task_digip_state', '=', 'sent'),
+                                                                ('state_preparation', 'not in', ('undone', 'cancel'))])
+                
+                if line.preselection_line_id:
+                    task_lines = self.env['wms.task.line'].search([('preselection_line_id', '=', line.preselection_line_id.id),
+                                                                ('task_digip_state', '=', 'sent'),
+                                                                ('state_preparation', 'not in', ('undone', 'cancel'))])
+                
+                if task_lines:
+                    qty_sent = 0
+                    for task_line in task_lines:
+                        if task_line.task_id.digip_state == 'sent':
+                            qty_sent += task_line.quantity
+                    record.enviado_digip_unidades += qty_sent    
+                    
+    def update_quantity_delivered(self):
+        for record in self:
+            for line in record.move_lines:
+                line.quantity_delivered = 0
+                if line.sale_id:
+                    task_line = self.env['wms.task.line'].search([('sale_line_id', '=', line.sale_line_id.id),
+                                                                ('state_preparation', 'not in', ('undone', 'cancel'))])
+                if line.preselection_id:
+                    task_line = self.env['wms.task.line'].search([('preselection_line_id', '=', line.preselection_line_id.id),
+                                                                ('state_preparation', 'not in', ('undone', 'cancel'))])
+                
+                aux = 0
+                if task_line:
+                    for tline in task_line:
+                        aux += tline.quantity_picked
+                
+                line.quantity_delivered = aux
+                line.quantity_compromising = line.quantity - line.quantity_delivered
+                if line.quantity_delivered >= line.quantity:
+                    line.is_compromised = False
+
+    
 
 class StockPickingInherit(models.Model):
     _inherit = 'stock.picking'
@@ -647,9 +721,7 @@ class StockPickingInherit(models.Model):
         for record in self:
             if not record.container:
                 raise UserError('No se puede enviar a Digip porque el campo "Contenedor" está vacío.')
-            
             res = super().enviar_recepcion()
-
     
     def action_cancel(self):
         for record in self:
