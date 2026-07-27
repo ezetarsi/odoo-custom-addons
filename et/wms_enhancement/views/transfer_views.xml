@@ -211,7 +211,7 @@
                         <group string="Origen">
                             <field name="origin"/>
                         </group>
-                        <group string="Total Bultos">
+                        <group string="Total Bultos" attrs="{'invisible': [('operation_type', 'in', ['import', 'incoming'])]}">
                             <field name="total_bultos"/>
                             <field name="total_bultos_prepared"/>
                             <field name="total_bultos_invoiced" attrs="{'invisible': [('operation_type', 'in', ['import', 'incoming'])]}"/>
