@@ -943,43 +943,68 @@ class WMSTask(models.Model):
         #VALIDAR CLIENTE BLOQUEADO
         self.action_validate_partner()
         for record in self:
+            codigo_envio = ""    
             if record.state_preparation in ['cancel', 'undone']:
                 raise UserError(_("No se puede enviar la tarea a Digip porque su estado es '%s'.") % record.state_preparation)
-
-            codigo_envio = ""
+            
             if record.digip_state != 'no':
-                continue            
-            #IS MERGE
-            if not record.is_merge:
-                codigo_envio = record.transfer_id.sale_id.name or ""
+                continue 
+            
+            if record.type != 'reception':
+                #IS MERGE
+                if not record.is_merge:
+                    codigo_envio = record.transfer_id.sale_id.name or ""
+                else:
+                    sale = record.transfer_ids.mapped('sale_id')
+                    codigo_envio_list = [name for name in sale.mapped('name') if name]
+                    codigo_envio = " - ".join(codigo_envio_list)[:232]
+
+                note = record._stract_note_sales()
+                #VERIFICAR CLIENTE
+                record.create_update_cliente()
+                record.create_update_ubicacion()
+                    
+                task = {
+                    "codigo": record.name,
+                    "clienteUbicacionCodigo": "u"+str(record.partner_address_id.id),
+                    "fecha": str(fields.Date.context_today(self)),
+                    "estado": "Pendiente",
+                    "observacion": note,
+                    "servicioDeEnvioTipo": "Propio",
+                    "codigoDeEnvio": codigo_envio,
+                }
+
+                record.check_eviado_digip()
+                product_list = record.get_product_list()
+                task["items"] = product_list
+                record.post_digip(task)
+                record.digip_state = 'sent'
+                record.update_stock_move_erp_digip()
+                record.crear_tms_stock_picking(internal=True)
+                record.action_enviar_compartido()
             else:
                 sale = record.transfer_ids.mapped('sale_id')
                 codigo_envio_list = [name for name in sale.mapped('name') if name]
                 codigo_envio = " - ".join(codigo_envio_list)[:232]
+                note = record._stract_note_sales()
+                #VERIFICAR CLIENTE
+                record.create_update_cliente()
+                record.create_update_ubicacion()
+                    
+                task = {
+                    "codigo": record.name,
+                    "clienteUbicacionCodigo": "u"+str(record.partner_address_id.id),
+                    "fecha": str(fields.Date.context_today(self)),
+                    "estado": "Pendiente",
+                    "observacion": note,
+                    "servicioDeEnvioTipo": "Propio",
+                    "codigoDeEnvio": codigo_envio,
+                }
 
-            note = record._stract_note_sales()
-            #VERIFICAR CLIENTE
-            record.create_update_cliente()
-            record.create_update_ubicacion()
-                
-            task = {
-                "codigo": record.name,
-                "clienteUbicacionCodigo": "u"+str(record.partner_address_id.id),
-                "fecha": str(fields.Date.context_today(self)),
-                "estado": "Pendiente",
-                "observacion": note,
-                "servicioDeEnvioTipo": "Propio",
-                "codigoDeEnvio": codigo_envio,
-            }
-
-            record.check_eviado_digip()
-            product_list = record.get_product_list()
-            task["items"] = product_list
-            record.post_digip(task)
-            record.digip_state = 'sent'
-            record.update_stock_move_erp_digip()
-            record.crear_tms_stock_picking(internal=True)
-            record.action_enviar_compartido()
+                product_list = record.get_product_list()
+                task["items"] = product_list
+                record.post_digip(task)
+                record.write({'digip_state': 'sent'})
 
     def post_digip(self, task):
         headers = {}
@@ -993,17 +1018,12 @@ class WMSTask(models.Model):
                 timeout=30
             )
         except requests.exceptions.RequestException as e:
-            raise UserError(
-                'Error de conexión al enviar a Digip: %s' % str(e)
-            )
+            raise UserError('Error de conexión al enviar a Digip: %s' % str(e))
 
         if response.status_code == 201:
             return True
 
-        raise UserError(
-            'Error al enviar a Digip la tarea. ERROR_CODE: %s - ERROR: %s'
-            % (response.status_code, response.text)
-        )
+        raise UserError('Error al enviar a Digip la tarea. ERROR_CODE: %s - ERROR: %s' % (response.status_code, response.text))
 
     def update_tasks_state(self):
         sent_tasks = self.env['wms.task'].search([('digip_state', 'in', ('sent', 'pending', 'preparation'))])
@@ -1084,23 +1104,20 @@ class WMSTask(models.Model):
                 "digip_state": "received",
                 "date_done": fields.Date.context_today(self),
             })
-            task._sync_sale_lines_wms_qtys()
+            if task.type != 'reception':
+                task._sync_sale_lines_wms_qtys()
         return True
 
     def get_digip_state(self):
         url = self.env['ir.config_parameter'].sudo().get_param('digipwms-v2.url')
         api_key = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')
-
         headers = {"x-api-key": api_key}
         params = {"PedidoCodigo": self.name}
-
         response = requests.get(f"{url}/v2/Pedidos", headers=headers, params=params, timeout=30)
         if response.status_code != 200:
             raise UserError(_("Digip devolvió %s: %s") % (response.status_code, response.text))
 
         data = response.json()
-
-
         pedido = data[0]
         digip_state = pedido.get("estado")
 
