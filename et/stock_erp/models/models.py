@@ -564,7 +564,7 @@ class StockERP(models.Model):
                 if line.sale_line_id:
                     task_lines = self.env['wms.task.line'].search([('sale_line_id', '=', line.sale_line_id.id), 
                                                                 ('task_id', '!=', False), 
-                                                                ('digip_state', '!=', 'no'), 
+                                                                ('task_id.digip_state', '!=', 'no'), 
                                                                 ('task_id.state_preparation', 'not in', ('undone', 'cancel'))], limit=1)
                 
                 #if line.preselection_line_id:
@@ -592,7 +592,7 @@ class StockERP(models.Model):
             for line in record.move_lines_reserved:
                 if line.sale_line_id:
                     task_lines = self.env['wms.task.line'].search([('sale_line_id', '=', line.sale_line_id.id), 
-                                                                ('task_digip_state', '=', 'sent'),
+                                                                ('task_id.digip_state', '=', 'sent'),
                                                                 ('task_id.state_preparation', 'not in', ('undone', 'cancel'))])
                 
                 if line.preselection_line_id:
