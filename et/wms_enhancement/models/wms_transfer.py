@@ -489,9 +489,9 @@ class WMSTransfer(models.Model):
 
             task = self.env['wms.task'].create({
                 'transfer_id': record.id,
-                'type': 'preparation',
+                'type': 'preparation'  if record.operation_type != 'incoming' else 'reception',
                 'invoicing_type': record.sale_type,
-                'state_preparation': 'pending' if record.operation_type != 'incoming' else 'reception',
+                'state_preparation': 'pending',
                 'digip_state': 'no',
                 'partner_id': record.partner_id.id,
                 'partner_address_id': record.partner_address_id.id,
