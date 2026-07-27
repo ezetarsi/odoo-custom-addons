@@ -2,19 +2,39 @@
 <odoo>
 
     <!-- =========================================================
-        WMS TRANSFER - ACTION         <field name="search_view_id" ref="view_wms_transfer_search"/>
+        WMS TRANSFER - ACTION
     ========================================================== -->
     <record id="action_wms_transfer" model="ir.actions.act_window">
         <field name="name">Transferencias</field>
         <field name="res_model">wms.transfer</field>
         <field name="view_mode">tree,form</field>
         <field name="context">{'search_default_not_cancel': True}</field>
+        <field name="view_id" ref="view_wms_transfer_tree"/>
+        <field name="domain">[('operation_type', 'not in', ['import', 'incoming'])]</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
                 Creá tu primera Transferencia WMS
             </p>
         </field>
     </record>
+
+    <!-- =========================================================
+        WMS TRANSFER - ACTION
+    ========================================================== -->
+    <record id="action_wms_transfer_incoming" model="ir.actions.act_window">
+        <field name="name">Transferencias Compra</field>
+        <field name="res_model">wms.transfer</field>
+        <field name="view_mode">tree,form</field>
+        <field name="context">{'search_default_not_cancel': True}</field>
+        <field name="view_id" ref="view_wms_transfer_incoming_tree"/>
+        <field name="domain">[('operation_type', 'in', ['incoming', 'import'])]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Creá tu primera Transferencia WMS
+            </p>
+        </field>
+    </record>
+
 
     <record id="action_wms_task_from_transfer" model="ir.actions.act_window">
         <field name="name">Tareas</field>
@@ -69,6 +89,32 @@
             </tree>
         </field>
     </record>
+
+    <!-- =========================================================
+        WMS TRANSFER COMPRA - TREE
+    ========================================================== -->
+    <record id="view_wms_transfer_incoming_tree" model="ir.ui.view">
+        <field name="name">wms.transfer.incoming.tree</field>
+        <field name="model">wms.transfer</field>
+        <field name="arch" type="xml">
+            <tree string="Transferencias WMS" decoration-warning="is_not_receive==True" 
+                                                decoration-danger="is_debtor==True" decoration-success="is_priority==True" 
+                                                decoration-muted="state=='cancel'" js_class="selection_sum_list_transfer" default_order="create_date desc">
+                <field name="create_date" widget="remaining_days" string="Fecha" optional="show"/>
+                <field name="name" string="Nombre" optional="show"/>
+                <field name="origin" optional="show"/>
+                <field name="partner_id" string="Proveedores" optional="hide"/>
+                <field name="partner_tag_ids" widget="many2many_tags" options="{'color_field':'color'}" optional="show"/>
+                <field name="province_partner_address_id" optional="show"/>
+                <field name="category_producto_ids" widget="many2many_tags" string="Categorías Producto" optional="show"/>
+                <field name="operation_type" string="Tipo" widget="badge" decoration-info="operation_type=='incoming'" decoration-danger="operation_type=='return'" decoration-primary="operation_type=='outgoing'" optional="show"/>
+                <field name="state" widget="badge" decoration-danger="state=='no'" decoration-warning="state=='pending'" decoration-info="state=='process'" decoration-success="state=='finished'" optional="show"/>
+                <field name="is_debtor" optional="hide"/>
+                <field name="is_not_receive" optional="hide"/>
+                <field name="is_priority" optional="hide"/>
+            </tree>
+        </field>
+    </record>    
 
     <!-- =========================================================
         WMS TRANSFER - SEARCH

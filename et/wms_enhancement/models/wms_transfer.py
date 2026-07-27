@@ -491,7 +491,7 @@ class WMSTransfer(models.Model):
                 'transfer_id': record.id,
                 'type': 'preparation',
                 'invoicing_type': record.sale_type,
-                'state_preparation': 'pending',
+                'state_preparation': 'pending' if record.operation_type != 'incoming' else 'reception',
                 'digip_state': 'no',
                 'partner_id': record.partner_id.id,
                 'partner_address_id': record.partner_address_id.id,
@@ -514,7 +514,8 @@ class WMSTransfer(models.Model):
 
             self.env['wms.task.line'].create(product_list)
             lines.update_qty_pending_done_invoiced_batch()
-            record.update_availability()
+            if record.operation_type != 'incoming':
+                record.update_availability()
             record._compute_total_available_percentage()
 
         return {

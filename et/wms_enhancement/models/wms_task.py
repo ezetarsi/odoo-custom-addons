@@ -223,10 +223,10 @@ class WMSTask(models.Model):
     def _compute_bultos_prepared(self):
         for record in self:
             total_bultos = 0
-            if record.digip_state in ('received', 'remitido', 'completed'):
+            if record.type in ('preparation', 'return') and record.digip_state in ('received', 'remitido', 'completed'):
                 for line in record.task_line_ids:
-                    if line.quantity_picked > 0 and line.transfer_line_id and line.transfer_line_id.uxb:
-                        line_bultos = line.quantity_picked / line.transfer_line_id.uxb
+                    if line.quantity_picked > 0 and line.uxb > 0:
+                        line_bultos = line.quantity_picked / line.uxb
                         total_bultos += line_bultos
             record.bultos_prepared = total_bultos
             
@@ -658,10 +658,10 @@ class WMSTask(models.Model):
     def calculate_bultos_demand(self):
         for record in self:
             total_bultos = 0
-            for line in record.task_line_ids:
-                if line.quantity > 0 and line.transfer_line_id and line.transfer_line_id.uxb:
-                    line_bultos = line.quantity / line.transfer_line_id.uxb
-                    total_bultos += line_bultos
+            if record.type in ('preparation', 'return'):
+                for line in record.task_line_ids:
+                    if line.bultos > 0:
+                        total_bultos += line.bultos
             record.bultos_count = total_bultos
             
     def get_product_list(self):

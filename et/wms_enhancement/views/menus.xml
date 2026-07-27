@@ -33,6 +33,13 @@
                 action="action_wms_transfer_line"
                 sequence="20"/>
 
+    <menuitem id="wms_menu_transfers_incoming"
+                name="Transferencias de Compra"
+                parent="wms_menu_transfers"
+                action="action_wms_transfer_incoming"
+                sequence="15"
+                groups="wms_enhancement.group_wms_purchase_transfer"/>
+
     <!-- Tareas -->
     <menuitem id="wms_menu_tasks"
               name="Tareas"
