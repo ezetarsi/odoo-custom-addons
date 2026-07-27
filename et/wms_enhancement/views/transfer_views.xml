@@ -1,56 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-
-    <!-- =========================================================
-        WMS TRANSFER - ACTION
-    ========================================================== -->
-    <record id="action_wms_transfer" model="ir.actions.act_window">
-        <field name="name">Transferencias</field>
-        <field name="res_model">wms.transfer</field>
-        <field name="view_mode">tree,form</field>
-        <field name="context">{'search_default_not_cancel': True}</field>
-        <field name="view_id" ref="view_wms_transfer_tree"/>
-        <field name="domain">[('operation_type', 'not in', ['import', 'incoming'])]</field>
-        <field name="help" type="html">
-            <p class="o_view_nocontent_smiling_face">
-                Creá tu primera Transferencia WMS
-            </p>
-        </field>
-    </record>
-
-    <!-- =========================================================
-        WMS TRANSFER - ACTION
-    ========================================================== -->
-    <record id="action_wms_transfer_incoming" model="ir.actions.act_window">
-        <field name="name">Transferencias Compra</field>
-        <field name="res_model">wms.transfer</field>
-        <field name="view_mode">tree,form</field>
-        <field name="context">{'search_default_not_cancel': True}</field>
-        <field name="view_id" ref="view_wms_transfer_incoming_tree"/>
-        <field name="domain">[('operation_type', 'in', ['incoming', 'import'])]</field>
-        <field name="help" type="html">
-            <p class="o_view_nocontent_smiling_face">
-                Creá tu primera Transferencia WMS
-            </p>
-        </field>
-    </record>
-
-
-    <record id="action_wms_task_from_transfer" model="ir.actions.act_window">
-        <field name="name">Tareas</field>
-        <field name="res_model">wms.task</field>
-        <field name="view_mode">tree,form</field>
-        <field name="domain">[('transfer_id', '=', active_id)]</field>
-        <field name="context">
-            {
-                'default_transfer_id': active_id,
-                'search_default_transfer_id': active_id
-            }
-        </field>
-    </record>
-
-
-
     <!-- =========================================================
         WMS TRANSFER - TREE
     ========================================================== -->
@@ -391,7 +340,53 @@
         </field>
     </record>
 
+    <!-- =========================================================
+        WMS TRANSFER - ACTION
+    ========================================================== -->
+    <record id="action_wms_transfer" model="ir.actions.act_window">
+        <field name="name">Transferencias</field>
+        <field name="res_model">wms.transfer</field>
+        <field name="view_mode">tree,form</field>
+        <field name="context">{'search_default_not_cancel': True}</field>
+        <field name="view_id" ref="view_wms_transfer_tree"/>
+        <field name="domain">[('operation_type', 'not in', ['import', 'incoming'])]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Creá tu primera Transferencia WMS
+            </p>
+        </field>
+    </record>
 
+    <!-- =========================================================
+        WMS TRANSFER - ACTION
+    ========================================================== -->
+    <record id="action_wms_transfer_incoming" model="ir.actions.act_window">
+        <field name="name">Transferencias Compra</field>
+        <field name="res_model">wms.transfer</field>
+        <field name="view_mode">tree,form</field>
+        <field name="context">{'search_default_not_cancel': True}</field>
+        <field name="view_id" ref="view_wms_transfer_incoming_tree"/>
+        <field name="domain">[('operation_type', 'in', ['incoming', 'import'])]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Creá tu primera Transferencia WMS
+            </p>
+        </field>
+    </record>
+
+
+    <record id="action_wms_task_from_transfer" model="ir.actions.act_window">
+        <field name="name">Tareas</field>
+        <field name="res_model">wms.task</field>
+        <field name="view_mode">tree,form</field>
+        <field name="domain">[('transfer_id', '=', active_id)]</field>
+        <field name="context">
+            {
+                'default_transfer_id': active_id,
+                'search_default_transfer_id': active_id
+            }
+        </field>
+    </record>
 
     <!-- =========================================================
         WMS TRANSFER LINE - TREE
