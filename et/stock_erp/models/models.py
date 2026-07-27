@@ -593,12 +593,12 @@ class StockERP(models.Model):
                 if line.sale_line_id:
                     task_lines = self.env['wms.task.line'].search([('sale_line_id', '=', line.sale_line_id.id), 
                                                                 ('task_digip_state', '=', 'sent'),
-                                                                ('state_preparation', 'not in', ('undone', 'cancel'))])
+                                                                ('task_id.state_preparation', 'not in', ('undone', 'cancel'))])
                 
                 if line.preselection_line_id:
                     task_lines = self.env['wms.task.line'].search([('preselection_line_id', '=', line.preselection_line_id.id),
                                                                 ('task_digip_state', '=', 'sent'),
-                                                                ('state_preparation', 'not in', ('undone', 'cancel'))])
+                                                                ('task_id.state_preparation', 'not in', ('undone', 'cancel'))])
                 
                 if task_lines:
                     qty_sent = 0
@@ -613,10 +613,10 @@ class StockERP(models.Model):
                 line.quantity_delivered = 0
                 if line.sale_id:
                     task_line = self.env['wms.task.line'].search([('sale_line_id', '=', line.sale_line_id.id),
-                                                                ('state_preparation', 'not in', ('undone', 'cancel'))])
+                                                                ('task_id.state_preparation', 'not in', ('undone', 'cancel'))])
                 if line.preselection_id:
                     task_line = self.env['wms.task.line'].search([('preselection_line_id', '=', line.preselection_line_id.id),
-                                                                ('state_preparation', 'not in', ('undone', 'cancel'))])
+                                                                ('task_id.state_preparation', 'not in', ('undone', 'cancel'))])
                 
                 aux = 0
                 if task_line:
