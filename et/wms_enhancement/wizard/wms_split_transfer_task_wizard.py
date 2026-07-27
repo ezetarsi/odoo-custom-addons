@@ -217,7 +217,7 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
 
             vals = {
                 'transfer_id': self.wms_transfer_id.id,
-                'type': 'preparation',
+                'type': 'reception' if self.wms_transfer_id.operation_type == 'incoming' else 'preparation', 
                 'invoicing_type': self.wms_transfer_id.sale_type,
                 'state_preparation': 'pending',
                 'digip_state': 'no',
@@ -236,9 +236,9 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
                     'uxb': line.wms_transfer_line_id.uxb,
                     'quantity': line.qty_slip,
                 })
-
-            task_id.calculate_bultos_demand()
-            self.wms_transfer_id.update_availability()
+            if self.wms_transfer_id.operation_type != 'incoming':
+                task_id.calculate_bultos_demand()
+                self.wms_transfer_id.update_availability()
             self.wms_transfer_id.action_update_wms_transfer_lines()
 
             return {
