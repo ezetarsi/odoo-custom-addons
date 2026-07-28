@@ -16,7 +16,8 @@ class StockErpUpdateWizard(models.TransientModel):
     date = fields.Date(string="Fecha de actualización", default=fields.Date.context_today, required=True)
     qty_fisica = fields.Integer(string="Cantidad Física", required=True)
     qty_fisica_updated = fields.Integer(string="Cantidad a Ajustar", default=0, required=True)
-    type_update = fields.Selection([('increase', 'Incrementar'), ('decrease', 'Disminuir')], string="Tipo", required=True)
+    type_update = fields.Selection([('increase', 'Incrementar'), ('decrease', 'Disminuir')], 
+                                   default='increase', string="Tipo", required=True)
 
 
 
@@ -39,6 +40,8 @@ class StockErpUpdateWizard(models.TransientModel):
         qty_update = self.qty_fisica + self.qty_fisica_updated if self.type_update == 'increase' else self.qty_fisica - self.qty_fisica_updated
         if qty_update < 0:
             raise ValidationError(_("La cantidad física actualizada no puede ser negativa."))
+        
+        type_update_str = "incrementó" if self.type_update == 'increase' else "disminuyó"
         #crear una linea de product.moves con la cantidad actualizada
         self.env['product.moves'].create({
             'stock_erp_id': self.stock_erp_id.id,
@@ -46,7 +49,7 @@ class StockErpUpdateWizard(models.TransientModel):
             'date': self.date,
             'type': 'adjustment',
             'reason': 'adjustment',
-            'origin': f'Se {self.type_update} la cantidad física.',
+            'origin': f'Se {type_update_str} la cantidad física.',
             'quantity': self.qty_fisica_updated,
         })
         
