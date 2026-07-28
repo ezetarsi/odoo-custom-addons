@@ -64,6 +64,19 @@ class StockERP(models.Model):
             self.date_start = datetime(2026, 10, 1)
             self.date_end = datetime(2027, 2, 28)
 
+    def action_open_wizard_update_stock_erp(self):
+        return {
+            'name': _('Actualizar Stock ERP'),
+            'type': 'ir.actions.act_window',
+            'res_model': 'stock.erp.update.wizard',
+            'view_mode': 'form',
+            'target': 'new',
+            'context': {
+                'default_stock_erp_id': self.id,
+                'default_qty_fisica': self.fisico_unidades,
+                'default_date': fields.Date.context_today(self),
+            },
+        }
 
 class StockMovesERPInherit(models.Model):
     _inherit = 'stock.moves.erp'
@@ -123,20 +136,6 @@ class StockMovesERPInherit(models.Model):
         else:
             transfer_line.qty_demand = 0
             transfer_line.is_available = False
-            
-    def action_open_wizard_update_stock_erp(self):
-        return {
-            'name': _('Actualizar Stock ERP'),
-            'type': 'ir.actions.act_window',
-            'res_model': 'stock.erp.update.wizard',
-            'view_mode': 'form',
-            'target': 'new',
-            'context': {
-                'default_stock_erp_id': self.stock_erp.id,
-                'default_qty_fisica': self.stock_erp.fisico_unidades,
-                'default_date': fields.Date.context_today(self),
-            },
-        }
             
     def update_transfer_lines_available_sql(self, is_available=True):
         TransferLine = self.env['wms.transfer.line']
