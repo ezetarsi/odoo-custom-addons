@@ -1049,15 +1049,6 @@ class AccountMoveLineInherit(models.Model):
         if not vals:
             return super().write(vals)
         
-        # PARA QUE DEJE LA IMPRESION DE LOS PDF DE FACTURA, AUNQUE EL USUARIO NO TENGA PERMISO DE EDICION SOBRE LA FACTURA,
-        # PERO QUE NO PERMITA OTRAS MODIFICACIONES SI EL PERIODO DE CORTE ESTA BLOQUEADO
-        full_reconcile_id = {'full_reconcile_id'}
-        if set(vals.keys()).issubset(full_reconcile_id):
-            return super().write(vals)
-        for rec in self:
-            if rec.period_cut_locked:
-                raise ValidationError(_("No se pueden modificar líneas para un movimiento con 'Período de Corte Bloqueado' activo."))
-
         if 'line_ids' in vals:
             write_token = uuid.uuid4().hex[:8]
             zero_commands = []
@@ -1116,6 +1107,14 @@ class AccountMoveLineInherit(models.Model):
                     pprint.pformat(dict(self.env.context), width=200),
                 )
 
+        # PARA QUE DEJE LA IMPRESION DE LOS PDF DE FACTURA, AUNQUE EL USUARIO NO TENGA PERMISO DE EDICION SOBRE LA FACTURA,
+        # PERO QUE NO PERMITA OTRAS MODIFICACIONES SI EL PERIODO DE CORTE ESTA BLOQUEADO        
+        full_reconcile_id = {'full_reconcile_id'}
+        if set(vals.keys()).issubset(full_reconcile_id):
+            return super().write(vals)
+        for rec in self:
+            if rec.period_cut_locked:
+                raise ValidationError(_("No se pueden modificar líneas para un movimiento con 'Período de Corte Bloqueado' activo."))
         return super().write(vals)
 
     def unlink(self):
