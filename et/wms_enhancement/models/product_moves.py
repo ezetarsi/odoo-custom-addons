@@ -6,6 +6,7 @@ class ProductMoves(models.Model):
     _name = 'product.moves'
 
     stock_erp_id = fields.Many2one(comodel_name="stock.erp", string="Stock ERP")
+    partner_id = fields.Many2one(comodel_name="res.partner", string="Cliente")
     product_id = fields.Many2one(comodel_name="product.product", string="Producto")
     date = fields.Datetime(string="Fecha", default=fields.Datetime.now)
     type = fields.Selection([

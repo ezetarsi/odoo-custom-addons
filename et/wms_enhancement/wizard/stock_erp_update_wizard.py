@@ -12,11 +12,18 @@ class StockErpUpdateWizard(models.TransientModel):
     _name = "stock.erp.update.wizard"
     _description = "Wizard para actualizar stock ERP"
 
-    stock_erp_id = fields.Many2one("stock.erp", string="Tarea de Transferencia a actualizar", required=True)
+    stock_erp_id = fields.Many2one("stock.erp", string="Producto", required=True)
     date = fields.Date(string="Fecha de actualización", default=fields.Date.context_today, required=True)
     qty_fisica = fields.Integer(string="Cantidad Física", required=True)
-    qty_fisica_updated = fields.Integer(string="Cantidad Física Actualizada", default=0, required=True)
+    qty_fisica_updated = fields.Integer(string="Cantidad a Ajustar", default=0, required=True)
+    type_update = fields.Selection([('increase', 'Incrementar'), ('decrease', 'Disminuir')], string="Tipo", required=True)
 
+
+
+    @api.onchange('qty_fisica_updated', 'type_update')
+    def _onchange_qty_fisica_updated(self):
+        if self.qty_fisica_updated < 0:
+            raise ValidationError(_("La cantidad a ajustar no puede ser negativa."))
 
     def action_confirm(self):
         self.ensure_one()
@@ -26,6 +33,9 @@ class StockErpUpdateWizard(models.TransientModel):
         if self.qty_fisica_updated < 0:
             raise ValidationError(_("La cantidad física actualizada no puede ser negativa."))
         
+        qty_update = self.qty_fisica + self.qty_fisica_updated if self.type_update == 'increase' else self.qty_fisica - self.qty_fisica_updated
+        if qty_update < 0:
+            raise ValidationError(_("La cantidad física actualizada no puede ser negativa."))
         #crear una linea de product.moves con la cantidad actualizada
         self.env['product.moves'].create({
             'stock_erp_id': self.stock_erp_id.id,
@@ -34,15 +44,15 @@ class StockErpUpdateWizard(models.TransientModel):
             'type': 'adjustment',
             'reason': 'adjustment',
             'origin': f'Actualización de stock ERP {self.stock_erp_id.name}',
-            'quantity': self.qty_fisica_updated - self.stock_erp_id.fisico_unidades, #ejemplo:
+            'quantity': qty_update,
         })
         
         stock_erp = self.env['stock.erp'].browse(self.stock_erp_id.id)
         stock_erp.write({
-            'fisico_unidades': self.qty_fisica_updated,
+            'fisico_unidades': qty_update,
         })
         
-        message = _("Se ha actualizado la cantidad física del stock ERP a: %s unidades.") % (self.qty_fisica_updated)
+        message = _("Se ha actualizado la cantidad física del stock ERP a: %s unidades.") % (qty_update)
         stock_erp.message_post(body=message)
         
         return {

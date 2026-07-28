@@ -42,4 +42,9 @@
         <field name="name">Permiso - Transferencias de Compra</field>
         <field name="category_id" ref="wms_enhancement.module_category_wms_enhancement"/>
     </record>
+
+    <record id="group_adjustment_stock_erp" model="res.groups">
+        <field name="name">Permiso - Ajustes de Stock ERP</field>
+        <field name="category_id" ref="wms_enhancement.module_category_wms_enhancement"/>
+    </record>
 </odoo>

@@ -26,6 +26,7 @@
                 <field name="date" widget="remaining_days" string="Fecha"/>
                 <field name="stock_erp_id" optional="hide"/>
                 <field name="product_id" optional="hide"/>
+                <field name="partner_id" optional="show"/>
                 <field name="origin"/>
                 <field name="type" widget="badge" options="{'color_field':'color'}" optional="show"/>
                 <field name="reason" widget="badge" options="{'color_field':'color'}" optional="show"/>

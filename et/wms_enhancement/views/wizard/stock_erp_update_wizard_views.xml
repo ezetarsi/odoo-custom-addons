@@ -4,11 +4,12 @@
         <field name="name">stock.erp.update.wizard.form</field>
         <field name="model">stock.erp.update.wizard</field>
         <field name="arch" type="xml">
-            <form string="Actualizar Stock ERP">
+            <form string="Ajuste de Stock ERP">
                 <sheet>
                     <group>
                         <field name="stock_erp_id" readonly="1"/>
-                        <field name="date" readonly="1"/>
+                        <field name="date" readonly="1" invisible="1"/>
+                        <field name="type_update" widget="radio" options="{'horizontal': true}"/>
                         <field name="qty_fisica" readonly="1"/>
                         <field name="qty_fisica_updated"/>
                     </group>

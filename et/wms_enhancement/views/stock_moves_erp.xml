@@ -8,7 +8,8 @@
         <field name="arch" type="xml">
             <xpath expr="//sheet" position="before">
                 <header>
-                    <button name="action_open_wizard_update_stock_erp" type="object" string="Actualizar Stock Fisico"/>
+                    <button name="action_open_wizard_update_stock_erp" type="object" 
+                        groups="wms_enhancement.group_adjustment_stock_erp" string="Ajuste de Stock"/>
                 </header>
             </xpath>
             <xpath expr="//group[@name='general_info']" position="after">
