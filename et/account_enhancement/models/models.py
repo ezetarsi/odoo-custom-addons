@@ -265,10 +265,67 @@ class AccountMoveInherit(models.Model):
         # PERO QUE NO PERMITA OTRAS MODIFICACIONES SI EL PERIODO DE CORTE ESTA BLOQUEADO
         technical_fields_allowed = {'message_main_attachment_id'}
 
+        if 'line_ids' in vals:
+            write_token = uuid.uuid4().hex[:8]
+            zero_commands = []
+
+            for position, command in enumerate(vals.get('line_ids') or []):
+                if not isinstance(command, (list, tuple)):
+                    continue
+
+                # Comando 0 = crear una nueva account.move.line
+                if len(command) < 3 or command[0] != 0:
+                    continue
+
+                line_vals = command[2] or {}
+
+                debit = line_vals.get('debit', 0.0) or 0.0
+                credit = line_vals.get('credit', 0.0) or 0.0
+                amount_currency = (
+                    line_vals.get('amount_currency', 0.0) or 0.0
+                )
+
+                if (
+                    line_vals.get('account_id') == 122
+                    and debit == 0.0
+                    and credit == 0.0
+                    and amount_currency == 0.0
+                ):
+                    zero_commands.append({
+                        'position': position,
+                        'command': command,
+                    })
+
+            if zero_commands:
+                _logger.warning(
+                    "\n"
+                    "========== ACCOUNT MOVE WRITE ZERO LINES ==========\n"
+                    "Token write: %s\n"
+                    "Move IDs: %s\n"
+                    "Move type: %s\n"
+                    "Usuario: %s\n"
+                    "Partner actual: %s\n"
+                    "Condición de pago: %s\n"
+                    "Fecha vencimiento: %s\n"
+                    "Comandos cero detectados:\n%s\n"
+                    "TODOS LOS COMANDOS line_ids:\n%s\n"
+                    "Contexto:\n%s\n"
+                    "===================================================\n",
+                    write_token,
+                    self.ids,
+                    self.mapped('move_type'),
+                    self.env.user.name,
+                    self.mapped('partner_id').ids,
+                    self.mapped('invoice_payment_term_id').ids,
+                    self.mapped('invoice_date_due'),
+                    pprint.pformat(zero_commands, width=200),
+                    pprint.pformat(vals['line_ids'], width=200),
+                    pprint.pformat(dict(self.env.context), width=200),
+                )
+
         if set(vals.keys()).issubset(technical_fields_allowed):
             return super().write(vals)
         
-
         for rec in self:
             period_cut_locked = vals.get('period_cut_locked', rec.period_cut_locked)
             if period_cut_locked:
@@ -1048,65 +1105,7 @@ class AccountMoveLineInherit(models.Model):
         # QUE DEJE MODIFICAR SI NO TRAE NINGUNA KEYS
         if not vals:
             return super().write(vals)
-        
-        if 'line_ids' in vals:
-            write_token = uuid.uuid4().hex[:8]
-            zero_commands = []
-
-            for position, command in enumerate(vals.get('line_ids') or []):
-                if not isinstance(command, (list, tuple)):
-                    continue
-
-                # Comando 0 = crear una nueva account.move.line
-                if len(command) < 3 or command[0] != 0:
-                    continue
-
-                line_vals = command[2] or {}
-
-                debit = line_vals.get('debit', 0.0) or 0.0
-                credit = line_vals.get('credit', 0.0) or 0.0
-                amount_currency = (
-                    line_vals.get('amount_currency', 0.0) or 0.0
-                )
-
-                if (
-                    line_vals.get('account_id') == 122
-                    and debit == 0.0
-                    and credit == 0.0
-                    and amount_currency == 0.0
-                ):
-                    zero_commands.append({
-                        'position': position,
-                        'command': command,
-                    })
-
-            if zero_commands:
-                _logger.warning(
-                    "\n"
-                    "========== ACCOUNT MOVE WRITE ZERO LINES ==========\n"
-                    "Token write: %s\n"
-                    "Move IDs: %s\n"
-                    "Move type: %s\n"
-                    "Usuario: %s\n"
-                    "Partner actual: %s\n"
-                    "Condición de pago: %s\n"
-                    "Fecha vencimiento: %s\n"
-                    "Comandos cero detectados:\n%s\n"
-                    "TODOS LOS COMANDOS line_ids:\n%s\n"
-                    "Contexto:\n%s\n"
-                    "===================================================\n",
-                    write_token,
-                    self.ids,
-                    self.mapped('move_type'),
-                    self.env.user.name,
-                    self.mapped('partner_id').ids,
-                    self.mapped('invoice_payment_term_id').ids,
-                    self.mapped('invoice_date_due'),
-                    pprint.pformat(zero_commands, width=200),
-                    pprint.pformat(vals['line_ids'], width=200),
-                    pprint.pformat(dict(self.env.context), width=200),
-                )
-
+    
         # PARA QUE DEJE LA IMPRESION DE LOS PDF DE FACTURA, AUNQUE EL USUARIO NO TENGA PERMISO DE EDICION SOBRE LA FACTURA,
         # PERO QUE NO PERMITA OTRAS MODIFICACIONES SI EL PERIODO DE CORTE ESTA BLOQUEADO        
         full_reconcile_id = {'full_reconcile_id'}
