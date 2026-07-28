@@ -245,6 +245,7 @@ class AccountMoveInherit(models.Model):
     #---------------------------
     @api.model_create_multi
     def create(self, vals_list):
+        vals_list = [self._normalize_cta_particular_vals(vals) for vals in vals_list]
         for vals in vals_list:
             rec = self.new(vals)
             if rec.period_cut_locked:
@@ -257,17 +258,17 @@ class AccountMoveInherit(models.Model):
             # Agregar el comercial correspondiente al cliente, si no viene en vals
             if rec.partner_id and 'invoice_user_id' not in vals:
                 vals['invoice_user_id'] = rec.partner_id.user_id.id
-        moves = super().create(vals_list)
-        # Normalizar después de que Odoo haya creado y recalculado
-        # todas las líneas contables de la factura.
-        moves._normalize_cta_particular_lines()
-        return moves
+        return super().create(vals_list) 
     
     def write(self, vals):
         """
         Permite modificaciones técnicas para impresión y valida el período
         contable antes de modificar la factura.
         """
+        # Los line_ids normalmente se editan sobre una sola factura.
+        if len(self) == 1:
+            vals = self._normalize_cta_particular_vals(vals, move=self)        
+        
         if self.env.context.get('skip_cta_particular_normalize'):
             return super().write(vals)
 
@@ -296,143 +297,171 @@ class AccountMoveInherit(models.Model):
                 )
 
         # Primero Odoo guarda y recalcula todas las líneas.
-        result = super().write(vals)
+        return super().write(vals)
 
-        fields_that_can_change_term_lines = {
-            'line_ids',
-            'invoice_line_ids',
-            'partner_id',
-            'company_id',
-            'currency_id',
-            'invoice_payment_term_id',
-            'invoice_date',
-            'invoice_date_due',
-            'date',
-            'move_type',
-        }
-
-        if fields_that_can_change_term_lines.intersection(vals):
-            self._normalize_cta_particular_lines()
-
-        return result
-
-
-    def _normalize_cta_particular_lines(self):
+    def _normalize_cta_particular_vals(self, vals, move=None):
         """
-        Consolida las líneas reales de vencimiento duplicadas en facturas
-        y notas de crédito de proveedor.
-
-        Se aplica únicamente cuando la cuenta configurada como cuenta por pagar
-        del proveedor no tiene tipo interno 'payable'.
+        Consolida antes de guardar las líneas virtuales de la cuenta por pagar
+        cuando dicha cuenta no tiene tipo contable 'payable'.
         """
-        context = dict(
-            self.env.context,
-            check_move_validity=False,
-            skip_account_move_synchronization=True,
-            skip_cta_particular_normalize=True,
+        commands = vals.get('line_ids')
+
+        if not commands:
+            return vals
+
+        move_type = vals.get('move_type')
+
+        if not move_type and move:
+            move_type = move.move_type
+
+        if not move_type:
+            move_type = self.env.context.get('default_move_type')
+
+        if move_type not in ('in_invoice', 'in_refund'):
+            return vals
+
+        company_id = vals.get('company_id')
+
+        if not company_id and move:
+            company_id = move.company_id.id
+
+        company = (
+            self.env['res.company'].browse(company_id)
+            if company_id
+            else self.env.company
         )
 
-        for move in self:
-            if move.move_type not in ('in_invoice', 'in_refund'):
+        partner_id = vals.get('partner_id')
+
+        if not partner_id and move:
+            partner_id = move.partner_id.id
+
+        if not partner_id:
+            return vals
+
+        partner = (
+            self.env['res.partner']
+            .browse(partner_id)
+            .with_company(company)
+        )
+
+        payable_account = partner.property_account_payable_id
+
+        if not payable_account:
+            return vals
+
+        # Si es una cuenta payable normal, Odoo ya la administra correctamente.
+        if payable_account.user_type_id.type == 'payable':
+            return vals
+
+        vals = dict(vals)
+
+        company_currency = company.currency_id
+        groups = {}
+        result = []
+
+        for command in commands:
+            if (
+                not isinstance(command, (list, tuple))
+                or len(command) < 3
+                or command[0] != 0
+                or not isinstance(command[2], dict)
+            ):
+                result.append(command)
                 continue
 
-            # No modificar asientos publicados.
-            if move.state != 'draft':
-                continue
+            line_vals = dict(command[2] or {})
 
-            if not move.partner_id or not move.company_id:
-                continue
-
-            partner = move.partner_id.with_company(move.company_id)
-            payable_account = partner.property_account_payable_id
-
-            if not payable_account:
-                continue
-
-            # Si ya es una cuenta contable payable normal,
-            # Odoo debería manejarla sin este parche.
-            if payable_account.user_type_id.type == 'payable':
-                continue
-
-            company_currency = move.company_id.currency_id
-
-            term_lines = move.line_ids.filtered(
-                lambda line: (
-                    line.account_id == payable_account
-                    and line.exclude_from_invoice_tab
-                    and line.date_maturity
-                    and not line.display_type
-                    and not line.tax_repartition_line_id
-                    and not line.product_id
-                    and not line.purchase_line_id
-                    and not line.is_rounding_line
-                )
+            is_target_term_line = (
+                line_vals.get('account_id') == payable_account.id
+                and line_vals.get('exclude_from_invoice_tab') is True
+                and line_vals.get('date_maturity')
+                and not line_vals.get('display_type')
+                and not line_vals.get('tax_repartition_line_id')
+                and not line_vals.get('product_id')
+                and not line_vals.get('purchase_line_id')
+                and not line_vals.get('is_rounding_line')
             )
 
-            if not term_lines:
+            if not is_target_term_line:
+                result.append(command)
                 continue
 
-            groups = {}
+            # Las cuotas con vencimientos distintos quedan separadas.
+            key = (
+                line_vals.get('account_id'),
+                line_vals.get('partner_id'),
+                line_vals.get('currency_id'),
+                line_vals.get('date_maturity'),
+                line_vals.get('discount_date'),
+            )
 
-            for line in term_lines:
-                key = (
-                    line.account_id.id,
-                    line.partner_id.id,
-                    line.currency_id.id,
-                    line.date_maturity,
-                    line.discount_date,
-                )
+            if key not in groups:
+                groups[key] = {
+                    'vals': line_vals,
+                    'balance': 0.0,
+                    'amount_currency': 0.0,
+                }
 
-                if key not in groups:
-                    groups[key] = self.env['account.move.line']
+                result.append(('__cta_particular__', key))
 
-                groups[key] |= line
+            groups[key]['balance'] += (
+                (line_vals.get('debit') or 0.0)
+                - (line_vals.get('credit') or 0.0)
+            )
 
-            for lines in groups.values():
-                balance = company_currency.round(
-                    sum(lines.mapped('balance'))
-                )
+            groups[key]['amount_currency'] += (
+                line_vals.get('amount_currency') or 0.0
+            )
 
-                line_currency = (
-                    lines[0].currency_id
-                    or company_currency
-                )
+        normalized_commands = []
 
-                amount_currency = line_currency.round(
-                    sum(lines.mapped('amount_currency'))
-                )
+        for item in result:
+            is_marker = (
+                isinstance(item, tuple)
+                and len(item) == 2
+                and item[0] == '__cta_particular__'
+            )
 
-                # Si la suma completa es cero, elimina todas las líneas del grupo.
-                if (
-                    company_currency.is_zero(balance)
-                    and line_currency.is_zero(amount_currency)
-                ):
-                    lines.with_context(context).unlink()
-                    continue
+            if not is_marker:
+                normalized_commands.append(item)
+                continue
 
-                # Conserva preferentemente una línea que ya tenga importe.
-                non_zero_lines = lines.filtered(
-                    lambda line: (
-                        not company_currency.is_zero(line.balance)
-                        or not line_currency.is_zero(line.amount_currency)
-                    )
-                )
+            group = groups[item[1]]
 
-                keeper = (
-                    non_zero_lines[:1]
-                    if non_zero_lines
-                    else lines[:1]
-                )
+            line_vals = group['vals']
+            balance = company_currency.round(group['balance'])
+            amount_currency = group['amount_currency']
 
-                duplicates = lines - keeper
-                keeper.with_context(context).write({
-                    'debit': balance if balance > 0.0 else 0.0,
-                    'credit': -balance if balance < 0.0 else 0.0,
-                    'amount_currency': amount_currency,
-                })
+            currency_id = line_vals.get('currency_id')
 
-                if duplicates:
-                    duplicates.with_context(context).unlink()
+            line_currency = (
+                self.env['res.currency'].browse(currency_id)
+                if currency_id
+                else company_currency
+            )
+
+            amount_currency = line_currency.round(amount_currency)
+
+            # Si el grupo completo suma cero, no se crea ninguna línea.
+            if (
+                company_currency.is_zero(balance)
+                and line_currency.is_zero(amount_currency)
+            ):
+                continue
+
+            line_vals.update({
+                'debit': balance if balance > 0.0 else 0.0,
+                'credit': -balance if balance < 0.0 else 0.0,
+                'amount_currency': amount_currency,
+                'price_unit': amount_currency,
+            })
+
+            normalized_commands.append((0, 0, line_vals))
+
+        vals['line_ids'] = normalized_commands
+
+        return vals
     
     def unlink(self):
         for rec in self:
