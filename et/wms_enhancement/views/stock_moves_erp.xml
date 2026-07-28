@@ -29,6 +29,7 @@
                             <field name="stock_erp_id" optional="hide"/>
                             <field name="product_id" optional="hide"/> 
                             <field name="date" widget="remaining_days" string="Fecha"/>
+                            <field name="partner_id" optional="show"/>
                             <field name="type" widget='badge' optional="show"
                                 decoration-info="type== 'delivery'"
                                 decoration-muted="type == 'internal'"

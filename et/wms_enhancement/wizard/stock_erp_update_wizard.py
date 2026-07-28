@@ -46,7 +46,7 @@ class StockErpUpdateWizard(models.TransientModel):
             'date': self.date,
             'type': 'adjustment',
             'reason': 'adjustment',
-            'origin': f'Actualización de stock ERP {self.stock_erp_id.name}',
+            'origin': 'Ajuste de stock ERP',
             'quantity': qty_update,
         })
         
