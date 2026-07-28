@@ -16,6 +16,7 @@ access_report_wms_task_wizard,report.wms.task.wizard,model_report_wms_task_wizar
 access_sale_order_cancel_pending_wizard,sale.order.cancel.pending.wizard,model_sale_order_cancel_pending_wizard,base.group_user,1,1,1,1
 access_report_wms_transfer_partner_wizard,report.wms.transfer.partner.wizard,model_report_wms_transfer_partner_wizard,base.group_user,1,1,1,1
 access_product_moves,product.moves,model_product_moves,base.group_user,1,1,1,1
+access_stock_erp_update_wizard,stock.erp.update.wizard,model_stock_erp_update_wizard,base.group_user,1,1,1,1
 
 access_wms_partner_blocked_user,wms.partner.blocked usuario,model_wms_partner_blocked,wms_enhancement.group_wms_user,1,1,1,0
 access_wms_partner_blocked_admin,wms.partner.blocked administrador,model_wms_partner_blocked,wms_enhancement.group_wms_admin,1,1,1,1
