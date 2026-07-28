@@ -279,101 +279,47 @@ class AccountMoveInherit(models.Model):
                     company_id=company_id,
                 )
         return super().write(vals)    
-
+    
     def _normalize_cta_particular_lines(self, vals):
         """
-        Consolida las líneas virtuales de cuenta por pagar/cobrar del contacto.
+        Consolida las líneas virtuales de vencimiento de Cta Particular SW.
 
-        Evita que queden varias líneas de vencimiento para la misma:
-        - cuenta;
-        - moneda;
-        - contacto;
-        - fecha de vencimiento.
-
-        Funciona aunque la cuenta configurada en el contacto no tenga
-        tipo interno payable/receivable.
+        Se utiliza porque la cuenta está asignada como cuenta por pagar,
+        pero no tiene tipo interno 'payable'.
         """
         commands = vals.get('line_ids')
-
         if len(self) != 1 or not commands:
             return vals
 
         vals = dict(vals)
-
-        move_type = (vals.get('move_type') if 'move_type' in vals else self.move_type)
-
-        partner_id = (
-            vals.get('partner_id')
-            if 'partner_id' in vals
-            else self.partner_id.id
-        )
-
-        company_id = (
-            vals.get('company_id')
-            if 'company_id' in vals
-            else self.company_id.id
-        )
-
-        if not partner_id or not company_id:
-            return vals
-
-        company = self.env['res.company'].browse(company_id)
-        partner = (
-            self.env['res.partner']
-            .browse(partner_id)
-            .with_company(company)
-        )
-
-        # Determinar dinámicamente qué cuenta utiliza el contacto.
-        if move_type in ('in_invoice', 'in_refund', 'in_receipt'):
-            target_account = partner.property_account_payable_id
-
-        elif move_type in ('out_invoice', 'out_refund', 'out_receipt'):
-            target_account = partner.property_account_receivable_id
-
-        else:
-            # No aplicar sobre asientos contables generales.
-            return vals
-
-        if not target_account:
-            return vals
-
-        target_account_id = target_account.id
-        company_currency = company.currency_id
-
+        company_currency = self.company_id.currency_id
         groups = {}
         result = []
-
         for command in commands:
-            if (
-                not isinstance(command, (list, tuple))
-                or len(command) < 3
-                or command[0] != 0
-                or not isinstance(command[2], dict)
-            ):
+            if (not isinstance(command, (list, tuple)) or len(command) < 3 or command[0] != 0 or not isinstance(command[2], dict)):
                 result.append(command)
                 continue
 
             line_vals = dict(command[2] or {})
-
+            account_id = line_vals.get('account_id')
+            account = self.env['account.account'].browse(account_id)
             is_target_term_line = (
-                line_vals.get('account_id') == target_account_id
+                account.exists()
+                #and account.code == '1.1.5.01.011'
                 and line_vals.get('exclude_from_invoice_tab') is True
                 and line_vals.get('date_maturity')
                 and not line_vals.get('display_type')
                 and not line_vals.get('tax_repartition_line_id')
                 and not line_vals.get('product_id')
-                and not line_vals.get('purchase_line_id')
-                and not line_vals.get('is_rounding_line')
             )
 
             if not is_target_term_line:
                 result.append(command)
                 continue
 
-            # Se mantienen separadas las cuotas con vencimientos diferentes.
+            # Mantiene separadas las cuotas que tengan vencimientos diferentes.
             key = (
-                line_vals.get('account_id'),
+                account_id,
                 line_vals.get('partner_id'),
                 line_vals.get('currency_id'),
                 line_vals.get('date_maturity'),
@@ -386,9 +332,8 @@ class AccountMoveInherit(models.Model):
                     'balance': 0.0,
                     'amount_currency': 0.0,
                 }
-
-                # Marcador para mantener la ubicación original.
-                result.append(('__partner_term_line__', key))
+                # Marcador para conservar la posición original.
+                result.append(('__cta_particular__', key))
 
             groups[key]['balance'] += (
                 (line_vals.get('debit', 0.0) or 0.0)
@@ -400,51 +345,34 @@ class AccountMoveInherit(models.Model):
             )
 
         normalized_commands = []
-
         for item in result:
-            is_marker = (
-                isinstance(item, tuple)
-                and len(item) == 2
-                and item[0] == '__partner_term_line__'
-            )
+            if (isinstance(item, tuple) and len(item) == 2 and item[0] == '__cta_particular__'):
+                key = item[1]
+                group = groups[key]
+                line_vals = group['vals']
+                balance = group['balance']
+                amount_currency = group['amount_currency']
+                currency_id = line_vals.get('currency_id')
+                line_currency = (
+                    self.env['res.currency'].browse(currency_id)
+                    if currency_id
+                    else company_currency
+                )
 
-            if not is_marker:
+                # Elimina completamente las líneas cuyo total sea cero.
+                if (company_currency.is_zero(balance) and line_currency.is_zero(amount_currency)):
+                    continue
+
+                line_vals.update({
+                    'debit': balance if balance > 0.0 else 0.0,
+                    'credit': -balance if balance < 0.0 else 0.0,
+                    'amount_currency': amount_currency,
+                    'price_unit': amount_currency,
+                })
+                normalized_commands.append((0, 0, line_vals))
+            else:
                 normalized_commands.append(item)
-                continue
-
-            key = item[1]
-            group = groups[key]
-
-            line_vals = group['vals']
-            balance = group['balance']
-            amount_currency = group['amount_currency']
-
-            currency_id = line_vals.get('currency_id')
-
-            line_currency = (
-                self.env['res.currency'].browse(currency_id)
-                if currency_id
-                else company_currency
-            )
-
-            # Si el resultado consolidado es cero, no crear ninguna línea.
-            if (
-                company_currency.is_zero(balance)
-                and line_currency.is_zero(amount_currency)
-            ):
-                continue
-
-            line_vals.update({
-                'debit': balance if balance > 0.0 else 0.0,
-                'credit': -balance if balance < 0.0 else 0.0,
-                'amount_currency': amount_currency,
-                'price_unit': amount_currency,
-            })
-
-            normalized_commands.append((0, 0, line_vals))
-
         vals['line_ids'] = normalized_commands
-
         return vals
     
     def unlink(self):
