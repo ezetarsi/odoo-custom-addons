@@ -245,7 +245,6 @@ class AccountMoveInherit(models.Model):
     #---------------------------
     @api.model_create_multi
     def create(self, vals_list):
-        vals_list = [self._normalize_cta_particular_vals(vals) for vals in vals_list]
         for vals in vals_list:
             rec = self.new(vals)
             if rec.period_cut_locked:
