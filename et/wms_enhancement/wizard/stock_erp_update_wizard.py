@@ -27,6 +27,9 @@ class StockErpUpdateWizard(models.TransientModel):
 
     def action_confirm(self):
         self.ensure_one()
+        if self.qty_fisica_updated == 0:
+            raise ValidationError(_("La cantidad a ajustar no puede ser cero."))
+        
         if self.qty_fisica < 0:
             raise ValidationError(_("La cantidad física no puede ser negativa."))
         
