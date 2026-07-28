@@ -239,7 +239,23 @@ class AccountMoveInherit(models.Model):
                 body="Factura enviada por correo a %s" % (move.partner_id.email or "N/A"), attachment_ids=[attachment.id])
         return
     
-    
+    def _recompute_payment_terms_lines(self):
+        res = super()._recompute_payment_terms_lines()
+        self._cleanup_duplicate_custom_payable_lines()
+        return res
+
+    def _cleanup_duplicate_custom_payable_lines(self):
+        for move in self:
+            payable_account = move.partner_id.commercial_partner_id.property_account_payable_id
+            if not payable_account or payable_account.user_type_id.type in ('receivable', 'payable'):
+                continue  # solo aplica a cuentas "no payable" usadas como pagables (tu caso)
+
+            dup_lines = move.line_ids.filtered(lambda l: l.account_id == payable_account)
+            if len(dup_lines) > 1:
+                with_amount = dup_lines.filtered(lambda l: l.debit or l.credit)
+                keep = with_amount[-1:] if with_amount else dup_lines[:1]
+                move.line_ids -= (dup_lines - keep)
+
     #---------------------------
     # Acciones de desbloqueo
     #---------------------------
