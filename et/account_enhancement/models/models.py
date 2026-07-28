@@ -263,66 +263,8 @@ class AccountMoveInherit(models.Model):
     def write(self, vals):
         # PARA QUE DEJE LA IMPRESION DE LOS PDF DE FACTURA, AUNQUE EL USUARIO NO TENGA PERMISO DE EDICION SOBRE LA FACTURA,
         # PERO QUE NO PERMITA OTRAS MODIFICACIONES SI EL PERIODO DE CORTE ESTA BLOQUEADO
+        vals = self._normalize_cta_particular_lines(vals)
         technical_fields_allowed = {'message_main_attachment_id'}
-
-        if 'line_ids' in vals:
-            write_token = uuid.uuid4().hex[:8]
-            zero_commands = []
-
-            for position, command in enumerate(vals.get('line_ids') or []):
-                if not isinstance(command, (list, tuple)):
-                    continue
-
-                # Comando 0 = crear una nueva account.move.line
-                if len(command) < 3 or command[0] != 0:
-                    continue
-
-                line_vals = command[2] or {}
-
-                debit = line_vals.get('debit', 0.0) or 0.0
-                credit = line_vals.get('credit', 0.0) or 0.0
-                amount_currency = (
-                    line_vals.get('amount_currency', 0.0) or 0.0
-                )
-
-                if (
-                    line_vals.get('account_id') == 122
-                    and debit == 0.0
-                    and credit == 0.0
-                    and amount_currency == 0.0
-                ):
-                    zero_commands.append({
-                        'position': position,
-                        'command': command,
-                    })
-
-            if zero_commands:
-                _logger.warning(
-                    "\n"
-                    "========== ACCOUNT MOVE WRITE ZERO LINES ==========\n"
-                    "Token write: %s\n"
-                    "Move IDs: %s\n"
-                    "Move type: %s\n"
-                    "Usuario: %s\n"
-                    "Partner actual: %s\n"
-                    "Condición de pago: %s\n"
-                    "Fecha vencimiento: %s\n"
-                    "Comandos cero detectados:\n%s\n"
-                    "TODOS LOS COMANDOS line_ids:\n%s\n"
-                    "Contexto:\n%s\n"
-                    "===================================================\n",
-                    write_token,
-                    self.ids,
-                    self.mapped('move_type'),
-                    self.env.user.name,
-                    self.mapped('partner_id').ids,
-                    self.mapped('invoice_payment_term_id').ids,
-                    self.mapped('invoice_date_due'),
-                    pprint.pformat(zero_commands, width=200),
-                    pprint.pformat(vals['line_ids'], width=200),
-                    pprint.pformat(dict(self.env.context), width=200),
-                )
-
         if set(vals.keys()).issubset(technical_fields_allowed):
             return super().write(vals)
         
@@ -338,6 +280,124 @@ class AccountMoveInherit(models.Model):
                     company_id=company_id,
                 )
         return super().write(vals)    
+    
+    def _normalize_cta_particular_lines(self, vals):
+        """
+        Consolida las líneas virtuales de vencimiento de Cta Particular SW.
+
+        Se utiliza porque la cuenta está asignada como cuenta por pagar,
+        pero no tiene tipo interno 'payable'.
+        """
+        commands = vals.get('line_ids')
+
+        if len(self) != 1 or not commands:
+            return vals
+
+        vals = dict(vals)
+
+        company_currency = self.company_id.currency_id
+        groups = {}
+        result = []
+
+        for command in commands:
+            if (
+                not isinstance(command, (list, tuple))
+                or len(command) < 3
+                or command[0] != 0
+                or not isinstance(command[2], dict)
+            ):
+                result.append(command)
+                continue
+
+            line_vals = dict(command[2] or {})
+            account_id = line_vals.get('account_id')
+            account = self.env['account.account'].browse(account_id)
+
+            is_target_term_line = (
+                account.exists()
+                and account.code == '1.1.5.01.011'
+                and line_vals.get('exclude_from_invoice_tab') is True
+                and line_vals.get('date_maturity')
+                and not line_vals.get('display_type')
+                and not line_vals.get('tax_repartition_line_id')
+                and not line_vals.get('product_id')
+            )
+
+            if not is_target_term_line:
+                result.append(command)
+                continue
+
+            # Mantiene separadas las cuotas que tengan vencimientos diferentes.
+            key = (
+                account_id,
+                line_vals.get('partner_id'),
+                line_vals.get('currency_id'),
+                line_vals.get('date_maturity'),
+                line_vals.get('discount_date'),
+            )
+
+            if key not in groups:
+                groups[key] = {
+                    'vals': line_vals,
+                    'balance': 0.0,
+                    'amount_currency': 0.0,
+                }
+
+                # Marcador para conservar la posición original.
+                result.append(('__cta_particular__', key))
+
+            groups[key]['balance'] += (
+                (line_vals.get('debit', 0.0) or 0.0)
+                - (line_vals.get('credit', 0.0) or 0.0)
+            )
+
+            groups[key]['amount_currency'] += (
+                line_vals.get('amount_currency', 0.0) or 0.0
+            )
+
+        normalized_commands = []
+
+        for item in result:
+            if (
+                isinstance(item, tuple)
+                and len(item) == 2
+                and item[0] == '__cta_particular__'
+            ):
+                key = item[1]
+                group = groups[key]
+
+                line_vals = group['vals']
+                balance = group['balance']
+                amount_currency = group['amount_currency']
+
+                currency_id = line_vals.get('currency_id')
+                line_currency = (
+                    self.env['res.currency'].browse(currency_id)
+                    if currency_id
+                    else company_currency
+                )
+
+                # Elimina completamente las líneas cuyo total sea cero.
+                if (
+                    company_currency.is_zero(balance)
+                    and line_currency.is_zero(amount_currency)
+                ):
+                    continue
+
+                line_vals.update({
+                    'debit': balance if balance > 0.0 else 0.0,
+                    'credit': -balance if balance < 0.0 else 0.0,
+                    'amount_currency': amount_currency,
+                    'price_unit': amount_currency,
+                })
+
+                normalized_commands.append((0, 0, line_vals))
+
+            else:
+                normalized_commands.append(item)
+
+        vals['line_ids'] = normalized_commands
+        return vals
     
     def unlink(self):
         for rec in self:
