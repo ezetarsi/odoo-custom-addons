@@ -42,7 +42,7 @@ class StockErpUpdateWizard(models.TransientModel):
             'fisico_unidades': self.qty_fisica_updated,
         })
         
-        message = _("Se ha actualizado la cantidad física del stock ERP %s a %s unidades.") % (self.stock_erp_id.name, self.qty_fisica)
+        message = _("Se ha actualizado la cantidad física del stock ERP [%s] a %s unidades.") % (self.stock_erp_id.product_id.default_code, self.qty_fisica_updated)
         stock_erp.message_post(body=message)
         
         return {
