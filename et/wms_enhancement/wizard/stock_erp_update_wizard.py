@@ -10,7 +10,7 @@ _logger = logging.getLogger(__name__)
 
 class StockErpUpdateWizard(models.TransientModel):
     _name = "stock.erp.update.wizard"
-    _description = "Wizard para actualizar stock ERP"
+    _description = "Wizard Ajuste de stock ERP"
 
     stock_erp_id = fields.Many2one("stock.erp", string="Producto", required=True)
     date = fields.Date(string="Fecha de actualización", default=fields.Date.context_today, required=True)
