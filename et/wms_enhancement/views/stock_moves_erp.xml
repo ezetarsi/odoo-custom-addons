@@ -6,10 +6,10 @@
         <field name="model">stock.erp</field>
         <field name="inherit_id" ref="stock_erp.view_stock_erp_form"/>
         <field name="arch" type="xml">
-            <xpath expr="//field[@name='move_lines_reserved']/tree/field[@name='partner_id']" position="before">
-
-                <field name="origin"/>
-
+            <xpath expr="//sheet" position="before">
+                <header>
+                    <button name="action_open_wizard_update_stock_erp" type="object" string="Actualizar Stock Fisico"/>
+                </header>
             </xpath>
             <xpath expr="//group[@name='general_info']" position="after">
                 <group string="Resumen historial de movimientos" name="product_moves_total">

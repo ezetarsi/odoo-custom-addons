@@ -45,7 +45,7 @@
                             <field name="product_id"/>
                             <field name="product_category"/>
                             <field name="digip_unidades"/>
-                            <field name="fisico_unidades"/>
+                            <field name="fisico_unidades" readonly="1" force_save="1"/>
                             <field name="enviado_digip_unidades"/>
                             <field name="enelagua_unidades" readonly="1"/>
                             <field name="uxb"/>

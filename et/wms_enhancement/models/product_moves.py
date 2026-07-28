@@ -11,7 +11,8 @@ class ProductMoves(models.Model):
     type = fields.Selection([
         ('income', 'Ingreso'),
         ('internal', 'Interno'),
-        ('delivery', 'Entrega')
+        ('delivery', 'Entrega'),
+        ('adjustment', 'Ajuste')
     ], string="Tipo")
     reason = fields.Selection([
         ('purchase', 'Compra'),
