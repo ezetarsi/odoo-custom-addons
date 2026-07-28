@@ -253,9 +253,10 @@ class AccountMoveInherit(models.Model):
                 return account
         partner = self.partner_id.with_company(self.company_id)
         if self.is_purchase_document(include_receipts=True):
-            return partner.property_account_payable_id
+            account = next((account for account in partner.property_account_payable_ids if account.company_id == self.company_id), None)
         else:
-            return partner.property_account_receivable_id
+            account = partner.property_account_receivable_id
+        return account
 
     def _fix_custom_payment_term_account_lines(self):
         for move in self:
