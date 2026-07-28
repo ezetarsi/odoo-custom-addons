@@ -263,7 +263,7 @@ class AccountMoveInherit(models.Model):
     def _fix_custom_payment_term_account_lines(self):
         for move in self:
             term_account = move._get_effective_terms_account()
-            if not term_account or term_account.user_type_id.type in ('receivable', 'payable'):
+            if not term_account or term_account.property_account_id.user_type_id.type in ('receivable', 'payable'):
                 continue  # Odoo la maneja bien solo, o no hay cuenta especial para esta compañía
 
             special_lines = move.line_ids.filtered(lambda l: l.account_id == term_account)
