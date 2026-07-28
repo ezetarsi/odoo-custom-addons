@@ -252,12 +252,6 @@ class AccountMoveInherit(models.Model):
         account = candidates.filtered(lambda a: a.company_id == company)
         if account:
             return account[0]
-        # 2) match contra compañías padre (branches) o hijas
-        account = candidates.filtered(
-            lambda a: a.company_id in company.parent_ids or company in a.company_id.child_ids
-        )
-        if account:
-            return account[0]
         return None  # no hay cuenta específica para esta compañía
 
     def _fix_custom_payment_term_account_lines(self):
