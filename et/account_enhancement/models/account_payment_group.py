@@ -29,7 +29,7 @@ class AccountPaymentGroupInherit(models.Model):
     paid_date_venc_text = fields.Text(default='⚠️ EL PAGO A REGISTRAR ESTA FUERA DE FECHA ⚠️')          
     archived = fields.Boolean(string='Archivado', default=False, tracking=True)
     period_cut_locked = fields.Boolean(string="Período de Corte Bloqueado", default=False, tracking=True, copy=False)
-    is_rejected = fields.Booleand(string="Rechazado", default=False, tracking=True, copy=False)
+    is_rejected = fields.Boolean(string="Rechazado", default=False, tracking=True, copy=False)
 
 
 
