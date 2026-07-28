@@ -3,7 +3,7 @@ from odoo import models, api, fields, _
 from collections import OrderedDict
 from dateutil.relativedelta import relativedelta
 from odoo.exceptions import AccessError, UserError, ValidationError
-import logging, json
+import logging, json, traceback
 from datetime import date, datetime, timedelta
 from odoo.tools.misc import format_date, format_amount, formatLang
 from odoo.tools.float_utils import float_round, float_is_zero
@@ -1032,13 +1032,56 @@ class AccountMoveLineInherit(models.Model):
     account_id_name = fields.Char(string="Nombre de Cuenta", related="account_id.name", store=True)
 
 
+
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
             self.period_cut_locked = vals.get('period_cut_locked', False)
             if self.period_cut_locked:
                 raise ValidationError(_("No se pueden crear líneas para un movimiento con 'Período de Corte Bloqueado' activo."))
-        return super().create(vals_list)
+        lines = super().create(vals_list)
+
+        for index, line in enumerate(lines):
+            if line._is_target_zero_line():
+                original_vals = (
+                    vals_list[index]
+                    if index < len(vals_list)
+                    else {}
+                )
+
+                _logger.warning(
+                    "\n"
+                    "========== ZERO AML CREADA ==========\n"
+                    "Línea: %s\n"
+                    "Asiento ID: %s\n"
+                    "Asiento: %s\n"
+                    "Cuenta ID: %s\n"
+                    "Cuenta: %s\n"
+                    "Etiqueta: %s\n"
+                    "Debe: %s\n"
+                    "Haber: %s\n"
+                    "Vencimiento: %s\n"
+                    "Usuario: %s\n"
+                    "Contexto: %s\n"
+                    "Valores originales: %s\n"
+                    "STACK:\n%s"
+                    "====================================\n",
+                    line.id,
+                    line.move_id.id,
+                    line.move_id.name,
+                    line.account_id.id,
+                    line.account_id.code,
+                    line.name,
+                    line.debit,
+                    line.credit,
+                    line.date_maturity,
+                    self.env.user.name,
+                    dict(self.env.context),
+                    original_vals,
+                    ''.join(traceback.format_stack(limit=35)),
+                )
+
+        return lines
 
     def write(self, vals):
         # QUE DEJE MODIFICAR SI NO TRAE NINGUNA KEYS
@@ -1053,7 +1096,51 @@ class AccountMoveLineInherit(models.Model):
         for rec in self:
             if rec.period_cut_locked:
                 raise ValidationError(_("No se pueden modificar líneas para un movimiento con 'Período de Corte Bloqueado' activo."))
-        return super().write(vals)
+
+        result = super().write(vals)
+
+        relevant_fields = {
+            'account_id',
+            'debit',
+            'credit',
+            'amount_currency',
+            'move_id',
+            'date_maturity',
+        }
+
+        if relevant_fields.intersection(vals):
+            for line in self:
+                if line._is_target_zero_line():
+                    _logger.warning(
+                        "\n"
+                        "========== ZERO AML MODIFICADA ==========\n"
+                        "Línea: %s\n"
+                        "Asiento ID: %s\n"
+                        "Asiento: %s\n"
+                        "Cuenta ID: %s\n"
+                        "Cuenta: %s\n"
+                        "Etiqueta: %s\n"
+                        "Debe: %s\n"
+                        "Haber: %s\n"
+                        "Usuario: %s\n"
+                        "Valores write: %s\n"
+                        "Contexto: %s\n"
+                        "STACK:\n%s"
+                        "========================================\n",
+                        line.id,
+                        line.move_id.id,
+                        line.move_id.name,
+                        line.account_id.id,
+                        line.account_id.code,
+                        line.name,
+                        line.debit,
+                        line.credit,
+                        self.env.user.name,
+                        vals,
+                        dict(self.env.context),
+                        ''.join(traceback.format_stack(limit=35)),
+                    )
+        return result
 
     def unlink(self):
         for rec in self:
@@ -1160,6 +1247,20 @@ class AccountMoveLineInherit(models.Model):
             'view_mode': 'form',
         })
         return action
+    
+    def _is_target_zero_line(self):
+        self.ensure_one()
+
+        currency = self.company_id.currency_id
+
+        return (
+            self.account_id
+            and self.account_id.code == '1.1.5.01.011'
+            and currency.is_zero(self.debit)
+            and currency.is_zero(self.credit)
+            and currency.is_zero(self.amount_currency)
+            and not self.display_type
+        )
  
                         
 class WmsCode(models.Model):
