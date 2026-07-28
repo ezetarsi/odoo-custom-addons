@@ -246,16 +246,25 @@ class AccountMoveInherit(models.Model):
 
     def _get_effective_terms_account(self):
         self.ensure_one()
-        partner = self.partner_id.with_company(self.company_id)
-        for account in partner.property_account_payable_ids:
-            if account.company_id == self.company_id:
-                return account
+        company = self.company_id
+        candidates = self.partner_id.property_account_payable_ids
+        # 1) match exacto
+        account = candidates.filtered(lambda a: a.company_id == company)
+        if account:
+            return account[0]
+        # 2) match contra compañías padre (branches) o hijas
+        account = candidates.filtered(
+            lambda a: a.company_id in company.parent_ids or company in a.company_id.child_ids
+        )
+        if account:
+            return account[0]
+        return None  # no hay cuenta específica para esta compañía
 
     def _fix_custom_payment_term_account_lines(self):
         for move in self:
             term_account = move._get_effective_terms_account()
-            if term_account.user_type_id.type in ('receivable', 'payable'):
-                continue  # Odoo la maneja bien solo, no tocamos nada
+            if not term_account or term_account.user_type_id.type in ('receivable', 'payable'):
+                continue  # Odoo la maneja bien solo, o no hay cuenta especial para esta compañía
 
             special_lines = move.line_ids.filtered(lambda l: l.account_id == term_account)
             other_lines = move.line_ids - special_lines
