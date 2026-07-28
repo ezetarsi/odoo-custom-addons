@@ -66,7 +66,7 @@ class StockERP(models.Model):
 
     def action_open_wizard_update_stock_erp(self):
         return {
-            'name': _('Actualizar Stock ERP'),
+            'name': _('Ajuste de Stock ERP'),
             'type': 'ir.actions.act_window',
             'res_model': 'stock.erp.update.wizard',
             'view_mode': 'form',
