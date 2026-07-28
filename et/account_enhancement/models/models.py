@@ -8,6 +8,8 @@ from datetime import date, datetime, timedelta
 from odoo.tools.misc import format_date, format_amount, formatLang
 from odoo.tools.float_utils import float_round, float_is_zero
 import base64
+import pprint
+import uuid
 import unicodedata
 
 _logger = logging.getLogger(__name__)
@@ -1040,47 +1042,6 @@ class AccountMoveLineInherit(models.Model):
             if self.period_cut_locked:
                 raise ValidationError(_("No se pueden crear líneas para un movimiento con 'Período de Corte Bloqueado' activo."))
         lines = super().create(vals_list)
-
-        for index, line in enumerate(lines):
-            if line._is_target_zero_line():
-                original_vals = (
-                    vals_list[index]
-                    if index < len(vals_list)
-                    else {}
-                )
-
-                _logger.warning(
-                    "\n"
-                    "========== ZERO AML CREADA ==========\n"
-                    "Línea: %s\n"
-                    "Asiento ID: %s\n"
-                    "Asiento: %s\n"
-                    "Cuenta ID: %s\n"
-                    "Cuenta: %s\n"
-                    "Etiqueta: %s\n"
-                    "Debe: %s\n"
-                    "Haber: %s\n"
-                    "Vencimiento: %s\n"
-                    "Usuario: %s\n"
-                    "Contexto: %s\n"
-                    "Valores originales: %s\n"
-                    "STACK:\n%s"
-                    "====================================\n",
-                    line.id,
-                    line.move_id.id,
-                    line.move_id.name,
-                    line.account_id.id,
-                    line.account_id.code,
-                    line.name,
-                    line.debit,
-                    line.credit,
-                    line.date_maturity,
-                    self.env.user.name,
-                    dict(self.env.context),
-                    original_vals,
-                    ''.join(traceback.format_stack(limit=35)),
-                )
-
         return lines
 
     def write(self, vals):
@@ -1097,50 +1058,65 @@ class AccountMoveLineInherit(models.Model):
             if rec.period_cut_locked:
                 raise ValidationError(_("No se pueden modificar líneas para un movimiento con 'Período de Corte Bloqueado' activo."))
 
-        result = super().write(vals)
+        if 'line_ids' in vals:
+            write_token = uuid.uuid4().hex[:8]
+            zero_commands = []
 
-        relevant_fields = {
-            'account_id',
-            'debit',
-            'credit',
-            'amount_currency',
-            'move_id',
-            'date_maturity',
-        }
+            for position, command in enumerate(vals.get('line_ids') or []):
+                if not isinstance(command, (list, tuple)):
+                    continue
 
-        if relevant_fields.intersection(vals):
-            for line in self:
-                if line._is_target_zero_line():
-                    _logger.warning(
-                        "\n"
-                        "========== ZERO AML MODIFICADA ==========\n"
-                        "Línea: %s\n"
-                        "Asiento ID: %s\n"
-                        "Asiento: %s\n"
-                        "Cuenta ID: %s\n"
-                        "Cuenta: %s\n"
-                        "Etiqueta: %s\n"
-                        "Debe: %s\n"
-                        "Haber: %s\n"
-                        "Usuario: %s\n"
-                        "Valores write: %s\n"
-                        "Contexto: %s\n"
-                        "STACK:\n%s"
-                        "========================================\n",
-                        line.id,
-                        line.move_id.id,
-                        line.move_id.name,
-                        line.account_id.id,
-                        line.account_id.code,
-                        line.name,
-                        line.debit,
-                        line.credit,
-                        self.env.user.name,
-                        vals,
-                        dict(self.env.context),
-                        ''.join(traceback.format_stack(limit=35)),
-                    )
-        return result
+                # Comando 0 = crear una nueva account.move.line
+                if len(command) < 3 or command[0] != 0:
+                    continue
+
+                line_vals = command[2] or {}
+
+                debit = line_vals.get('debit', 0.0) or 0.0
+                credit = line_vals.get('credit', 0.0) or 0.0
+                amount_currency = (
+                    line_vals.get('amount_currency', 0.0) or 0.0
+                )
+
+                if (
+                    line_vals.get('account_id') == 122
+                    and debit == 0.0
+                    and credit == 0.0
+                    and amount_currency == 0.0
+                ):
+                    zero_commands.append({
+                        'position': position,
+                        'command': command,
+                    })
+
+            if zero_commands:
+                _logger.warning(
+                    "\n"
+                    "========== ACCOUNT MOVE WRITE ZERO LINES ==========\n"
+                    "Token write: %s\n"
+                    "Move IDs: %s\n"
+                    "Move type: %s\n"
+                    "Usuario: %s\n"
+                    "Partner actual: %s\n"
+                    "Condición de pago: %s\n"
+                    "Fecha vencimiento: %s\n"
+                    "Comandos cero detectados:\n%s\n"
+                    "TODOS LOS COMANDOS line_ids:\n%s\n"
+                    "Contexto:\n%s\n"
+                    "===================================================\n",
+                    write_token,
+                    self.ids,
+                    self.mapped('move_type'),
+                    self.env.user.name,
+                    self.mapped('partner_id').ids,
+                    self.mapped('invoice_payment_term_id').ids,
+                    self.mapped('invoice_date_due'),
+                    pprint.pformat(zero_commands, width=200),
+                    pprint.pformat(vals['line_ids'], width=200),
+                    pprint.pformat(dict(self.env.context), width=200),
+                )
+
+        return super().write(vals)
 
     def unlink(self):
         for rec in self:
