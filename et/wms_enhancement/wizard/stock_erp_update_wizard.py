@@ -34,12 +34,12 @@ class StockErpUpdateWizard(models.TransientModel):
             'type': 'adjustment',
             'reason': 'adjustment',
             'origin': f'Actualización de stock ERP {self.stock_erp_id.name}',
-            'quantity': self.qty_fisica - self.stock_erp_id.fisico_unidades, #ejemplo:
+            'quantity': self.qty_fisica_updated - self.stock_erp_id.fisico_unidades, #ejemplo:
         })
         
         stock_erp = self.env['stock.erp'].browse(self.stock_erp_id.id)
         stock_erp.write({
-            'fisico_unidades': self.qty_fisica
+            'fisico_unidades': self.qty_fisica_updated,
         })
         
         message = _("Se ha actualizado la cantidad física del stock ERP %s a %s unidades.") % (self.stock_erp_id.name, self.qty_fisica)
