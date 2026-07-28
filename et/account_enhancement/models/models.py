@@ -291,6 +291,11 @@ class AccountMoveInherit(models.Model):
         if len(self) != 1 or not commands:
             return vals
 
+        # Solo facturas y notas de crédito de proveedor.
+        move_type = vals.get('move_type', self.move_type)
+        if move_type not in ('in_invoice', 'in_refund'):
+            return vals
+
         vals = dict(vals)
         company_currency = self.company_id.currency_id
         groups = {}
