@@ -280,7 +280,7 @@ class AccountMoveInherit(models.Model):
                 )
         return super().write(vals)    
 
-    def _normalize_partner_term_lines(self, vals):
+    def _normalize_cta_particular_lines(self, vals):
         """
         Consolida las líneas virtuales de cuenta por pagar/cobrar del contacto.
 
