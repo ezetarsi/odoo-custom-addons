@@ -266,7 +266,7 @@ class AccountMoveInherit(models.Model):
             if not term_account or term_account.property_account_id.user_type_id.type in ('receivable', 'payable'):
                 continue  # Odoo la maneja bien solo, o no hay cuenta especial para esta compañía
 
-            special_lines = move.line_ids.filtered(lambda l: l.account_id == term_account)
+            special_lines = move.line_ids.filtered(lambda l: l.account_id == term_account.property_account_id)
             other_lines = move.line_ids - special_lines
 
             currency = move.currency_id or move.company_id.currency_id
@@ -278,7 +278,7 @@ class AccountMoveInherit(models.Model):
             vals = {
                 'debit': balance_needed if balance_needed > 0 else 0.0,
                 'credit': -balance_needed if balance_needed < 0 else 0.0,
-                'account_id': term_account.id,
+                'account_id': term_account.property_account_id.id,
                 'partner_id': move.partner_id.id,
                 'name': move.payment_reference or move.ref or '',
                 'date_maturity': move.invoice_date_due or move.invoice_date,
