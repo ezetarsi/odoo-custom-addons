@@ -305,7 +305,7 @@ class AccountMoveInherit(models.Model):
             account = self.env['account.account'].browse(account_id)
             is_target_term_line = (
                 account.exists()
-                #and account.code == '1.1.5.01.011'
+                and account.code == '1.1.5.01.011'
                 and line_vals.get('exclude_from_invoice_tab') is True
                 and line_vals.get('date_maturity')
                 and not line_vals.get('display_type')
