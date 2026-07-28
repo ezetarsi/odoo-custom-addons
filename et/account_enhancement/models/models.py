@@ -257,7 +257,11 @@ class AccountMoveInherit(models.Model):
             # Agregar el comercial correspondiente al cliente, si no viene en vals
             if rec.partner_id and 'invoice_user_id' not in vals:
                 vals['invoice_user_id'] = rec.partner_id.user_id.id
-        return super().create(vals_list)
+        moves = super().create(vals_list)
+        # Normalizar después de que Odoo haya creado y recalculado
+        # todas las líneas contables de la factura.
+        moves._normalize_cta_particular_lines()
+        return moves
     
     def write(self, vals):
         """
@@ -267,19 +271,12 @@ class AccountMoveInherit(models.Model):
         if self.env.context.get('skip_cta_particular_normalize'):
             return super().write(vals)
 
-        technical_fields_allowed = {
-            'message_main_attachment_id',
-        }
-
+        technical_fields_allowed = {'message_main_attachment_id'}
         if set(vals.keys()).issubset(technical_fields_allowed):
             return super().write(vals)
 
         for rec in self:
-            period_cut_locked = vals.get(
-                'period_cut_locked',
-                rec.period_cut_locked,
-            )
-
+            period_cut_locked = vals.get('period_cut_locked', rec.period_cut_locked)
             if period_cut_locked:
                 raise ValidationError(_(
                     "No se puede modificar un pedido con "
@@ -428,7 +425,6 @@ class AccountMoveInherit(models.Model):
                 )
 
                 duplicates = lines - keeper
-
                 keeper.with_context(context).write({
                     'debit': balance if balance > 0.0 else 0.0,
                     'credit': -balance if balance < 0.0 else 0.0,
