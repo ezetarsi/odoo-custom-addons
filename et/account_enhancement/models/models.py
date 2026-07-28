@@ -246,19 +246,15 @@ class AccountMoveInherit(models.Model):
 
     def _get_effective_terms_account(self):
         self.ensure_one()
-        # Misma lógica que usa el core en _get_payment_terms_account
-        if self.invoice_payment_term_id:
-            account = self.invoice_payment_term_id.line_ids.mapped('account_id')[:1]
-            if account:
-                return account
         partner = self.partner_id.with_company(self.company_id)
-        account = next((account for account in partner.property_account_payable_ids if account.company_id == self.company_id), None)
-        return account
+        for account in partner.property_account_payable_ids:
+            if account.company_id == self.company_id:
+                return account
 
     def _fix_custom_payment_term_account_lines(self):
         for move in self:
             term_account = move._get_effective_terms_account()
-            if not term_account or term_account.user_type_id.type in ('receivable', 'payable'):
+            if term_account.user_type_id.type in ('receivable', 'payable'):
                 continue  # Odoo la maneja bien solo, no tocamos nada
 
             special_lines = move.line_ids.filtered(lambda l: l.account_id == term_account)
