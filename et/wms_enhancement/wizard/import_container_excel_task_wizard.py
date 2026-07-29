@@ -5,6 +5,8 @@ import base64, re
 from collections import defaultdict
 from io import BytesIO
 from openpyxl import load_workbook
+import logging
+_logger = logging.getLogger(__name__)
 
 
 class ImportContainerExcelTaskWizard(models.TransientModel):
@@ -55,6 +57,7 @@ class ImportContainerExcelTaskWizard(models.TransientModel):
         De algo como 'CONTAINER A#:JXLU4330628/A4250077459'
         devuelve 'JXLU4330628'.
         """
+        _logger.warning("Extracting container code from: %s", raw_text)
         if not raw_text:
             return False
         text = str(raw_text).strip()
@@ -63,6 +66,7 @@ class ImportContainerExcelTaskWizard(models.TransientModel):
         if '/' in text:
             text = text.split('/', 1)[0]
         text = text.strip()
+        _logger.warning("Extracted container code: %s", text)
         return text or False
     
     def _get_or_create_transfer_line(self, product):
@@ -205,10 +209,10 @@ class ImportContainerExcelTaskWizard(models.TransientModel):
             # CLAVE: arrancar después del header o después del contenedor anterior
             start_row = max(header_for_block, prev_container_row) + 1
             end_row = cont_row - 1
-            if cont_code:
-                wms_task = self.env['wms.task'].search([('container', '=', cont_code)], limit=1)
-                if wms_task:
-                    raise UserError(_("Ya existe una tarea con el contenedor '%s'. Verifique que el contenedor no esté repetido en el archivo o que no exista previamente en Odoo.") % cont_code)
+            #if cont_code:
+            wms_task = self.env['wms.task'].search([('container', '=', cont_code)], limit=1)
+            if wms_task:
+                raise UserError(_("Ya existe una tarea con el contenedor '%s'. Verifique que el contenedor no esté repetido en el archivo o que no exista previamente en Odoo.") % cont_code)
 
             # ---- Crear contenedor ----
             vals_wms_task = {
