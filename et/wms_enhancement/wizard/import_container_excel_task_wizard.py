@@ -146,11 +146,13 @@ class ImportContainerExcelTaskWizard(models.TransientModel):
             if 'ITEM CODE' in row_text_upper and 'CTNS' in row_text_upper:
                 header_rows.append(r)
 
+            CONTAINER_CODE_COL = 1
             # Fila CONTAINER A#/B#...
             if any('CONTAINER' in v for v in row_text_upper):
-                cont_cell = next(
-                    (v for v in row_vals_raw if v and 'CONTAINER' in str(v).upper()),
-                    None
+                cont_cell = (
+                    row_vals_raw[CONTAINER_CODE_COL]
+                    if len(row_vals_raw) > CONTAINER_CODE_COL
+                    else None
                 )
                 cont_code = self._extract_container_code(cont_cell) if cont_cell else False
                 container_rows.append({'row': r, 'code': cont_code})
