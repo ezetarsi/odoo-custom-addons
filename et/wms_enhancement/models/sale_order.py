@@ -312,6 +312,11 @@ class SaleOrderInherit(models.Model):
             'transfer_id': self.transfer_id.id if self.transfer_id else False,
             'narration': self.note,
         }
+        
+    def action_update_wms_delivered_invoiced(self):
+        for line in self.order_line:
+            line._recompute_wms_qtys_from_tasks()
+        return True
 
                 
 class SaleOrderLineInherit(models.Model):
@@ -381,12 +386,6 @@ class SaleOrderLineInherit(models.Model):
             if lines_to_update:
                 lines_to_update.with_context(skip_wms_update=True).update_wms_transfer_line()
         return res        
-    
-    def action_update_wms_delivered_invoiced(self):
-        for line in self:
-            line._recompute_wms_qtys_from_tasks()
-        return True
-        
 
     def update_wms_transfer_line(self):
         for line in self:
@@ -586,23 +585,19 @@ class SaleOrderLineInherit(models.Model):
     
     def _recompute_wms_qtys_from_tasks(self):
         """
-        Recalcula:
-        - wms_qty_delivered desde las líneas de tareas WMS.
-        - wms_qty_invoiced desde las facturas de cliente vinculadas
-        a la línea de venta.
+            Recalcula:
+            - wms_qty_delivered desde las líneas de tareas WMS.
+            - wms_qty_invoiced desde las facturas de cliente vinculadas
+            a la línea de venta.
         """
         if not self:
             return True
 
         TaskLine = self.env['wms.task.line']
-
         done_states = ('received', 'remitido', 'completed')
         inactive_states = ('cancel', 'undone')
-
         sale_line_ids = self.ids
-
         delivered_by_line = dict.fromkeys(sale_line_ids, 0.0)
-
         # ---------------------------------------------------------
         # ENTREGADO: depende de las tareas WMS
         # ---------------------------------------------------------
@@ -622,7 +617,6 @@ class SaleOrderLineInherit(models.Model):
 
         for row in delivered_data:
             sale_line = row.get('sale_line_id')
-
             if sale_line:
                 delivered_by_line[sale_line[0]] = (
                     row.get('quantity_picked', 0.0) or 0.0
@@ -634,9 +628,6 @@ class SaleOrderLineInherit(models.Model):
         for line in self:
             line.write({
                 'wms_qty_delivered': delivered_by_line.get(line.id, 0.0),
-
-                # Campo estándar de sale.order.line.
-                # Se calcula directamente desde account.move.line.
                 'wms_qty_invoiced': line.qty_invoiced or 0.0,
             })
 
