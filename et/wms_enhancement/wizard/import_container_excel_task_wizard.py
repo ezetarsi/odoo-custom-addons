@@ -54,7 +54,7 @@ class ImportContainerExcelTaskWizard(models.TransientModel):
 
     def _extract_container_code(self, raw_text):
         """
-        De algo como 'CONTAINER A#:JXLU4330628/A4250077459'
+        De algo como 'JXLU4330628/A4250077459'
         devuelve 'JXLU4330628'.
         """
         _logger.warning("Extracting container code from: %s", raw_text)
@@ -146,7 +146,7 @@ class ImportContainerExcelTaskWizard(models.TransientModel):
             if 'ITEM CODE' in row_text_upper and 'CTNS' in row_text_upper:
                 header_rows.append(r)
 
-            CONTAINER_CODE_COL = 1
+            CONTAINER_CODE_COL = 2
             # Fila CONTAINER A#/B#...
             if any('CONTAINER' in v for v in row_text_upper):
                 cont_cell = (
