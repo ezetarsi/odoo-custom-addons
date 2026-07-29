@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 from odoo import api, fields, models, _
-from odoo.exceptions import UserError
+from odoo.exceptions import UserError, ValidationError
 import math
 import re
 from datetime import timedelta
@@ -60,6 +60,7 @@ class SaleOrderTipoVentaWizard(models.TransientModel):
     def action_confirm(self):
         self.ensure_one()
         sale = self.sale_id
+        self._validate_partner_province()
         if not self.pricelist_id:
             raise UserError(_('No se encontró una lista de precios válida para la compañía seleccionada.'))
         #cambiar el warehouse si corresponde
@@ -96,6 +97,11 @@ class SaleOrderTipoVentaWizard(models.TransientModel):
         sale._compute_tax_id()
         sale.update_prices()
         return {'type': 'ir.actions.act_window_close'}
+    
+    def _validate_partner_province(self):
+        if self.sale_id.partner_shipping_id and self.sale_id.partner_shipping_id.state_id.code == 'N':
+            if self.condicion_m2m_id.name != 'TIPO 1':
+                raise ValidationError(_("La dirección de entrega del cliente pertenece a la provincia de Misiones, por lo que la condición de venta debe ser TIPO 1."))
 
     def _get_sale_suffix_by_company(self, company):
         """

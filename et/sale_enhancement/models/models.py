@@ -85,6 +85,7 @@ class SaleOrderInherit(models.Model):
     @api.onchange('partner_shipping_id')
     def _onchange_partner_shipping_id(self):
         self.check_partner_origin()
+        self._validate_partner_province()
 
     @api.onchange('pricelist_id')
     def _onchange_pricelist_id(self):
@@ -101,6 +102,7 @@ class SaleOrderInherit(models.Model):
     @api.onchange('condicion_m2m', 'is_marketing')
     def _onchange_condicion_m2m(self):
         for record in self:
+            record._validate_partner_province()
             if record.is_marketing:
                 pricelist = self.env['product.pricelist'].search([('is_marketing','=', True)])
                 if pricelist:
@@ -276,6 +278,12 @@ class SaleOrderInherit(models.Model):
                 raise UserError(_("No tiene asignada la compañía %s, verifique su listado de Compañias.") % company.display_name)
             order.company_id = company.id
             order.warehouse_id = wh.id
+            
+    def _validate_partner_province(self):
+        for record in self:
+            if record.partner_shipping_id and record.partner_shipping_id.state_id.code == 'N':
+                if record.condicion_m2m.name != 'TIPO 1':
+                    raise ValidationError(_("La dirección de entrega del cliente pertenece a la provincia de Misiones, por lo que la condición de venta debe ser TIPO 1."))
 
     def write(self, vals):
         res = super().write(vals)
@@ -463,11 +471,11 @@ class SaleOrderInherit(models.Model):
             record.name = f"{record.name} - {company_letter}"
 
     def action_confirm(self):
+        self._validate_partner_province()
         res = super().action_confirm()
         for record in self:
             company_letter = record._get_company_letter(record)
             record.name = f"{record.name} - {company_letter}"
-            
         return res
 
 

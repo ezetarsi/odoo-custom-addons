@@ -145,6 +145,7 @@ class AccountMoveInherit(models.Model):
             raise UserError(_("No hay plantilla de email configurada para Facturas (mail.template)."))
         return template
 
+
     def _get_or_create_invoice_pdf_attachment(self, pdf_bytes, filename):
         self.ensure_one()
         Attachment = self.env["ir.attachment"].sudo()
