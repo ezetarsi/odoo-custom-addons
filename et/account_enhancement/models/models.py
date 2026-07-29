@@ -323,12 +323,7 @@ class AccountMoveInherit(models.Model):
             if move.move_type not in ('in_invoice', 'in_refund'):
                 continue
             if move.partner_id:
-                payable_accounts = move.partner_id.property_account_payable_ids
-                for payable_account in payable_accounts:
-                    if not payable_account:
-                        continue  # no hay cuenta pagable configurada para este partner
-                    if payable_account.company_id == move.company_id:
-                        payable_account = payable_account.property_account_id
+                payable_account = move.partner_id.property_account_payable_id
                 if not payable_account or payable_account.user_type_id.type in ('receivable', 'payable'):
                     continue  # solo aplica a cuentas "no payable" usadas como pagables (tu caso)
 
@@ -336,7 +331,7 @@ class AccountMoveInherit(models.Model):
                 if len(dup_lines) > 1:
                     with_amount = dup_lines.filtered(lambda l: l.debit or l.credit)
                     keep = with_amount[-1:] if with_amount else dup_lines[:1]
-                    move.line_ids -= (dup_lines - keep)    
+                    move.line_ids -= (dup_lines - keep)
     
     def _validate_account_blocked(self, date_value, company_id):
         self.ensure_one()
