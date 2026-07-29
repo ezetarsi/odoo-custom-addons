@@ -893,11 +893,7 @@ class WMSTransfer(models.Model):
         if not lines:
             return created_tasks
 
-        pending_by_line = {
-            line.id: self._smart_qty_to_prepare(line)
-            for line in lines
-        }
-
+        pending_by_line = {line.id: self._smart_qty_to_prepare(line) for line in lines}
         pending_by_line = {
             line_id: qty
             for line_id, qty in pending_by_line.items()
