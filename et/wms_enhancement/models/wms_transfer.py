@@ -309,6 +309,7 @@ class WMSTransfer(models.Model):
                 'res_model': 'wms.task',
                 'view_mode': 'form',
                 'res_id': tasks.id,
+                'context': {'search_default_not_cancel': True},
                 'target': 'current',
             }
 
@@ -318,6 +319,7 @@ class WMSTransfer(models.Model):
             'res_model': 'wms.task',
             'view_mode': 'tree,form',
             'domain': [('id', 'in', tasks.ids)],
+            'context': {'search_default_not_cancel': True},
             'target': 'current',
         }
     
