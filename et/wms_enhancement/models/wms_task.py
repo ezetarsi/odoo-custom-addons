@@ -980,6 +980,9 @@ class WMSTask(models.Model):
                 task["items"] = product_list
                 record.post_digip(task)
                 record.digip_state = 'sent'
+                #Actualizar las cantidades pendientes en las líneas de transferencia para que reflejen la cancelación                
+                transfer_lines = record.task_line_ids.mapped('transfer_line_id')
+                transfer_lines.update_qty_pending_done_invoiced_batch()
                 record.update_stock_move_erp_digip()
                 record.crear_tms_stock_picking(internal=True)
                 record.action_enviar_compartido()
