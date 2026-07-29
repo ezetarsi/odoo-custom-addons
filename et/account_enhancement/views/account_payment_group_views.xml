@@ -22,7 +22,7 @@
                 <widget name="web_ribbon" title="Archivado" bg_color="bg-danger"
                     attrs="{'invisible': [('archived','!=', True)]}"/>
             </xpath>
-            <xpath expr="//field[@name='payments_amount']" position="after">
+            <xpath expr="//field[@name='payment_difference']" position="after">
                 <field name="is_rejected" attrs="{'readonly': [('state','!=', 'draft')]}"/>
             </xpath>
         </field>
