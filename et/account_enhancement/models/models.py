@@ -322,17 +322,32 @@ class AccountMoveInherit(models.Model):
             # Solo facturas y notas de crédito de proveedor
             if move.move_type not in ('in_invoice', 'in_refund'):
                 continue
-            if move.partner_id:
-                payable_account = move.partner_id.property_account_payable_id
-                if not payable_account or payable_account.user_type_id.type in ('receivable', 'payable'):
-                    continue  # solo aplica a cuentas "no payable" usadas como pagables (tu caso)
+            if not move.partner_id:
+                continue
 
-                dup_lines = move.line_ids.filtered(lambda l: l.account_id == payable_account)
-                if len(dup_lines) > 1:
-                    with_amount = dup_lines.filtered(lambda l: l.debit or l.credit)
-                    keep = with_amount[-1:] if with_amount else dup_lines[:1]
-                    move.line_ids -= (dup_lines - keep)
-    
+            partner = move.partner_id.commercial_partner_id.with_company(move.company_id)
+            payable_account = partner.property_account_payable_id
+            if not payable_account or payable_account.user_type_id.type in ('receivable', 'payable'):
+                continue  # Odoo la maneja bien solo
+
+            special_lines = move.line_ids.filtered(lambda l: l.account_id == payable_account)
+            if not special_lines:
+                continue
+
+            # 1) Dejar una sola línea en esa cuenta
+            keep = special_lines[0]
+            extra = special_lines - keep
+            if extra:
+                move.line_ids -= extra
+
+            # 2) Recalcular su importe para que el asiento balancee
+            other_lines = move.line_ids - keep
+            balance_needed = -sum(other_lines.mapped('balance'))
+            keep.update({
+                'debit': balance_needed if balance_needed > 0 else 0.0,
+                'credit': -balance_needed if balance_needed < 0 else 0.0,
+            })
+        
     def _validate_account_blocked(self, date_value, company_id):
         self.ensure_one()
 
