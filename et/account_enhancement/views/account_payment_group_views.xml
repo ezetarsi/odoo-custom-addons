@@ -22,17 +22,9 @@
                 <widget name="web_ribbon" title="Archivado" bg_color="bg-danger"
                     attrs="{'invisible': [('archived','!=', True)]}"/>
             </xpath>
-
-            <!-- MENSAJE DE PAGO FUERA DE FECHA 
-                <xpath expr="//field[@name='payment_date']" position="before">
-                    <div class="text-danger"
-                        style="font-weight:700; font-size:16px; margin:8px 0; white-space:pre-line;"
-                        attrs="{'invisible': ['|', ('state','!=','draft'), ('is_paid_date_venc_text','=', False)]}">
-                        <field name="paid_date_venc_text" readonly="1" nolabel="1"/>
-                    </div>
-                    <field name="is_paid_date_venc_text" invisible="1"/>
-                </xpath>
-            -->
+            <xpath expr="//field[@name='payments_amount']" position="after">
+                <field name="is_rejected" attrs="{'readonly': [('state','!=', 'draft')]}"/>
+            </xpath>
         </field>
     </record>
 
@@ -43,6 +35,10 @@
         <field name="arch" type="xml">
             <xpath expr="//tree" position="inside">
                 <field name="archived" invisible="1"/>
+                <field name="is_rejected" invisible="1"/>
+            </xpath>
+            <xpath expr="//tree" position="attributes">
+                <attribute name="decoration-warning">is_rejected</attribute>
             </xpath>
         </field>
     </record>
