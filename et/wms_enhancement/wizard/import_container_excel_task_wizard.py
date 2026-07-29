@@ -61,8 +61,6 @@ class ImportContainerExcelTaskWizard(models.TransientModel):
         if not raw_text:
             return False
         text = str(raw_text).strip()
-        if ':' in text:
-            text = text.split(':', 1)[1]
         if '/' in text:
             text = text.split('/', 1)[0]
         text = text.strip()
