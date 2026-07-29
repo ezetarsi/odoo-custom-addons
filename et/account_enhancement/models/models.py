@@ -239,55 +239,7 @@ class AccountMoveInherit(models.Model):
                 body="Factura enviada por correo a %s" % (move.partner_id.email or "N/A"), attachment_ids=[attachment.id])
         return
     
-    def _recompute_payment_terms_lines(self):
-        res = super()._recompute_payment_terms_lines()
-        self._fix_custom_payment_term_account_lines()
-        return res
-
-    def _get_effective_terms_account(self):
-        self.ensure_one()
-        company = self.company_id
-        candidates = self.partner_id.property_account_payable_ids
-        # 1) match exacto
-        account = candidates.filtered(lambda a: a.company_id == company)
-        if account:
-            return account[0]
-        return None  # no hay cuenta específica para esta compañía
-
-    def _fix_custom_payment_term_account_lines(self):
-        for move in self:
-            term_account = move._get_effective_terms_account()
-            if not term_account or term_account.property_account_id.user_type_id.type in ('receivable', 'payable'):
-                continue  # Odoo la maneja bien solo, o no hay cuenta especial para esta compañía
-
-            special_lines = move.line_ids.filtered(lambda l: l.account_id == term_account.property_account_id)
-            other_lines = move.line_ids - special_lines
-
-            currency = move.currency_id or move.company_id.currency_id
-            balance_needed = -sum(other_lines.mapped('balance'))
-
-            if float_is_zero(balance_needed, precision_rounding=currency.rounding) and not special_lines:
-                continue
-
-            vals = {
-                'debit': balance_needed if balance_needed > 0 else 0.0,
-                'credit': -balance_needed if balance_needed < 0 else 0.0,
-                'account_id': term_account.property_account_id.id,
-                'partner_id': move.partner_id.id,
-                'name': move.payment_reference or move.ref or '',
-                'date_maturity': move.invoice_date_due or move.invoice_date,
-                'exclude_from_invoice_tab': True,
-            }
-
-            if special_lines:
-                keep = special_lines[0]
-                keep.write(vals)
-                extra = special_lines - keep
-                if extra:
-                    move.line_ids -= extra
-            else:
-                move.line_ids = [(0, 0, vals)]
-
+    
     #---------------------------
     # Acciones de desbloqueo
     #---------------------------
@@ -357,6 +309,24 @@ class AccountMoveInherit(models.Model):
                 cmds = [(3, rec.id)]
                 returns.write({'credit_notes': cmds})
         return super().unlink()
+    
+    def _recompute_payment_terms_lines(self):
+        res = super()._recompute_payment_terms_lines()
+        self._cleanup_duplicate_custom_payable_lines()
+        return res
+
+    def _cleanup_duplicate_custom_payable_lines(self):
+        for move in self:
+            payable_account = move.partner_id.commercial_partner_id.property_account_payable_id
+            if not payable_account or payable_account.user_type_id.type in ('receivable', 'payable'):
+                continue  # solo aplica a cuentas "no payable" usadas como pagables (tu caso)
+
+            dup_lines = move.line_ids.filtered(lambda l: l.account_id == payable_account)
+            if len(dup_lines) > 1:
+                with_amount = dup_lines.filtered(lambda l: l.debit or l.credit)
+                keep = with_amount[-1:] if with_amount else dup_lines[:1]
+                move.line_ids -= (dup_lines - keep)    
+    
     
     def _validate_account_blocked(self, date_value, company_id):
         self.ensure_one()
