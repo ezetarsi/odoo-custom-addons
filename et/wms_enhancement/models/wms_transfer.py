@@ -179,6 +179,7 @@ class WMSTransfer(models.Model):
                 '|',
                 ('transfer_id', '=', transfer.id),
                 ('transfer_ids', 'in', transfer.id),
+                ('state_preparation', 'not in', ['cancel', 'undone']),
             ])
             transfer.all_task_ids = tasks
             transfer.task_count = len(tasks)
