@@ -68,6 +68,7 @@ class AccountMoveInherit(models.Model):
         store=False,
         currency_field='currency_id',
     )
+
     amount_iva = fields.Monetary(
         string='Imp. IVA',
         compute='_compute_tax_split_amounts',
@@ -322,7 +323,12 @@ class AccountMoveInherit(models.Model):
             if move.move_type not in ('in_invoice', 'in_refund'):
                 continue
 
-            payable_account = move.partner_id.
+            payable_accounts = move.partner_id.property_account_payable_ids
+            for payable_account in payable_accounts:
+                if not payable_account:
+                    continue  # no hay cuenta pagable configurada para este partner
+                if payable_account.company_id == move.company_id:
+                    payable_account = payable_account.property_account_id
             if not payable_account or payable_account.user_type_id.type in ('receivable', 'payable'):
                 continue  # solo aplica a cuentas "no payable" usadas como pagables (tu caso)
 
