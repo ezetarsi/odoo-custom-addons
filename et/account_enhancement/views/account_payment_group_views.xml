@@ -23,7 +23,7 @@
                     attrs="{'invisible': [('archived','!=', True)]}"/>
             </xpath>
             <xpath expr="//field[@name='payment_difference']" position="after">
-                <field name="is_rejected" attrs="{'readonly': [('state','!=', 'draft')]}"/>
+                <field name="is_rejected" attrs="{'readonly': [('state','!=', 'draft')], 'invisible': [('partner_type','!=', 'supplier')]}"/>
             </xpath>
         </field>
     </record>
