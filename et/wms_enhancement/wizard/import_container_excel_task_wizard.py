@@ -189,7 +189,7 @@ class ImportContainerExcelTaskWizard(models.TransientModel):
 
         for cont in container_rows:
             cont_row = cont['row']
-            cont_code = cont['code'] or '/'
+            cont_code = cont['code']
 
             # Header correspondiente a este bloque = último header antes del CONTAINER
             header_for_block = None
@@ -205,10 +205,10 @@ class ImportContainerExcelTaskWizard(models.TransientModel):
             # CLAVE: arrancar después del header o después del contenedor anterior
             start_row = max(header_for_block, prev_container_row) + 1
             end_row = cont_row - 1
-            
-            wms_task = self.env['wms.task'].search([('container', '=', cont_code)], limit=1)
-            if wms_task:
-                raise UserError(_("Ya existe una tarea con el contenedor '%s'. Verifique que el contenedor no esté repetido en el archivo o que no exista previamente en Odoo.") % cont_code)
+            if cont_code:
+                wms_task = self.env['wms.task'].search([('container', '=', cont_code)], limit=1)
+                if wms_task:
+                    raise UserError(_("Ya existe una tarea con el contenedor '%s'. Verifique que el contenedor no esté repetido en el archivo o que no exista previamente en Odoo.") % cont_code)
 
             # ---- Crear contenedor ----
             vals_wms_task = {

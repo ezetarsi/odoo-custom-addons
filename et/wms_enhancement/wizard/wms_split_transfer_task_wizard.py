@@ -71,8 +71,6 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
     @api.onchange('selected_transfer_line_ids')
     def _onchange_selected_transfer_line_ids(self):
         for wizard in self:
-            selected_ids = wizard.selected_transfer_line_ids.ids
-
             # borrar líneas no seleccionadas
             new_lines = []
             existing_map = {
@@ -80,7 +78,6 @@ class WmsSplitTransferTaskWizard(models.TransientModel):
                 for line in wizard.wms_slip_line_ids
                 if line.wms_transfer_line_id
             }
-
             for transfer_line in wizard.selected_transfer_line_ids:
                 if transfer_line.id in existing_map:
                     # mantener la línea existente para no perder qty_slip cargado
