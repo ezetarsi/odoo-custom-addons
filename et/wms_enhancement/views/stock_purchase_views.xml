@@ -204,16 +204,16 @@
               name="Insumos"
               parent="purchase.menu_purchase_root"
               sequence="7"
-              groups="purchase.group_purchase_user"/>
+              groups="purchase.group_wms_purchase_transfer"/>
 
     <menuitem id="menu_stock_purchase"
-              name="Stock de Insumos"
+              name="Stock"
               parent="menu_stock_purchase_root"
               action="action_stock_purchase"
               sequence="10"/>
 
     <menuitem id="menu_stock_purchase_moves"
-              name="Movimientos"
+              name="Movimientos de Stock"
               parent="menu_stock_purchase_root"
               action="action_stock_purchase_move"
               sequence="30"/>
