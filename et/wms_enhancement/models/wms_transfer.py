@@ -173,7 +173,6 @@ class WMSTransfer(models.Model):
 
     def _compute_all_task_ids(self):
         Task = self.env['wms.task']
-
         for transfer in self:
             tasks = Task.search([
                 '|',

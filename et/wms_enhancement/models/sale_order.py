@@ -648,5 +648,4 @@ class SaleOrderLineInherit(models.Model):
                 'wms_qty_delivered': delivered,
                 'wms_qty_invoiced': invoiced,
             })
-
         return True

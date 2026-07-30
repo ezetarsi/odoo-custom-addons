@@ -2009,8 +2009,6 @@ class WMSTask(models.Model):
             if record.tms_stock_picking_id:
                 record.tms_stock_picking_id.write({'estado_despacho': 'void'})
 
-
-                
             #STOCK MOVE ERP 
             for line in record.task_line_ids:
                 domain = [('product_id', '=', line.product_id.id)]
@@ -2103,11 +2101,7 @@ class WMSTask(models.Model):
                 message = _(
                     "La Tarea %s fue anulada y se le asignara una nueva secuencia."
                 ) % record.name
-                record.message_post(
-                    body=message,
-                    message_type='comment',
-                    subtype_xmlid='mail.mt_note',
-                )
+                record.message_post(body=message, message_type='comment', subtype_xmlid='mail.mt_note')
                 record['shared_route'] = 'no'
                 record['digip_state'] = 'no'
                 record.assing_next_name()
@@ -3053,19 +3047,22 @@ class WMSTask(models.Model):
             error_message=_("Todas las tareas deben tener el mismo transporte."),
             required=False,
         )
-
         return True
     
     def action_task_received_manual(self):
         for record in self:
-            if not record.date_done:
-                raise UserError(_("La tarea debe tener una fecha de finalización para recibir manualmente."))
+            date_done = fields.Datetime.now()
+            record.write({
+                'digip_state': 'received',
+                'date_done': date_done,
+            })
+            for line in record.task_line_ids:
+                line.write({
+                    'quantity_controlled': line.quantity,
+                    'quantity_picked': line.quantity,
+                })
 
-            if record.digip_state == 'no':
-                record.digip_state = 'received'
-            else:
-                raise UserError(_("La tarea ya tiene un estado de Digip distinto a 'no', no se puede recibir manualmente."))
-
+            
 
 class WMSTaskLine(models.Model):
     _name = 'wms.task.line'
