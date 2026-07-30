@@ -28,3 +28,7 @@ access_wms_transfer_line_user,wms.transfer.line usuario,model_wms_transfer_line,
 access_wms_transfer_line_admin,wms.transfer.line administrador,model_wms_transfer_line,wms_enhancement.group_wms_admin,1,1,1,1
 access_wms_task_line_user,wms.task.line usuario,model_wms_task_line,wms_enhancement.group_wms_user,1,1,1,0
 access_wms_task_line_admin,wms.task.line administrador,model_wms_task_line,wms_enhancement.group_wms_admin,1,1,1,1
+access_stock_purchase_user,stock.purchase usuario,model_stock_purchase,wms_enhancement.group_wms_user,1,1,1,0
+access_stock_purchase_admin,stock.purchase administrador,model_stock_purchase,wms_enhancement.group_wms_admin,1,1,1,1
+access_stock_purchase_move_user,stock.purchase.move usuario,model_stock_purchase_move,wms_enhancement.group_wms_user,1,1,1,0
+access_stock_purchase_move_admin,stock.purchase.move administrador,model_stock_purchase_move,wms_enhancement.group_wms_admin,1,1,1,1

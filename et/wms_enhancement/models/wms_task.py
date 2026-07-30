@@ -961,11 +961,11 @@ class WMSTask(models.Model):
                 record.crear_tms_stock_picking(internal=True)
                 record.action_enviar_compartido()
             else:
-                sale = record.transfer_ids.mapped('sale_id')
-                codigo_envio_list = [name for name in sale.mapped('name') if name]
-                codigo_envio = " - ".join(codigo_envio_list)[:232]
-                note = record._stract_note_sales()
-                #VERIFICAR CLIENTE
+                #EN RECEPCIÓN EL DOCUMENTO ES EL PEDIDO DE COMPRA, NO LA VENTA
+                purchase = record.transfer_id.purchase_id
+                codigo_envio = (purchase.name or record.origin or "")[:232]
+                note = record.origin or record.name
+                #VERIFICAR PROVEEDOR
                 record.create_update_cliente()
                 record.create_update_ubicacion()
                     
@@ -1085,6 +1085,11 @@ class WMSTask(models.Model):
                 task._sync_sale_lines_wms_qtys()
             elif task.type == 'reception':
                 task.receive_supplies_stock()
+                task.state_preparation = 'delivery'
+                #RECALCULAR DESPUÉS DE digip_state='received', PORQUE qty_done
+                #SOLO SUMA LO PICKEADO DE TAREAS YA RECIBIDAS
+                task.mapped('task_line_ids.transfer_line_id') \
+                    .update_qty_pending_done_invoiced_batch()
         return True
 
     def get_digip_state(self):
@@ -3044,16 +3049,23 @@ class WMSTask(models.Model):
     def receive_supplies_stock(self):
         """
             Ingresa a stock.purchase lo efectivamente recibido.
-            Idempotente: el flag stock_received evita sumar dos veces.
+            Solo aplica a la compra local (transferencia 'incoming'). Los
+            contenedores de compra china también son tareas de recepción,
+            pero no mueven stock de insumos.
+            Idempotente: el flag stock_purchase_received evita sumar dos veces.
         """
         for record in self:
             if record.type != 'reception' or record.stock_purchase_received:
+                continue
+
+            if record.operation_type != 'incoming':
                 continue
 
             lines = record.task_line_ids
             if not lines:
                 continue
 
+            purchase = record.transfer_id.purchase_id
             for line in lines:
                 qty = line.quantity_picked or 0
                 if qty <= 0:
@@ -3065,6 +3077,7 @@ class WMSTask(models.Model):
                     reason='purchase',
                     origin=record.origin or record.name,
                     task_id=record.id,
+                    purchase_id=purchase.id or False,
                     partner_id=record.partner_id.id or False,
                 )
             record.stock_purchase_received = True
@@ -3077,6 +3090,7 @@ class WMSTaskLine(models.Model):
     task_id = fields.Many2one(string="Tarea", comodel_name="wms.task")
     transfer_line_id = fields.Many2one(string="Línea de Transferencia", comodel_name="wms.transfer.line")
     sale_line_id = fields.Many2one(string="Línea de Pedido de Venta", comodel_name="sale.order.line")
+    purchase_line_id = fields.Many2one(string="Línea de Pedido de Compra", comodel_name="purchase.order.line", index=True)
     preselection_line_id = fields.Many2one(string="Línea de Preselección", comodel_name="wms.preselection.line")
     product_id = fields.Many2one(string="Producto", comodel_name="product.product")
     bultos = fields.Float(string="Bultos", compute="_compute_bultos", store=True)

@@ -46,6 +46,7 @@ class PurchaseOrderInherit(models.Model):
                 'partner_id': record.partner_id.id,
                 'partner_address_id': record.partner_id.id,
                 'purchase_id': record.id,
+                'origin': record.name,
                 'state': 'pending',
                 'company_id': record.company_id.id,
             }
@@ -63,8 +64,10 @@ class PurchaseOrderInherit(models.Model):
                     'uxb': line.product_packaging_id.qty if line.product_packaging_id else False,
                     'qty_demand': qty_demand,
                 })
-            TransferLine.create(transfer_lines_list)
+            created_lines = TransferLine.create(transfer_lines_list)
             record.transfer_id = transfer_id.id
+            #INICIALIZAR qty_pending, SI NO LA TRANSFERENCIA NO PUEDE GENERAR TAREAS
+            created_lines.update_qty_pending_done_invoiced_batch()
         return res
 
     def button_cancel(self):
@@ -104,6 +107,7 @@ class PurchaseOrderInherit(models.Model):
                 
     def action_update_lines_wms_transfer_line(self):
         for record in self:
+            created_lines = self.env['wms.transfer.line']
             for line in record.order_line:
                 transfer_line_id = self.env['wms.transfer.line'].search([('purchase_line_id', '=', line.id)], limit=1)
                 if transfer_line_id:
@@ -118,7 +122,10 @@ class PurchaseOrderInherit(models.Model):
                     'uxb': line.product_packaging_id.qty or False,
                     'qty_demand': line.product_uom_qty,
                 }
-                self.env['wms.transfer.line'].create(vals)
+                created_lines |= self.env['wms.transfer.line'].create(vals)
+
+            if created_lines:
+                created_lines.update_qty_pending_done_invoiced_batch()
                 
 class PurchaseOrderLineInherit(models.Model):
     _inherit = 'purchase.order.line'

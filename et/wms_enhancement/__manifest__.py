@@ -60,6 +60,7 @@
         'views/tms_roadmap_views.xml',
         'views/preselection_views.xml',
         'views/stock_moves_erp.xml',
+        'views/stock_purchase_views.xml',
         'views/menus.xml',
     ],
     'assets': {

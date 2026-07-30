@@ -55,6 +55,20 @@
     />
               <!-- action="action_wms_stock"/> -->
 
+    <menuitem id="wms_menu_stock_purchase"
+              name="Stock de Insumos"
+              parent="wms_menu_stock"
+              action="action_stock_purchase"
+              sequence="10"
+              groups="wms_enhancement.group_wms_purchase_transfer"/>
+
+    <menuitem id="wms_menu_stock_purchase_moves"
+              name="Movimientos de Insumos"
+              parent="wms_menu_stock"
+              action="action_stock_purchase_move"
+              sequence="20"
+              groups="wms_enhancement.group_wms_purchase_transfer"/>
+
     <!-- Reportes -->
     <menuitem id="wms_menu_reportes"
               name="Reportes"

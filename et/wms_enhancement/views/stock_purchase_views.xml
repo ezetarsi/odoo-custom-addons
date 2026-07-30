@@ -1,0 +1,194 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- =========================================================
+        STOCK DE INSUMOS - TREE
+    ========================================================== -->
+    <record id="view_stock_purchase_tree" model="ir.ui.view">
+        <field name="name">stock.purchase.tree</field>
+        <field name="model">stock.purchase</field>
+        <field name="arch" type="xml">
+            <tree string="Stock de Insumos" decoration-danger="needs_restock == True">
+                <field name="needs_restock" invisible="1"/>
+                <field name="default_code"/>
+                <field name="product_id"/>
+                <field name="fisico_unidades" sum="Total Físico"/>
+                <field name="comprometido_unidades" sum="Total Comprometido" optional="show"/>
+                <field name="disponible_unidades" sum="Total Disponible"/>
+                <field name="uxb" optional="hide"/>
+                <field name="bultos" optional="hide"/>
+                <field name="minimo_unidades" optional="show"/>
+                <field name="location" optional="show"/>
+                <field name="date_last_move" optional="hide"/>
+            </tree>
+        </field>
+    </record>
+
+    <!-- =========================================================
+        STOCK DE INSUMOS - FORM
+    ========================================================== -->
+    <record id="view_stock_purchase_form" model="ir.ui.view">
+        <field name="name">stock.purchase.form</field>
+        <field name="model">stock.purchase</field>
+        <field name="arch" type="xml">
+            <form string="Stock de Insumo">
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_open_moves"
+                                type="object"
+                                class="oe_stat_button"
+                                icon="fa-exchange">
+                            <field name="move_count" widget="statinfo" string="Movimientos"/>
+                        </button>
+                    </div>
+                    <widget name="web_ribbon" title="Archivado" bg_color="bg-danger"
+                            attrs="{'invisible': [('active', '=', True)]}"/>
+                    <field name="active" invisible="1"/>
+                    <div class="oe_title">
+                        <h1>
+                            <field name="product_id" options="{'no_create': True}" placeholder="Insumo"/>
+                        </h1>
+                    </div>
+                    <group>
+                        <group string="Cantidades">
+                            <field name="default_code"/>
+                            <field name="fisico_unidades"/>
+                            <field name="comprometido_unidades"/>
+                            <field name="disponible_unidades"/>
+                        </group>
+                        <group string="Reposición">
+                            <field name="uxb"/>
+                            <field name="bultos"/>
+                            <field name="minimo_unidades"/>
+                            <field name="needs_restock"/>
+                            <field name="location"/>
+                            <field name="date_last_move"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Movimientos" name="moves">
+                            <field name="move_ids" readonly="1">
+                                <tree string="Movimientos" default_order="date desc">
+                                    <field name="date"/>
+                                    <field name="type" widget="badge"
+                                        decoration-success="type == 'income'"
+                                        decoration-warning="type == 'consumption'"
+                                        decoration-info="type in ('adjustment_in', 'adjustment_out')"/>
+                                    <field name="reason" widget="badge" optional="show"/>
+                                    <field name="quantity" sum="Total"/>
+                                    <field name="qty_before" optional="hide"/>
+                                    <field name="qty_after" optional="hide"/>
+                                    <field name="origin" optional="show"/>
+                                    <field name="purchase_id" optional="show"/>
+                                    <field name="task_id" optional="show"/>
+                                    <field name="partner_id" optional="hide"/>
+                                    <field name="user_id" optional="hide"/>
+                                </tree>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+                <div class="oe_chatter">
+                    <field name="message_follower_ids" widget="mail_followers"/>
+                    <field name="message_ids" widget="mail_thread"/>
+                </div>
+            </form>
+        </field>
+    </record>
+
+    <!-- =========================================================
+        STOCK DE INSUMOS - SEARCH
+    ========================================================== -->
+    <record id="view_stock_purchase_search" model="ir.ui.view">
+        <field name="name">stock.purchase.search</field>
+        <field name="model">stock.purchase</field>
+        <field name="arch" type="xml">
+            <search string="Stock de Insumos">
+                <field name="product_id"/>
+                <field name="default_code"/>
+                <field name="location"/>
+                <filter string="A Reponer" name="needs_restock" domain="[('needs_restock', '=', True)]"/>
+                <filter string="Sin Stock" name="sin_stock" domain="[('disponible_unidades', '&lt;=', 0)]"/>
+                <separator/>
+                <filter string="Archivados" name="inactive" domain="[('active', '=', False)]"/>
+                <group expand="0" string="Agrupar por">
+                    <filter string="Ubicación Física" name="group_location" context="{'group_by': 'location'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <!-- =========================================================
+        MOVIMIENTOS DE INSUMOS - TREE
+    ========================================================== -->
+    <record id="view_stock_purchase_move_tree" model="ir.ui.view">
+        <field name="name">stock.purchase.move.tree</field>
+        <field name="model">stock.purchase.move</field>
+        <field name="arch" type="xml">
+            <tree string="Movimientos de Insumos" default_order="date desc" create="false">
+                <field name="date"/>
+                <field name="product_id"/>
+                <field name="type" widget="badge"
+                    decoration-success="type == 'income'"
+                    decoration-warning="type == 'consumption'"
+                    decoration-info="type in ('adjustment_in', 'adjustment_out')"/>
+                <field name="reason" widget="badge" optional="show"/>
+                <field name="quantity" sum="Total"/>
+                <field name="qty_before" optional="hide"/>
+                <field name="qty_after" optional="hide"/>
+                <field name="origin" optional="show"/>
+                <field name="purchase_id" optional="show"/>
+                <field name="task_id" optional="show"/>
+                <field name="partner_id" optional="show"/>
+                <field name="user_id" optional="hide"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_stock_purchase_move_search" model="ir.ui.view">
+        <field name="name">stock.purchase.move.search</field>
+        <field name="model">stock.purchase.move</field>
+        <field name="arch" type="xml">
+            <search string="Movimientos de Insumos">
+                <field name="product_id"/>
+                <field name="origin"/>
+                <field name="purchase_id"/>
+                <field name="task_id"/>
+                <field name="partner_id"/>
+                <filter string="Ingresos" name="income" domain="[('type', '=', 'income')]"/>
+                <filter string="Consumos" name="consumption" domain="[('type', '=', 'consumption')]"/>
+                <group expand="0" string="Agrupar por">
+                    <filter string="Insumo" name="group_product" context="{'group_by': 'product_id'}"/>
+                    <filter string="Tipo" name="group_type" context="{'group_by': 'type'}"/>
+                    <filter string="Motivo" name="group_reason" context="{'group_by': 'reason'}"/>
+                    <filter string="Fecha" name="group_date" context="{'group_by': 'date:month'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <!-- =========================================================
+        ACTIONS
+    ========================================================== -->
+    <record id="action_stock_purchase" model="ir.actions.act_window">
+        <field name="name">Stock de Insumos</field>
+        <field name="res_model">stock.purchase</field>
+        <field name="view_mode">tree,form</field>
+        <field name="search_view_id" ref="view_stock_purchase_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Todavía no hay insumos con stock registrado
+            </p>
+            <p>
+                Los insumos se cargan solos al recibir una tarea de recepción de compra.
+            </p>
+        </field>
+    </record>
+
+    <record id="action_stock_purchase_move" model="ir.actions.act_window">
+        <field name="name">Movimientos de Insumos</field>
+        <field name="res_model">stock.purchase.move</field>
+        <field name="view_mode">tree</field>
+        <field name="search_view_id" ref="view_stock_purchase_move_search"/>
+    </record>
+</odoo>
