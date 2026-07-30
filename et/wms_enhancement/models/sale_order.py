@@ -314,8 +314,8 @@ class SaleOrderInherit(models.Model):
         }
         
     def action_update_wms_delivered_invoiced(self):
-        for line in self.order_line:
-            line._recompute_wms_qtys_from_tasks()
+        for record in self:
+            record.order_line._recompute_wms_qtys_from_tasks()
         return True
 
                 
