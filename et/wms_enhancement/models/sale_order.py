@@ -316,7 +316,16 @@ class SaleOrderInherit(models.Model):
     def action_update_wms_delivered_invoiced(self):
         for record in self:
             record.order_line._recompute_wms_qtys_from_tasks()
-        return True
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'title': _('Cantidades WMS'),
+                'message': _('Se recalcularon las cantidades entregadas y facturadas.'),
+                'type': 'success',
+                'sticky': False,
+            }
+        }
 
                 
 class SaleOrderLineInherit(models.Model):
