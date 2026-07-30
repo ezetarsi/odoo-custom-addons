@@ -1,5 +1,6 @@
 from odoo import models, fields, api, _
 from odoo.exceptions import UserError, ValidationError
+from collections import defaultdict
 from odoo.tools.float_utils import float_compare
 from time import perf_counter
 from datetime import timedelta
@@ -605,14 +606,13 @@ class SaleOrderLineInherit(models.Model):
         TaskLine = self.env['wms.task.line']
         done_states = ('received', 'remitido', 'completed')
         inactive_states = ('cancel', 'undone')
-        sale_line_ids = self.ids
-        delivered_by_line = dict.fromkeys(sale_line_ids, 0.0)
+        delivered_by_line = dict.fromkeys(self.ids, 0.0)
         # ---------------------------------------------------------
         # ENTREGADO: depende de las tareas WMS
         # ---------------------------------------------------------
         delivered_data = TaskLine.read_group(
             domain=[
-                ('sale_line_id', 'in', sale_line_ids),
+                ('sale_line_id', 'in', self.ids),
                 ('task_id.state_preparation', 'not in', inactive_states),
                 ('task_id.digip_state', 'in', done_states),
             ],
@@ -625,19 +625,28 @@ class SaleOrderLineInherit(models.Model):
         )
 
         for row in delivered_data:
-            sale_line = row.get('sale_line_id')
-            if sale_line:
-                delivered_by_line[sale_line[0]] = (
-                    row.get('quantity_picked', 0.0) or 0.0
-                )
+            group = row.get('sale_line_id')
+            if group:
+                delivered_by_line[group[0]] = row.get('quantity_picked') or 0.0
 
+        precision = self.env['decimal.precision'].precision_get('Product Unit of Measure')
+        batches = defaultdict(list)
+        for line in self:
+            delivered = delivered_by_line.get(line.id, 0.0)
+            invoiced = line.qty_invoiced or 0.0
+            # Si ya está igual, no escribimos nada.
+            if (float_compare(line.wms_qty_delivered, delivered, precision_digits=precision) == 0
+                    and float_compare(line.wms_qty_invoiced, invoiced, precision_digits=precision) == 0):
+                continue
+
+            batches[(delivered, invoiced)].append(line.id)
         # ---------------------------------------------------------
         # ACTUALIZACIÓN
         # ---------------------------------------------------------
-        for line in self:
-            line.write({
-                'wms_qty_delivered': delivered_by_line.get(line.id, 0.0),
-                'wms_qty_invoiced': line.qty_invoiced or 0.0,
+        for (delivered, invoiced), ids in batches.items():
+            self.browse(ids).write({
+                'wms_qty_delivered': delivered,
+                'wms_qty_invoiced': invoiced,
             })
 
         return True
