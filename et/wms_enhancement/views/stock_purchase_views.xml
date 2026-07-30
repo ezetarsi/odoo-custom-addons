@@ -8,7 +8,7 @@
         <field name="name">stock.purchase.tree</field>
         <field name="model">stock.purchase</field>
         <field name="arch" type="xml">
-            <tree string="Stock de Insumos" create="false" decoration-danger="needs_restock == True">
+            <tree string="Stock de Insumos" decoration-danger="needs_restock == True">
                 <field name="needs_restock" invisible="1"/>
                 <field name="default_code"/>
                 <field name="product_id"/>
@@ -31,7 +31,7 @@
         <field name="name">stock.purchase.form</field>
         <field name="model">stock.purchase</field>
         <field name="arch" type="xml">
-            <form string="Stock de Insumo" create="false">
+            <form string="Stock de Insumos">
                 <header>
                     <button name="action_open_adjust_wizard" type="object"
                             string="AJUSTAR STOCK" class="oe_highlight"/>
@@ -211,12 +211,6 @@
               parent="menu_stock_purchase_root"
               action="action_stock_purchase"
               sequence="10"/>
-
-    <menuitem id="menu_stock_purchase_load"
-              name="Cargar Insumo"
-              parent="menu_stock_purchase_root"
-              action="action_stock_purchase_load_wizard"
-              sequence="20"/>
 
     <menuitem id="menu_stock_purchase_moves"
               name="Movimientos"
