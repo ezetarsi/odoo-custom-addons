@@ -56,7 +56,7 @@
                 <field name="partner_tag_ids" widget="many2many_tags" options="{'color_field':'color'}" optional="show"/>
                 <field name="province_partner_address_id" optional="show"/>
                 <field name="category_producto_ids" widget="many2many_tags" string="Categorías Producto" optional="show"/>
-                <field name="operation_type" string="Tipo" widget="badge" decoration-info="operation_type=='incoming'" decoration-primary="operation_type=='import'" optional="show"/>
+                <field name="operation_type" string="Tipo" widget="badge" decoration-info="operation_type=='incoming'" decoration-primary="operation_type=='purchase_china'" optional="show"/>
                 <field name="state" widget="badge" decoration-danger="state=='no'" decoration-warning="state=='pending'" decoration-info="state=='process'" decoration-success="state=='finished'" optional="show"/>
                 <field name="is_debtor" optional="hide"/>
                 <field name="is_not_receive" optional="hide"/>
@@ -116,15 +116,15 @@
                     <field name="operation_type" invisible="1"/>
                     <button name="action_create_task" type="object" string="Crear Tarea Total" 
                             groups="wms_enhancement.group_wms_create_task_total_user"
-                            attrs="{'invisible': [('operation_type', '=', 'import')]}"/>
+                            attrs="{'invisible': [('operation_type', '=', 'purchase_china')]}"/>
                     <button name="action_merge" type="object" string="Crear Tareas" 
                             groups="wms_enhancement.group_wms_admin" 
-                            attrs="{'invisible': ['|', ('operation_type', 'in', ['import', 'incoming']), ('state', 'in', ['finished', 'cancel'])]}"/>
+                            attrs="{'invisible': ['|', ('operation_type', 'in', ['purchase_china', 'incoming']), ('state', 'in', ['finished', 'cancel'])]}"/>
                     <!--IMPORTAR CONTENEDORES DESDE EXCEL COMO TAREAS-->
                     <button name="action_open_import_container_excel_task_wizard" type="object" string="Crear Tareas" class="oe_secondary" 
-                            attrs="{'invisible': ['|', ('operation_type', '!=', 'import'), ('state', 'in', ['finished', 'cancel'])]}"/>
+                            attrs="{'invisible': ['|', ('operation_type', '!=', 'purchase_china'), ('state', 'in', ['finished', 'cancel'])]}"/>
                     <button name="action_open_split_transfer_task_wizard" type="object" string="Dividir" class="oe_secondary" 
-                            attrs="{'invisible': ['|', ('operation_type', '=', 'import'), ('state', 'in', ['finished', 'cancel'])]}"/>
+                            attrs="{'invisible': ['|', ('operation_type', '=', 'purchase_china'), ('state', 'in', ['finished', 'cancel'])]}"/>
                 </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
@@ -189,12 +189,12 @@
                         ⚠️ EL CLIENTE SE ENCUENTRA SIN RECEPCIÓN ⚠️
                     </div>
                     <group>
-                        <group string="Cliente / Entrega" attrs="{'invisible': [('operation_type', 'in', ['import', 'incoming'])]}">
+                        <group string="Cliente / Entrega" attrs="{'invisible': [('operation_type', 'in', ['purchase_china', 'incoming'])]}">
                             <field name="partner_id" readonly="1"/>
                             <field name="partner_address_id" readonly="1"/>
                             <field name="province_partner_address_id" readonly="1"/>
                         </group>
-                        <group string="Proveedores / Ingreso" attrs="{'invisible': [('operation_type', 'not in', ['import', 'incoming'])]}">
+                        <group string="Proveedores / Ingreso" attrs="{'invisible': [('operation_type', 'not in', ['purchase_china', 'incoming'])]}">
                             <field name="partner_id" readonly="1" string="Proveedor"/>
                             <field name="province_partner_address_id" readonly="1"/>
                         </group>
@@ -203,7 +203,7 @@
                             <field name="create_date" string="Fecha Transferencia"/>
                             <field name="operation_type" readonly="1"/>
                             <field name="sale_type" string="Tipo de Facturación" 
-                                readonly="1" attrs="{'invisible': [('operation_type', 'in', ['import', 'incoming'])]}"/>
+                                readonly="1" attrs="{'invisible': [('operation_type', 'in', ['purchase_china', 'incoming'])]}"/>
                         </group>                        
                     </group>
 
@@ -211,10 +211,10 @@
                         <group string="Origen">
                             <field name="origin"/>
                         </group>
-                        <group string="Total Bultos" attrs="{'invisible': [('operation_type', 'in', ['import', 'incoming'])]}">
+                        <group string="Total Bultos" attrs="{'invisible': [('operation_type', 'in', ['purchase_china', 'incoming'])]}">
                             <field name="total_bultos"/>
                             <field name="total_bultos_prepared"/>
-                            <field name="total_bultos_invoiced" attrs="{'invisible': [('operation_type', 'in', ['import', 'incoming'])]}"/>
+                            <field name="total_bultos_invoiced" attrs="{'invisible': [('operation_type', 'in', ['purchase_china', 'incoming'])]}"/>
                         </group>
                     </group>
 
@@ -234,16 +234,16 @@
                                         attrs="{'column_invisible': [('parent.operation_type', '=', 'incoming')]}" />
                                     <field name="product_id"/>
                                     <field name="category_producto_id" widget="badge"/>
-                                    <field name="lot_name" optional="hide" attrs="{'column_invisible': [('parent.operation_type', 'in', ['import', 'incoming'])]}"/>
+                                    <field name="lot_name" optional="hide" attrs="{'column_invisible': [('parent.operation_type', 'in', ['purchase_china', 'incoming'])]}"/>
                                     <field name="bultos" attrs="{'column_invisible': [('parent.operation_type', '=', 'incoming')]}"/>
                                     <field name="uxb" attrs="{'column_invisible': [('parent.operation_type', '=', 'incoming')]}"/>
                                     <field name="qty_demand"/>
                                     <field name="qty_pending"/>
                                     <field name="qty_preparation"/>
                                     <field name="qty_done"/>
-                                    <field name="qty_invoiced" attrs="{'column_invisible': [('parent.operation_type', 'in', ['import', 'incoming'])]}"/>
-                                    <field name="bultos_available" attrs="{'column_invisible': [('parent.operation_type', 'in', ['import', 'incoming'])]}"/>
-                                    <field name="available_percent" attrs="{'column_invisible': [('parent.operation_type', 'in', ['import', 'incoming'])]}"/>
+                                    <field name="qty_invoiced" attrs="{'column_invisible': [('parent.operation_type', 'in', ['purchase_china', 'incoming'])]}"/>
+                                    <field name="bultos_available" attrs="{'column_invisible': [('parent.operation_type', 'in', ['purchase_china', 'incoming'])]}"/>
+                                    <field name="available_percent" attrs="{'column_invisible': [('parent.operation_type', 'in', ['purchase_china', 'incoming'])]}"/>
                                     <field name="availability"
                                         widget="badge"
                                         decoration-success="availability in ('completed', 'available')"
@@ -251,12 +251,12 @@
                                         decoration-warning="availability == 'incoming'"
                                         decoration-muted="availability == 'partial'"
                                         decoration-danger="availability == 'no_stock'"
-                                        attrs="{'column_invisible': [('parent.operation_type', 'in', ['import', 'incoming'])]}" />
-                                    <field name="incoming_qty" optional="hide" attrs="{'column_invisible': [('parent.operation_type', 'in', ['import', 'incoming'])]}"/>
-                                    <field name="incoming_bultos" optional="hide" attrs="{'column_invisible': [('parent.operation_type', 'in', ['import', 'incoming'])]}"/>
-                                    <field name="incoming_eta" optional="hide" attrs="{'column_invisible': [('parent.operation_type', 'in', ['import', 'incoming'])]}"/>
-                                    <field name="incoming_license" optional="hide" attrs="{'column_invisible': [('parent.operation_type', 'in', ['import', 'incoming'])]}"/>
-                                    <field name="sale_line_id" optional="hide" attrs="{'column_invisible': [('parent.operation_type', 'in', ['import', 'incoming'])]}"/>
+                                        attrs="{'column_invisible': [('parent.operation_type', 'in', ['purchase_china', 'incoming'])]}" />
+                                    <field name="incoming_qty" optional="hide" attrs="{'column_invisible': [('parent.operation_type', 'in', ['purchase_china', 'incoming'])]}"/>
+                                    <field name="incoming_bultos" optional="hide" attrs="{'column_invisible': [('parent.operation_type', 'in', ['purchase_china', 'incoming'])]}"/>
+                                    <field name="incoming_eta" optional="hide" attrs="{'column_invisible': [('parent.operation_type', 'in', ['purchase_china', 'incoming'])]}"/>
+                                    <field name="incoming_license" optional="hide" attrs="{'column_invisible': [('parent.operation_type', 'in', ['purchase_china', 'incoming'])]}"/>
+                                    <field name="sale_line_id" optional="hide" attrs="{'column_invisible': [('parent.operation_type', 'in', ['purchase_china', 'incoming'])]}"/>
                                 </tree>
 
                                 <form string="Línea de Transferencia">
@@ -300,19 +300,19 @@
                                         decoration-success="invoice_state == 'total'"
                                         decoration-warning="invoice_state == 'partial'"
                                         decoration-danger="invoice_state == 'no'"
-                                        attrs="{'column_invisible': [('parent.operation_type', 'in', ['import', 'incoming'])]}"/>
+                                        attrs="{'column_invisible': [('parent.operation_type', 'in', ['purchase_china', 'incoming'])]}"/>
                                     <field name="product_id"/>
                                     <field name="category_producto_id" widget="badge"/>
-                                    <field name="lot_name" optional="hide" attrs="{'column_invisible': [('parent.operation_type', 'in', ['import', 'incoming'])]}"/>
+                                    <field name="lot_name" optional="hide" attrs="{'column_invisible': [('parent.operation_type', 'in', ['purchase_china', 'incoming'])]}"/>
                                     <field name="bultos" sum="Total Bultos" attrs="{'column_invisible': [('parent.operation_type', '=', 'incoming')]}"/>
                                     <field name="uxb" attrs="{'column_invisible': [('parent.operation_type', '=', 'incoming')]}"/>
                                     <field name="qty_demand" sum="Total Cantidad Demandada"/>
                                     <field name="qty_pending" sum="Total Cantidad Pendiente"/>
                                     <field name="qty_preparation" sum="Total Cantidad en Preparación"/>
                                     <field name="qty_done" sum="Total Cantidad Hecha"/>
-                                    <field name="qty_invoiced" sum="Total Cantidad Facturada" attrs="{'column_invisible': [('parent.operation_type', 'in', ['import', 'incoming'])]}"/>
-                                    <field name="bultos_available" attrs="{'column_invisible': [('parent.operation_type', 'in', ['import', 'incoming'])]}"/>
-                                    <field name="available_percent" attrs="{'column_invisible': [('parent.operation_type', 'in', ['import', 'incoming'])]}"/>
+                                    <field name="qty_invoiced" sum="Total Cantidad Facturada" attrs="{'column_invisible': [('parent.operation_type', 'in', ['purchase_china', 'incoming'])]}"/>
+                                    <field name="bultos_available" attrs="{'column_invisible': [('parent.operation_type', 'in', ['purchase_china', 'incoming'])]}"/>
+                                    <field name="available_percent" attrs="{'column_invisible': [('parent.operation_type', 'in', ['purchase_china', 'incoming'])]}"/>
                                     <field name="availability"
                                         widget="badge"
                                         decoration-success="availability in ('completed', 'available')"
@@ -320,12 +320,12 @@
                                         decoration-warning="availability == 'incoming'"
                                         decoration-muted="availability == 'partial'"
                                         decoration-danger="availability == 'no_stock'"
-                                        attrs="{'column_invisible': [('parent.operation_type', 'in', ['import', 'incoming'])]}"/>
-                                    <field name="incoming_qty" optional="hide" attrs="{'column_invisible': [('parent.operation_type', 'in', ['import', 'incoming'])]}"/>
-                                    <field name="incoming_bultos" optional="hide" attrs="{'column_invisible': [('parent.operation_type', 'in', ['import', 'incoming'])]}"/>
-                                    <field name="incoming_eta" optional="hide" attrs="{'column_invisible': [('parent.operation_type', 'in', ['import', 'incoming'])]}"/>
-                                    <field name="incoming_license" optional="hide" attrs="{'column_invisible': [('parent.operation_type', 'in', ['import', 'incoming'])]}"/>
-                                    <field name="sale_line_id" optional="hide" attrs="{'column_invisible': [('parent.operation_type', 'in', ['import', 'incoming'])]}"/>
+                                        attrs="{'column_invisible': [('parent.operation_type', 'in', ['purchase_china', 'incoming'])]}"/>
+                                    <field name="incoming_qty" optional="hide" attrs="{'column_invisible': [('parent.operation_type', 'in', ['purchase_china', 'incoming'])]}"/>
+                                    <field name="incoming_bultos" optional="hide" attrs="{'column_invisible': [('parent.operation_type', 'in', ['purchase_china', 'incoming'])]}"/>
+                                    <field name="incoming_eta" optional="hide" attrs="{'column_invisible': [('parent.operation_type', 'in', ['purchase_china', 'incoming'])]}"/>
+                                    <field name="incoming_license" optional="hide" attrs="{'column_invisible': [('parent.operation_type', 'in', ['purchase_china', 'incoming'])]}"/>
+                                    <field name="sale_line_id" optional="hide" attrs="{'column_invisible': [('parent.operation_type', 'in', ['purchase_china', 'incoming'])]}"/>
                                 </tree>
                             </field>
                         </page>
@@ -349,7 +349,7 @@
         <field name="view_mode">tree,form</field>
         <field name="context">{'search_default_not_cancel': True}</field>
         <field name="view_id" ref="view_wms_transfer_tree"/>
-        <field name="domain">[('operation_type', 'not in', ['import', 'incoming'])]</field>
+        <field name="domain">[('operation_type', 'not in', ['purchase_china', 'incoming'])]</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
                 Creá tu primera Transferencia WMS
@@ -366,7 +366,7 @@
         <field name="view_mode">tree,form</field>
         <field name="context">{'search_default_not_cancel': True}</field>
         <field name="view_id" ref="view_wms_transfer_incoming_tree"/>
-        <field name="domain">[('operation_type', 'in', ['incoming', 'import'])]</field>
+        <field name="domain">[('operation_type', 'in', ['incoming', 'purchase_china'])]</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
                 Creá tu primera Transferencia WMS

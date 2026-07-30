@@ -28,28 +28,6 @@ class WMSTask(models.Model):
         ('undone', 'Deshecho'),
         ('cancel', 'Cancelado'),
     ], default='pending', tracking=True)
-    state_reception = fields.Selection(string="Estado", selection=[
-        ('cancel', 'Cancelado'),
-        ('no', 'No aplica'),
-        ('pending', 'Pendiente'),
-        ('inprocess', 'En Proceso'),
-        ('received', 'Ingresado'),
-        ('cancel', 'Cancelado'),
-    ], default='pending', tracking=True)
-    state_return = fields.Selection(string="Estado", selection=[
-        ('no', 'No aplica'),
-        ('pending', 'Pendiente'),
-        ('inprocess', 'En Proceso'),
-        ('control', 'Control'),
-        ('cancel', 'Cancelado'),
-    ], default='pending', tracking=True)
-    state_reception = fields.Selection(string="Estado", selection=[
-        ('no', 'No aplica'),
-        ('pending', 'Pendiente'),
-        ('control', 'Control'),
-        ('complete', 'Completado'),
-        ('cancel', 'Cancelado'),
-    ], default='pending', tracking=True)
     type = fields.Selection(string="Tipo", selection=[
         ('reception', 'Recepción'),
         ('preparation', 'Preparación'),
@@ -93,7 +71,7 @@ class WMSTask(models.Model):
     # preparation
     pending_task_line_ids = fields.One2many(string="Pendiente", comodel_name="wms.task.line", compute="_compute_pending_task_lines")
     declared_value = fields.Float(string="Valor Declarado", default=0, tracking=True)
-    next_location_id = fields.Many2one(string="Siguiente Ubicación", comodel_name="wms.stock.location", compute="_compute_next_location")
+    #next_location_id = fields.Many2one(string="Siguiente Ubicación", comodel_name="wms.stock.location", compute="_compute_next_location")
     stock_move_erp = fields.Many2one(comodel_name="wms.task", string="Movimiento de Stock ERP", tracking=True)
 
     ## statistics
@@ -145,7 +123,9 @@ class WMSTask(models.Model):
     is_not_receive = fields.Boolean(string="No Recibe", store=True)
     is_priority = fields.Boolean(string="Prioritario", store=True)
     is_invoice_advanced = fields.Boolean(string="Factura Adelantada", store=True, default=False)
-
+    #COMPRAS
+    stock_purchase_received = fields.Boolean(string="Stock Insumos Ingresado", default=False, tracking=True)
+    operation_type = fields.Selection(string="Tipo de Operación", related="transfer_id.operation_type", store=True, tracking=True)
     
     
     @api.model
@@ -209,17 +189,16 @@ class WMSTask(models.Model):
     #
     #--------------------------------------------------
 
-    @api.depends('task_line_ids.quantity', 'task_line_ids.transfer_line_id.uxb')
+    @api.depends('task_line_ids.quantity', 'task_line_ids.uxb')
     def _compute_bultos_count(self):
         for record in self:
             total_bultos = 0
             for line in record.task_line_ids:
-                if line.quantity > 0 and line.transfer_line_id and line.transfer_line_id.uxb:
-                    line_bultos = line.quantity / line.transfer_line_id.uxb
-                    total_bultos += line_bultos
+                if line.quantity > 0 and line.uxb and line.bultos > 0:
+                    total_bultos += line.bultos
             record.bultos_count = total_bultos
             
-    @api.depends('task_line_ids.quantity_picked', 'task_line_ids.transfer_line_id.uxb', 'digip_state')
+    @api.depends('task_line_ids.quantity_picked', 'task_line_ids.uxb', 'digip_state')
     def _compute_bultos_prepared(self):
         for record in self:
             total_bultos = 0
@@ -604,11 +583,6 @@ class WMSTask(models.Model):
 
         for code, qty_picked in picked_by_code.items():
             same_code_lines = lines_by_code.get(code, TaskLine)
-            # if not same_code_lines:
-            #     raise UserError(_(
-            #         "DigiP devolvió el producto %s, pero ese código no existe en la tarea %s."
-            #     ) % (code, self.name))
-
             qty_picked = int(qty_picked or 0)
             same_code_lines = same_code_lines.sorted(
                 lambda l: (
@@ -718,7 +692,7 @@ class WMSTask(models.Model):
                     domain += [('preselection_id', '=', line.preselection_line_id.preselection_id.id)]
                 stock_move_erp = self.env['stock.moves.erp'].search(domain, limit=1)
                 if stock_move_erp:
-                    stock_move_erp.write({'digip': 'sent', 'task_id': record.id})
+                    stock_move_erp.write({'digip': 'sent', 'task_id': record.id})                    
 
     def _get_invoice_proportions(self):
         self.ensure_one()
@@ -1047,7 +1021,7 @@ class WMSTask(models.Model):
                 continue
             if task.type != 'reception':
                 task.get_digip()
-                task.get_digip_preparations()        
+                task.get_digip_preparations()
                 task.consume_stock()
                 task.increase_sale_qty_delivered()
                 task.actualizar_tms_ruteo_hdr()
@@ -1062,7 +1036,6 @@ class WMSTask(models.Model):
         for task in self:
             url = self.env['ir.config_parameter'].sudo().get_param('digipwms-v2.url')
             api_key = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')
-
             headers = {"x-api-key": api_key}
             params = {"PedidoCodigo": task.name}
 
@@ -1110,6 +1083,8 @@ class WMSTask(models.Model):
             })
             if task.type != 'reception':
                 task._sync_sale_lines_wms_qtys()
+            elif task.type == 'reception':
+                task.receive_supplies_stock()
         return True
 
     def get_digip_state(self):
@@ -3055,14 +3030,45 @@ class WMSTask(models.Model):
             record.write({
                 'digip_state': 'received',
                 'date_done': date_done,
+                'state_preparation': 'delivery',
             })
             for line in record.task_line_ids:
                 line.write({
                     'quantity_controlled': line.quantity,
                     'quantity_picked': line.quantity,
                 })
+            record.receive_supplies_stock()
+            record.mapped('task_line_ids.transfer_line_id') \
+                .update_qty_pending_done_invoiced_batch()
 
-            
+    def receive_supplies_stock(self):
+        """
+            Ingresa a stock.purchase lo efectivamente recibido.
+            Idempotente: el flag stock_received evita sumar dos veces.
+        """
+        for record in self:
+            if record.type != 'reception' or record.stock_purchase_received:
+                continue
+
+            lines = record.task_line_ids
+            if not lines:
+                continue
+
+            for line in lines:
+                qty = line.quantity_picked or 0
+                if qty <= 0:
+                    continue
+                stock = self.env['stock.purchase']._get_or_create(line.product_id)
+                stock.apply_move(
+                    quantity=qty,
+                    move_type='income',
+                    reason='purchase',
+                    origin=record.origin or record.name,
+                    task_id=record.id,
+                    partner_id=record.partner_id.id or False,
+                )
+            record.stock_purchase_received = True
+        return True
 
 class WMSTaskLine(models.Model):
     _name = 'wms.task.line'

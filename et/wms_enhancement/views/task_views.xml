@@ -145,15 +145,16 @@
                     <button name="action_receive_task_digip" type="object" string="Recibir en Digip" 
                         attrs="{'invisible': ['|', ('digip_state', 'not in', ['sent', 'pending', 'preparation']), ('state_preparation', 'in', ['cancel', 'undone'])]}"/>
                     <button name="action_print_remito" class="oe_highlight" type="object" string="IMPRIMIR REMITO" 
-                        attrs="{'invisible': ['|', ('digip_state', 'not in', ['received', 'remitido']), ('state_preparation', 'in', ['cancel', 'undone'])]}"/>
+                        attrs="{'invisible': ['|', '|', ('digip_state', 'not in', ['received', 'remitido']), ('state_preparation', 'in', ['cancel', 'undone']), ('type', '=', 'reception')]}"/>
                     <button name="action_create_invoice_from_picking_smart" class="oe_highlight" type="object" string="CREAR FACTURA" 
-                        attrs="{'invisible': ['|', '|', ('digip_state', 'not in', ['received', 'remitido']), ('invoice_state', '=', 'invoiced'), ('state_preparation', 'in', ['cancel', 'undone'])]}"/>
+                        attrs="{'invisible': ['|', '|', '|', ('digip_state', 'not in', ['received', 'remitido']), ('invoice_state', '=', 'invoiced'), ('type', '=', 'reception'), ('state_preparation', 'in', ['cancel', 'undone'])]}"/>
                     <button name="action_create_invoice_advanced" class="oe_highlight" type="object" string="CREAR FACTURA ADELANTADA" 
                         attrs="{'invisible': ['|', '|', ('state_preparation', 'in', ['cancel', 'undone']), 
                                             ('is_invoice_advanced', '=', True), ('type', '=', 'reception')]}"
                         groups="wms_enhancement.group_wms_create_sale_invoice_advanced"/>
                     <!-- RECIBIR DE MANERA MANUAL (COMPRAS)-->
                     <button name="action_task_received_manual" class="oe_highlight" type="object" string="MARCAR COMO RECIBIDO MANUAL" 
+                        confirm="¿Está seguro de marcar la tarea como recibida de manera manual?"
                         attrs="{'invisible': ['|', '|', ('digip_state', '!=', 'no'), ('state_preparation', 'in', ['cancel', 'undone']), ('type', '!=', 'reception')]}"
                         groups="wms_enhancement.group_wms_purchase_transfer"/>
                     <!--
