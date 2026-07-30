@@ -32,3 +32,7 @@ access_stock_purchase_user,stock.purchase usuario,model_stock_purchase,wms_enhan
 access_stock_purchase_admin,stock.purchase administrador,model_stock_purchase,wms_enhancement.group_wms_admin,1,1,1,1
 access_stock_purchase_move_user,stock.purchase.move usuario,model_stock_purchase_move,wms_enhancement.group_wms_user,1,1,1,0
 access_stock_purchase_move_admin,stock.purchase.move administrador,model_stock_purchase_move,wms_enhancement.group_wms_admin,1,1,1,1
+access_stock_purchase_purchase_user,stock.purchase compras,model_stock_purchase,purchase.group_purchase_user,1,1,1,0
+access_stock_purchase_move_purchase_user,stock.purchase.move compras,model_stock_purchase_move,purchase.group_purchase_user,1,1,1,0
+access_stock_purchase_load_wizard,stock.purchase.load.wizard,model_stock_purchase_load_wizard,base.group_user,1,1,1,1
+access_stock_purchase_adjust_wizard,stock.purchase.adjust.wizard,model_stock_purchase_adjust_wizard,base.group_user,1,1,1,1

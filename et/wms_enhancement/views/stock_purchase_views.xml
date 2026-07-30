@@ -8,13 +8,13 @@
         <field name="name">stock.purchase.tree</field>
         <field name="model">stock.purchase</field>
         <field name="arch" type="xml">
-            <tree string="Stock de Insumos" decoration-danger="needs_restock == True">
+            <tree string="Stock de Insumos" create="false" decoration-danger="needs_restock == True">
                 <field name="needs_restock" invisible="1"/>
                 <field name="default_code"/>
                 <field name="product_id"/>
-                <field name="fisico_unidades" sum="Total Físico"/>
-                <field name="comprometido_unidades" sum="Total Comprometido" optional="show"/>
-                <field name="disponible_unidades" sum="Total Disponible"/>
+                <field name="qty_income" sum="Total Ingresado" optional="show"/>
+                <field name="qty_adjusted" sum="Total Ajustado" optional="show"/>
+                <field name="fisico_unidades" sum="Stock Actual"/>
                 <field name="uxb" optional="hide"/>
                 <field name="bultos" optional="hide"/>
                 <field name="minimo_unidades" optional="show"/>
@@ -31,7 +31,11 @@
         <field name="name">stock.purchase.form</field>
         <field name="model">stock.purchase</field>
         <field name="arch" type="xml">
-            <form string="Stock de Insumo">
+            <form string="Stock de Insumo" create="false">
+                <header>
+                    <button name="action_open_adjust_wizard" type="object"
+                            string="AJUSTAR STOCK" class="oe_highlight"/>
+                </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
                         <button name="action_open_moves"
@@ -52,9 +56,9 @@
                     <group>
                         <group string="Cantidades">
                             <field name="default_code"/>
+                            <field name="qty_income"/>
+                            <field name="qty_adjusted"/>
                             <field name="fisico_unidades"/>
-                            <field name="comprometido_unidades"/>
-                            <field name="disponible_unidades"/>
                         </group>
                         <group string="Reposición">
                             <field name="uxb"/>
@@ -108,7 +112,7 @@
                 <field name="default_code"/>
                 <field name="location"/>
                 <filter string="A Reponer" name="needs_restock" domain="[('needs_restock', '=', True)]"/>
-                <filter string="Sin Stock" name="sin_stock" domain="[('disponible_unidades', '&lt;=', 0)]"/>
+                <filter string="Sin Stock" name="sin_stock" domain="[('fisico_unidades', '&lt;=', 0)]"/>
                 <separator/>
                 <filter string="Archivados" name="inactive" domain="[('active', '=', False)]"/>
                 <group expand="0" string="Agrupar por">
@@ -180,7 +184,8 @@
                 Todavía no hay insumos con stock registrado
             </p>
             <p>
-                Los insumos se cargan solos al recibir una tarea de recepción de compra.
+                Los insumos entran solos al recibir una tarea de recepción de compra,
+                o a mano desde "Cargar Insumo".
             </p>
         </field>
     </record>
@@ -191,4 +196,31 @@
         <field name="view_mode">tree</field>
         <field name="search_view_id" ref="view_stock_purchase_move_search"/>
     </record>
+
+    <!-- =========================================================
+        MENÚS - APP DE COMPRAS
+    ========================================================== -->
+    <menuitem id="menu_stock_purchase_root"
+              name="Insumos"
+              parent="purchase.menu_purchase_root"
+              sequence="7"
+              groups="purchase.group_purchase_user"/>
+
+    <menuitem id="menu_stock_purchase"
+              name="Stock de Insumos"
+              parent="menu_stock_purchase_root"
+              action="action_stock_purchase"
+              sequence="10"/>
+
+    <menuitem id="menu_stock_purchase_load"
+              name="Cargar Insumo"
+              parent="menu_stock_purchase_root"
+              action="action_stock_purchase_load_wizard"
+              sequence="20"/>
+
+    <menuitem id="menu_stock_purchase_moves"
+              name="Movimientos"
+              parent="menu_stock_purchase_root"
+              action="action_stock_purchase_move"
+              sequence="30"/>
 </odoo>

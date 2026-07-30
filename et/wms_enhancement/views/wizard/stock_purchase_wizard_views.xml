@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- =========================================================
+        CARGAR STOCK DE INSUMO
+    ========================================================== -->
+    <record id="view_stock_purchase_load_wizard_form" model="ir.ui.view">
+        <field name="name">stock.purchase.load.wizard.form</field>
+        <field name="model">stock.purchase.load.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Cargar Insumo">
+                <group>
+                    <group>
+                        <field name="product_id" options="{'no_create': True}"/>
+                        <field name="quantity"/>
+                        <field name="reason"/>
+                        <field name="origin" placeholder="Remito, factura, etc."/>
+                    </group>
+                    <group>
+                        <field name="existing_stock_id" invisible="1"/>
+                        <field name="existing_qty"
+                            attrs="{'invisible': [('existing_stock_id', '=', False)]}"/>
+                        <field name="uxb"/>
+                        <field name="minimo_unidades"/>
+                        <field name="location"/>
+                    </group>
+                </group>
+                <div class="alert alert-info" role="alert"
+                    attrs="{'invisible': [('existing_stock_id', '=', False)]}">
+                    Este insumo ya tiene stock cargado. La cantidad se va a sumar al stock actual.
+                </div>
+                <field name="note" placeholder="Observaciones..."/>
+                <footer>
+                    <button name="action_confirm" type="object" string="Cargar" class="btn-primary"/>
+                    <button string="Cancelar" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_stock_purchase_load_wizard" model="ir.actions.act_window">
+        <field name="name">Cargar Insumo</field>
+        <field name="res_model">stock.purchase.load.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <!-- =========================================================
+        AJUSTAR STOCK DE INSUMO
+    ========================================================== -->
+    <record id="view_stock_purchase_adjust_wizard_form" model="ir.ui.view">
+        <field name="name">stock.purchase.adjust.wizard.form</field>
+        <field name="model">stock.purchase.adjust.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Ajustar Stock">
+                <group>
+                    <group>
+                        <field name="stock_purchase_id" invisible="1"/>
+                        <field name="product_id"/>
+                        <field name="fisico_unidades"/>
+                    </group>
+                    <group>
+                        <field name="move_type"/>
+                        <field name="quantity"/>
+                        <field name="qty_result"/>
+                    </group>
+                </group>
+                <group>
+                    <group>
+                        <field name="reason"/>
+                        <field name="origin" placeholder="Documento de respaldo"/>
+                    </group>
+                </group>
+                <field name="note" placeholder="Observaciones..."/>
+                <footer>
+                    <button name="action_confirm" type="object" string="Confirmar" class="btn-primary"/>
+                    <button string="Cancelar" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <!-- ACCIÓN CONTEXTUAL PARA AJUSTAR DESDE LA LISTA -->
+    <record id="action_stock_purchase_adjust_server" model="ir.actions.server">
+        <field name="name">Ajustar Stock</field>
+        <field name="model_id" ref="wms_enhancement.model_stock_purchase"/>
+        <field name="binding_model_id" ref="wms_enhancement.model_stock_purchase"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">
+if len(records) != 1:
+    raise UserError("Seleccioná un solo insumo para ajustar.")
+action = records.action_open_adjust_wizard()
+        </field>
+    </record>
+</odoo>
