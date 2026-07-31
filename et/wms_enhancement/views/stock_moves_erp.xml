@@ -12,6 +12,9 @@
                         groups="wms_enhancement.group_adjustment_stock_erp" string="Ajuste de Stock"/>
                 </header>
             </xpath>
+            <xpath expr="//field[@name='move_lines_reserved']//field[@name='digip']" position="before">
+                <field name="task_ids" widget="many2many_tags" optional="show"/>
+            </xpath>
             <xpath expr="//group[@name='general_info']" position="after">
                 <group string="Resumen historial de movimientos" name="product_moves_total">
                     <field name="season" widget="selection" options="{'no_create': True}" placeholder="Temporada"/>
