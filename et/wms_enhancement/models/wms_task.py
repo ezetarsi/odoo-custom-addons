@@ -172,6 +172,23 @@ class WMSTask(models.Model):
         if products:
             self.env['stock.erp'].recompute_enviado_digip_by_products(products)
 
+    def _cleanup_stock_move_task_links(self):
+        """
+        Desvincula del movimiento las tareas canceladas o deshechas.
+        No sirven para nada y solo ensucian el campo Tareas.
+        """
+        dead = self.filtered(lambda t: t.state_preparation in ('cancel', 'undone'))
+        if not dead:
+            return
+
+        moves = self.env['stock.moves.erp'].search([('task_ids', 'in', dead.ids)])
+        if moves:
+            moves.write({'task_ids': [(3, task.id) for task in dead]})
+
+    def _sync_stock_after_state_change(self):
+        self._recompute_enviado_digip()
+        self._cleanup_stock_move_task_links()
+
     def write(self, vals):
         #Cualquier cambio de estado puede sumar o devolver unidades enviadas.
         recompute_digip = 'digip_state' in vals or 'state_preparation' in vals
@@ -179,7 +196,7 @@ class WMSTask(models.Model):
         if 'partner_id' not in vals and 'partner_address_id' not in vals:
             res = super(WMSTask, self).write(vals)
             if recompute_digip:
-                self._recompute_enviado_digip()
+                self._sync_stock_after_state_change()
             return res
 
         for record in self:
@@ -200,7 +217,7 @@ class WMSTask(models.Model):
             super(WMSTask, record).write(record_vals)
 
         if recompute_digip:
-            self._recompute_enviado_digip()
+            self._sync_stock_after_state_change()
         return True
         
     

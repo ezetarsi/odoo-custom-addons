@@ -171,6 +171,37 @@ class StockMovesERPInherit(models.Model):
             return lines.filtered(lambda l: l.preselection_line_id == self.preselection_line_id)
         return lines.filtered(lambda l: l.product_id == self.product_id)
 
+    def _get_task_lines_for_move(self):
+        """
+        Todas las líneas de tarea vivas de este movimiento.
+        Se busca directo y no por task_ids porque ese m2m solo se llena al
+        enviar a Digip, y acá hacen falta también las que nunca se enviaron.
+        """
+        self.ensure_one()
+        domain = [
+            ('task_id', '!=', False),
+            ('task_id.state_preparation', 'not in', list(TASK_INACTIVE_STATES)),
+            ('product_id', '=', self.product_id.id),
+        ]
+        if self.sale_line_id:
+            domain += [('sale_line_id', '=', self.sale_line_id.id)]
+        elif self.preselection_line_id:
+            domain += [('preselection_line_id', '=', self.preselection_line_id.id)]
+        else:
+            return self.env['wms.task.line']
+
+        return self.env['wms.task.line'].search(domain)
+
+    def recompute_task_ids(self):
+        """
+        Rearma el vínculo con las tareas desde las líneas de tarea.
+        Hace falta para el histórico, donde task_ids solo se llenaba al enviar
+        a Digip y por eso quedó incompleto.
+        """
+        for record in self:
+            tasks = record._get_task_lines_for_move().mapped('task_id')
+            record.task_ids = [(6, 0, tasks.ids)]
+
     @api.depends(
         'quantity',
         'quantity_compromising',
@@ -229,7 +260,60 @@ class StockMovesERPInherit(models.Model):
             else:
                 record.origin = 'Sin origen'
                 
+    def _check_release_allowed(self):
+        """
+        No se libera lo que ya está en manos de Digip.
+        Lo recibido o remitido no bloquea: esa parte ya salió de
+        quantity_compromising y no es lo que se está liberando.
+        """
+        self.ensure_one()
+        blocking = self._get_task_lines_for_move().filtered(
+            lambda l: l.task_id.digip_state in DIGIP_IN_PROGRESS_STATES
+        )
+        if not blocking:
+            return
+
+        task_names = ', '.join(sorted(set(blocking.mapped('task_id.name'))))
+        raise UserError(_(
+            "No se puede liberar [%(code)s] %(prod)s porque ya hay tareas "
+            "enviadas a Digip: %(tasks)s.\n\n"
+            "Anulá el envío de esas tareas antes de liberar."
+        ) % {
+            'code': self.product_id.default_code or '',
+            'prod': self.product_id.display_name,
+            'tasks': task_names,
+        })
+
+    def _release_pending_task_lines(self):
+        """
+        Saca de las tareas lo que todavía no salió a Digip.
+        Las recibidas o remitidas no se tocan.
+        """
+        self.ensure_one()
+        lines = self._get_task_lines_for_move().filtered(
+            lambda l: l.task_id.digip_state == 'no'
+        )
+        if not lines:
+            return
+
+        code = self.product_id.default_code or self.product_id.display_name
+        for line in lines:
+            task = line.task_id
+            qty = line.quantity
+            line.unlink()
+            task.message_post(body=_(
+                "Se eliminó la línea del producto [%(code)s] (%(qty)s u.) "
+                "porque se liberó el stock comprometido."
+            ) % {'code': code, 'qty': qty})
+
     def unreserve_stock(self):
+        #Primero se valida todo el lote: si una sola está en Digip, no se libera nada.
+        for record in self:
+            record._check_release_allowed()
+
+        for record in self:
+            record._release_pending_task_lines()
+
         res = super().unreserve_stock()
         for record in self:
             record.update_transfer_lines_available_sql(is_available=False)
