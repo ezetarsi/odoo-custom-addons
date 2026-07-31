@@ -39,6 +39,13 @@
                     </group>
                 </page>
             </xpath>
+            <xpath expr="//page[@name='sales_purchases']" position="after">
+                <page string="Compañías Permitidas" name="company_ids">
+                    <group>
+                        <field name="company_ids" widget="many2many_tags" options="{'color_field':'color'}"/>
+                    </group>
+                </page>
+            </xpath>
         </field>
     </record>
 

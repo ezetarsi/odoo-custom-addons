@@ -61,7 +61,7 @@ class StockMovesERP(models.Model):
         for record in self:
             if not record.is_compromised:
                 if record.quantity_compromising <= record.stock_erp.disponible_unidades:
-                    record.update_compromised(record.quantity)
+                    record.update_compromised(record.quantity_compromising)
                     #message_post 
                     record.stock_erp.message_post(body=_("Se ha comprometido el stock del pedido: %s, en la cantidad de %s unidades.") % (record.origin, record.quantity))
                 else:

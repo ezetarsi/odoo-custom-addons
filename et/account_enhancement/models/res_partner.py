@@ -30,7 +30,13 @@ class ResPartnerInherit(models.Model):
     cuenta_prov_afip_import_id = fields.Many2one('account.account', string='Cuenta Proveedor', help='Seleccionar la cuenta para facturas de proveedor AFIP Import')
     mail_alternative = fields.Char(string='Email Alternativo', help='Email alternativo para envíos de comprobantes y notificaciones.')
     mail_alternative_b = fields.Char(string='Email Alternativo B', help='Segundo email alternativo para envíos de comprobantes y notificaciones.')
-    
+    company_ids = fields.Many2many(
+        'res.company',
+        string='Compañías Permitidas',
+        help='Compañías que pueden usar este partner.',
+        copy=False,
+        default=lambda self: self.env['res.company'].sudo().search([])
+    )
 
     def action_resumen_composicion(self):
         """Abrir facturas del cliente (y contactos hijos) en vista tree personalizada."""
