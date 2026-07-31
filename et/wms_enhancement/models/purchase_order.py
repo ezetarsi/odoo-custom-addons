@@ -25,12 +25,12 @@ class PurchaseOrderInherit(models.Model):
            'target': 'current',
         }
        
-    # def _create_picking(self):
-    #     """
-    #     Impide crear recepciones y movimientos de stock
-    #     al aprobar/confirmar la orden de compra.
-    #     """
-    #     return True       
+    def _create_picking(self):
+        """
+            Impide crear recepciones y movimientos de stock
+            al aprobar/confirmar la orden de compra.
+        """
+        return True       
 
     def button_confirm(self):
         res = super().button_confirm()

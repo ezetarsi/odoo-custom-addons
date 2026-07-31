@@ -25,6 +25,7 @@ class WMSTask(models.Model):
         ('preparation', 'En Preparación'),
         ('control', 'Control'),
         ('delivery', 'Entregado'),
+        ('received', 'Recibido'),
         ('undone', 'Deshecho'),
         ('cancel', 'Cancelado'),
     ], default='pending', tracking=True)
@@ -127,6 +128,7 @@ class WMSTask(models.Model):
     #COMPRAS
     stock_purchase_received = fields.Boolean(string="Stock Insumos Ingresado", default=False, tracking=True)
     operation_type = fields.Selection(string="Tipo de Operación", related="transfer_id.operation_type", store=True, tracking=True)
+    purchase_remito = fields.Char(string="Nro. Remito", store=True, tracking=True)
     
     
     @api.model
@@ -1086,7 +1088,7 @@ class WMSTask(models.Model):
                 task._sync_sale_lines_wms_qtys()
             elif task.type == 'reception':
                 task.receive_supplies_stock()
-                task.state_preparation = 'delivery'
+                task.state_preparation = 'received'
                 #RECALCULAR DESPUÉS DE digip_state='received', PORQUE qty_done
                 #SOLO SUMA LO PICKEADO DE TAREAS YA RECIBIDAS
                 task.mapped('task_line_ids.transfer_line_id') \
@@ -3064,7 +3066,7 @@ class WMSTask(models.Model):
             record.write({
                 'digip_state': 'received',
                 'date_done': date_done,
-                'state_preparation': 'delivery',
+                'state_preparation': 'received',
             })
             record.receive_supplies_stock()
             record.mapped('task_line_ids.transfer_line_id') \

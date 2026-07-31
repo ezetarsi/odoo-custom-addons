@@ -73,7 +73,7 @@
                 <field name="digip_state" widget="badge" decoration-warning="digip_state == 'sent'" decoration-success="digip_state == 'received'" decoration-info="digip_state == 'remitido'" decoration-danger="digip_state == 'pending'" decoration-primary="digip_state == 'preparation'"/>
                 <field name="invoice_state" widget="badge" decoration-success="invoice_state== 'invoiced'"/>
                 <field name="state_preparation" widget="badge" decoration-danger="state_preparation in ['cancel', 'undone']" 
-                        decoration-success="state_preparation=='delivery'" decoration-warning="state_preparation=='pending'" 
+                        decoration-success="state_preparation in ['delivery', 'received']" decoration-warning="state_preparation=='pending'"
                         decoration-info="state_preparation=='preparation'" optional="hide"/>
                 <field name="is_debtor" optional="hide"/>
                 <field name="is_not_receive" optional="hide"/>
@@ -163,7 +163,12 @@
                         <button name="action_enviar_compartido" type="object" string="ENVIAR A COMPARTIDO" attrs="{'invisible': ['|', ('digip_state', '!=', 'sent'), ('state_preparation', 'in', ['cancel', 'undone'])]}"/>     
                     -->
                     <button name="crear_tms_stock_picking" type="object" string="CREAR RUTEO TMS" attrs="{'invisible': ['|', ('digip_state', '!=', 'sent'), ('state_preparation', 'in', ['cancel', 'undone'])]}"/> 
-                    <field name="state_preparation" widget="statusbar" statusbar_visible="pending,preparation,control,delivery"/>
+                    <!-- VENTAS -->
+                    <field name="state_preparation" widget="statusbar" statusbar_visible="pending,preparation,control,delivery"
+                        attrs="{'invisible': [('type', 'in', ['reception', 'purchase_china'])]}"/>
+                    <!-- COMPRAS -->
+                    <field name="state_preparation" widget="statusbar" statusbar_visible="pending,received"
+                        attrs="{'invisible': [('type', 'not in', ['reception', 'purchase_china'])]}"/>
                 </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
