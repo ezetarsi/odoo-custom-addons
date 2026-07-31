@@ -724,24 +724,10 @@ class WMSTask(models.Model):
     def update_stock_move_erp_digip(self):
         """
         Mantiene el vínculo tarea <-> stock.moves.erp.
-        El campo digip se calcula solo a partir de task_ids, acá no se escribe:
-        una misma línea puede tener varias tareas y escribirlo a mano hacía que
-        la última en crearse pisara el estado de las anteriores.
+        Queda como red de seguridad: el vínculo ahora se crea junto con la línea
+        de tarea, no recién al enviar a Digip.
         """
-        for record in self:
-            for line in record.task_line_ids:
-                domain = [('product_id', '=', line.product_id.id)]
-                if line.sale_line_id:
-                    domain += [('sale_line_id', '=', line.sale_line_id.id)]
-                elif line.preselection_line_id:
-                    domain += [('preselection_id', '=', line.preselection_line_id.preselection_id.id)]
-                else:
-                    #Sin venta ni preselección no hay movimiento que actualizar.
-                    continue
-
-                stock_move_erp = self.env['stock.moves.erp'].search(domain, limit=1)
-                if stock_move_erp and record.id not in stock_move_erp.task_ids.ids:
-                    stock_move_erp.write({'task_ids': [(4, record.id)]})
+        self.mapped('task_line_ids')._link_tasks_to_stock_moves()
 
     def _get_invoice_proportions(self):
         self.ensure_one()
@@ -3273,6 +3259,9 @@ class WMSTaskLine(models.Model):
         transfer_lines = self.mapped('transfer_line_id')
         #Se guardan antes: después del unlink self queda vacío.
         released_products = self.mapped('product_id')
+        affected_moves = self.env['stock.moves.erp']
+        for line in self:
+            affected_moves |= line._get_stock_move_erp()
         # Guardar los datos antes de eliminar las líneas
         stock_to_restore = {}
         if not skip_wms_recalc:
@@ -3334,6 +3323,10 @@ class WMSTaskLine(models.Model):
 
         #Al borrar la línea, lo que tenía enviado a Digip vuelve a estar disponible.
         self.env['stock.erp'].recompute_enviado_digip_by_products(released_products)
+        #Y si la tarea se quedó sin líneas en ese movimiento, se desvincula.
+        surviving_moves = affected_moves.exists()
+        if surviving_moves:
+            surviving_moves.recompute_task_ids()
         return res
     
     def _create_product_moves(self, stock_erp):
@@ -3386,13 +3379,46 @@ class WMSTaskLine(models.Model):
                     'available': available_qty,
                 })
     
+    def _get_stock_move_erp(self):
+        """Movimiento de stock ERP que corresponde a esta línea de tarea."""
+        self.ensure_one()
+        if not self.product_id:
+            return self.env['stock.moves.erp']
+
+        domain = [('product_id', '=', self.product_id.id)]
+        if self.sale_line_id:
+            domain += [('sale_line_id', '=', self.sale_line_id.id)]
+        elif self.preselection_line_id:
+            domain += [('preselection_line_id', '=', self.preselection_line_id.id)]
+        else:
+            #Sin venta ni preselección no hay movimiento al que engancharse.
+            return self.env['stock.moves.erp']
+
+        return self.env['stock.moves.erp'].search(domain, limit=1)
+
+    def _link_tasks_to_stock_moves(self):
+        """
+        Engancha la tarea al movimiento apenas nace la línea, no recién al
+        enviar a Digip, para que task_ids tenga todas las tareas vivas.
+        Las canceladas y deshechas no se vinculan.
+        """
+        for line in self:
+            task = line.task_id
+            if not task or task.state_preparation in ('cancel', 'undone'):
+                continue
+
+            move = line._get_stock_move_erp()
+            if move and task.id not in move.task_ids.ids:
+                move.write({'task_ids': [(4, task.id)]})
+
     @api.model
     def create(self, vals):
         res = super().create(vals)
+        res._link_tasks_to_stock_moves()
         for line in res:
             if not line.task_id:
                 continue
-            
+
             if not line.task_id.is_invoice_advanced:
                 continue
 

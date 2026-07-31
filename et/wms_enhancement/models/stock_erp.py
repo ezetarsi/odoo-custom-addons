@@ -110,6 +110,15 @@ class StockERP(models.Model):
         if not products:
             return
         self.search([('product_id', 'in', products.ids)]).recompute_enviado_digip()
+
+    def recompute_task_ids(self):
+        """
+        Rearma el vínculo tarea <-> movimiento de todas las líneas de este stock.
+        Deja afuera las tareas canceladas o deshechas.
+        """
+        moves = self.mapped('move_lines')
+        if moves:
+            moves.recompute_task_ids()
     
     @api.onchange('season')
     def _onchange_season(self):
