@@ -85,6 +85,7 @@ class StockMovesERPInherit(models.Model):
     preselection_id = fields.Many2one('wms.preselection')
     preselection_line_id = fields.Many2one('wms.preselection.line')
     task_id = fields.Many2one(string="Tarea", comodel_name="wms.task")
+    task_ids = fields.Many2many(string="Tareas", comodel_name="wms.task", store=True)
 
     @api.depends('sale_id', 'preselection_id')
     def _compute_origin(self):
@@ -118,12 +119,6 @@ class StockMovesERPInherit(models.Model):
         res = super().compromised_stock()
         self.update_transfer_lines_available_sql(is_available=True)
         return res
-    
-    def verify_task_digip_sent(self, transfer_line):
-        task_line = self.env['wms.task.line'].search([('transfer_line_id', '=', transfer_line.id), 
-                                                    ('task_id.state_preparation', 'not in', ['cancel', 'undone'])], limit=1)
-        if task_line:
-            raise UserError(_("No se puede Liberar el stock porque este producto pertenece a la tarea %s que ya fue enviada a Digip") % task_line.task_id.name)
 
     def update_transfer_line_id(self, is_available, transfer_line):
         if is_available:

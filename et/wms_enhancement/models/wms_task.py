@@ -161,6 +161,9 @@ class WMSTask(models.Model):
             vals['is_not_receive'] = False
             vals['is_priority'] = False
         res = super().create(vals)
+        for record in res:
+            if record.type == 'preparation':
+                record.update_stock_move_erp_digip()
         return res
     
     def write(self, vals):
@@ -688,6 +691,7 @@ class WMSTask(models.Model):
     def update_stock_move_erp_digip(self):
         for record in self:
             for line in record.task_line_ids:
+                digip = 'sent' if record.digip_state == 'sent' else 'no'
                 domain = [('product_id', '=', line.product_id.id)]
                 if line.sale_line_id:
                     domain += [('sale_line_id', '=', line.sale_line_id.id)]
@@ -695,7 +699,10 @@ class WMSTask(models.Model):
                     domain += [('preselection_id', '=', line.preselection_line_id.preselection_id.id)]
                 stock_move_erp = self.env['stock.moves.erp'].search(domain, limit=1)
                 if stock_move_erp:
-                    stock_move_erp.write({'digip': 'sent', 'task_id': record.id})                    
+                    vals = {'digip': digip}
+                    if record.id not in stock_move_erp.task_ids.ids:
+                        vals['task_ids'] = [(4, record.id)]
+                    stock_move_erp.write(vals)            
 
     def _get_invoice_proportions(self):
         self.ensure_one()
@@ -2001,7 +2008,7 @@ class WMSTask(models.Model):
                     domain += [('preselection_id', '=', line.preselection_line_id.preselection_id.id)]
                 stock_move_erp = self.env['stock.moves.erp'].search(domain, limit=1)
                 if stock_move_erp:
-                    stock_move_erp.write({'task_id': False, 'digip': 'no'})
+                    stock_move_erp.write({'task_ids': [(3, record.id)], 'digip': 'no'})
             record.mapped('task_line_ids.transfer_line_id').update_qty_pending_done_invoiced_batch()
             record._sync_sale_lines_wms_qtys()
 
@@ -2097,7 +2104,7 @@ class WMSTask(models.Model):
                         domain += [('preselection_id', '=', line.preselection_line_id.preselection_id.id)]
                     stock_move_erp = self.env['stock.moves.erp'].search(domain, limit=1)
                     if stock_move_erp:
-                        stock_move_erp.write({'digip': 'no'})
+                        stock_move_erp.write({'digip': 'no', 'task_ids': [(3, record.id)]})
 
                 record.mapped('task_line_ids.transfer_line_id').update_qty_pending_done_invoiced_batch()
                 record.restore_digip_sent()
@@ -3243,6 +3250,7 @@ class WMSTaskLine(models.Model):
                             stock_move_erp.write({
                                 'quantity_compromising': stock_move_erp.quantity_compromising + quantity,
                                 'quantity_delivered': stock_move_erp.quantity_delivered - quantity,
+                                'task_ids': [(3, line.task_id.id)],
                                 'digip': 'no'
                             })
                     #crear el product.moves 
