@@ -204,7 +204,7 @@
               name="Insumos"
               parent="purchase.menu_purchase_root"
               sequence="7"
-              groups="purchase.group_wms_purchase_transfer"/>
+              groups="wms_enhancement.group_wms_purchase_transfer"/>
 
     <menuitem id="menu_stock_purchase"
               name="Stock"
