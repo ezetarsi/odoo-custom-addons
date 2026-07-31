@@ -71,6 +71,7 @@
             'wms_enhancement/static/src/js/confirm_one2many_delete.js',
             'wms_enhancement/static/src/scss/wms_sticky_header.scss',
             'wms_enhancement/static/src/js/wms_task_list_buttons.js',
+            'wms_enhancement/static/src/js/open_target.js',
         ],
         'web.assets_qweb': [
             'wms_enhancement/static/src/xml/wms_task_list_buttons.xml',
