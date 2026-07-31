@@ -13,8 +13,10 @@ from datetime import timedelta
 
 _logger = logging.getLogger(__name__)
 
-#LA TAREA ESTÁ EN PODER DE DIGIP Y TODAVÍA NO VOLVIÓ
+#ENVIADO A DIGIP Y TODAVÍA NO VOLVIÓ
 DIGIP_IN_PROGRESS_STATES = ('sent', 'pending', 'preparation')
+#YA VOLVIÓ DE DIGIP: SUMÓ A LA CANTIDAD ENTREGADA
+DIGIP_DONE_STATES = ('received', 'remitido', 'completed')
 #ESTADOS DE TAREA QUE NO CUENTAN PARA NADA
 TASK_INACTIVE_STATES = ('cancel', 'undone')
 #TIPOS DE TAREA DE COMPRA: NO CONSUMEN STOCK, NO SE ENVÍAN A PREPARAR
@@ -162,31 +164,23 @@ class StockMovesERPInherit(models.Model):
         readonly=True,
     )
 
-    def _get_digip_task_lines(self):
-        """
-        Líneas de tarea activas que corresponden a este movimiento.
-        Se filtra por línea de venta o de preselección, nunca por producto solo:
-        una tarea merge mezcla varias transferencias y repite el mismo producto
-        en varias líneas, cada una con su sale_line_id y su transfer_line_id.
-        """
-        self.ensure_one()
-        lines = self.task_ids.filtered(
-            lambda t: t.state_preparation not in TASK_INACTIVE_STATES
-        ).mapped('task_line_ids')
-
-        if self.sale_line_id:
-            return lines.filtered(lambda l: l.sale_line_id == self.sale_line_id)
-        if self.preselection_line_id:
-            return lines.filtered(lambda l: l.preselection_line_id == self.preselection_line_id)
-        return lines.filtered(lambda l: l.product_id == self.product_id)
-
     def _get_task_lines_for_move(self):
         """
-        Todas las líneas de tarea vivas de este movimiento.
-        Se busca directo y no por task_ids porque ese m2m solo se llena al
-        enviar a Digip, y acá hacen falta también las que nunca se enviaron.
+        Todas las líneas de tarea vivas de este movimiento, en cualquier estado
+        de Digip: sin enviar, enviadas y ya recibidas.
+
+        Se busca directo contra wms.task.line y no contra task_ids, porque si al
+        m2m le falta un vínculo el cálculo daría un resultado incompleto. El m2m
+        queda solo como disparador del recálculo.
+
+        El filtro es por línea de venta o de preselección, nunca por producto
+        solo: una tarea merge mezcla varias transferencias y repite el mismo
+        producto en varias líneas, cada una con su sale_line_id.
         """
         self.ensure_one()
+        if not self.product_id:
+            return self.env['wms.task.line']
+
         domain = [
             ('task_id', '!=', False),
             ('task_id.state_preparation', 'not in', list(TASK_INACTIVE_STATES)),
@@ -195,7 +189,15 @@ class StockMovesERPInherit(models.Model):
         if self.sale_line_id:
             domain += [('sale_line_id', '=', self.sale_line_id.id)]
         elif self.preselection_line_id:
-            domain += [('preselection_line_id', '=', self.preselection_line_id.id)]
+            #Algunos flujos (merge, buckets) no copian preselection_line_id a la
+            #línea de tarea, por eso también se acepta la preselección cabecera.
+            domain += [
+                '|',
+                ('preselection_line_id', '=', self.preselection_line_id.id),
+                ('preselection_line_id.preselection_id', '=', self.preselection_line_id.preselection_id.id),
+            ]
+        elif self.preselection_id:
+            domain += [('preselection_line_id.preselection_id', '=', self.preselection_id.id)]
         else:
             return self.env['wms.task.line']
 
@@ -228,33 +230,43 @@ class StockMovesERPInherit(models.Model):
     )
     def _compute_digip(self):
         """
-        Solo informa si lo que queda comprometido está enviado a Digip o no.
+        Informa cuánto de este movimiento ya pasó por Digip, contra el total.
 
-        Lo ya recibido no participa: consume_stock lo pasa a quantity_delivered
-        y lo descuenta de quantity_compromising, y al mismo tiempo la tarea sale
-        de los estados en curso. Baja de los dos lados de la comparación, así que
-        el ciclo cierra solo:
-          - enviada        -> suma a qty_sent
-          - recibida       -> sale de qty_sent y baja quantity_compromising
-          - cancelada      -> la tarea deja de contar por state_preparation
-          - deshecha       -> idem
-          - envío anulado  -> digip_state vuelve a 'no' y deja de sumar
+        Cuentan las dos mitades del ciclo:
+          - en curso (sent/pending/preparation): se envió a preparar, por la
+            cantidad pedida, porque todavía no se sabe cuánto va a salir
+          - terminadas (received/remitido/completed): ya volvió, por lo
+            efectivamente pickeado, que es lo que sumó a la cantidad entregada
+
+        Se compara contra 'quantity' y no contra 'quantity_compromising', porque
+        este último ya viene descontado por lo entregado: si se comparara contra
+        él, una entrega parcial desaparecería de los dos lados y nunca se vería
+        el estado parcial.
+
+        Las canceladas y deshechas quedan afuera por state_preparation, y si se
+        anula un envío la tarea vuelve a 'no' y deja de sumar.
         """
         for record in self:
-            pending = record.quantity_compromising or 0
-            if pending <= 0:
-                #No queda nada comprometido: no hay nada pendiente de enviar.
-                record.digip = 'no'
-                continue
+            base = record.quantity or record.quantity_compromising or 0
+            lines = record._get_task_lines_for_move()
 
             qty_sent = sum(
-                line.quantity for line in record._get_digip_task_lines()
+                line.quantity for line in lines
                 if line.task_id.digip_state in DIGIP_IN_PROGRESS_STATES
             )
+            #Si la tarea terminó sin pickeado registrado se toma la cantidad
+            #pedida: get_digip_state marca 'remitido' directo, sin pasar por
+            #get_digip, y ahí quantity_picked queda en cero. Cuando Digip
+            #realmente no pickeó nada, la línea ya fue eliminada de la tarea.
+            qty_delivered = sum(
+                (line.quantity_picked or line.quantity) for line in lines
+                if line.task_id.digip_state in DIGIP_DONE_STATES
+            )
+            qty_in_digip = qty_sent + qty_delivered
 
-            if qty_sent <= 0:
+            if qty_in_digip <= 0:
                 record.digip = 'no'
-            elif qty_sent >= pending:
+            elif base <= 0 or qty_in_digip >= base:
                 record.digip = 'sent'
             else:
                 record.digip = 'partial'
