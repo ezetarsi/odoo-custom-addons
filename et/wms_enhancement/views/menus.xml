@@ -35,7 +35,7 @@
 
     <menuitem id="wms_menu_transfers_incoming"
                 name="Transferencias de Compra"
-                parent="wms_logo"
+                parent="wms_menu_transfers"
                 action="action_wms_transfer_incoming"
                 sequence="15"
                 groups="wms_enhancement.group_wms_purchase_transfer"/>
@@ -46,6 +46,18 @@
               parent="wms_logo"
               sequence="20"
               action="action_wms_task"/>
+
+    <menuitem id="wms_menu_tasks_data"
+              name="Tareas"
+              parent="wms_menu_tasks"
+              action="action_wms_task"
+              sequence="10"/>
+
+    <menuitem id="wms_menu_tasks_purchase"
+              name="Tareas de Compra"
+              parent="wms_menu_tasks"
+              action="action_wms_task_purchase"
+              sequence="20"/>
 
     <!-- Stock -->
     <menuitem id="wms_menu_stock"
