@@ -166,9 +166,21 @@ class WMSTask(models.Model):
                 record.update_stock_move_erp_digip()
         return res
     
+    def _recompute_enviado_digip(self):
+        """Devuelve o descuenta 'Enviado a Digip' según en qué estado quedó la tarea."""
+        products = self.mapped('task_line_ids.product_id')
+        if products:
+            self.env['stock.erp'].recompute_enviado_digip_by_products(products)
+
     def write(self, vals):
+        #Cualquier cambio de estado puede sumar o devolver unidades enviadas.
+        recompute_digip = 'digip_state' in vals or 'state_preparation' in vals
+
         if 'partner_id' not in vals and 'partner_address_id' not in vals:
-            return super(WMSTask, self).write(vals)
+            res = super(WMSTask, self).write(vals)
+            if recompute_digip:
+                self._recompute_enviado_digip()
+            return res
 
         for record in self:
             record_vals = dict(vals)
@@ -186,6 +198,9 @@ class WMSTask(models.Model):
                 'is_priority': wms_partner_blocked.is_priority if wms_partner_blocked else False,
             })
             super(WMSTask, record).write(record_vals)
+
+        if recompute_digip:
+            self._recompute_enviado_digip()
         return True
         
     
@@ -382,13 +397,13 @@ class WMSTask(models.Model):
         return remito             
 
     def restore_digip_sent(self):
+        """
+        Devuelve al stock lo que esta tarea tenía enviado a Digip.
+        Se recalcula desde las líneas de tarea en vez de restar, así no se
+        descuenta de más si el envío ya se había anulado antes.
+        """
         for record in self:
-
-            for line in record.task_line_ids:                
-                stock_erp = self.env['stock.erp'].search([('product_id', '=', line.product_id.id)], limit=1)
-
-                if stock_erp:
-                    stock_erp.enviado_digip_unidades -= line.quantity    
+            record._recompute_enviado_digip()
     
     def decrease_sale_qty_delivered(self):
         for record in self:
@@ -686,23 +701,30 @@ class WMSTask(models.Model):
                     disponible_de_envio = stock_erp.fisico_unidades - stock_erp.enviado_digip_unidades
                     if not is_pre and line.quantity > disponible_de_envio:
                            raise UserError(f'No se puede enviar la tarea {record.name} porque el producto [{line.product_id.default_code}] {line.product_id.name} no tiene disponibilidad de stock para prepararla. Borre la línea para que vuelva al pendiente y vuelva a enviar.')
-                    stock_erp.enviado_digip_unidades += line.quantity
+                    #Acá solo se valida. El alta de enviado_digip_unidades la hace
+                    #el recálculo cuando la tarea pasa a 'sent'.
                     
     def update_stock_move_erp_digip(self):
+        """
+        Mantiene el vínculo tarea <-> stock.moves.erp.
+        El campo digip se calcula solo a partir de task_ids, acá no se escribe:
+        una misma línea puede tener varias tareas y escribirlo a mano hacía que
+        la última en crearse pisara el estado de las anteriores.
+        """
         for record in self:
             for line in record.task_line_ids:
-                digip = 'sent' if record.digip_state == 'sent' else 'no'
                 domain = [('product_id', '=', line.product_id.id)]
                 if line.sale_line_id:
                     domain += [('sale_line_id', '=', line.sale_line_id.id)]
-                else:
+                elif line.preselection_line_id:
                     domain += [('preselection_id', '=', line.preselection_line_id.preselection_id.id)]
+                else:
+                    #Sin venta ni preselección no hay movimiento que actualizar.
+                    continue
+
                 stock_move_erp = self.env['stock.moves.erp'].search(domain, limit=1)
-                if stock_move_erp:
-                    vals = {'digip': digip}
-                    if record.id not in stock_move_erp.task_ids.ids:
-                        vals['task_ids'] = [(4, record.id)]
-                    stock_move_erp.write(vals)            
+                if stock_move_erp and record.id not in stock_move_erp.task_ids.ids:
+                    stock_move_erp.write({'task_ids': [(4, record.id)]})
 
     def _get_invoice_proportions(self):
         self.ensure_one()
@@ -1937,7 +1959,6 @@ class WMSTask(models.Model):
                         stock_move_erp.quantity_compromising -= line.quantity
                             
                         if stock_move_erp.quantity_compromising == 0:
-                            stock_move_erp.digip = 'no'
                             stock_move_erp.is_compromised = False
                         
             # PRIMERO QUITAMOS LAS LINEAS DE STOCK_MOVE_ERP PARA QUE NO QUEDEN MOVIMIENTOS DE STOCK PENDIENTES CON REFERENCIA A ESTA TAREA
@@ -2008,7 +2029,7 @@ class WMSTask(models.Model):
                     domain += [('preselection_id', '=', line.preselection_line_id.preselection_id.id)]
                 stock_move_erp = self.env['stock.moves.erp'].search(domain, limit=1)
                 if stock_move_erp:
-                    stock_move_erp.write({'task_ids': [(3, record.id)], 'digip': 'no'})
+                    stock_move_erp.write({'task_ids': [(3, record.id)]})
             record.mapped('task_line_ids.transfer_line_id').update_qty_pending_done_invoiced_batch()
             record._sync_sale_lines_wms_qtys()
 
@@ -2104,7 +2125,7 @@ class WMSTask(models.Model):
                         domain += [('preselection_id', '=', line.preselection_line_id.preselection_id.id)]
                     stock_move_erp = self.env['stock.moves.erp'].search(domain, limit=1)
                     if stock_move_erp:
-                        stock_move_erp.write({'digip': 'no', 'task_ids': [(3, record.id)]})
+                        stock_move_erp.write({'task_ids': [(3, record.id)]})
 
                 record.mapped('task_line_ids.transfer_line_id').update_qty_pending_done_invoiced_batch()
                 record.restore_digip_sent()
@@ -3147,7 +3168,7 @@ class WMSTaskLine(models.Model):
     sale_line_id = fields.Many2one(string="Línea de Pedido de Venta", comodel_name="sale.order.line")
     purchase_line_id = fields.Many2one(string="Línea de Pedido de Compra", comodel_name="purchase.order.line", index=True)
     preselection_line_id = fields.Many2one(string="Línea de Preselección", comodel_name="wms.preselection.line")
-    product_id = fields.Many2one(string="Producto", comodel_name="product.product")
+    product_id = fields.Many2one(string="Producto", comodel_name="product.product", index=True)
     bultos = fields.Float(string="Bultos", compute="_compute_bultos", store=True)
     uxb = fields.Integer(string="UxB")
     quantity = fields.Integer(string="Demanda")
@@ -3224,11 +3245,17 @@ class WMSTaskLine(models.Model):
             if transfer_lines:
                 transfer_lines.update_qty_pending_done_invoiced_batch()
 
+        if 'quantity' in vals:
+            self.env['stock.erp'].recompute_enviado_digip_by_products(
+                self.mapped('product_id')
+            )
         return res
     
     def unlink(self):
         skip_wms_recalc = self.env.context.get('skip_wms_recalc')
         transfer_lines = self.mapped('transfer_line_id')
+        #Se guardan antes: después del unlink self queda vacío.
+        released_products = self.mapped('product_id')
         # Guardar los datos antes de eliminar las líneas
         stock_to_restore = {}
         if not skip_wms_recalc:
@@ -3251,7 +3278,6 @@ class WMSTaskLine(models.Model):
                                 'quantity_compromising': stock_move_erp.quantity_compromising + quantity,
                                 'quantity_delivered': stock_move_erp.quantity_delivered - quantity,
                                 'task_ids': [(3, line.task_id.id)],
-                                'digip': 'no'
                             })
                     #crear el product.moves 
                     stock_erp = self.env['stock.erp'].search([('product_id', '=', product_id)], limit=1)
@@ -3288,7 +3314,10 @@ class WMSTaskLine(models.Model):
             if existing_transfer_lines:
                 existing_transfer_lines.update_qty_pending_done_invoiced_batch()
                 existing_transfer_lines.update_availability_sql()
-        return res     
+
+        #Al borrar la línea, lo que tenía enviado a Digip vuelve a estar disponible.
+        self.env['stock.erp'].recompute_enviado_digip_by_products(released_products)
+        return res
     
     def _create_product_moves(self, stock_erp):
         task_id = self.task_id

@@ -13,6 +13,14 @@ from datetime import timedelta
 
 _logger = logging.getLogger(__name__)
 
+#LA TAREA ESTÁ EN PODER DE DIGIP Y TODAVÍA NO VOLVIÓ
+DIGIP_IN_PROGRESS_STATES = ('sent', 'pending', 'preparation')
+#ESTADOS DE TAREA QUE NO CUENTAN PARA NADA
+TASK_INACTIVE_STATES = ('cancel', 'undone')
+#TIPOS DE TAREA DE COMPRA: NO CONSUMEN STOCK, NO SE ENVÍAN A PREPARAR
+TASK_PURCHASE_TYPES = ('reception', 'purchase_china')
+
+
 class StockERP(models.Model):
     _inherit = 'stock.erp'
     
@@ -54,6 +62,54 @@ class StockERP(models.Model):
 
     def action_update_comprometido(self):
         return
+
+    def recompute_enviado_digip(self):
+        """
+        Recalcula 'Enviado a Digip' desde las líneas de tarea en vez de acumular.
+
+        Solo cuenta lo que está en poder de Digip y todavía no volvió, así que
+        recibir, cancelar, deshacer, anular el envío o borrar la línea lo
+        devuelven solos, sin necesidad de restar a mano en cada caso.
+
+        Si se enviaron 100 y se recibieron 80, los 100 salen de acá completos
+        (la tarea deja de estar en curso) y los 80 los descuenta consume_stock
+        de fisico_unidades. Si no se recibió nada, salen los 100 y el físico
+        queda intacto.
+        """
+        if not self:
+            return
+
+        products = self.mapped('product_id')
+        if not products:
+            return
+
+        data = self.env['wms.task.line'].read_group(
+            domain=[
+                ('product_id', 'in', products.ids),
+                ('task_id.digip_state', 'in', list(DIGIP_IN_PROGRESS_STATES)),
+                ('task_id.state_preparation', 'not in', list(TASK_INACTIVE_STATES)),
+                ('task_id.type', 'not in', list(TASK_PURCHASE_TYPES)),
+            ],
+            fields=['product_id', 'quantity:sum'],
+            groupby=['product_id'],
+            lazy=False,
+        )
+        qty_by_product = {
+            row['product_id'][0]: row.get('quantity', 0) or 0
+            for row in data if row.get('product_id')
+        }
+
+        for record in self:
+            qty = qty_by_product.get(record.product_id.id, 0)
+            if record.enviado_digip_unidades != qty:
+                record.enviado_digip_unidades = qty
+
+    @api.model
+    def recompute_enviado_digip_by_products(self, products):
+        """Punto de entrada desde las tareas: recalcula el stock de esos productos."""
+        if not products:
+            return
+        self.search([('product_id', 'in', products.ids)]).recompute_enviado_digip()
     
     @api.onchange('season')
     def _onchange_season(self):
@@ -80,12 +136,88 @@ class StockERP(models.Model):
 
 class StockMovesERPInherit(models.Model):
     _inherit = 'stock.moves.erp'
-    
+
     origin = fields.Char(string="Pedido", compute="_compute_origin", store=True)
     preselection_id = fields.Many2one('wms.preselection')
     preselection_line_id = fields.Many2one('wms.preselection.line')
     task_id = fields.Many2one(string="Tarea", comodel_name="wms.task")
     task_ids = fields.Many2many(string="Tareas", comodel_name="wms.task", store=True)
+
+    digip = fields.Selection(
+        selection_add=[
+            ('partial', 'Parcial'),
+        ],
+        ondelete={'partial': 'set default'},
+        compute='_compute_digip',
+        store=True,
+        readonly=True,
+    )
+
+    def _get_digip_task_lines(self):
+        """
+        Líneas de tarea activas que corresponden a este movimiento.
+        Se filtra por línea de venta o de preselección, nunca por producto solo:
+        una tarea merge mezcla varias transferencias y repite el mismo producto
+        en varias líneas, cada una con su sale_line_id y su transfer_line_id.
+        """
+        self.ensure_one()
+        lines = self.task_ids.filtered(
+            lambda t: t.state_preparation not in TASK_INACTIVE_STATES
+        ).mapped('task_line_ids')
+
+        if self.sale_line_id:
+            return lines.filtered(lambda l: l.sale_line_id == self.sale_line_id)
+        if self.preselection_line_id:
+            return lines.filtered(lambda l: l.preselection_line_id == self.preselection_line_id)
+        return lines.filtered(lambda l: l.product_id == self.product_id)
+
+    @api.depends(
+        'quantity',
+        'quantity_compromising',
+        'sale_line_id',
+        'preselection_line_id',
+        'product_id',
+        'task_ids',
+        'task_ids.digip_state',
+        'task_ids.state_preparation',
+        'task_ids.task_line_ids.quantity',
+        'task_ids.task_line_ids.quantity_picked',
+        'task_ids.task_line_ids.sale_line_id',
+        'task_ids.task_line_ids.preselection_line_id',
+        'task_ids.task_line_ids.product_id',
+    )
+    def _compute_digip(self):
+        """
+        Solo informa si lo que queda comprometido está enviado a Digip o no.
+
+        Lo ya recibido no participa: consume_stock lo pasa a quantity_delivered
+        y lo descuenta de quantity_compromising, y al mismo tiempo la tarea sale
+        de los estados en curso. Baja de los dos lados de la comparación, así que
+        el ciclo cierra solo:
+          - enviada        -> suma a qty_sent
+          - recibida       -> sale de qty_sent y baja quantity_compromising
+          - cancelada      -> la tarea deja de contar por state_preparation
+          - deshecha       -> idem
+          - envío anulado  -> digip_state vuelve a 'no' y deja de sumar
+        """
+        for record in self:
+            pending = record.quantity_compromising or 0
+            if pending <= 0:
+                #No queda nada comprometido: no hay nada pendiente de enviar.
+                record.digip = 'no'
+                continue
+
+            qty_sent = sum(
+                line.quantity for line in record._get_digip_task_lines()
+                if line.task_id.digip_state in DIGIP_IN_PROGRESS_STATES
+            )
+
+            if qty_sent <= 0:
+                record.digip = 'no'
+            elif qty_sent >= pending:
+                record.digip = 'sent'
+            else:
+                record.digip = 'partial'
 
     @api.depends('sale_id', 'preselection_id')
     def _compute_origin(self):
@@ -100,19 +232,7 @@ class StockMovesERPInherit(models.Model):
     def unreserve_stock(self):
         res = super().unreserve_stock()
         for record in self:
-            domain = []
-            if record.sale_line_id:
-                domain = [('sale_line_id', '=', record.sale_line_id.id)]
-            elif record.preselection_line_id:
-                domain = [('preselection_line_id', '=', record.preselection_line_id.id)]
-
-            if not domain:
-                continue
-            
-            transfer_line = self.env['wms.transfer.line'].search(domain, limit=1)
-            if transfer_line:
-                record.verify_task_digip_sent(transfer_line)
-                record.update_transfer_lines_available_sql(is_available=False)
+            record.update_transfer_lines_available_sql(is_available=False)
         return res
     
     def compromised_stock(self):

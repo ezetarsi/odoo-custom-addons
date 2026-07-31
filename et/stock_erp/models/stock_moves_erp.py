@@ -35,9 +35,7 @@ class StockMovesERP(models.Model):
 
     @api.model
     def create(self, vals):
-        
         records = super().create(vals)
-
         for record in records:
             if record.quantity_compromising <= record.stock_erp.disponible_unidades:
                 record.update_compromised(record.quantity_compromising)
