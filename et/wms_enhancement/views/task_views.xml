@@ -408,7 +408,7 @@
 
     <record id="action_wms_task_purchase" model="ir.actions.act_window">
         <field name="name">Tareas de Compra</field>
-        <field name="res_model">wms.task.purchase</field>
+        <field name="res_model">wms.task</field>
         <field name="view_mode">tree,form</field>
         <field name="search_view_id" ref="view_wms_task_search"/>
         <field name="view_id" ref="view_wms_task_purchase_tree"/>
