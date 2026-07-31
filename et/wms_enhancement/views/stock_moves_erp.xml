@@ -12,6 +12,9 @@
                         groups="wms_enhancement.group_adjustment_stock_erp" string="Ajuste de Stock"/>
                 </header>
             </xpath>
+            <xpath expr="//field[@name='move_lines_reserved']//field[@name='partner_id']" position="after">
+                <field name="origin" optional="show"/>
+            </xpath>
             <xpath expr="//field[@name='move_lines_reserved']//field[@name='digip']" position="before">
                 <field name="task_ids" widget="many2many_tags" optional="show"/>
             </xpath>
