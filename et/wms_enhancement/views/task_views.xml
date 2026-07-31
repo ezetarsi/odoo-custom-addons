@@ -69,7 +69,7 @@
                 <field name="dispatch" optional="hide"/>
                 <field name="license" optional="hide" widget="badge"/>
                 <field name="percent_complete" widget="progressbar" options="{'max_value': 100}" optional="show"/>
-                <field name="type" widget="badge" decoration-danger="type=='return'" decoration-info="type=='reception'" decoration-primary="type=='fraction'" decoration-success="type=='preparation'" decoration-warning="type=='replenish'" decoration-bf="type=='relocate'"/>
+                <field name="type" widget="badge" decoration-danger="type=='return'" decoration-info="type=='reception'" decoration-muted="type=='purchase_china'" decoration-primary="type=='fraction'" decoration-success="type=='preparation'" decoration-warning="type=='replenish'" decoration-bf="type=='relocate'"/>
                 <field name="digip_state" widget="badge" decoration-warning="digip_state == 'sent'" decoration-success="digip_state == 'received'" decoration-info="digip_state == 'remitido'" decoration-danger="digip_state == 'pending'" decoration-primary="digip_state == 'preparation'"/>
                 <field name="invoice_state" widget="badge" decoration-success="invoice_state== 'invoiced'"/>
                 <field name="state_preparation" widget="badge" decoration-danger="state_preparation in ['cancel', 'undone']" 
@@ -107,11 +107,13 @@
                 <separator/>
                 <!-- Tipos -->
                 <filter string="Recepción" name="tp_reception" domain="[('type','=','reception')]"/>
+                <filter string="Compra China" name="tp_purchase_china" domain="[('type','=','purchase_china')]"/>
                 <filter string="Preparación" name="tp_preparation" domain="[('type','=','preparation')]"/>
-                <filter string="Control" name="tp_control" domain="[('type','=','control')]"/>
+                <filter string="Devolución" name="tp_return" domain="[('type','=','return')]"/>
                 <filter string="Desarmar" name="tp_undo" domain="[('type','=','undo')]"/>
                 <filter string="Fraccionado" name="tp_fraction" domain="[('type','=','fraction')]"/>
                 <filter string="Reposición" name="tp_replenish" domain="[('type','=','replenish')]"/>
+                <filter string="Reubicación" name="tp_relocate" domain="[('type','=','relocate')]"/>
                 <filter string="No cancelados" name="not_cancel" domain="[('state_preparation','not in', ['cancel', 'undone'])]"/>
 
                 <group expand="0" string="Agrupar por">
@@ -145,17 +147,17 @@
                     <button name="action_receive_task_digip" type="object" string="Recibir en Digip" 
                         attrs="{'invisible': ['|', ('digip_state', 'not in', ['sent', 'pending', 'preparation']), ('state_preparation', 'in', ['cancel', 'undone'])]}"/>
                     <button name="action_print_remito" class="oe_highlight" type="object" string="IMPRIMIR REMITO" 
-                        attrs="{'invisible': ['|', '|', ('digip_state', 'not in', ['received', 'remitido']), ('state_preparation', 'in', ['cancel', 'undone']), ('type', '=', 'reception')]}"/>
+                        attrs="{'invisible': ['|', '|', ('digip_state', 'not in', ['received', 'remitido']), ('state_preparation', 'in', ['cancel', 'undone']), ('type', 'in', ['reception', 'purchase_china'])]}"/>
                     <button name="action_create_invoice_from_picking_smart" class="oe_highlight" type="object" string="CREAR FACTURA" 
-                        attrs="{'invisible': ['|', '|', '|', ('digip_state', 'not in', ['received', 'remitido']), ('invoice_state', '=', 'invoiced'), ('type', '=', 'reception'), ('state_preparation', 'in', ['cancel', 'undone'])]}"/>
+                        attrs="{'invisible': ['|', '|', '|', ('digip_state', 'not in', ['received', 'remitido']), ('invoice_state', '=', 'invoiced'), ('type', 'in', ['reception', 'purchase_china']), ('state_preparation', 'in', ['cancel', 'undone'])]}"/>
                     <button name="action_create_invoice_advanced" class="oe_highlight" type="object" string="CREAR FACTURA ADELANTADA" 
                         attrs="{'invisible': ['|', '|', ('state_preparation', 'in', ['cancel', 'undone']), 
-                                            ('is_invoice_advanced', '=', True), ('type', '=', 'reception')]}"
+                                            ('is_invoice_advanced', '=', True), ('type', 'in', ['reception', 'purchase_china'])]}"
                         groups="wms_enhancement.group_wms_create_sale_invoice_advanced"/>
                     <!-- RECIBIR DE MANERA MANUAL (COMPRAS)-->
                     <button name="action_task_received_manual" class="oe_highlight" type="object" string="MARCAR COMO RECIBIDO MANUAL" 
                         confirm="¿Está seguro de marcar la tarea como recibida de manera manual?"
-                        attrs="{'invisible': ['|', '|', ('digip_state', '!=', 'no'), ('state_preparation', 'in', ['cancel', 'undone']), ('type', '!=', 'reception')]}"
+                        attrs="{'invisible': ['|', '|', ('digip_state', '!=', 'no'), ('state_preparation', 'in', ['cancel', 'undone']), ('type', 'not in', ['reception', 'purchase_china'])]}"
                         groups="wms_enhancement.group_wms_purchase_transfer"/>
                     <!--
                         <button name="action_enviar_compartido" type="object" string="ENVIAR A COMPARTIDO" attrs="{'invisible': ['|', ('digip_state', '!=', 'sent'), ('state_preparation', 'in', ['cancel', 'undone'])]}"/>     
@@ -255,7 +257,7 @@
                         ⚠️ EL CLIENTE SE ENCUENTRA SIN RECEPCIÓN ⚠️
                     </div>
                     <group>
-                        <group string="Operación" attrs="{'invisible':[('type','=','reception')]}">                        
+                        <group string="Operación" attrs="{'invisible':[('type','in',['reception','purchase_china'])]}">
                             <field name="partner_id" string="Cliente"/>
                             <field name="partner_address_id" string="Dirección de Entrega"/>                    
                             <field name="type"/>
@@ -265,7 +267,7 @@
                             <field name="declared_value"/>
                             <field name="digip_state" widget="badge" decoration-warning="digip_state == 'sent'" decoration-success="digip_state == 'received'" decoration-info="digip_state == 'remitido'" decoration-danger="digip_state == 'pending'" decoration-primary="digip_state == 'preparation'"/>
                         </group>
-                        <group string="Operación" attrs="{'invisible':[('type','!=','reception')]}">                        
+                        <group string="Operación" attrs="{'invisible':[('type','not in',['reception','purchase_china'])]}">
                             <field name="partner_id" string="Proveedor"/>
                             <field name="type"/>
                             <field name="assigned_user_id"/>                            
@@ -289,14 +291,17 @@
                                 <tree editable="bottom" create="false" string="Líneas de Tarea">
                                     <field name="product_id" attrs="{'readonly': [('id', '!=', False)]}"
                                         options="{'no_create': True, 'no_open': True}"/>
-                                    <field name="bultos" readonly="1" force_save="1" sum="Total Bultos" attrs="{'column_invisible': [('parent.type', '=', 'reception')]}"/>
-                                    <field name="uxb" readonly="1" force_save="1" attrs="{'column_invisible': [('parent.type', '=', 'reception')]}"/>
+                                    <field name="bultos" readonly="1" force_save="1" sum="Total Bultos" attrs="{'column_invisible': [('parent.type', 'in', ['reception', 'purchase_china'])]}"/>
+                                    <field name="uxb" readonly="1" force_save="1" attrs="{'column_invisible': [('parent.type', 'in', ['reception', 'purchase_china'])]}"/>
                                     <field name="quantity" force_save="1" sum="Total Cantidad"
                                         groups="wms_enhancement.group_wms_edit_task_line_quantity"/>
                                     <field name="quantity" readonly="1"  force_save="1" sum="Total Cantidad"
                                         groups="!wms_enhancement.group_wms_edit_task_line_quantity"/>
-                                    <field name="quantity_picked" readonly="1" sum="Total Cantidad Pickeada"/>
-                                    <field name="quantity_controlled" readonly="1" sum="Total Cantidad Controlada"/>
+                                    <!-- EDITABLES SOLO EN RECEPCIÓN Y MIENTRAS NO SE ENVIÓ A DIGIP -->
+                                    <field name="quantity_picked" sum="Total Cantidad Pickeada"
+                                        attrs="{'readonly': ['|', ('parent.type', '!=', 'reception'), ('parent.digip_state', '!=', 'no')]}"/>
+                                    <field name="quantity_controlled" sum="Total Cantidad Controlada"
+                                        attrs="{'readonly': ['|', ('parent.type', '!=', 'reception'), ('parent.digip_state', '!=', 'no')]}"/>
                                     <field name="lot" optional="hide" readonly="1"/>
                                 </tree>
 
@@ -327,7 +332,7 @@
                                     <field name="tms_stock_picking_id"/>
                                 </group>
                                 <!-- RECEPCIÓN -->
-                                <group string="Recepción" attrs="{'invisible':[('type','!=','reception')]}">
+                                <group string="Contenedor / Despacho" attrs="{'invisible':[('type','!=','purchase_china')]}">
                                     <field name="dispatch"/>
                                     <field name="container"/>
                                     <field name="license"/>

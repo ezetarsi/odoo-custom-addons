@@ -29,6 +29,7 @@ class WMSTask(models.Model):
         ('cancel', 'Cancelado'),
     ], default='pending', tracking=True)
     type = fields.Selection(string="Tipo", selection=[
+        ('purchase_china', 'Compra China'),
         ('reception', 'Recepción'),
         ('preparation', 'Preparación'),
         ('return', 'Devolución'),
@@ -3032,19 +3033,64 @@ class WMSTask(models.Model):
     def action_task_received_manual(self):
         for record in self:
             date_done = fields.Datetime.now()
+            lines = record.task_line_ids
+            if not lines:
+                raise UserError(_("La tarea %s no tiene líneas para recibir.") % record.name)
+
+            for line in lines:
+                if line.quantity_picked > line.quantity:
+                    raise UserError(_(
+                        "En %(prod)s la cantidad pickeada (%(picked)s) supera la demanda (%(demand)s)."
+                    ) % {
+                        'prod': line.product_id.display_name,
+                        'picked': line.quantity_picked,
+                        'demand': line.quantity,
+                    })
+
+            #SI EL USUARIO YA CARGÓ CANTIDADES A MANO SE RESPETAN Y LA RECEPCIÓN QUEDA
+            #PARCIAL. SI NO CARGÓ NADA, SE RECIBE TODO LO PEDIDO.
+            preloaded = any(l.quantity_picked or l.quantity_controlled for l in lines)
+            if not preloaded:
+                for line in lines:
+                    line.write({
+                        'quantity_controlled': line.quantity,
+                        'quantity_picked': line.quantity,
+                    })
+            else:
+                #SI SOLO CARGARON PICKEADO, SE ASUME CONTROLADO = PICKEADO
+                for line in lines.filtered(lambda l: l.quantity_picked and not l.quantity_controlled):
+                    line.quantity_controlled = line.quantity_picked
+
             record.write({
                 'digip_state': 'received',
                 'date_done': date_done,
                 'state_preparation': 'delivery',
             })
-            for line in record.task_line_ids:
-                line.write({
-                    'quantity_controlled': line.quantity,
-                    'quantity_picked': line.quantity,
-                })
             record.receive_supplies_stock()
             record.mapped('task_line_ids.transfer_line_id') \
                 .update_qty_pending_done_invoiced_batch()
+            record._post_manual_reception_note()
+
+    def _post_manual_reception_note(self):
+        """Deja registro en el chatter de si la recepción manual fue total o parcial."""
+        self.ensure_one()
+        pending = [
+            (line.product_id.display_name, line.quantity - line.quantity_picked)
+            for line in self.task_line_ids
+            if line.quantity_picked < line.quantity
+        ]
+
+        if not pending:
+            self.message_post(body=_("Recepción manual completa."))
+            return
+
+        detalle = "<br/>".join(
+            _("%(prod)s: pendiente %(qty)s") % {'prod': prod, 'qty': qty}
+            for prod, qty in pending
+        )
+        self.message_post(body=_(
+            "Recepción manual <b>parcial</b>. Quedó pendiente:<br/>%s"
+        ) % detalle)
 
     def receive_supplies_stock(self):
         """
