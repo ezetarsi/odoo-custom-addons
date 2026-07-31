@@ -227,3 +227,8 @@ class ResPartnerInherit(models.Model):
             ('vat', 'ilike', cuit_digits[-10:]), # Buscar por los últimos 10 dígitos para evitar problemas de formato
         ], limit=1)
         return bool(existing)
+    
+    def update_company_ids(self):
+        for record in self:
+            if not record.company_ids:
+                record.company_ids = self.env['res.company'].sudo().search([])
