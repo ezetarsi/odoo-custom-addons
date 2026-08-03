@@ -195,7 +195,7 @@
     />
 
     <menuitem id="wms_stock_erp_menu_root"
-        name="Stock ERP"
+        name="Stock"
         parent="sale.sale_menu_root"
         sequence="3"
         action="stock_erp.action_stock_erp_tree"
@@ -210,7 +210,7 @@
 
     <menuitem id="wms_stock_moves_erp_menu"
         name="Movimientos de Stock ERP"
-        parent="sale.sale_menu_root"
+        parent="wms_enhancement.wms_stock_erp_menu_root"
         sequence="20"
         action="wms_enhancement.action_view_stock_moves_erp_tree_wms"
     />
