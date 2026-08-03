@@ -93,7 +93,8 @@
         <field name="name">stock.moves.erp.tree.wms</field>
         <field name="model">stock.moves.erp</field>
         <field name="arch" type="xml">
-            <tree string="Movimientos de STOCK ERP" default_order="date desc">
+            <tree string="Movimientos de STOCK ERP" default_order="id desc">
+                <field name="id" invisible="1"/>
                 <field name="stock_erp" optional="hide"/>
                 <field name="product_id" optional="show"/>
                 <field name="partner_id" optional="show"/>
