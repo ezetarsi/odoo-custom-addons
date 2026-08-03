@@ -16,7 +16,7 @@
                 <field name="origin" optional="show"/>
             </xpath>
             <xpath expr="//field[@name='move_lines_reserved']//field[@name='digip']" position="before">
-                <field name="task_ids" widget="many2many_tags" optional="show"/>
+                <field name="task_ids" widget="many2many_tags_open_wms" optional="show"/>
             </xpath>
             <xpath expr="//group[@name='general_info']" position="after">
                 <group string="Resumen historial de movimientos" name="product_moves_total">
