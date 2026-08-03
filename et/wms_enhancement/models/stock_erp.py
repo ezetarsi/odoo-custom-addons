@@ -1,4 +1,6 @@
 from odoo import models, fields, api, _
+from odoo.osv import expression
+from collections import defaultdict
 from odoo.http import request, content_disposition
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
@@ -121,6 +123,12 @@ class StockERP(models.Model):
         moves = self.mapped('move_lines')
         if moves:
             moves.recompute_task_ids()
+
+    def sync_sale_line_compromised(self):
+        """Sincroniza is_compromised de los movimientos hacia las líneas de venta."""
+        moves = self.mapped('move_lines')
+        if moves:
+            moves.sync_sale_line_compromised()
     
     @api.onchange('season')
     def _onchange_season(self):
@@ -164,44 +172,122 @@ class StockMovesERPInherit(models.Model):
         readonly=True,
     )
 
-    def _get_task_lines_for_move(self):
+    def _get_task_lines_by_move(self):
         """
-        Todas las líneas de tarea vivas de este movimiento, en cualquier estado
-        de Digip: sin enviar, enviadas y ya recibidas.
+        Líneas de tarea vivas de TODO el recordset, en una sola consulta.
 
-        Se busca directo contra wms.task.line y no contra task_ids, porque si al
-        m2m le falta un vínculo el cálculo daría un resultado incompleto. El m2m
-        queda solo como disparador del recálculo.
+        Se resuelve en lote a propósito: un search por registro hacía que
+        recalcular el histórico fuera inviable, porque este cálculo está
+        almacenado y al actualizar el módulo Odoo lo recorre entero.
+
+        Se busca contra wms.task.line y no contra task_ids, porque si al m2m le
+        falta un vínculo el resultado quedaría incompleto. El m2m es solo el
+        disparador del recálculo.
 
         El filtro es por línea de venta o de preselección, nunca por producto
         solo: una tarea merge mezcla varias transferencias y repite el mismo
         producto en varias líneas, cada una con su sale_line_id.
         """
-        self.ensure_one()
-        if not self.product_id:
-            return self.env['wms.task.line']
+        TaskLine = self.env['wms.task.line']
+        result = {record.id: TaskLine for record in self}
 
-        domain = [
-            ('task_id', '!=', False),
-            ('task_id.state_preparation', 'not in', list(TASK_INACTIVE_STATES)),
-            ('product_id', '=', self.product_id.id),
-        ]
-        if self.sale_line_id:
-            domain += [('sale_line_id', '=', self.sale_line_id.id)]
-        elif self.preselection_line_id:
+        sale_line_ids, presel_line_ids, presel_ids = set(), set(), set()
+        for record in self:
+            if not record.product_id:
+                continue
+            if record.sale_line_id:
+                sale_line_ids.add(record.sale_line_id.id)
+            elif record.preselection_line_id:
+                presel_line_ids.add(record.preselection_line_id.id)
+                if record.preselection_line_id.preselection_id:
+                    presel_ids.add(record.preselection_line_id.preselection_id.id)
+            elif record.preselection_id:
+                presel_ids.add(record.preselection_id.id)
+
+        anchors = []
+        if sale_line_ids:
+            anchors.append([('sale_line_id', 'in', list(sale_line_ids))])
+        if presel_line_ids:
+            anchors.append([('preselection_line_id', 'in', list(presel_line_ids))])
+        if presel_ids:
             #Algunos flujos (merge, buckets) no copian preselection_line_id a la
             #línea de tarea, por eso también se acepta la preselección cabecera.
-            domain += [
-                '|',
-                ('preselection_line_id', '=', self.preselection_line_id.id),
-                ('preselection_line_id.preselection_id', '=', self.preselection_line_id.preselection_id.id),
-            ]
-        elif self.preselection_id:
-            domain += [('preselection_line_id.preselection_id', '=', self.preselection_id.id)]
-        else:
-            return self.env['wms.task.line']
+            anchors.append([('preselection_line_id.preselection_id', 'in', list(presel_ids))])
 
-        return self.env['wms.task.line'].search(domain)
+        if not anchors:
+            return result
+
+        domain = expression.AND([
+            [
+                ('task_id', '!=', False),
+                ('task_id.state_preparation', 'not in', list(TASK_INACTIVE_STATES)),
+                ('product_id', 'in', self.mapped('product_id').ids),
+            ],
+            expression.OR(anchors),
+        ])
+
+        by_sale = defaultdict(list)
+        by_presel_line = defaultdict(list)
+        by_presel = defaultdict(list)
+        for line in TaskLine.search(domain):
+            product_id = line.product_id.id
+            if line.sale_line_id:
+                by_sale[(line.sale_line_id.id, product_id)].append(line.id)
+            if line.preselection_line_id:
+                by_presel_line[(line.preselection_line_id.id, product_id)].append(line.id)
+                header = line.preselection_line_id.preselection_id.id
+                if header:
+                    by_presel[(header, product_id)].append(line.id)
+
+        for record in self:
+            if not record.product_id:
+                continue
+            product_id = record.product_id.id
+            if record.sale_line_id:
+                ids = by_sale.get((record.sale_line_id.id, product_id), [])
+            elif record.preselection_line_id:
+                ids = by_presel_line.get((record.preselection_line_id.id, product_id), []) \
+                    or by_presel.get((record.preselection_line_id.preselection_id.id, product_id), [])
+            elif record.preselection_id:
+                ids = by_presel.get((record.preselection_id.id, product_id), [])
+            else:
+                ids = []
+            result[record.id] = TaskLine.browse(ids)
+
+        return result
+
+    def _get_task_lines_for_move(self):
+        """Versión de un solo registro, para los usos puntuales."""
+        self.ensure_one()
+        return self._get_task_lines_by_move()[self.id]
+
+    def _has_task_anchor(self):
+        """Si no hay línea de venta ni preselección, no se puede identificar."""
+        self.ensure_one()
+        return bool(self.sale_line_id or self.preselection_line_id or self.preselection_id)
+
+    def sync_sale_line_compromised(self):
+        """
+        Baja is_compromised del movimiento a la línea de venta.
+
+        El movimiento es la fuente de verdad: es el que suma y resta en
+        comprometido_unidades. La línea de venta solo lo refleja.
+        """
+        for record in self:
+            sale_line = record.sale_line_id
+            if not sale_line:
+                continue
+            if sale_line.is_compromised != record.is_compromised:
+                sale_line.is_compromised = record.is_compromised
+
+    def write(self, vals):
+        res = super().write(vals)
+        #Único punto de sincronización: cubre a todos los que escriben el flag,
+        #incluidos consume_stock y la cancelación de tareas, que antes movían
+        #el movimiento y dejaban la línea de venta desfasada.
+        if 'is_compromised' in vals:
+            self.sync_sale_line_compromised()
+        return res
 
     def recompute_task_ids(self):
         """
@@ -209,9 +295,16 @@ class StockMovesERPInherit(models.Model):
         Hace falta para el histórico, donde task_ids solo se llenaba al enviar
         a Digip y por eso quedó incompleto.
         """
+        lines_by_move = self._get_task_lines_by_move()
         for record in self:
-            tasks = record._get_task_lines_for_move().mapped('task_id')
-            record.task_ids = [(6, 0, tasks.ids)]
+            #Sin línea de venta ni preselección no hay forma de identificar las
+            #tareas: se deja como está en vez de borrar los vínculos que haya.
+            if not record._has_task_anchor():
+                continue
+
+            tasks = lines_by_move.get(record.id, self.env['wms.task.line']).mapped('task_id')
+            if set(tasks.ids) != set(record.task_ids.ids):
+                record.task_ids = [(6, 0, tasks.ids)]
 
     @api.depends(
         'quantity',
@@ -246,9 +339,10 @@ class StockMovesERPInherit(models.Model):
         Las canceladas y deshechas quedan afuera por state_preparation, y si se
         anula un envío la tarea vuelve a 'no' y deja de sumar.
         """
+        lines_by_move = self._get_task_lines_by_move()
         for record in self:
             base = record.quantity or record.quantity_compromising or 0
-            lines = record._get_task_lines_for_move()
+            lines = lines_by_move.get(record.id, self.env['wms.task.line'])
 
             qty_sent = sum(
                 line.quantity for line in lines
