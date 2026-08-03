@@ -230,5 +230,5 @@ class ResPartnerInherit(models.Model):
     
     def update_company_ids(self):
         for record in self:
-            if not record.company_ids:
+            if not record.company_ids and record.is_company:
                 record.company_ids = self.env['res.company'].sudo().search([])
