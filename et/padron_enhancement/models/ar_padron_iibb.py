@@ -14,6 +14,7 @@ class ArPadronIibb(models.Model):
     retention_agip = fields.Float(string='Retención AGIP')
     retention_arba = fields.Float(string='Retención ARBA')
     arba_verified = fields.Boolean(string='Verificado en ARBA', default=False)
+    agip_verified = fields.Boolean(string='Verificado en AGIP', default=False)
     period = fields.Char(string='Período', required=True)
 
     _sql_constraints = [

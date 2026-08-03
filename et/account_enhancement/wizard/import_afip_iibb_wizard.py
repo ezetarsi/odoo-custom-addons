@@ -84,18 +84,38 @@ class ImportAfipIibbWizard(models.TransientModel):
         except Exception:
             return False
 
+    # def _flush_padron_iibb_batch(self, rows):
+    #     if not rows:
+    #         return 0
+
+    #     sql = """
+    #         INSERT INTO ar_padron_iibb
+    #         (partner_name, cuit, perception_agip, retention_agip, period,
+    #         create_uid, create_date, write_uid, write_date)
+    #         VALUES %s
+    #     """
+    #     execute_values(self.env.cr, sql, rows, page_size=10000)
+    #     return len(rows)
+    
     def _flush_padron_iibb_batch(self, rows):
         if not rows:
             return 0
 
         sql = """
             INSERT INTO ar_padron_iibb
-            (partner_name, cuit, perception_agip, retention_agip, period,
+            (partner_name, cuit, perception_agip, retention_agip, period, agip_verified,
             create_uid, create_date, write_uid, write_date)
             VALUES %s
+            ON CONFLICT ON CONSTRAINT ar_padron_iibb_unique_cuit_period DO UPDATE SET
+                partner_name = EXCLUDED.partner_name,
+                perception_agip = EXCLUDED.perception_agip,
+                retention_agip = EXCLUDED.retention_agip,
+                agip_verified = EXCLUDED.agip_verified,
+                write_uid = EXCLUDED.write_uid,
+                write_date = EXCLUDED.write_date
         """
         execute_values(self.env.cr, sql, rows, page_size=10000)
-        return len(rows)
+        return len(rows) 
     
     # ----------------- DOWNLOAD (URL -> DISCO) -----------------
     def _pick_extracted_text_file(self, extract_dir):
@@ -337,9 +357,9 @@ class ImportAfipIibbWizard(models.TransientModel):
         t0 = time.monotonic()
         
         #VERIFICAR SI YA EXISTE REGISTROS DE ESE PERIODO
-        existing = self.env['ar.padron.iibb'].search_count([('period', '=', f"{m:02d}-{y:04d}")])
-        if existing:
-            raise ValidationError(_("Ya existen %s registros del padrón de AGIP para el período %s-%s.") % (existing, m, y)) 
+        #existing = self.env['ar.padron.iibb'].search_count([('period', '=', f"{m:02d}-{y:04d}")])
+        #if existing:
+        #    raise ValidationError(_("Ya existen %s registros del padrón de AGIP para el período %s-%s.") % (existing, m, y)) 
         # 0) Input stream (URL->disco)
         fb, close_fb, real_data_path, saved_path, target_dir = self._get_input_binary_stream()
 
@@ -378,6 +398,7 @@ class ImportAfipIibbWizard(models.TransientModel):
         padron_batch = []
         padron_saved = 0
         padron_batch_size = 10000
+        agip_verified = True
         try:
             f = io.TextIOWrapper(fb, encoding='latin-1', errors='replace', newline='')
             for i, line in enumerate(f, start=1):
@@ -409,6 +430,7 @@ class ImportAfipIibbWizard(models.TransientModel):
                     perception,                     # perception
                     retention,                      # retention
                     period_value,                   # period
+                    agip_verified,                  # agip_verified
                     uid, now, uid, now,
                 ))
                 if len(padron_batch) >= padron_batch_size:
