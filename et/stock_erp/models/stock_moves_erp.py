@@ -32,6 +32,10 @@ class StockMovesERP(models.Model):
         ('sent', 'Enviado'),
         ('no', 'No Enviado'),
     ], default="no")
+    state = fields.Selection(selection=[
+        ('active', 'Activo'),
+        ('cancel', 'cancelado'),
+    ], default='active')
 
     @api.model
     def create(self, vals):

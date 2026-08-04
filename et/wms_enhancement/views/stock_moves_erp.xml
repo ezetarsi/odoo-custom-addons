@@ -16,6 +16,7 @@
             </xpath>
             <xpath expr="//field[@name='move_lines_reserved']//field[@name='digip']" position="before">
                 <field name="task_ids" widget="many2many_tags_open_wms" optional="show"/>
+                <field name="state" optional="hide" widget="badge" decoration-success="state == 'active'" decoration-danger="state == 'inactive'"/>
             </xpath>
             <xpath expr="//group[@name='general_info']" position="after">
                 <group string="Resumen historial de movimientos" name="product_moves_total">

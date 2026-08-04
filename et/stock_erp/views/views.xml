@@ -60,7 +60,7 @@
                     <notebook>
                     <page string="Comprometido En" name="committed">
                         <field name="move_lines_reserved" mode="tree" readonly="1">
-                            <tree string="Return Items" decoration-danger="not is_compromised" default_order="is_compromised desc, id asc">
+                            <tree string="Return Items" decoration-danger="not is_compromised" default_order="is_compromised desc, id desc">
                                 <field name="id" invisible="1"/>
                                 <field name="partner_id" string="Cliente" optional="show"/>
                                 <field name="quantity" string="Comprometido Inicial" sum="Total" optional="show"/>
