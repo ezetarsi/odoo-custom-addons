@@ -11,6 +11,11 @@ import base64
 import pprint
 import uuid
 import unicodedata
+import socket
+try:
+    import requests.exceptions as requests_exceptions
+except ImportError:
+    requests_exceptions = None
 
 _logger = logging.getLogger(__name__)
 
@@ -1069,6 +1074,114 @@ class AccountMoveInherit(models.Model):
                     raise ValidationError(_("No se puede validar la factura de tipo electrónica mientras el bloqueo esté activo."))
                 if block_export_invoice and rec.l10n_latam_document_type_id.code == '19':
                     raise ValidationError(_("No se puede validar la factura de tipo exportación mientras el bloqueo esté activo."))
+                
+    #---------------------------------------
+    #      FUNCION PARA AFIP
+    #---------------------------------------
+
+    def do_pyafipws_request_cae(self):
+        for inv in self:
+            afip_ws = inv.journal_id.afip_ws
+            if not afip_ws:
+                continue
+
+            try:
+                # Todo el bloque de conexión + request queda bajo control
+                ws = inv.company_id.get_connection(afip_ws).connect()
+
+                if not inv.validation_type:
+                    msg = (
+                        "Factura validada solo localmente por estar en ambiente "
+                        "de homologación sin claves de homologación"
+                    )
+                    inv.write({
+                        "afip_auth_mode": "CAE",
+                        "afip_auth_code": "68448767638166",
+                        "afip_auth_code_due": inv.invoice_date,
+                        "afip_result": "",
+                        "afip_message": msg,
+                    })
+                    inv.message_post(body=msg)
+                    continue
+
+                invoice_info = inv.map_invoice_info(afip_ws)
+                number_parts = self._l10n_ar_get_document_number_parts(
+                    inv.l10n_latam_document_number, inv.l10n_latam_document_type_id.code
+                )
+
+                if int(invoice_info["ws_next_invoice_number"]) != int(number_parts["invoice_number"]):
+                    raise UserError(_('Verifique el número de comprobante. El siguiente es %s')
+                                        % invoice_info["ws_next_invoice_number"])
+
+                inv.pyafipws_create_invoice(ws, invoice_info)
+                inv.pyafipws_add_info(ws, afip_ws, invoice_info)
+                inv.pyafipws_request_autorization(ws, afip_ws)
+
+            except UserError:
+                # ya es un mensaje amigable armado antes, lo dejamos pasar tal cual
+                raise
+
+            except (socket.timeout, socket.error) as e:
+                _logger.warning("AFIP timeout de conexión (socket): %s", e)
+                raise UserError(_(
+                    "No se pudo conectar con AFIP: el servicio no respondió a tiempo.\n"
+                    "Por favor, intente nuevamente en unos minutos."
+                ))
+
+            except Exception as e:
+                # Detecta timeouts/errores de red que vienen empaquetados
+                # dentro de la excepción de pyafipws (suele venir como texto)
+                err_txt = str(e).lower()
+                is_timeout = (
+                    "timed out" in err_txt
+                    or "timeout" in err_txt
+                    or "connection" in err_txt
+                    or (requests_exceptions and isinstance(
+                        e, (requests_exceptions.Timeout, requests_exceptions.ConnectionError)
+                    ))
+                )
+                if is_timeout:
+                    _logger.warning("AFIP timeout/conexión: %s", e)
+                    raise UserError(_(
+                        "AFIP no respondió a tiempo. El servicio puede estar "
+                        "lento o caído en este momento.\n"
+                        "Vuelva a intentar la validación en unos minutos."
+                    ))
+
+                _logger.error("Error inesperado consultando AFIP: %s", e)
+                raise UserError(_(
+                    "Ocurrió un error al comunicarse con AFIP. "
+                    "Contacte al administrador si el problema persiste.\n\nDetalle técnico: %s"
+                ) % e)
+
+            # A partir de acá seguís igual: validar ws.CAE, ws.Resultado, etc.
+            msg = "\n".join([ws.Obs or "", ws.ErrMsg or ""])
+            if not ws.CAE or ws.Resultado != "A":
+                raise UserError(_("Error de validación AFIP. %s") % msg)
+
+            vto = None
+            if hasattr(ws, "Vencimiento"):
+                try:
+                    vto = datetime.strptime(ws.Vencimiento, "%Y%m%d").date()
+                except Exception:
+                    vto = datetime.strptime(ws.Vencimiento, "%d/%m/%Y").date()
+            if hasattr(ws, "FchVencCAE"):
+                try:
+                    vto = datetime.strptime(ws.FchVencCAE, "%Y%m%d").date()
+                except Exception:
+                    vto = datetime.strptime(ws.FchVencCAE, "%d/%m/%Y").date()
+
+            vals = {
+                "afip_auth_mode": "CAE",
+                "afip_auth_code": ws.CAE,
+                "afip_auth_code_due": vto,
+                "afip_result": ws.Resultado,
+                "afip_message": msg,
+                "afip_xml_request": ws.XmlRequest,
+                "afip_xml_response": ws.XmlResponse,
+            }
+            inv.write(vals)
+            inv._cr.commit()
     
     
 

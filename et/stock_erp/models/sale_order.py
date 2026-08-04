@@ -209,10 +209,7 @@ class SaleOrderLineInherit(models.Model):
                                 stock_erp.comprometido_unidades -= compromised_diff
                                 stock_move_erp.quantity = new_demand                                
                                 stock_move_erp.quantity_compromising = new_demand - stock_move_erp.quantity_delivered
-
-
                                 # Actualizar comprometido total
-
                                 stock_erp.corregir_comprometido_total()
                         else: # linea roja o amarilla
                             

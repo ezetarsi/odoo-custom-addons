@@ -20,7 +20,7 @@
     'version': '0.1',
 
     # any module necessary for this one to work correctly
-    'depends': ['base', 'sale', 'delivery', 'sebigus-split-orders', 'stock_enhancement2', 'product', 'stock', 'contacts'],
+    'depends': ['base', 'web', 'sale', 'delivery', 'sebigus-split-orders', 'stock_enhancement2', 'product', 'stock', 'contacts'],
 
     # always loaded
     'data': [
@@ -42,6 +42,11 @@
         'views/menu.xml',
         
     ],
+    'assets': {
+        'web.assets_backend': [
+            'sale_enhancement/static/src/js/list_renderer_patch.js',
+        ],
+    },
     # only loaded in demonstration mode
     'demo': [
         'demo/demo.xml',

@@ -2,7 +2,6 @@
 <odoo>
 
     <!-- WMS TASK   -->
-
     <record id="action_forzar_envio_compartido_wms" model="ir.actions.server">
         <field name="name">Forzar envío Compartido</field>
         <field name="model_id" ref="wms_enhancement.model_wms_task"/>
@@ -199,15 +198,6 @@ action = {
         <field name="binding_view_types">list,form</field>
         <field name="state">code</field>
         <field name="code">action = records.sync_sale_line_compromised()</field>
-    </record>
-
-    <record id="action_recompute_task_ids" model="ir.actions.server">
-        <field name="name">Recalcular Tareas Vinculadas</field>
-        <field name="model_id" ref="stock_erp.model_stock_erp"/>
-        <field name="binding_model_id" ref="stock_erp.model_stock_erp"/>
-        <field name="binding_view_types">list,form</field>
-        <field name="state">code</field>
-        <field name="code">action = records.recompute_task_ids()</field>
     </record>
 
     <!--        VENTAS - SALE ORDER         -->
