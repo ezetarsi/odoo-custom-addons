@@ -64,7 +64,7 @@ class SaleOrderLineInherit(models.Model):
 
     is_available = fields.Boolean(string='Disponible', store=True, defaulta=False)
     is_cancelled = fields.Boolean(default=False)
-    is_compromised = fields.Boolean(default=False)
+    is_compromised = fields.Boolean(default=False, tracking=True)
     disponible_unidades = fields.Integer(string="Disponible")
 
     
