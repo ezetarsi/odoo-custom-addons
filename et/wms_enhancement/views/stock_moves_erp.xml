@@ -76,6 +76,9 @@
                             <field name="digip" widget='badge'
                                 decoration-warning="digip == 'partial'"
                                 decoration-success="digip == 'sent'"/>
+                            <field name="state" widget="badge" readonly="1"
+                                decoration-success="state == 'active'"
+                                decoration-danger="state == 'cancel'"/>
                         </group>
                         <group string="Información interna" name="task_info">
                             <field name="origin"/>
