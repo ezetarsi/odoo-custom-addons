@@ -487,6 +487,13 @@ class SaleOrderInherit(models.Model):
                 line.discount = 0
                 line._onchange_discount()
         self.show_update_pricelist = False
+        
+    def update_prices_change(self):
+        self.ensure_one()
+        if not self.special_price:
+            for line in self._get_update_prices_lines():
+                line.product_uom_change()
+        self.show_update_pricelist = False        
 
     def check_partner_origin(self):
         for record in self:

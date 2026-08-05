@@ -186,6 +186,9 @@ class ReturnMove(models.Model):
         product = return_line.product_id
         rounding = product.uom_id.rounding or 0.01
         account_move_line = self.env['account.move.line']
+        if not product.default_code:
+            raise UserError(_("El producto %s no tiene código.") % product.display_name)
+
         product_default_code = product.default_code
         #colocar 9adelante de product_default_code
         product_default_code_2 = '9' + product_default_code
@@ -439,36 +442,6 @@ class ReturnMove(models.Model):
             or "percepcion" in text
             or "percepción" in text
         )
-
-
-    def _get_allocation_tax_bucket(self, allocation):
-        """
-        Define en qué grupo fiscal cae la allocation.
-
-        current_iibb:
-            Facturas del mes actual que tienen AGIP/ARBA/IIBB.
-
-        iva_only:
-            Resto de los casos. En este grupo se dejan solo los impuestos que no sean IIBB.
-        """
-        inv_line = allocation['invoice_line']
-        invoice = inv_line.move_id
-
-        invoice_date = invoice.invoice_date or invoice.date
-        today = fields.Date.context_today(self)
-
-        same_month = (
-            invoice_date
-            and invoice_date.year == today.year
-            and invoice_date.month == today.month
-        )
-
-        has_iibb = any(self._is_iibb_tax(tax) for tax in inv_line.tax_ids)
-
-        if same_month and has_iibb:
-            return "current_iibb"
-
-        return "iva_only"
     
     def _get_account_for_company(self, inv_line, company):
         """
@@ -596,118 +569,6 @@ class ReturnMove(models.Model):
         for record in self:
             record.state = 'draft'
 
-    def action_create_credit_notes(self):
-        accountMove = self.env['account.move']
-
-        for rm in self:
-            if not rm.move_lines:
-                raise UserError(_("La devolución no tiene líneas."))
-
-            groups = defaultdict(list)
-            reserved_qty_by_invoice_line = defaultdict(float)
-
-            for line in rm.move_lines.filtered(lambda l: l.check_disponibility):
-                allocations = rm._allocate_return_line(
-                    line,
-                    reserved_qty_by_invoice_line=reserved_qty_by_invoice_line,
-                )
-
-                for allocation in allocations:
-                    invoice_line = allocation['invoice_line']
-                    invoice = invoice_line.move_id
-
-                    if invoice.move_type != 'out_invoice' or invoice.state != 'posted':
-                        raise UserError(_(
-                            "Factura inválida. Debe ser una factura de cliente posteada: %s"
-                        ) % invoice.display_name)
-
-                    tax_bucket = rm._get_allocation_tax_bucket(allocation)
-                    allocation['tax_bucket'] = tax_bucket
-
-                    invoice_doc_code = invoice.l10n_latam_document_type_id.code if invoice.l10n_latam_document_type_id else False
-
-                    # ==========================================================
-                    # SI HAY COMPAÑÍA FORZADA, ESA ES LA COMPAÑÍA DE LA NC
-                    # ==========================================================
-                    if rm.company_force:
-                        forced_company = rm.company_force
-
-                        if rm._is_production_b_company(forced_company):
-                            # Producción B forzada:
-                            # 1 sola NC
-                            # sin impuestos
-                            # precio = neto + IVA
-                            key = (forced_company.id, 'production_b', False)
-                        else:
-                            # Otra compañía forzada:
-                            # 1 NC por tipo de documento
-                            # impuestos por línea
-                            key = (forced_company.id, 'forced_company', invoice_doc_code)
-
-                    else:
-                        # Comportamiento normal:
-                        # compañía real de la factura
-                        key = (invoice.company_id.id, tax_bucket, invoice_doc_code)
-
-                    groups[key].append(allocation)
-
-            if not groups:
-                return True
-
-            created_moves = accountMove.browse()
-            created_moves_ids = []
-
-            for key, allocations in groups.items():
-                company_id = key[0]
-                company = self.env['res.company'].browse(company_id)
-
-                source_invoices = accountMove.browse(list(set(
-                    a['invoice_line'].move_id.id for a in allocations
-                )))
-
-                if not source_invoices:
-                    continue
-
-                if len(source_invoices.mapped('partner_id')) > 1:
-                    raise UserError(_("No se pueden mezclar clientes distintos en una misma nota de crédito."))
-
-                if len(source_invoices.mapped('currency_id')) > 1:
-                    raise UserError(_("No se pueden mezclar monedas distintas en una misma nota de crédito."))
-
-                journal = rm._get_credit_note_journal(company)
-
-                # ==========================================================
-                # SI LA NC ES PRODUCCIÓN B, NO USAMOS TIPO FISCAL AFIP
-                # ==========================================================
-                if rm._is_production_b_company(company):
-                    document_type = False
-                    tax_bucket = False
-                else:
-                    if rm.company_force:
-                        invoice_doc_code = key[2] #ejemplo
-                        tax_bucket = False
-                    else:
-                        tax_bucket = key[1]
-                        invoice_doc_code = key[2]
-
-                    document_type = rm._get_credit_note_document_type(invoice_doc_code)
-
-                cn = rm._create_cn_without_x2many(
-                    company=company,
-                    journal=journal,
-                    source_invoices=source_invoices,
-                    document_type=document_type,
-                    allocations=allocations,
-                    tax_bucket=tax_bucket,
-                )
-
-                created_moves_ids.append(cn.id)
-                created_moves |= cn
-
-            rm.credit_notes = [(6, 0, created_moves_ids)]
-            rm.state = 'done'
-            return rm._action_open_credit_notes(created_moves)
-
     def _action_open_credit_notes(self, credit_notes):
         action = self.env.ref('account.action_move_out_refund_type').read()[0]
         action['domain'] = [('id', 'in', credit_notes.ids)]
@@ -724,6 +585,183 @@ class ReturnMove(models.Model):
             action['views'] = [(self.env.ref('account.view_move_form').id, 'form')]
             action['res_id'] = self.credit_notes.id
         return action
+    
+        
+    def _get_total_return_invoice_ids(self, allocations):
+        """
+        Devuelve el set de IDs de facturas que quedan completamente devueltas
+        con este conjunto de allocations: todas sus líneas presentes, cubriendo
+        exactamente la cantidad que quedaba disponible en cada línea (considerando
+        devoluciones parciales previas vía qty_devolucion). Si falta alguna línea
+        o queda remanente, la factura NO se considera devolución total.
+        """
+        qty_by_line = defaultdict(float)
+        invoices_involved = set()
+        for alloc in allocations:
+            inv_line = alloc['invoice_line']
+            qty_by_line[inv_line.id] += alloc['qty']
+            invoices_involved.add(inv_line.move_id.id)
+
+        total_return_ids = set()
+        for invoice_id in invoices_involved:
+            invoice = self.env['account.move'].browse(invoice_id)
+            invoice_lines = invoice.invoice_line_ids.filtered(lambda l: not l.display_type)
+            if not invoice_lines:
+                continue
+
+            rounding = invoice.currency_id.rounding or 0.01
+            is_total = True
+            for line in invoice_lines:
+                allocated_qty = qty_by_line.get(line.id, 0.0)
+                available_before = line.quantity - line.qty_devolucion
+                # tiene que cubrir TODO lo que quedaba disponible en cada línea
+                if float_compare(allocated_qty, available_before, precision_rounding=rounding) != 0:
+                    is_total = False
+                    break
+
+            if is_total:
+                total_return_ids.add(invoice_id)
+
+        return total_return_ids
+
+
+    def _get_allocation_tax_bucket(self, allocation, total_return_invoice_ids):
+        """
+        current_iibb:
+            Solo si la factura es del mes actual, tiene AGIP/ARBA/IIBB,
+            Y la NC es una devolución TOTAL de esa única factura
+            (mismas líneas, mismas cantidades disponibles).
+
+        iva_only:
+            Cualquier otro caso: devolución parcial, o NC que mezcla
+            más de una factura.
+        """
+        inv_line = allocation['invoice_line']
+        invoice = inv_line.move_id
+
+        invoice_date = invoice.invoice_date or invoice.date
+        today = fields.Date.context_today(self)
+
+        same_month = (
+            invoice_date
+            and invoice_date.year == today.year
+            and invoice_date.month == today.month
+        )
+
+        has_iibb = any(self._is_iibb_tax(tax) for tax in inv_line.tax_ids)
+        is_total_return = invoice.id in total_return_invoice_ids
+
+        if same_month and has_iibb and is_total_return:
+            return "current_iibb"
+
+        return "iva_only"
+
+    def action_create_credit_notes(self):
+        accountMove = self.env['account.move']
+        all_created_moves = accountMove.browse()
+
+        for rm in self:
+            if not rm.move_lines:
+                raise UserError(_("La devolución no tiene líneas."))
+
+            # 1) Calcular TODAS las allocations primero
+            all_allocations = []
+            reserved_qty_by_invoice_line = defaultdict(float)
+            for line in rm.move_lines.filtered(lambda l: l.check_disponibility):
+                allocations = rm._allocate_return_line(
+                    line,
+                    reserved_qty_by_invoice_line=reserved_qty_by_invoice_line,
+                )
+                for allocation in allocations:
+                    invoice = allocation['invoice_line'].move_id
+                    if invoice.move_type != 'out_invoice' or invoice.state != 'posted':
+                        raise UserError(_(
+                            "Factura inválida. Debe ser una factura de cliente posteada: %s"
+                        ) % invoice.display_name)
+                all_allocations.extend(allocations)
+
+            if not all_allocations:
+                continue
+
+            # 2) Saber qué facturas quedan devueltas totalmente
+            total_return_invoice_ids = rm._get_total_return_invoice_ids(all_allocations)
+
+            # 3) Asignar tax_bucket y armar las claves de agrupación
+            groups = defaultdict(list)
+            for allocation in all_allocations:
+                invoice = allocation['invoice_line'].move_id
+                tax_bucket = rm._get_allocation_tax_bucket(allocation, total_return_invoice_ids)
+                allocation['tax_bucket'] = tax_bucket
+
+                invoice_doc_code = invoice.l10n_latam_document_type_id.code if invoice.l10n_latam_document_type_id else False
+
+                if rm.company_force:
+                    forced_company = rm.company_force
+                    if rm._is_production_b_company(forced_company):
+                        key = (forced_company.id, 'production_b', False)
+                    else:
+                        key = (forced_company.id, 'forced_company', invoice_doc_code)
+                else:
+                    if tax_bucket == "current_iibb":
+                        # con percepciones nunca se mezcla: 1 NC por factura
+                        key = (invoice.company_id.id, tax_bucket, invoice_doc_code, invoice.id)
+                    else:
+                        key = (invoice.company_id.id, tax_bucket, invoice_doc_code)
+
+                groups[key].append(allocation)
+
+            if not groups:
+                continue
+
+            created_moves = accountMove.browse()
+            created_moves_ids = []
+
+            for key, allocations in groups.items():
+                company_id = key[0]
+                company = self.env['res.company'].browse(company_id)
+
+                source_invoices = accountMove.browse(list(set(
+                    a['invoice_line'].move_id.id for a in allocations
+                )))
+                if not source_invoices:
+                    continue
+
+                if len(source_invoices.mapped('partner_id')) > 1:
+                    raise UserError(_("No se pueden mezclar clientes distintos en una misma nota de crédito."))
+                if len(source_invoices.mapped('currency_id')) > 1:
+                    raise UserError(_("No se pueden mezclar monedas distintas en una misma nota de crédito."))
+
+                journal = rm._get_credit_note_journal(company)
+                if rm._is_production_b_company(company):
+                    document_type = False
+                    tax_bucket = False
+                else:
+                    if rm.company_force:
+                        invoice_doc_code = key[2]
+                        tax_bucket = False
+                    else:
+                        tax_bucket = key[1]
+                        invoice_doc_code = key[2]
+                    document_type = rm._get_credit_note_document_type(invoice_doc_code)
+
+                cn = rm._create_cn_without_x2many(
+                    company=company,
+                    journal=journal,
+                    source_invoices=source_invoices,
+                    document_type=document_type,
+                    allocations=allocations,
+                    tax_bucket=tax_bucket,
+                )
+                created_moves_ids.append(cn.id)
+                created_moves |= cn
+
+            rm.credit_notes = [(6, 0, created_moves_ids)]
+            rm.state = 'done'
+            all_created_moves |= created_moves
+
+        if all_created_moves:
+            return self._action_open_credit_notes(all_created_moves)
+        return True    
     
     
     

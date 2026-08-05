@@ -130,13 +130,14 @@ class SaleOrderTipoVentaWizard(models.TransientModel):
 
     def _get_new_sale_name(self, sale, company):
         suffix = self._get_sale_suffix_by_company(company)
-
-        old_name = sale.name or ''
-
-        # Caso normal: S54948 - S
-        match = re.match(r'^(.*?)(\s*-\s*)([A-Za-z])$', old_name)
+        old_name = (sale.name or '').strip()
+        # normalizar cualquier variante de guion (en-dash, em-dash) a "-"
+        old_name = re.sub(r'[\u2010-\u2015]', '-', old_name)
+        # Caso normal: S54948 - S  /  S54948 - SM
+        match = re.match(r'^(.*?)\s*-\s*[A-Za-z]+$', old_name)
         if match:
-            return '%s%s%s' % (match.group(1), match.group(2), suffix)
+            base = match.group(1).strip()
+            return '%s - %s' % (base, suffix)
 
         # Caso sin sufijo: S54948
         return '%s - %s' % (old_name, suffix)

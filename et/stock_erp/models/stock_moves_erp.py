@@ -65,9 +65,9 @@ class StockMovesERP(models.Model):
                 if record.quantity_compromising <= record.stock_erp.disponible_unidades:
                     record.update_compromised(record.quantity_compromising)
                     #message_post 
-                    record.stock_erp.message_post(body=_("Se ha comprometido el stock del pedido: %s, en la cantidad de %s unidades.") % (record.origin, record.quantity))
+                    record.stock_erp.message_post(body=_("Se ha comprometido el stock del pedido: %s, en la cantidad de %s unidades.") % (record.origin, record.quantity_compromising))
                 else:
-                    raise UserError(_("No hay suficiente stock disponible para comprometer esta cantidad. Disponible: %s, Intentado comprometer: %s") % (record.stock_erp.disponible_unidades, record.quantity))
+                    raise UserError(_("No hay suficiente stock disponible para comprometer esta cantidad. Disponible: %s, Intentado comprometer: %s") % (record.stock_erp.disponible_unidades, record.quantity_compromising))
 
     def unreserve_stock(self):
         for record in self:
