@@ -34,8 +34,7 @@ class ResPartnerInherit(models.Model):
         'res.company',
         string='Compañías Permitidas',
         help='Compañías que pueden usar este partner.',
-        copy=False,
-        default=lambda self: self.env['res.company'].sudo().search([])
+        copy=False
     )
 
     def action_resumen_composicion(self):
