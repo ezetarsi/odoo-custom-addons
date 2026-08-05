@@ -153,6 +153,19 @@ class StockERP(models.Model):
             },
         }
 
+    def action_update_transfer_id(self):
+        for record in self:
+            for move in record.move_lines:
+                transfer_line = self.env['wms.transfer.line'].search([
+                    '|',
+                    ('sale_line_id', '=', record.sale_line_id.id),
+                    ('preselection_line_id', '=', record.preselection_line_id.id),
+                    ('qty_demand', '>', 0),
+                ], limit=1)
+                if transfer_line:
+                    move.transfer_id = transfer_line.transfer_id
+
+
 class StockMovesERPInherit(models.Model):
     _inherit = 'stock.moves.erp'
 
@@ -161,6 +174,7 @@ class StockMovesERPInherit(models.Model):
     preselection_line_id = fields.Many2one('wms.preselection.line')
     task_id = fields.Many2one(string="Tarea", comodel_name="wms.task")
     task_ids = fields.Many2many(string="Tareas", comodel_name="wms.task", store=True)
+    transfer_id = fields.Many2one(string="Transferencia", comodel_name="wms.transfer")
 
     digip = fields.Selection(
         selection_add=[
@@ -562,6 +576,5 @@ class StockMovesERPInherit(models.Model):
                 'write_uid',
                 'write_date',
             ], updated_transfer_line_ids)
-        return updated_transfer_line_ids
-    
+        return updated_transfer_line_ids    
     
