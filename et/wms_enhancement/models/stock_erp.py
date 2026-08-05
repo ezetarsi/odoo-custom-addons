@@ -158,8 +158,8 @@ class StockERP(models.Model):
             for move in record.move_lines:
                 transfer_line = self.env['wms.transfer.line'].search([
                     '|',
-                    ('sale_line_id', '=', record.sale_line_id.id),
-                    ('preselection_line_id', '=', record.preselection_line_id.id),
+                    ('sale_line_id', '=', move.sale_line_id.id),
+                    ('preselection_line_id', '=', move.preselection_line_id.id),
                     ('qty_demand', '>', 0),
                 ], limit=1)
                 if transfer_line:
