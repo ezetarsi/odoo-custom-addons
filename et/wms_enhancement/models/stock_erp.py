@@ -170,6 +170,8 @@ class StockERP(models.Model):
                 transfer_line = self.env['wms.transfer.line'].search(domain, limit=1)
                 if transfer_line:
                     move.transfer_id = transfer_line.transfer_id
+                else:
+                    move.transfer_id = False
 
 
 class StockMovesERPInherit(models.Model):
