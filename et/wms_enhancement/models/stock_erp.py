@@ -156,12 +156,18 @@ class StockERP(models.Model):
     def action_update_transfer_id(self):
         for record in self:
             for move in record.move_lines:
-                transfer_line = self.env['wms.transfer.line'].search([
-                    '|',
-                    ('sale_line_id', '=', move.sale_line_id.id),
-                    ('preselection_line_id', '=', move.preselection_line_id.id),
-                    ('qty_demand', '>', 0),
-                ], limit=1)
+                domain = []
+                if move.sale_line_id:
+                    domain.append(('sale_line_id', '=', move.sale_line_id.id))
+                else:
+                    if move.preselection_line_id:
+                        domain.append(('preselection_line_id', '=', move.preselection_line_id.id))
+
+                if not domain:
+                    continue
+                
+                domain.append(('qty_demand', '>', 0))
+                transfer_line = self.env['wms.transfer.line'].search(domain, limit=1)
                 if transfer_line:
                     move.transfer_id = transfer_line.transfer_id
 
