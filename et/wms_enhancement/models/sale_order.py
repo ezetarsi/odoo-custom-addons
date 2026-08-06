@@ -627,16 +627,15 @@ class SaleOrderLineInherit(models.Model):
             sent_task_lines = active_task_lines.filtered(lambda t: t.task_digip_state in ['sent', 'pending', 'preparation'])
             not_sent_task_lines = active_task_lines.filtered(lambda t: t.task_digip_state == 'no')
 
-            qty_sent_task = sum(sent_task_lines.mapped('quantity'))
+            qty_sent_task = sum(sent_task_lines.mapped('quantity')) #ejemplo si no hay nada enviado, qty_sent_task = 0
             qty_complet_task = sum(complet_task_lines.mapped('quantity_picked'))
             qty_not_sent_task = sum(not_sent_task_lines.mapped('quantity'))
             qty_task = qty_sent_task + qty_complet_task + qty_not_sent_task
-
-            qty_to_keep = qty_task
-            qty_product_uom = qty_task
+            qty_task_sent_complet = qty_sent_task + qty_complet_task
             old_qty = line.product_uom_qty
-            product_canceled = line.product_uom_qty - qty_product_uom
-            if line.product_uom_qty == qty_product_uom:
+            new_product_uom_qty = qty_task_sent_complet
+            qty_canceled = old_qty - new_product_uom_qty
+            if line.product_uom_qty == qty_task_sent_complet:
                 raise ValidationError(_("No hay cantidad pendiente para cancelar en la línea '%s'." % line.name))
 
             # Cancela o elimina tareas no enviadas a DIGIP
@@ -644,7 +643,7 @@ class SaleOrderLineInherit(models.Model):
                 line._cancel_not_sent_wms_task_qty(not_sent_task_lines)
             
             # CASO 1: no hay nada firme, se cancela toda la línea
-            if qty_to_keep <= 0:
+            if qty_task <= 0:
                 line.with_context(skip_wms_update=True).write({
                     'wms_qty_antigued': old_qty,
                     'wms_line_state': 'cancel',
@@ -676,21 +675,21 @@ class SaleOrderLineInherit(models.Model):
 
             # CASO 2: hay parte entregada, se conserva esa cantidad
             line.with_context(skip_wms_update=True).write({
-                'product_uom_qty': qty_product_uom,
+                'product_uom_qty': new_product_uom_qty,
             })
             stock_erp = self.env['stock.erp'].search([('product_id', '=', line.product_id.id)], limit=1)
             if stock_erp:
                 stock_erp.corregir_comprometido_total()
             # Actualizar el stock por la reducción de cantidad
-            line.update_stock_erp_from_cancel(qty_product_uom)
+            line.update_stock_erp_from_cancel(new_product_uom_qty)
             if transfer_line:
-                transfer_line.write({'qty_demand': qty_product_uom})
+                transfer_line.write({'qty_demand': new_product_uom_qty})
                 transfer_line.update_qty_pending_done_invoiced()
 
             line.order_id.message_post(body=_(
                 "Se canceló el saldo pendiente de la línea '%s'. "
                 "Cantidad anterior: %s. Nueva cantidad: %s. Cantidad cancelada: %s."
-            ) % (line.name, old_qty, qty_product_uom, product_canceled))
+            ) % (line.name, old_qty, new_product_uom_qty, qty_canceled))
         return True
     
     def _cancel_not_sent_wms_task_qty(self, not_sent_task_lines):
