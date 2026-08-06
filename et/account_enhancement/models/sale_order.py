@@ -34,10 +34,7 @@ class SaleOrderInherit(models.Model):
             if rec.period_cut_locked:
                 raise ValidationError(_("No se puede crear un pedido con 'Período de Corte Bloqueado' activo."))
             if rec.date_order:
-                rec._validate_account_blocked(
-                    date_value=rec.date_order,
-                    company_id=rec.company_id.id,
-                )
+                rec._validate_account_blocked(date_value=rec.date_order, company_id=rec.company_id.id)
         return super().create(vals_list)
 
     def write(self, vals):
@@ -49,10 +46,7 @@ class SaleOrderInherit(models.Model):
             date_order = vals.get('date_order', rec.date_order)
             company_id = vals.get('company_id', rec.company_id.id)
             if date_order:
-                rec._validate_account_blocked(
-                    date_value=date_order,
-                    company_id=company_id,
-                )
+                rec._validate_account_blocked(date_value=date_order, company_id=company_id)
         return super().write(vals)
 
     def unlink(self):
@@ -60,10 +54,7 @@ class SaleOrderInherit(models.Model):
             if rec.period_cut_locked:
                 raise ValidationError(_("No se puede eliminar un pedido con 'Período de Corte Bloqueado' activo."))
             if rec.date_order:
-                rec._validate_account_blocked(
-                    date_value=rec.date_order,
-                    company_id=rec.company_id.id,
-                )
+                rec._validate_account_blocked(date_value=rec.date_order, company_id=rec.company_id.id)
         return super().unlink()
 
     def _validate_account_blocked(self, date_value, company_id):
@@ -120,10 +111,8 @@ class SaleOrderInherit(models.Model):
         wms_code_records = WmsCode.search([('name', 'in', list(wms_codes))])
         existing_names = set(wms_code_records.mapped('name'))
         missing_names = wms_codes - existing_names
-        
         new_records = WmsCode.create([{'name': name} for name in missing_names])
         wms_records = wms_code_records | new_records
-
         invoice_vals = {
             'ref': self.client_order_ref or '',
             'move_type': 'out_invoice',
