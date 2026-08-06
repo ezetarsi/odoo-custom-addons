@@ -404,7 +404,8 @@ class SaleOrderLineInherit(models.Model):
                     'prod': self.product_id.display_name,
                 })
 
-            #Primero se devuelve el comprometido al producto viejo.
+            #Devuelve el comprometido al producto viejo. Eso además deja la línea
+            #de transferencia en qty_demand 0 e is_available False.
             move.unreserve_stock()
             move.write({
                 'stock_erp': stock_erp.id,
@@ -413,9 +414,19 @@ class SaleOrderLineInherit(models.Model):
                 'quantity_compromising': self.product_uom_qty,
                 'uxb': self.product_packaging_id.qty or 0,
             })
-            #Y recién ahí se compromete el nuevo: valida disponibilidad y avisa
-            #si no alcanza, en vez de dejar el pedido sobrevendido en silencio.
-            move.compromised_stock()
+
+            #Si el producto nuevo tiene stock se compromete y la transferencia
+            #vuelve a quedar disponible. Si no alcanza, el cambio NO se corta:
+            #queda sin comprometer y la línea no disponible, igual que hace
+            #ventas cuando se pide más de lo que hay.
+            committed = move.quantity_compromising <= stock_erp.disponible_unidades
+            if committed:
+                move.compromised_stock()
+
+            #is_compromised lo sincroniza el write de stock.moves.erp.
+            self.with_context(skip_wms_update=True).write({
+                'is_available': committed,
+            })
 
         transfer = self.order_id.transfer_id
         if transfer:
@@ -432,15 +443,23 @@ class SaleOrderLineInherit(models.Model):
                 transfer_line.update_availability_sql()
                 transfer_line.update_qty_pending_done_invoiced()
 
+        if self.is_available:
+            detalle = _("Se comprometió el stock del producto nuevo.")
+        else:
+            detalle = _(
+                "El producto nuevo no tiene stock disponible: la línea quedó "
+                "sin comprometer y fuera de la transferencia."
+            )
+
         self.order_id.message_post(body=_(
             "Se cambió el producto de una línea: [%(old_code)s] %(old)s "
-            "→ [%(new_code)s] %(new)s. Se movió el stock comprometido y se "
-            "actualizó la transferencia."
+            "→ [%(new_code)s] %(new)s. %(detalle)s"
         ) % {
             'old_code': old_product.default_code or '',
             'old': old_product.display_name,
             'new_code': self.product_id.default_code or '',
             'new': self.product_id.display_name,
+            'detalle': detalle,
         })
 
     def write(self, vals):
