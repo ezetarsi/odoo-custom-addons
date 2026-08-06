@@ -348,10 +348,10 @@ class StockERP(models.Model):
             record.qty_to_reassign = pending
 
     def recompute_delivery_state(self):
-        """Recalcula el estado Entregado del histórico de movimientos."""
+        """Recalcula comprometido actual, flag y estado del histórico."""
         moves = self.mapped('move_lines')
         if moves:
-            moves._sync_delivery_state()
+            moves._sync_compromised_amounts()
 
     @api.depends('move_lines')
     def _compute_move_lines_reserved(self):

@@ -328,28 +328,77 @@ class StockMovesERPInherit(models.Model):
             if sale_line.is_compromised != record.is_compromised:
                 sale_line.is_compromised = record.is_compromised
 
-    def _propagate_quantity_to_sale(self):
+    def _recheck_compromised(self, old_taken):
         """
-        Baja la cantidad inicial editada a la línea de venta.
+        Vuelve a evaluar si la línea entra en el disponible del producto.
 
-        Se escribe sobre la venta a propósito y no sobre la transferencia: desde
-        ahí el módulo ya propaga el comprometido, la línea de transferencia y la
-        validación contra las tareas ya creadas. Si la cantidad nueva queda por
-        debajo de lo que hay en tareas, esa validación corta el guardado.
+        El disponible se mide devolviendo lo que esta misma línea tenía tomado
+        antes del cambio: si no, se estaría descontando dos veces y una línea
+        nunca podría crecer aunque hubiera stock.
+
+        Si entra queda comprometida, si no entra queda sin comprometer y la
+        línea de venta no disponible. No se corta el guardado: es el mismo
+        criterio que usa ventas cuando se pide más de lo que hay.
+        """
+        self.ensure_one()
+        stock_erp = self.stock_erp
+        if not stock_erp:
+            return
+
+        disponible = stock_erp.disponible_unidades + old_taken
+        fits = self.quantity_compromising <= disponible
+
+        if self.is_compromised != fits:
+            #El write sincroniza is_compromised hacia la línea de venta.
+            self.is_compromised = fits
+        if self.sale_line_id and self.sale_line_id.is_available != fits:
+            self.sale_line_id.is_available = fits
+
+        #El total se rearma desde las líneas, no por deltas.
+        stock_erp.corregir_comprometido_total()
+
+    def _apply_quantity_change(self, old_state):
+        """
+        Aplica la edición del comprometido inicial.
+
+        Escribe sobre la venta para que bajen transferencia y tareas, con su
+        validación incluida. El comprometido lo reevalúa acá y no en
+        update_stock_erp, porque ese método toma la cantidad del movimiento
+        como valor viejo y en este punto ya está cambiada.
         """
         for record in self:
             sale_line = record.sale_line_id
             if not sale_line or record.type != 'reserve':
                 continue
+            #Si coincide no hubo edición: puede ser el rebote de otro flujo.
             if sale_line.product_uom_qty == record.quantity:
                 continue
 
+            if record.quantity <= 0:
+                raise UserError(_(
+                    "El comprometido inicial de [%(code)s] %(prod)s debe ser "
+                    "mayor a cero.\n\n"
+                    "Para dejar la línea sin comprometer usá Liberar."
+                ) % {
+                    'code': record.product_id.default_code or '',
+                    'prod': record.product_id.display_name,
+                })
+
             sale_line.write({'product_uom_qty': record.quantity})
+            record._recheck_compromised(old_state.get(record.id, 0))
 
     def write(self, vals):
         #El guard evita el ida y vuelta: al escribir la venta, update_stock_erp
         #vuelve a escribir quantity sobre el movimiento.
         propagate_qty = 'quantity' in vals and not self.env.context.get('skip_move_qty_sync')
+
+        #Lo que cada línea tenía tomado del disponible antes del cambio.
+        old_taken = {}
+        if propagate_qty:
+            old_taken = {
+                record.id: record.quantity_compromising if record.is_compromised else 0
+                for record in self
+            }
 
         res = super().write(vals)
 
@@ -361,7 +410,7 @@ class StockMovesERPInherit(models.Model):
 
         #El estado Entregado lo sincroniza el write del módulo base.
         if propagate_qty:
-            self.with_context(skip_move_qty_sync=True)._propagate_quantity_to_sale()
+            self.with_context(skip_move_qty_sync=True)._apply_quantity_change(old_taken)
 
         return res
 

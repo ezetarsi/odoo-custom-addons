@@ -197,8 +197,8 @@
     <menuitem id="wms_stock_erp_menu_root"
         name="Stock"
         parent="sale.sale_menu_root"
-        sequence="3"
         action="stock_erp.action_stock_erp_tree"
+        sequence="3"
     />
 
     <menuitem id="wms_stock_erp_menu"

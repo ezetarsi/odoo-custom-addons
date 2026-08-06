@@ -44,19 +44,23 @@ class StockMovesERP(models.Model):
         for record in records:
             if record.quantity_compromising <= record.stock_erp.disponible_unidades:
                 record.update_compromised(record.quantity_compromising)
-        records._sync_delivery_state()
+        records._sync_compromised_amounts()
         return records
 
     def write(self, vals):
         res = super().write(vals)
         if 'quantity' in vals or 'quantity_delivered' in vals:
-            self._sync_delivery_state()
+            self._sync_compromised_amounts()
         return res
 
-    def _sync_delivery_state(self):
+    def _sync_compromised_amounts(self):
         """
-        Marca como entregada la línea que ya cubrió toda su cantidad, para que
-        salga de las listas de comprometido.
+        Mantiene coherentes el comprometido actual, el flag y el estado.
+
+        El comprometido actual es siempre lo inicial menos lo entregado, así que
+        tanto bajar la cantidad inicial como registrar una entrega lo mueven.
+        Cuando llega a cero la línea deja de estar comprometida y pasa a
+        Entregado: con inicial 50 y 50 entregados, actual queda en 0.
 
         No es un campo calculado a propósito: 'cancel' se escribe a mano y un
         compute lo pisaría en cada recálculo.
@@ -65,10 +69,26 @@ class StockMovesERP(models.Model):
             if record.state == 'cancel':
                 continue
 
+            pending = record.quantity - record.quantity_delivered
+            if pending < 0:
+                pending = 0
+
+            vals = {}
+            if record.quantity_compromising != pending:
+                vals['quantity_compromising'] = pending
+
             delivered = record.quantity > 0 and record.quantity_delivered >= record.quantity
             new_state = 'done' if delivered else 'active'
             if record.state != new_state:
-                record.state = new_state
+                vals['state'] = new_state
+
+            if pending <= 0 and record.is_compromised:
+                vals['is_compromised'] = False
+
+            if vals:
+                #No recursiona: el write solo se re-dispara con quantity o
+                #quantity_delivered, y acá no se tocan.
+                record.write(vals)
 
 
     def update_compromised(self, quantity):
