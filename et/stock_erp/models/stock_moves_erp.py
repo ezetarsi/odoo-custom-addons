@@ -34,6 +34,7 @@ class StockMovesERP(models.Model):
     ], default="no")
     state = fields.Selection(selection=[
         ('active', 'Activo'),
+        ('done', 'Entregado'),
         ('cancel', 'cancelado'),
     ], string="Estado", default='active')
 
@@ -43,7 +44,31 @@ class StockMovesERP(models.Model):
         for record in records:
             if record.quantity_compromising <= record.stock_erp.disponible_unidades:
                 record.update_compromised(record.quantity_compromising)
+        records._sync_delivery_state()
         return records
+
+    def write(self, vals):
+        res = super().write(vals)
+        if 'quantity' in vals or 'quantity_delivered' in vals:
+            self._sync_delivery_state()
+        return res
+
+    def _sync_delivery_state(self):
+        """
+        Marca como entregada la línea que ya cubrió toda su cantidad, para que
+        salga de las listas de comprometido.
+
+        No es un campo calculado a propósito: 'cancel' se escribe a mano y un
+        compute lo pisaría en cada recálculo.
+        """
+        for record in self:
+            if record.state == 'cancel':
+                continue
+
+            delivered = record.quantity > 0 and record.quantity_delivered >= record.quantity
+            new_state = 'done' if delivered else 'active'
+            if record.state != new_state:
+                record.state = new_state
 
 
     def update_compromised(self, quantity):

@@ -200,6 +200,15 @@ action = {
         <field name="code">action = model.action_find_product_mismatch()</field>
     </record>
 
+    <record id="action_recompute_delivery_state" model="ir.actions.server">
+        <field name="name">Recalcular Estado Entregado</field>
+        <field name="model_id" ref="stock_erp.model_stock_erp"/>
+        <field name="binding_model_id" ref="stock_erp.model_stock_erp"/>
+        <field name="binding_view_types">list,form</field>
+        <field name="state">code</field>
+        <field name="code">action = records.recompute_delivery_state()</field>
+    </record>
+
     <record id="action_sync_sale_line_compromised" model="ir.actions.server">
         <field name="name">Sincronizar Comprometido en Ventas</field>
         <field name="model_id" ref="stock_erp.model_stock_erp"/>

@@ -19,6 +19,16 @@
                 <field name="transfer_id" optional="hide"/>
                 <field name="state" optional="hide" widget="badge" decoration-success="state == 'active'" decoration-danger="state == 'inactive'"/>
             </xpath>
+            <xpath expr="//field[@name='move_lines_open']//field[@name='partner_id']" position="after">
+                <field name="origin" string="Pedido" readonly="1" optional="show"/>
+            </xpath>
+            <xpath expr="//field[@name='move_lines_open']//field[@name='digip']" position="attributes">
+                <attribute name="decoration-warning">digip == 'partial'</attribute>
+                <attribute name="decoration-success">digip == 'sent'</attribute>
+            </xpath>
+            <xpath expr="//field[@name='move_lines_open']//field[@name='digip']" position="after">
+                <field name="task_ids" widget="many2many_tags" readonly="1" optional="show"/>
+            </xpath>
             <xpath expr="//group[@name='general_info']" position="after">
                 <group string="Resumen historial de movimientos" name="product_moves_total">
                     <field name="season" widget="selection" options="{'no_create': True}" placeholder="Temporada"/>

@@ -129,7 +129,7 @@ class StockERP(models.Model):
         moves = self.mapped('move_lines')
         if moves:
             moves.sync_sale_line_compromised()
-    
+
     @api.onchange('season')
     def _onchange_season(self):
         if self.season == 't_nino_2026':
@@ -328,13 +328,41 @@ class StockMovesERPInherit(models.Model):
             if sale_line.is_compromised != record.is_compromised:
                 sale_line.is_compromised = record.is_compromised
 
+    def _propagate_quantity_to_sale(self):
+        """
+        Baja la cantidad inicial editada a la línea de venta.
+
+        Se escribe sobre la venta a propósito y no sobre la transferencia: desde
+        ahí el módulo ya propaga el comprometido, la línea de transferencia y la
+        validación contra las tareas ya creadas. Si la cantidad nueva queda por
+        debajo de lo que hay en tareas, esa validación corta el guardado.
+        """
+        for record in self:
+            sale_line = record.sale_line_id
+            if not sale_line or record.type != 'reserve':
+                continue
+            if sale_line.product_uom_qty == record.quantity:
+                continue
+
+            sale_line.write({'product_uom_qty': record.quantity})
+
     def write(self, vals):
+        #El guard evita el ida y vuelta: al escribir la venta, update_stock_erp
+        #vuelve a escribir quantity sobre el movimiento.
+        propagate_qty = 'quantity' in vals and not self.env.context.get('skip_move_qty_sync')
+
         res = super().write(vals)
+
         #Único punto de sincronización: cubre a todos los que escriben el flag,
         #incluidos consume_stock y la cancelación de tareas, que antes movían
         #el movimiento y dejaban la línea de venta desfasada.
         if 'is_compromised' in vals:
             self.sync_sale_line_compromised()
+
+        #El estado Entregado lo sincroniza el write del módulo base.
+        if propagate_qty:
+            self.with_context(skip_move_qty_sync=True)._propagate_quantity_to_sale()
+
         return res
 
     def recompute_task_ids(self):

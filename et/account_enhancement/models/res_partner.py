@@ -86,10 +86,9 @@ class ResPartnerInherit(models.Model):
     def update_iibb(self):
         """Sugerir diario y cuenta para facturas de proveedor AFIP Import según CUIT."""
         for partner in self:
-            _logger.warning("onchange_vat_iibb_agip_arba triggered for partner %s with VAT %s", partner.name, partner.vat)
             if not partner.vat:
                 return # Si no hay CUIT, no hacer nada
-            _logger.warning("Procesando CUIT %s para partner %s", partner.vat, partner.name)
+
             cuit = ''.join(ch for ch in partner.vat if ch.isdigit()) # Extraer solo dígitos del CUIT
             if len(cuit) != 11:
                 raise ValidationError(_("El CUIT debe tener 11 dígitos. Por favor, ingrese un CUIT válido para el partner %s.") % partner.name)

@@ -75,6 +75,31 @@
                             </tree>
                         </field>
                     </page>
+                    <page string="Reasignar" name="reassign">
+                        <group>
+                            <field name="qty_to_reassign"
+                                decoration-danger="qty_to_reassign != 0"
+                                decoration-bf="qty_to_reassign != 0"/>
+                        </group>
+                        <div class="alert alert-warning" role="alert"
+                            attrs="{'invisible': [('qty_to_reassign', '=', 0)]}">
+                            Todavía quedan unidades sin reasignar. Repartilas entre las
+                            líneas de abajo antes de guardar.
+                        </div>
+                        <field name="move_lines_open" mode="tree">
+                            <tree editable="bottom" create="false" delete="false"
+                                string="Comprometido Pendiente"
+                                decoration-danger="not is_compromised">
+                                <field name="partner_id" string="Cliente" readonly="1"/>
+                                <field name="sale_line_id" invisible="1"/>
+                                <field name="quantity" string="Comprometido Inicial" sum="Total"/>
+                                <field name="quantity_compromising" string="Comprometido Actual" sum="Total" readonly="1"/>
+                                <field name="quantity_delivered" string="Entregado" sum="Total" readonly="1"/>
+                                <field name="is_compromised" readonly="1"/>
+                                <field name="digip" widget="badge" readonly="1"/>
+                            </tree>
+                        </field>
+                    </page>
                     <page string="Preparado En" invisible="1" name="prepared">
                         <field name="move_lines_prepared" mode="tree" readonly="1">
                             <tree editable="bottom" string="Delivered Items">

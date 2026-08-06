@@ -18,6 +18,17 @@ class StockERP(models.Model):
 
     name = fields.Char(compute='_compute_name')
     move_lines = fields.One2many('stock.moves.erp', 'stock_erp')
+    #One2many real, no calculado: es el único editable en línea que guarda.
+    #move_lines_reserved es compute sin inverse y descarta los cambios.
+    move_lines_open = fields.One2many(
+        'stock.moves.erp', 'stock_erp', string="Comprometido Pendiente",
+        domain=[('state', '=', 'active')],
+    )
+    qty_to_reassign = fields.Integer(
+        string="Unidades a Reasignar", compute="_compute_qty_to_reassign",
+        help="Lo que sacaste de las líneas y todavía no repartiste. "
+             "Tiene que quedar en cero antes de guardar.",
+    )
     move_lines_reserved = fields.One2many('stock.moves.erp', compute="_compute_move_lines_reserved", store=False)
     move_lines_prepared = fields.One2many('stock.moves.erp', compute="_compute_move_lines_prepared", store=False)
     move_lines_delivered = fields.One2many('stock.moves.erp', compute="_compute_move_lines_delivered", store=False)
@@ -320,6 +331,28 @@ class StockERP(models.Model):
                 record.product_code = record.product_id.default_code
                 record.product_name = record.product_id.name
             
+    @api.depends('move_lines_open.quantity')
+    def _compute_qty_to_reassign(self):
+        """
+        Diferencia entre lo que pide la venta y lo que dice el movimiento.
+
+        Mientras se edita el tree la línea de venta todavía tiene la cantidad
+        vieja, así que la resta muestra lo que se sacó y falta reasignar. Al
+        guardar, la venta se actualiza y el contador vuelve a cero.
+        """
+        for record in self:
+            pending = 0
+            for move in record.move_lines_open:
+                if move.sale_line_id:
+                    pending += (move.sale_line_id.product_uom_qty - move.quantity)
+            record.qty_to_reassign = pending
+
+    def recompute_delivery_state(self):
+        """Recalcula el estado Entregado del histórico de movimientos."""
+        moves = self.mapped('move_lines')
+        if moves:
+            moves._sync_delivery_state()
+
     @api.depends('move_lines')
     def _compute_move_lines_reserved(self):
         for record in self:
