@@ -44,7 +44,7 @@ class SaleOrderCancelPendingWizard(models.TransientModel):
             
             if task_line_ids:
                 product_uom_qty = line.product_uom_qty
-                qty_sent = sum(task_line_ids.filtered(lambda l: l.task_id.digip_state in ['no', 'sent', 'pending', 'preparation']).mapped('quantity')) #EJEMPLO: 10
+                qty_sent = sum(task_line_ids.filtered(lambda l: l.task_id.digip_state in ['sent', 'pending', 'preparation']).mapped('quantity')) #EJEMPLO: 10
                 qty_delivered = sum(task_line_ids.filtered(lambda l: l.task_id.digip_state in ['remitido', 'completed', 'received']).mapped('quantity_picked')) #EJEMPLO: 5
                 qty_sent_delivered = qty_sent + qty_delivered
                 
