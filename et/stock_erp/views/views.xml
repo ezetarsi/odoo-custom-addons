@@ -89,7 +89,7 @@
                         <field name="move_lines_open" mode="tree">
                             <tree editable="bottom" create="false" delete="false"
                                 string="Comprometido Pendiente"
-                                decoration-danger="not is_compromised">
+                                decoration-danger="not is_compromised" default_order="is_compromised desc, id desc">
                                 <field name="partner_id" string="Cliente" readonly="1"/>
                                 <field name="sale_line_id" invisible="1"/>
                                 <field name="quantity" string="Comprometido Inicial" sum="Total"/>
@@ -97,6 +97,8 @@
                                 <field name="quantity_delivered" string="Entregado" sum="Total" readonly="1"/>
                                 <field name="is_compromised" readonly="1"/>
                                 <field name="digip" widget="badge" readonly="1"/>
+                                <button name="unreserve_stock" type="object" string="Liberar" attrs="{'invisible': [('is_compromised', '=', False)]}"/>   
+                                <button name="compromised_stock" type="object" string="Comprometer" attrs="{'invisible': [('is_compromised', '=', True)]}"/>
                             </tree>
                         </field>
                     </page>
