@@ -711,7 +711,7 @@ class SaleOrderLineInherit(models.Model):
                     task.name,
                 ))
 
-            if task and not task.task_line_ids:
+            if task and len(task.task_line_ids) == 0: #ejemplo: si la tarea queda sin líneas, se cancela
                 task.write({
                     'state_preparation': 'cancel',
                 })
