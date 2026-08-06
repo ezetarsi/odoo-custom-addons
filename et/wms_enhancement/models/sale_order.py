@@ -630,19 +630,21 @@ class SaleOrderLineInherit(models.Model):
             qty_sent_task = sum(sent_task_lines.mapped('quantity'))
             qty_complet_task = sum(complet_task_lines.mapped('quantity_picked'))
             qty_not_sent_task = sum(not_sent_task_lines.mapped('quantity'))
+            qty_task = qty_sent_task + qty_complet_task + qty_not_sent_task
 
-            qty_to_keep = qty_complet_task + qty_not_sent_task + qty_sent_task
-            qty_product_uom = qty_complet_task + qty_sent_task
+            qty_to_keep = qty_task
+            qty_product_uom = qty_task
+            old_qty = line.product_uom_qty
             product_canceled = line.product_uom_qty - qty_product_uom
             if line.product_uom_qty == qty_product_uom:
                 raise ValidationError(_("No hay cantidad pendiente para cancelar en la línea '%s'." % line.name))
 
             # Cancela o elimina tareas no enviadas a DIGIP
-            line._cancel_not_sent_wms_task_qty(not_sent_task_lines)
+            if not not_sent_task_lines:
+                line._cancel_not_sent_wms_task_qty(not_sent_task_lines)
+            
             # CASO 1: no hay nada firme, se cancela toda la línea
             if qty_to_keep <= 0:
-                old_qty = line.product_uom_qty
-
                 line.with_context(skip_wms_update=True).write({
                     'wms_qty_antigued': old_qty,
                     'wms_line_state': 'cancel',
@@ -651,7 +653,6 @@ class SaleOrderLineInherit(models.Model):
                 })
                 #quitar el stock
                 line.action_release_stock()
-
                 if transfer_line:
                     transfer_line.write({
                         'qty_demand': 0,
@@ -689,7 +690,7 @@ class SaleOrderLineInherit(models.Model):
             line.order_id.message_post(body=_(
                 "Se canceló el saldo pendiente de la línea '%s'. "
                 "Cantidad anterior: %s. Nueva cantidad: %s. Cantidad cancelada: %s."
-            ) % (line.name, line.product_uom_qty, qty_product_uom, product_canceled))
+            ) % (line.name, old_qty, qty_product_uom, product_canceled))
         return True
     
     def _cancel_not_sent_wms_task_qty(self, not_sent_task_lines):
