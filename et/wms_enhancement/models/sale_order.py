@@ -644,14 +644,10 @@ class SaleOrderLineInherit(models.Model):
             
             # CASO 1: no hay nada firme, se cancela toda la línea
             if qty_task <= 0:
-                line.with_context(skip_wms_update=True).write({
-                    'wms_qty_antigued': old_qty,
-                    'wms_line_state': 'cancel',
-                    'product_uom_qty': 0,
-                    'product_packaging_qty': 0,
-                })
-                #quitar el stock
-                line.action_release_stock()
+                #quitar el stock comprometido
+                stock_erp = self.env['stock.erp'].search([('product_id', '=', line.product_id.id)], limit=1)
+                if stock_erp:
+                    line.update_stock_moves_erp_cancel(stock_erp)
                 if transfer_line:
                     transfer_line.write({
                         'qty_demand': 0,
@@ -662,12 +658,16 @@ class SaleOrderLineInherit(models.Model):
                         'bultos': 0,
                         'is_available': False,
                     })
-
+                line.with_context(skip_wms_update=True).write({
+                    'wms_qty_antigued': old_qty,
+                    'wms_line_state': 'cancel',
+                    'product_uom_qty': 0,
+                    'product_packaging_qty': 0,
+                })
                 line.order_id.message_post(body=_(
                     "La línea de pedido '%s' fue cancelada completamente. "
                     "Cantidad anterior: %s."
                 ) % (line.name, old_qty))
-
                 stock_erp = self.env['stock.erp'].search([('product_id', '=', line.product_id.id)], limit=1)
                 if stock_erp:
                     stock_erp.corregir_comprometido_total()
@@ -773,4 +773,16 @@ class SaleOrderLineInherit(models.Model):
                 'wms_qty_delivered': delivered,
                 'wms_qty_invoiced': invoiced,
             })
+        return True
+    
+    def update_stock_moves_erp_cancel(self, stock_moves_erp):
+        """
+            Actualiza los movimientos de stock ERP asociados a la línea de venta
+            cuando se cancela la línea.
+        """
+        stock_moves_erp.write({
+            'quantity_compromising': 0.0,
+            'quantity': 0.0,
+            'state': 'cancel',
+        })
         return True
