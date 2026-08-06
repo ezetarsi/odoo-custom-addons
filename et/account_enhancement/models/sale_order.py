@@ -18,6 +18,15 @@ class SaleOrderInherit(models.Model):
 
 
 
+    def action_confirm(self):
+        for rec in self:
+            if rec.partner_id and rec.partner_id.company_ids :
+                company_id = rec.company_id.id
+                #Esto valida que el cliente pertenezca a la compañía del pedido, si no pertenece, lanza un error
+                if rec.partner_id.company_ids and company_id not in rec.partner_id.company_ids.ids:
+                    raise ValidationError(_("El cliente %s no tiene permitido cargar un pedido en: %s." % (rec.partner_id.name, rec.company_id.name)))
+        return super().action_confirm()
+
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:

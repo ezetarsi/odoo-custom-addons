@@ -63,6 +63,7 @@ class ResPartnerInherit(models.Model):
                 #if rec.verificar_cuit_duplicado(rec.vat):
                 #    raise ValidationError(_("El CUIT %s ya existe en otro partner. Por favor, ingrese un CUIT único para el partner %s.") % (rec.vat, rec.name))
                 rec.update_iibb()
+                rec.update_company_ids()
         return records
 
     def write(self, vals):
@@ -74,6 +75,13 @@ class ResPartnerInherit(models.Model):
                     #    raise ValidationError(_("El CUIT %s ya existe en otro partner. Por favor, ingrese un CUIT único para el partner %s.") % (rec.vat, rec.name))
                     rec.update_iibb()
         return res
+
+    def update_company_ids(self):
+        for record in self:
+            if not record.company_ids and record.is_company:
+                #Setear las compañias con el id 1,2,3,4 para los partners que no tengan compañias asignadas y sean empresas
+                company_ids = [1, 2, 3, 4]
+                record.company_ids = self.env['res.company'].sudo().search([('id', 'in', company_ids)])
 
     def update_iibb(self):
         """Sugerir diario y cuenta para facturas de proveedor AFIP Import según CUIT."""
