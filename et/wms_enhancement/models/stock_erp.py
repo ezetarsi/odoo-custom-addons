@@ -328,6 +328,113 @@ class StockMovesERPInherit(models.Model):
             if sale_line.is_compromised != record.is_compromised:
                 sale_line.is_compromised = record.is_compromised
 
+    @api.onchange('quantity')
+    def _onchange_quantity(self):
+        """Aviso inmediato en el tree, antes de guardar."""
+        self.ensure_one()
+
+        if self.quantity <= 0:
+            self.quantity = self._origin.quantity
+            return {'warning': {
+                'title': _("Cantidad inválida"),
+                'message': _(
+                    "El comprometido inicial debe ser mayor a cero.\n\n"
+                    "Para dejar la línea sin comprometer usá Liberar."
+                ),
+            }}
+
+        lines = self._get_task_lines_for_move()
+        if not lines:
+            return
+
+        blocked = lines.filtered(lambda l: l.task_id.digip_state != 'no')
+        qty_blocked = sum(blocked.mapped('quantity'))
+        if qty_blocked > self.quantity:
+            return {'warning': {
+                'title': _("Hay tareas enviadas"),
+                'message': _(
+                    "Hay %(qty)s unidades en tareas ya enviadas o recibidas (%(tasks)s).\n\n"
+                    "No vas a poder guardar por debajo de esa cantidad: anulá el "
+                    "envío de esas tareas primero."
+                ) % {
+                    'qty': qty_blocked,
+                    'tasks': ', '.join(sorted(set(blocked.mapped('task_id.name')))),
+                },
+            }}
+
+        qty_in_tasks = sum(lines.mapped('quantity'))
+        if qty_in_tasks > self.quantity:
+            return {'warning': {
+                'title': _("Se van a ajustar tareas"),
+                'message': _(
+                    "Hay %(qty)s unidades en tareas sin enviar. Al guardar se van "
+                    "a quitar %(excess)s para que entren en la cantidad nueva."
+                ) % {
+                    'qty': qty_in_tasks,
+                    'excess': qty_in_tasks - self.quantity,
+                },
+            }}
+
+    def _make_room_in_tasks(self, new_qty):
+        """
+        Deja lugar en las tareas para la cantidad nueva.
+
+        Misma lógica que Liberar: lo que ya salió a Digip o volvió no se toca y
+        bloquea el cambio; lo que todavía no se envió se saca de la tarea.
+        Corre ANTES de escribir la venta, porque si no la validación de
+        update_wms_transfer_line cortaría sin darle lugar.
+        """
+        self.ensure_one()
+        lines = self._get_task_lines_for_move()
+        if not lines:
+            return
+
+        excess = sum(lines.mapped('quantity')) - new_qty
+        if excess <= 0:
+            return
+
+        blocked = lines.filtered(lambda l: l.task_id.digip_state != 'no')
+        qty_blocked = sum(blocked.mapped('quantity'))
+        if qty_blocked > new_qty:
+            raise UserError(_(
+                "No se puede bajar [%(code)s] %(prod)s a %(qty)s: hay %(blocked)s "
+                "unidades en tareas ya enviadas o recibidas (%(tasks)s).\n\n"
+                "Anulá el envío de esas tareas antes de reducir."
+            ) % {
+                'code': self.product_id.default_code or '',
+                'prod': self.product_id.display_name,
+                'qty': new_qty,
+                'blocked': qty_blocked,
+                'tasks': ', '.join(sorted(set(blocked.mapped('task_id.name')))),
+            })
+
+        code = self.product_id.default_code or self.product_id.display_name
+        #De la más nueva a la más vieja: se deshace lo último que se armó.
+        pending = lines.filtered(
+            lambda l: l.task_id.digip_state == 'no'
+        ).sorted(key=lambda l: l.id, reverse=True)
+
+        for line in pending:
+            if excess <= 0:
+                break
+
+            task = line.task_id
+            if line.quantity <= excess:
+                qty = line.quantity
+                excess -= qty
+                line.unlink()
+                task.message_post(body=_(
+                    "Se eliminó la línea del producto [%(code)s] (%(qty)s u.) "
+                    "porque se redujo el comprometido desde Stock ERP."
+                ) % {'code': code, 'qty': qty})
+            else:
+                line.quantity -= excess
+                task.message_post(body=_(
+                    "Se redujo la línea del producto [%(code)s] en %(qty)s u. "
+                    "porque se redujo el comprometido desde Stock ERP."
+                ) % {'code': code, 'qty': excess})
+                excess = 0
+
     def _recheck_compromised(self, old_taken):
         """
         Vuelve a evaluar si la línea entra en el disponible del producto.

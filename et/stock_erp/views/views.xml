@@ -91,7 +91,7 @@
                                 string="Comprometido Pendiente"
                                 decoration-danger="not is_compromised" default_order="is_compromised desc, id desc">
                                 <field name="partner_id" string="Cliente" readonly="1"/>
-                                <field name="sale_line_id" readonly="1"/>
+                                <field name="sale_id" readonly="1"/>
                                 <field name="quantity" string="Comprometido Inicial" sum="Total"/>
                                 <field name="quantity_compromising" string="Comprometido Actual" sum="Total" readonly="1"/>
                                 <field name="quantity_delivered" string="Entregado" sum="Total" readonly="1"/>
