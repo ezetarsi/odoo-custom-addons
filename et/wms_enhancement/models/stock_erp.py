@@ -288,6 +288,32 @@ class StockMovesERPInherit(models.Model):
         self.ensure_one()
         return bool(self.sale_line_id or self.preselection_line_id or self.preselection_id)
 
+    @api.model
+    def action_find_product_mismatch(self):
+        """
+        Movimientos cuyo producto ya no coincide con el de su línea de venta.
+
+        Son los que quedaron de cambiar el producto antes de que el write lo
+        propagara: tienen comprometido el producto viejo y dejaron al nuevo sin
+        comprometer. Solo lista, no corrige nada.
+        """
+        moves = self.search([
+            ('sale_line_id', '!=', False),
+            ('type', '=', 'reserve'),
+        ])
+        mismatched = moves.filtered(
+            lambda m: m.product_id != m.sale_line_id.product_id
+        )
+
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Movimientos con producto desfasado'),
+            'res_model': 'stock.moves.erp',
+            'view_mode': 'tree,form',
+            'domain': [('id', 'in', mismatched.ids)],
+            'context': {'create': False},
+        }
+
     def sync_sale_line_compromised(self):
         """
         Baja is_compromised del movimiento a la línea de venta.

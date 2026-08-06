@@ -354,9 +354,108 @@ class SaleOrderLineInherit(models.Model):
         line.update_wms_transfer_line()
         return line
 
+    def _get_reserve_stock_move(self):
+        """Movimiento de reserva de esta línea de venta."""
+        self.ensure_one()
+        return self.env['stock.moves.erp'].search([
+            ('sale_line_id', '=', self.id),
+            ('type', '=', 'reserve'),
+        ], limit=1)
+
+    def _check_product_change_allowed(self):
+        """
+        Con tareas generadas el cambio de producto no se puede propagar: la
+        línea de tarea no admite cambiar el producto, y lo que ya salió a Digip
+        salió con el producto viejo.
+        """
+        self.ensure_one()
+        task_lines = self.env['wms.task.line'].search([
+            ('sale_line_id', '=', self.id),
+            ('task_id.state_preparation', 'not in', ('cancel', 'undone')),
+        ])
+        if not task_lines:
+            return
+
+        task_names = ', '.join(sorted(set(task_lines.mapped('task_id.name'))))
+        raise UserError(_(
+            "No se puede cambiar el producto de la línea porque ya tiene tareas "
+            "generadas: %(tasks)s.\n\n"
+            "Cancelá la línea y agregá una nueva con el producto correcto."
+        ) % {'tasks': task_names})
+
+    def _apply_product_change(self, old_product):
+        """
+        Mueve el compromiso del producto viejo al nuevo y reapunta la
+        transferencia. Corre después del write, con el producto ya cambiado.
+        """
+        self.ensure_one()
+
+        move = self._get_reserve_stock_move()
+        if move and move.product_id != self.product_id:
+            stock_erp = self.env['stock.erp'].search([
+                ('product_id', '=', self.product_id.id)
+            ], limit=1)
+            if not stock_erp:
+                raise UserError(_(
+                    "No existe stock ERP para [%(code)s] %(prod)s, no se puede "
+                    "comprometer el producto nuevo."
+                ) % {
+                    'code': self.product_id.default_code or '',
+                    'prod': self.product_id.display_name,
+                })
+
+            #Primero se devuelve el comprometido al producto viejo.
+            move.unreserve_stock()
+            move.write({
+                'stock_erp': stock_erp.id,
+                'product_id': self.product_id.id,
+                'quantity': self.product_uom_qty,
+                'quantity_compromising': self.product_uom_qty,
+                'uxb': self.product_packaging_id.qty or 0,
+            })
+            #Y recién ahí se compromete el nuevo: valida disponibilidad y avisa
+            #si no alcanza, en vez de dejar el pedido sobrevendido en silencio.
+            move.compromised_stock()
+
+        transfer = self.order_id.transfer_id
+        if transfer:
+            transfer_line = self.env['wms.transfer.line'].search([
+                ('sale_line_id', '=', self.id),
+                ('transfer_id', '=', transfer.id),
+                ('transfer_id.state', '!=', 'cancel'),
+            ], limit=1)
+            if transfer_line and transfer_line.product_id != self.product_id:
+                transfer_line.write({
+                    'product_id': self.product_id.id,
+                    'lot_name': False,
+                })
+                transfer_line.update_availability_sql()
+                transfer_line.update_qty_pending_done_invoiced()
+
+        self.order_id.message_post(body=_(
+            "Se cambió el producto de una línea: [%(old_code)s] %(old)s "
+            "→ [%(new_code)s] %(new)s. Se movió el stock comprometido y se "
+            "actualizó la transferencia."
+        ) % {
+            'old_code': old_product.default_code or '',
+            'old': old_product.display_name,
+            'new_code': self.product_id.default_code or '',
+            'new': self.product_id.display_name,
+        })
+
     def write(self, vals):
         if self.env.context.get('skip_wms_update'):
             return super().write(vals)
+
+        #El cambio de producto se valida ANTES de escribir: si hay tareas no se
+        #puede propagar y conviene cortar sin haber tocado nada.
+        old_products = {}
+        if 'product_id' in vals:
+            for line in self:
+                if line.product_id.id == vals['product_id']:
+                    continue
+                line._check_product_change_allowed()
+                old_products[line.id] = line.product_id
 
         fields_wms = {'product_uom_qty', 'product_packaging_qty'}
         check_wms = bool(fields_wms.intersection(vals.keys()))
@@ -371,6 +470,13 @@ class SaleOrderLineInherit(models.Model):
                 }
 
         res = super().write(vals)
+
+        #Se propaga primero el producto: deja el movimiento y la línea de
+        #transferencia apuntando al nuevo antes de recalcular cantidades.
+        for line in self:
+            old_product = old_products.get(line.id)
+            if old_product:
+                line._apply_product_change(old_product)
 
         if check_wms:
             lines_to_update = self.env['sale.order.line']
