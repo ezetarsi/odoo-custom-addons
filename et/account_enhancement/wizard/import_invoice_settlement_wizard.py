@@ -95,6 +95,13 @@ LIQUIDATION_PROVIDER_SELECTION = [
 ]
 
 
+class SettlementDiscarded(Exception):
+    """
+    Interna: descarta la factura del archivo en curso sin cortar la
+    importación de los demás. Se usa para revertir el savepoint.
+    """
+
+
 class ImportInvoiceSettlementWizard(models.TransientModel):
     _name = 'import.invoice.settlement.wizard'
     _description = 'Wizard: Importar Liquidación de Cheques Bancarios'
@@ -112,8 +119,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
     journal_id = fields.Many2one('account.journal', string='Diario contable')
     liquidation_provider_code = fields.Selection(selection=LIQUIDATION_PROVIDER_SELECTION, string='Tipo de liquidación', readonly=True)
     liquidation_provider_found = fields.Boolean(string='Proveedor reconocido', readonly=True)
-    account_payment_group_id = fields.Many2one('account.payment.group', string='O. P.', help='Grupo de pagos al que se asociará la factura generada.')
-    account_payment_group_ids = fields.Many2many('account.payment.group', string='O. P.', help='Grupos de pagos al que se asociará la factura generada.') 
+    account_payment_group_ids = fields.Many2many('account.payment.group', string='O. P.', help='Órdenes de pago contra las que se valida el total de la liquidación. Si el importe no coincide, la factura no se importa.')
     is_mav = fields.Boolean(string='MAV', help='Indica si la liquidación es de tipo MAV.')
     validate = fields.Boolean(string='Validar BIN', compute='_compute_validate')
 
@@ -130,18 +136,16 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
     def _onchange_partner_id_company_id(self):
         for record in self:
             record.account_payment_group_ids = False
-            record.account_payment_group_id = False
             if record.partner_id and record.company_id:
                 domain = [
                     ('partner_id', '=', record.partner_id.id),
                     ('company_id', '=', record.company_id.id),
                     ('state', 'in', ['confirmed', 'posted']),
                 ]
-                
+
                 return {
                     'domain': {
                         'account_payment_group_ids': domain,
-                        'account_payment_group_id': domain,
                     }
                 }
     
@@ -209,6 +213,79 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
     #       HELPERS
     #
     #-----------------------------------
+    def _notify(self, message):
+        """
+        Acumula una advertencia para mostrarla al terminar la
+        importación.
+
+        La lista viaja en el contexto porque los recordsets de Odoo usan
+        __slots__ y no aceptan atributos nuevos.
+        """
+        notifications = self.env.context.get('settlement_notifications')
+
+        if notifications is None:
+            _logger.warning(message)
+            return
+
+        notifications.append(message)
+
+    def _find_matching_payment_group(self, amount, used_ids=None):
+        """
+        Devuelve la primera O.P. seleccionada cuyo importe coincida con
+        el total indicado. Una O.P. ya usada no se vuelve a asignar.
+        """
+        self.ensure_one()
+
+        payment_groups = self.account_payment_group_ids
+
+        if used_ids:
+            payment_groups = payment_groups.filtered(
+                lambda payment_group: payment_group.id not in used_ids
+            )
+
+        if not payment_groups:
+            return self.env['account.payment.group']
+
+        currency = self.company_id.currency_id
+
+        return payment_groups.filtered(
+            lambda payment_group: currency.compare_amounts(
+                payment_group.x_payments_amount or 0.0,
+                amount,
+            ) == 0
+        )[:1]
+
+    def _check_iva_rate(self, attachment, iva_amount, base_amount):
+        """
+        Avisa cuando el IVA del PDF no es del 10,5%.
+
+        La factura se genera igual con IVA 10,5% porque es el impuesto
+        que tienen seteado las líneas de intereses; el aviso sirve para
+        que el usuario revise el comprobante.
+        """
+        self.ensure_one()
+
+        if not iva_amount or not base_amount:
+            return
+
+        rate = round(iva_amount / base_amount * 100, 2)
+
+        # Tolerancia de 0,05 para no saltar por diferencias de redondeo:
+        # 75.641,41 / 720.394,40 da 10,499997 %.
+        if rate <= 10.55:
+            return
+
+        self._notify(_(
+            'Atención: la liquidación "%s" declara un IVA de %.2f sobre '
+            'una base de %.2f, es decir %.2f %%. La factura se creó con '
+            'IVA 10,5 %%. Revisá el comprobante.'
+        ) % (
+            attachment.name,
+            iva_amount,
+            base_amount,
+            rate,
+        ))
+
     def _parse_amount_mixed(self, value):
         if not value:
             return 0.0
@@ -666,6 +743,20 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         neto_acreditar_raw = self._regex_value(text, [
             r'Neto a Acreditar:\s*\$?\s*([\d\.,]+)',
         ])
+
+        # Base y monto del IVA declarado en el PDF. Solo se usan para
+        # controlar la alícuota: el importe lo calcula Odoo con el
+        # impuesto IVA 10,5% de la línea de intereses.
+        comisiones_raw = self._regex_value(text, [
+            r'Total\s+de\s+comisiones:\s*\$?\s*([\d\.,]+)',
+            r'([\d\.,]+)\s*\$?\s*Total\s+de\s+comisiones:',
+        ])
+
+        iva_intereses_raw = self._regex_value(text, [
+            r'IVA\s+Intereses\s+y\s+Comisiones:\s*\$?\s*([\d\.,]+)',
+            # pypdf puede invertir etiqueta y valor.
+            r'([\d\.,]+)\s*\$?\s*IVA\s+Intereses\s+y\s+Comisiones:',
+        ])
         
         iva_percepcion_raw = self._regex_value(text, [
             r'IVA Percepci[oó]n RG 2408:\s*\$?\s*([\d\.,]+)',
@@ -684,6 +775,8 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         neto_acreditar = self._parse_amount_ar(neto_acreditar_raw)
         iva_percepcion = self._parse_amount_ar(iva_percepcion_raw)
         percepcion_agip = self._parse_amount_ar(percepcion_agip_raw)
+        comisiones = self._parse_amount_ar(comisiones_raw)
+        iva_intereses = self._parse_amount_ar(iva_intereses_raw)
 
         if not invoice_date:
             raise UserError(_(
@@ -701,6 +794,13 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
 
         ref = 'DTO-%s' % operation_number
         self._check_duplicated_move(ref, attachment.name)
+
+        # La base del IVA es intereses + comisiones.
+        self._check_iva_rate(
+            attachment,
+            iva_intereses,
+            intereses + comisiones,
+        )
 
         journal_id = self._get_journal_by_name('LIQ DESCUENTO CH')
         account_intereses = self._get_account_by_name('Intereses por descuento de CHPD')
@@ -1497,6 +1597,65 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         return self._parser_not_implemented('SUPERVIELLE DESCUENTO')
 
 
+    def _validate_move_against_payment_groups(self, move, attachment, used_ids=None):
+        """
+        Controla que el total de la factura coincida con alguna de las
+        O.P. seleccionadas.
+
+        - Sin O.P. seleccionadas no se valida nada y la factura se
+          importa igual.
+        - Si ninguna coincide se lanza SettlementDiscarded para que el
+          savepoint revierta la factura y la importación siga con los
+          archivos restantes.
+        """
+        self.ensure_one()
+
+        empty_payment_group = self.env['account.payment.group']
+
+        if not self.account_payment_group_ids:
+            return empty_payment_group
+
+        if 'x_payments_amount' not in empty_payment_group._fields:
+            _logger.warning(
+                'account.payment.group no tiene el campo '
+                'x_payments_amount. No se valida el total de %s.',
+                attachment.name,
+            )
+            return empty_payment_group
+
+        payment_group = self._find_matching_payment_group(
+            move.amount_total,
+            used_ids,
+        )
+
+        if not payment_group:
+            available = ', '.join(
+                '%s: %.2f' % (
+                    candidate.display_name,
+                    candidate.x_payments_amount or 0.0,
+                )
+                for candidate in self.account_payment_group_ids
+            )
+
+            raise SettlementDiscarded(_(
+                'No se importó "%s": el total de la liquidación es '
+                '%.2f y no coincide con ninguna Orden de Pago '
+                'disponible (%s).'
+            ) % (
+                attachment.name,
+                move.amount_total,
+                available,
+            ))
+
+        move.message_post(body=_(
+            'Liquidación validada contra la Orden de Pago %s por %.2f.'
+        ) % (
+            payment_group.display_name,
+            move.amount_total,
+        ))
+
+        return payment_group
+
     def validation_payment_settlement(self, move):
         """
         Marca is_payment_settlement según el total de la factura coincida
@@ -1518,7 +1677,8 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             )
             return
 
-        candidates = self.account_payment_group_id
+        candidates = self.account_payment_group_ids
+
         if not candidates:
             candidates = payment_group_model.search([
                 ('partner_id', '=', self.partner_id.id),
@@ -2726,12 +2886,17 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         created_moves = self.env['account.move']
         notifications = []
 
+        # Los parsers acumulan sus advertencias en esta lista.
+        wizard = self.with_context(
+            settlement_notifications=notifications
+        )
+
         # ---------------------------------------------------------
         # BIND MAV: procesar todos los ZIP una sola vez
         # ---------------------------------------------------------
         if code == 'bind_descuento' and self.is_mav:
             moves, mav_notifications = (
-                self._parse_bind_descuento_mav()
+                wizard._parse_bind_descuento_mav()
             )
 
             created_moves |= moves
@@ -2740,7 +2905,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         else:
             parser_method_name = config.get('parser')
             parser_method = getattr(
-                self,
+                wizard,
                 parser_method_name,
                 False,
             )
@@ -2750,11 +2915,42 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
                     'No existe el método parser "%s".'
                 ) % parser_method_name)
 
-            for attachment in self.attachment_ids:
-                move = parser_method(attachment)
+            # Una O.P. se usa para una sola factura.
+            used_payment_group_ids = set()
 
-                if move:
-                    created_moves |= move
+            for attachment in wizard.attachment_ids:
+                # Marca para descartar las advertencias del archivo si
+                # la factura termina revirtiéndose.
+                notifications_mark = len(notifications)
+
+                try:
+                    # El savepoint permite deshacer la factura cuando el
+                    # total no coincide con la O.P., sin perder lo que ya
+                    # se importó de los archivos anteriores.
+                    with self.env.cr.savepoint():
+                        move = parser_method(attachment)
+
+                        if not move:
+                            continue
+
+                        payment_group = wizard._validate_move_against_payment_groups(
+                            move,
+                            attachment,
+                            used_payment_group_ids,
+                        )
+
+                        if payment_group:
+                            used_payment_group_ids.add(payment_group.id)
+
+                        created_moves |= move
+
+                except SettlementDiscarded as discarded:
+                    # Se descartan las advertencias que el parser dejó
+                    # para este archivo, porque la factura no llegó a
+                    # existir, y queda solo el motivo del descarte.
+                    del notifications[notifications_mark:]
+                    notifications.append(str(discarded))
+                    continue
 
         move_action = {
             'type': 'ir.actions.act_window',
@@ -2766,18 +2962,25 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
 
         # No bloquea. Muestra una advertencia y luego abre facturas.
         if notifications:
+            params = {
+                'title': (
+                    _('Importación completada con observaciones')
+                    if created_moves
+                    else _('No se importó ninguna factura')
+                ),
+                'message': '\n'.join(notifications),
+                'type': 'warning',
+                'sticky': True,
+            }
+
+            # Sin facturas creadas no tiene sentido abrir la lista.
+            if created_moves:
+                params['next'] = move_action
+
             return {
                 'type': 'ir.actions.client',
                 'tag': 'display_notification',
-                'params': {
-                    'title': _(
-                        'Importación completada con observaciones'
-                    ),
-                    'message': '\n'.join(notifications),
-                    'type': 'warning',
-                    'sticky': True,
-                    'next': move_action,
-                },
+                'params': params,
             }
 
         return move_action
