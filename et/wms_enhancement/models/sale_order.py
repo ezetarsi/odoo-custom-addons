@@ -630,7 +630,6 @@ class SaleOrderLineInherit(models.Model):
             qty_sent_task = sum(sent_task_lines.mapped('quantity')) #ejemplo si no hay nada enviado, qty_sent_task = 0
             qty_complet_task = sum(complet_task_lines.mapped('quantity_picked'))
             qty_not_sent_task = sum(not_sent_task_lines.mapped('quantity'))
-            qty_task = qty_sent_task + qty_complet_task
             qty_task_sent_complet = qty_sent_task + qty_complet_task
             old_qty = line.product_uom_qty
             new_product_uom_qty = qty_task_sent_complet
@@ -643,7 +642,7 @@ class SaleOrderLineInherit(models.Model):
                 line._cancel_not_sent_wms_task_qty(not_sent_task_lines)
             
             # CASO 1: no hay nada firme, se cancela toda la línea
-            if qty_task <= 0:
+            if qty_task_sent_complet <= 0:
                 #quitar el stock comprometido
                 stock_moves_erp = self.env['stock.moves.erp'].search([('sale_line_id', '=', line.id)], limit=1)
                 if stock_moves_erp:
