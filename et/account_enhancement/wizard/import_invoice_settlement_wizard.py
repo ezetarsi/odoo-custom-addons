@@ -786,11 +786,93 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             move.invoice_date,
         )
 
-        return attachment.copy({
+        copied = attachment.copy({
             'name': filename,
             'res_model': 'account.move',
             'res_id': move.id,
         })
+
+        # Se registra para ofrecerlo en descarga al terminar. Viaja en
+        # el contexto por el mismo motivo que las notificaciones.
+        downloads = self.env.context.get('settlement_downloads')
+
+        if downloads is not None:
+            downloads.append(copied.id)
+
+        return copied
+
+    def _build_download_action(self, attachment_ids):
+        """
+        Acción que baja los PDF renombrados.
+
+        Con un solo archivo se descarga directo; con varios se arma un
+        ZIP, porque Odoo solo puede devolver una acción por llamada.
+
+        target 'self' con una URL de descarga no navega: el servidor
+        responde con Content-Disposition attachment, así que el usuario
+        se queda donde está y el popup blocker no interviene.
+        """
+        self.ensure_one()
+
+        attachments = self.env['ir.attachment'].browse(
+            attachment_ids
+        ).exists()
+
+        if not attachments:
+            return False
+
+        if len(attachments) == 1:
+            return {
+                'type': 'ir.actions.act_url',
+                'url': '/web/content/%s?download=true' % attachments.id,
+                'target': 'self',
+            }
+
+        buffer = BytesIO()
+        used_names = set()
+
+        with zipfile.ZipFile(
+            buffer,
+            mode='w',
+            compression=zipfile.ZIP_DEFLATED,
+        ) as zip_file:
+            for attachment in attachments:
+                if not attachment.datas:
+                    continue
+
+                name = attachment.name or 'liquidacion.pdf'
+
+                # Dos liquidaciones del mismo banco, referencia y fecha
+                # darían el mismo nombre y el ZIP las pisaría.
+                if name in used_names:
+                    base, _sep, extension = name.rpartition('.')
+                    index = 2
+
+                    while name in used_names:
+                        name = '%s (%s).%s' % (base, index, extension)
+                        index += 1
+
+                used_names.add(name)
+
+                zip_file.writestr(
+                    name,
+                    base64.b64decode(attachment.datas),
+                )
+
+        zip_attachment = self.env['ir.attachment'].create({
+            'name': 'LIQUIDACIONES %s.zip' % (
+                fields.Date.context_today(self).strftime('%d.%m.%y')
+            ),
+            'datas': base64.b64encode(buffer.getvalue()),
+            'type': 'binary',
+            'mimetype': 'application/zip',
+        })
+
+        return {
+            'type': 'ir.actions.act_url',
+            'url': '/web/content/%s?download=true' % zip_attachment.id,
+            'target': 'self',
+        }
 
     def _check_duplicated_move(self, ref, attachment_name=False):
         """Evita reimportar dos veces la misma liquidación."""
@@ -3104,10 +3186,13 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
 
         created_moves = self.env['account.move']
         notifications = []
+        download_ids = []
 
-        # Los parsers acumulan sus advertencias en esta lista.
+        # Los parsers acumulan acá sus advertencias y los PDF que
+        # renombraron, para poder ofrecerlos en descarga al final.
         wizard = self.with_context(
-            settlement_notifications=notifications
+            settlement_notifications=notifications,
+            settlement_downloads=download_ids,
         )
 
         # ---------------------------------------------------------
@@ -3138,9 +3223,10 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             used_payment_group_ids = set()
 
             for attachment in wizard.attachment_ids:
-                # Marca para descartar las advertencias del archivo si
-                # la factura termina revirtiéndose.
+                # Marcas para descartar las advertencias y el PDF del
+                # archivo si la factura termina revirtiéndose.
                 notifications_mark = len(notifications)
+                downloads_mark = len(download_ids)
 
                 try:
                     # El savepoint permite deshacer la factura cuando el
@@ -3165,8 +3251,10 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
                 except SettlementDiscarded as discarded:
                     # Se descartan las advertencias que el parser dejó
                     # para este archivo, porque la factura no llegó a
-                    # existir, y queda solo el motivo del descarte.
+                    # existir, y queda solo el motivo del descarte. El
+                    # PDF renombrado se fue con el rollback.
                     del notifications[notifications_mark:]
+                    del download_ids[downloads_mark:]
                     notifications.append(str(discarded))
                     continue
 
@@ -3192,7 +3280,19 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
                 'res_id': created_moves.id,
             })
 
-        # No bloquea. Muestra una advertencia y luego abre facturas.
+        # Descarga de los PDF renombrados. En MAV no se arma porque los
+        # adjuntos conservan su nombre original y son muchos por
+        # factura, así que ahí se sigue abriendo la lista de facturas.
+        download_action = self._build_download_action(download_ids)
+
+        # Odoo solo puede encadenar una acción con 'next', así que
+        # cuando hay descarga esa es la que sigue a la notificación.
+        # La descarga usa target 'self' y no navega: el usuario se
+        # queda donde está.
+        next_action = download_action or (
+            move_action if created_moves else False
+        )
+
         if notifications:
             params = {
                 'title': (
@@ -3210,9 +3310,8 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
                 'sticky': True,
             }
 
-            # Sin facturas creadas no tiene sentido abrir la lista.
-            if created_moves:
-                params['next'] = move_action
+            if next_action:
+                params['next'] = next_action
 
             return {
                 'type': 'ir.actions.client',
@@ -3220,4 +3319,22 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
                 'params': params,
             }
 
-        return move_action
+        # Sin advertencias: si hay PDF se descarga y se avisa qué
+        # facturas quedaron, porque la descarga reemplaza la apertura
+        # de la lista.
+        if download_action and created_moves:
+            return {
+                'type': 'ir.actions.client',
+                'tag': 'display_notification',
+                'params': {
+                    'title': _('Importación completada'),
+                    'message': _('Facturas creadas: %s') % ', '.join(
+                        created_moves.mapped('ref')
+                    ),
+                    'type': 'success',
+                    'sticky': False,
+                    'next': download_action,
+                },
+            }
+
+        return next_action or move_action
