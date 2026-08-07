@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 from odoo import api, fields, models, _
 from odoo.exceptions import UserError
-import re, unicodedata, logging, base64
+import re, unicodedata, logging, base64, itertools
 from io import BytesIO
 from datetime import datetime
 from odoo.tools.float_utils import float_compare
@@ -93,6 +93,24 @@ LIQUIDATION_PROVIDER_SELECTION = [
     (key, data['label'])
     for key, data in LIQUIDATION_PROVIDERS.items()
 ]
+
+
+# Alícuotas de IVA que puede traer una liquidación, con el nombre del
+# impuesto de compra que le corresponde. El orden no importa: se elige
+# la más cercana a la que declara el PDF.
+KNOWN_VAT_RATES = [
+    (10.5, 'IVA 10.5%'),
+    (21.0, 'IVA 21%'),
+    (27.0, 'IVA 27%'),
+]
+
+DEFAULT_VAT_TAX_NAME = 'IVA 10.5%'
+
+# Hasta cuántas O.P. se combinan buscando el total de una factura. Con
+# pocas órdenes se prueban todas las combinaciones posibles; pasado ese
+# límite solo se busca la coincidencia directa, porque la cantidad de
+# combinaciones crece de forma exponencial.
+MAX_PAYMENT_GROUPS_FOR_FULL_SEARCH = 10
 
 
 class SettlementDiscarded(Exception):
@@ -229,14 +247,23 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
 
         notifications.append(message)
 
-    def _find_matching_payment_group(self, amount, used_ids=None):
+    def _find_matching_payment_groups(self, amount, used_ids=None, payment_groups=None):
         """
-        Devuelve la primera O.P. seleccionada cuyo importe coincida con
-        el total indicado. Una O.P. ya usada no se vuelve a asignar.
+        Busca la combinación de O.P. cuya suma dé el importe indicado.
+
+        Primero prueba con una sola orden y, si ninguna cierra, sigue
+        con las combinaciones de a dos, de a tres, etc. Así una factura
+        se puede cancelar con dos O.P. que sumadas dan el total.
+
+        Devuelve el recordset de la primera combinación que cierra, o
+        uno vacío si ninguna llega al importe.
         """
         self.ensure_one()
 
-        payment_groups = self.account_payment_group_ids
+        empty = self.env['account.payment.group']
+
+        if payment_groups is None:
+            payment_groups = self.account_payment_group_ids
 
         if used_ids:
             payment_groups = payment_groups.filtered(
@@ -244,47 +271,120 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             )
 
         if not payment_groups:
-            return self.env['account.payment.group']
+            return empty
 
         currency = self.company_id.currency_id
 
-        return payment_groups.filtered(
-            lambda payment_group: currency.compare_amounts(
-                payment_group.x_payments_amount or 0.0,
-                amount,
-            ) == 0
-        )[:1]
+        # Se leen los importes una sola vez: dentro del bucle de
+        # combinaciones cada acceso al ORM se pagaría miles de veces.
+        candidates = [
+            (payment_group.id, payment_group.x_payments_amount or 0.0)
+            for payment_group in payment_groups
+        ]
 
-    def _check_iva_rate(self, attachment, iva_amount, base_amount):
+        if len(candidates) <= MAX_PAYMENT_GROUPS_FOR_FULL_SEARCH:
+            max_size = len(candidates)
+        else:
+            # Con muchas órdenes las combinaciones se disparan, así que
+            # se busca solamente la coincidencia directa.
+            max_size = 1
+
+        for size in range(1, max_size + 1):
+            for combination in itertools.combinations(candidates, size):
+                total = sum(amount_ for _id, amount_ in combination)
+
+                if currency.compare_amounts(total, amount) == 0:
+                    return payment_groups.browse(
+                        [id_ for id_, _amount in combination]
+                    )
+
+        return empty
+
+    def _get_vat_tax_for_amount(self, attachment, iva_amount=0.0,
+                                base_amount=0.0, declared_rate=False,
+                                default_tax_name=DEFAULT_VAT_TAX_NAME,
+                                label=False):
         """
-        Avisa cuando el IVA del PDF no es del 10,5%.
+        Devuelve el impuesto de IVA que corresponde a la alícuota que
+        declara el PDF.
 
-        La factura se genera igual con IVA 10,5% porque es el impuesto
-        que tienen seteado las líneas de intereses; el aviso sirve para
-        que el usuario revise el comprobante.
+        La factura se genera con esa alícuota, sin convertirla: si la
+        liquidación vino al 21 %, la factura queda al 21 %. Cuando no es
+        la esperada se avisa, para que el usuario la revise y la corrija
+        si hace falta.
+
+        La alícuota sale de ``declared_rate`` cuando el PDF la imprime
+        (Nación y BIND la traen al lado del importe) y, si no, se
+        calcula como iva_amount / base_amount.
         """
         self.ensure_one()
 
-        if not iva_amount or not base_amount:
-            return
+        default_tax = self._get_tax_by_name(default_tax_name)
+        concept = label or _('IVA')
 
-        rate = round(iva_amount / base_amount * 100, 2)
+        if declared_rate:
+            rate = round(declared_rate, 2)
+        elif iva_amount and base_amount:
+            rate = round(iva_amount / base_amount * 100, 2)
+        else:
+            return default_tax
 
-        # Tolerancia de 0,05 para no saltar por diferencias de redondeo:
-        # 75.641,41 / 720.394,40 da 10,499997 %.
-        if rate <= 10.55:
-            return
+        # Alícuota conocida más cercana. La tolerancia de medio punto
+        # absorbe los redondeos del PDF: 75.641,41 sobre 720.394,40 da
+        # 10,499997 %.
+        closest = min(
+            KNOWN_VAT_RATES,
+            key=lambda known: abs(known[0] - rate),
+        )
+
+        if abs(closest[0] - rate) > 0.5:
+            self._notify(_(
+                '%s: el %s del PDF es del %.2f %%, que no coincide con '
+                'ninguna alícuota conocida. La factura se creó con "%s". '
+                'Revisala antes de confirmarla.'
+            ) % (
+                attachment.name,
+                concept,
+                rate,
+                default_tax_name,
+            ))
+            return default_tax
+
+        known_rate, tax_name = closest
+
+        if tax_name == default_tax_name:
+            return default_tax
+
+        tax = self._get_tax_by_name(tax_name, required=False)
+
+        if not tax:
+            self._notify(_(
+                '%s: el %s del PDF es del %.2f %% pero no existe el '
+                'impuesto de compra "%s" en la compañía "%s". La factura '
+                'se creó con "%s": corregila antes de confirmarla.'
+            ) % (
+                attachment.name,
+                concept,
+                rate,
+                tax_name,
+                self.company_id.display_name,
+                default_tax_name,
+            ))
+            return default_tax
 
         self._notify(_(
-            'Atención: la liquidación "%s" declara un IVA de %.2f sobre '
-            'una base de %.2f, es decir %.2f %%. La factura se creó con '
-            'IVA 10,5 %%. Revisá el comprobante.'
+            'Atención: en %s el %s es del %.2f %% y no del esperado '
+            '("%s"). La factura se creó con "%s", tal como figura en el '
+            'comprobante. Revisala y cambiala si no corresponde.'
         ) % (
             attachment.name,
-            iva_amount,
-            base_amount,
-            rate,
+            concept,
+            known_rate,
+            default_tax_name,
+            tax.name,
         ))
+
+        return tax
 
     def _parse_amount_mixed(self, value):
         if not value:
@@ -795,18 +895,18 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         ref = 'DTO-%s' % operation_number
         self._check_duplicated_move(ref, attachment.name)
 
-        # La base del IVA es intereses + comisiones.
-        self._check_iva_rate(
-            attachment,
-            iva_intereses,
-            intereses + comisiones,
-        )
-
         journal_id = self._get_journal_by_name('LIQ DESCUENTO CH')
         account_intereses = self._get_account_by_name('Intereses por descuento de CHPD')
         account_banco = self._get_account_by_name('Banco Credicoop CC $')
         account_impuestos = self._get_account_by_name('Impuestos Varios')
-        tax_iva_105 = self._get_tax_by_name('IVA 10.5%')
+        # El IVA sale de la alícuota que declara el PDF: si vino al
+        # 21 %, la factura se crea al 21 % y se avisa.
+        tax_iva = self._get_vat_tax_for_amount(
+            attachment,
+            iva_amount=iva_intereses,
+            base_amount=intereses + comisiones,
+            label=_('IVA sobre intereses y comisiones'),
+        )
         tax_perc_iibb_caba = self._get_tax_by_name('Percepción IIBB CABA Sufrida')
         tax_perc_iva = self._get_tax_by_name('Percepción IVA Sufrida')
         tax_iva_no_corresponde = self._get_tax_by_name('IVA No Corresponde')
@@ -819,7 +919,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
                 'quantity': 1,
                 'price_unit': intereses,
                 'tax_ids': [(6, 0, [
-                    tax_iva_105.id,
+                    tax_iva.id,
                     tax_perc_iibb_caba.id,
                     tax_perc_iva.id,
                 ])],
@@ -908,7 +1008,13 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
 
         iva_105_raw = self._regex_value(text, [
             rf'IVA\s+Base\s*:\s*({amount_pattern})',
-            rf'Base\s+Imponible\s+10[.,]500\s*%\s*({amount_pattern})',
+            # Antes exigía 10,500 %: ahora acepta cualquier alícuota.
+            rf'Base\s+Imponible\s+[\d.,]+\s*%\s*({amount_pattern})',
+        ])
+
+        # Alícuota declarada, cuando el PDF la imprime.
+        iva_rate_raw = self._regex_value(text, [
+            rf'Base\s+Imponible\s+([\d.,]+)\s*%\s*{amount_pattern}',
         ])
 
         percepcion_iibb_raw = self._regex_value(text, [
@@ -972,6 +1078,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         tna_porcent = self._parse_amount_mixed(tasa_raw)
 
         iva_105_pdf = self._parse_amount_mixed(iva_105_raw)
+        iva_rate_pdf = self._parse_amount_mixed(iva_rate_raw)
         percepcion_iibb_pdf = self._parse_amount_mixed(
             percepcion_iibb_raw
         )
@@ -1257,7 +1364,15 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         if sellos > 0:
             account_impuestos = self._get_account_by_name('Impuestos Varios')
 
-        tax_iva_105 = self._get_tax_by_name('IVA 10.5%')
+        # El IVA sale de la alícuota del PDF: si vino al 21 %, la
+        # factura se crea al 21 % y se avisa.
+        tax_iva = self._get_vat_tax_for_amount(
+            attachment,
+            iva_amount=iva_105_pdf,
+            base_amount=intereses,
+            declared_rate=iva_rate_pdf,
+            label=_('IVA sobre intereses'),
+        )
         tax_perc_iibb_caba = False
         tax_perc_iva = False
         if percepcion_iibb_pdf > 0:
@@ -1267,7 +1382,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             tax_perc_iva = self._get_tax_by_name('Percepción IVA Sufrida')
 
         # Solo se agregan los impuestos realmente presentes.
-        interest_tax_ids = [tax_iva_105.id]
+        interest_tax_ids = [tax_iva.id]
         if tax_perc_iibb_caba:
             interest_tax_ids.append(tax_perc_iibb_caba.id)
 
@@ -1438,9 +1553,16 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             r'IMPORTE\s+NETO\s+PESOS\s*\$\s*([\d\.\,]+)',
         ])
 
-        iva_raw = self._regex_value(text, [
-            r'IVA\s+PESOS\s+10,50%\s*\$\s*([\d\.\,]+)',
-        ])
+        # Antes el patrón exigía 10,50%: ahora se captura la alícuota
+        # para poder aplicar la que realmente trae la liquidación.
+        iva_match = re.search(
+            r'IVA\s+PESOS\s+([\d\.,]+)\s*%\s*\$?\s*([\d\.,]+)',
+            text,
+            re.IGNORECASE,
+        )
+
+        iva_rate_raw = iva_match.group(1) if iva_match else False
+        iva_raw = iva_match.group(2) if iva_match else False
 
         # El porcentaje puede ser 1,50%, 3,00%, 3,50% o incluso estar vacío.
         percepcion_iva_match = re.search(
@@ -1481,8 +1603,10 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         intereses = self._parse_amount_ar(intereses_raw)
         sellos = self._parse_amount_ar(sellos_raw)
         neto = self._parse_amount_ar(neto_raw)
-        # Estos los leo para control/log. El IVA 10.5% lo calcula Odoo.
+        # El importe del IVA lo calcula Odoo; el del PDF y su alícuota
+        # se usan para elegir el impuesto correcto y para control/log.
         iva_pdf = self._parse_amount_ar(iva_raw)
+        iva_rate_pdf = self._parse_amount_mixed(iva_rate_raw)
         percepcion_iva_pdf = self._parse_amount_ar(percepcion_iva_raw)
         percepcion_iibb_pdf = self._parse_amount_ar(percepcion_iibb_raw)
 
@@ -1510,7 +1634,15 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         account_intereses = self._get_account_by_name('Intereses por descuento de CHPD')
         account_impuestos = self._get_account_by_name('Impuestos Varios')
         account_banco = self._get_account_by_name('Banco Nacion Argentina CC $')
-        tax_iva_105 = self._get_tax_by_name('IVA 10.5%')
+        # El IVA sale de la alícuota del PDF: si vino al 21 %, la
+        # factura se crea al 21 % y se avisa.
+        tax_iva = self._get_vat_tax_for_amount(
+            attachment,
+            iva_amount=iva_pdf,
+            base_amount=intereses,
+            declared_rate=iva_rate_pdf,
+            label=_('IVA sobre intereses'),
+        )
         tax_perc_iibb_caba = self._get_tax_by_name('Percepción IIBB CABA Sufrida')
         tax_perc_iva = self._get_tax_by_name('Percepción IVA Sufrida')
 
@@ -1522,7 +1654,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
                 'quantity': 1,
                 'price_unit': intereses,
                 'tax_ids': [(6, 0, [
-                    tax_iva_105.id,
+                    tax_iva.id,
                     tax_perc_iibb_caba.id,
                     tax_perc_iva.id,
                 ])],
@@ -1623,24 +1755,25 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             )
             return empty_payment_group
 
-        payment_group = self._find_matching_payment_group(
+        payment_groups = self._find_matching_payment_groups(
             move.amount_total,
             used_ids,
         )
 
-        if not payment_group:
+        if not payment_groups:
             available = ', '.join(
                 '%s: %.2f' % (
                     candidate.display_name,
                     candidate.x_payments_amount or 0.0,
                 )
                 for candidate in self.account_payment_group_ids
-            )
+                if candidate.id not in (used_ids or set())
+            ) or _('ninguna disponible')
 
             raise SettlementDiscarded(_(
-                'No se importó "%s": el total de la liquidación es '
-                '%.2f y no coincide con ninguna Orden de Pago '
-                'disponible (%s).'
+                'No se importó "%s": el total de la liquidación es %.2f '
+                'y no coincide con ninguna Orden de Pago ni con la suma '
+                'de las seleccionadas (%s).'
             ) % (
                 attachment.name,
                 move.amount_total,
@@ -1648,13 +1781,14 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             ))
 
         move.message_post(body=_(
-            'Liquidación validada contra la Orden de Pago %s por %.2f.'
+            'Liquidación validada por %.2f contra %s Orden(es) de Pago: %s.'
         ) % (
-            payment_group.display_name,
             move.amount_total,
+            len(payment_groups),
+            ', '.join(payment_groups.mapped('display_name')),
         ))
 
-        return payment_group
+        return payment_groups
 
     def validation_payment_settlement(self, move):
         """
@@ -1685,15 +1819,12 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
                 ('company_id', '=', self.company_id.id),
             ])
 
-        currency = move.currency_id or self.company_id.currency_id
-
-        # compare_amounts en vez de un '=' contra un float en el dominio:
-        # un centavo de redondeo dejaba la factura sin marcar.
-        matched = candidates.filtered(
-            lambda payment_group: currency.compare_amounts(
-                payment_group.x_payments_amount or 0.0,
-                move.amount_total,
-            ) == 0
+        # Acepta que el total lo cubra la suma de varias O.P., y compara
+        # con compare_amounts en vez de un '=' contra un float: un
+        # centavo de redondeo dejaba la factura sin marcar.
+        matched = self._find_matching_payment_groups(
+            move.amount_total,
+            payment_groups=candidates,
         )
 
         move.write({'is_payment_settlement': bool(matched)})
@@ -1720,6 +1851,18 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
                     'No se pudo leer el importe de "%s" en %s.'
                 ) % (label, attachment.name))
             return self._parse_amount_mixed(m.group(1))
+
+        def _rate_and_amount_required(text, pattern, label):
+            """Igual que _amount_required, pero devuelve (alícuota, importe)."""
+            m = re.search(pattern, text, re.I)
+            if not m:
+                raise UserError(_(
+                    'No se pudo leer el importe de "%s" en %s.'
+                ) % (label, attachment.name))
+            return (
+                self._parse_amount_mixed(m.group(1)),
+                self._parse_amount_mixed(m.group(2)),
+            )
 
         # _extract_pdf_text hace el fallback a PyMuPDF y da un error
         # legible si falta la librería. Llamar a PdfReader directamente
@@ -1790,9 +1933,10 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
 
         commission_total = commission_vaco + commission_adm + commission_rac
 
-        iva_commission_amount = _amount_required(
+        # Se captura también la alícuota para aplicar la del PDF.
+        iva_commission_rate, iva_commission_amount = _rate_and_amount_required(
             text,
-            r'IVA SOBRE COMISIONES.*?ARS\s+[\d\.,]+%\s+\$?\s*([\d\.,]+)',
+            r'IVA SOBRE COMISIONES.{0,80}?ARS\s+([\d\.,]+)\s*%\s+\$?\s*([\d\.,]+)',
             'IVA sobre comisiones'
         )
 
@@ -1814,9 +1958,9 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             'Percepción de Ingresos Brutos'
         )
 
-        iva_interest_amount = _amount_required(
+        iva_interest_rate, iva_interest_amount = _rate_and_amount_required(
             text,
-            r'IVA SOBRE INTERESES\s+ARS\s+[\d\.,]+%\s+\$?\s*([\d\.,]+)',
+            r'IVA SOBRE INTERESES\s+ARS\s+([\d\.,]+)\s*%\s+\$?\s*([\d\.,]+)',
             'IVA sobre intereses'
         )
 
@@ -1853,8 +1997,25 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         # IMPUESTOS
         # Ajustá los nombres si tus impuestos se llaman distinto.
         # ---------------------------------------------------------
-        tax_iva_105 = self._get_tax_by_name('IVA 10.5%')
-        tax_iva_21 = self._get_tax_by_name('IVA 21%')
+        # Cada IVA sale de la alícuota que declara el PDF. BIND trae dos
+        # distintos: intereses al 10,5 % y comisiones al 21 %.
+        tax_iva_interest = self._get_vat_tax_for_amount(
+            attachment,
+            iva_amount=iva_interest_amount,
+            base_amount=interest_amount,
+            declared_rate=iva_interest_rate,
+            label=_('IVA sobre intereses'),
+        )
+
+        tax_iva_commission = self._get_vat_tax_for_amount(
+            attachment,
+            iva_amount=iva_commission_amount,
+            base_amount=commission_total,
+            declared_rate=iva_commission_rate,
+            default_tax_name='IVA 21%',
+            label=_('IVA sobre comisiones'),
+        )
+
         tax_iibb = self._get_tax_by_name(
             'Percepción IIBB CABA Sufrida',
             required=False,
@@ -1879,7 +2040,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         invoice_line_ids = []
 
         # Intereses
-        interest_taxes = tax_iva_105
+        interest_taxes = tax_iva_interest
         if tax_iibb:
             interest_taxes |= tax_iibb
 
@@ -1897,7 +2058,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             'account_id': account_interest.id,
             'quantity': 1.0,
             'price_unit': commission_total,
-            'tax_ids': [(6, 0, tax_iva_21.ids)],
+            'tax_ids': [(6, 0, tax_iva_commission.ids)],
         }))
 
         # Impuesto de Sellos
@@ -2933,14 +3094,13 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
                         if not move:
                             continue
 
-                        payment_group = wizard._validate_move_against_payment_groups(
+                        payment_groups = wizard._validate_move_against_payment_groups(
                             move,
                             attachment,
                             used_payment_group_ids,
                         )
 
-                        if payment_group:
-                            used_payment_group_ids.add(payment_group.id)
+                        used_payment_group_ids.update(payment_groups.ids)
 
                         created_moves |= move
 
