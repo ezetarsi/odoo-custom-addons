@@ -89,12 +89,9 @@ class HrEmployee(models.Model):
         string='Establecimientos Asignados'
     )
 
-    work_area_id = fields.Many2one(
-        'hr.work.area',
-        string='Área habitual',
-        tracking=True,
-        ondelete='set null',
-    )
+    work_area_id = fields.Many2one('hr.work.area', string='Área habitual', tracking=True, ondelete='set null')
+    manager_area_id = fields.Many2one('hr.employee', string='Jefe de Área', tracking=True, ondelete='set null')
+    hr_manager_id = fields.Many2one('hr.manager', string='Gerente', tracking=True, ondelete='set null')
 
 
     _sql_constraints = [

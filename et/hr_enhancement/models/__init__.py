@@ -19,3 +19,4 @@ from . import hr_temp_attendance
 from . import hr_enhancement_api
 from . import hr_overtime_request
 from . import hr_work_site
+from . import hr_manager

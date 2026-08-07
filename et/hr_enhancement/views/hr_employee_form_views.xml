@@ -152,11 +152,11 @@
             <xpath expr="//field[@name='department_id']" position="attributes">
                 <attribute name="attrs">{'readonly': [('employee_type', '=', 'employee'), ('state', '!=', 'draft')]}</attribute>
             </xpath>
-            <xpath expr="//field[@name='parent_id']" position="attributes">
-                <attribute name="attrs">{'readonly': [('employee_type', '=', 'employee'), ('state', '!=', 'draft')]}</attribute>
+            <xpath expr="//field[@name='parent_id']" position="replace">
+                <field name="manager_area_id" string="Jefe de Área" options="{'no_create': True}" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
             </xpath>
-            <xpath expr="//field[@name='coach_id']" position="attributes">
-                <attribute name="attrs">{'readonly': [('employee_type', '=', 'employee'), ('state', '!=', 'draft')]}</attribute>
+            <xpath expr="//field[@name='coach_id']" position="replace">
+                <field name="hr_manager_id" string="Gerente" options="{'no_create': True}" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
             </xpath>
             <xpath expr="//field[@name='address_id']" position="attributes">
                 <attribute name="attrs">{'readonly': [('state', '!=', 'draft')]}</attribute>

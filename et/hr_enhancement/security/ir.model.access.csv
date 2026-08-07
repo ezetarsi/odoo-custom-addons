@@ -26,6 +26,7 @@ access_attendance_admin,attendance admin,hr_attendance.model_hr_attendance,hr_en
 access_employee_self,employee self,hr.model_hr_employee,hr_enhancement.group_hr_self_service,1,0,0,0
 access_employee_supervisor,employee supervisor,hr.model_hr_employee,hr_enhancement.group_hr_supervisor,1,0,0,0
 access_employee_admin,employee admin,hr.model_hr_employee,hr_enhancement.group_hr_administrador,1,1,1,1
+access_hr_manager_admin,hr_manager admin, hr.model_hr_manager,hr_enhancement.group_hr_administrador,1,1,1,1
 
 access_hr_enhancement_hr_attendance_create_wizard,hr_enhancement.hr_attendance_create_wizard,model_hr_attendance_create_wizard,base.group_user,1,1,1,1
 access_hr_enhancement_hr_attendance_import_wizard,hr_enhancement.hr_attendance_import_wizard,model_hr_attendance_import_wizard,base.group_user,1,1,1,1
