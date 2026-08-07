@@ -645,9 +645,9 @@ class SaleOrderLineInherit(models.Model):
             # CASO 1: no hay nada firme, se cancela toda la línea
             if qty_task <= 0:
                 #quitar el stock comprometido
-                stock_erp = self.env['stock.erp'].search([('product_id', '=', line.product_id.id)], limit=1)
-                if stock_erp:
-                    line.update_stock_moves_erp_cancel(stock_erp)
+                stock_moves_erp = self.env['stock.moves.erp'].search([('sale_line_id', '=', line.id)], limit=1)
+                if stock_moves_erp:
+                    line.update_stock_moves_erp_cancel(stock_moves_erp)
                 if transfer_line:
                     transfer_line.write({
                         'qty_demand': 0,
