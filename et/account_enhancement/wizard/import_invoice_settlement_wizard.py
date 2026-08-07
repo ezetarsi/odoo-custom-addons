@@ -30,59 +30,72 @@ def normalize_text(value):
     return value
 
 
+# 'short_label' es el nombre del banco que se usa para renombrar el PDF
+# que se adjunta a la factura: BANCO-XXXX dd.mm.aa.pdf
 LIQUIDATION_PROVIDERS = {
     'afip_aduana': {
         'label': 'AFIP ADUANA',
+        'short_label': 'AFIP',
         'aliases': ['AFIP ADUANA'],
         'parser': '_parse_afip_aduana',
     },
     'arca_aduana': {
         'label': 'ARCA ADUANA',
+        'short_label': 'ARCA',
         'aliases': ['ARCA ADUANA'],
         'parser': '_parse_arca_aduana',
     },
     'allaria_descuento': {
         'label': 'ALLARIA DESCUENTO',
+        'short_label': 'ALLARIA',
         'aliases': ['ALLARIA DESCUENTO', 'ALLARIA'],
         'parser': '_parse_allaria_descuento',
     },
     'bind_descuento': {
         'label': 'BIND DESCUENTO',
+        'short_label': 'BIND',
         'aliases': ['BIND DESCUENTO', 'BANCO BIND', 'BIND'],
         'parser': '_parse_bind_descuento',
     },
     'credicoop_descuento': {
         'label': 'CREDICOOP DESCUENTO',
+        'short_label': 'CREDICOOP',
         'aliases': ['CREDICOOP DESCUENTO', 'BANCO CREDICOOP', 'CREDICOOP'],
         'parser': '_parse_credicoop_descuento',
     },
     'itau_descuento': {
         'label': 'ITAU DESCUENTO',
+        'short_label': 'ITAU',
         'aliases': ['ITAU DESCUENTO', 'ITAÚ DESCUENTO', 'ITAU', 'ITAÚ'],
         'parser': '_parse_itau_descuento',
     },
     'macro_descuento': {
         'label': 'MACRO DESCUENTO',
+        'short_label': 'MACRO',
         'aliases': ['MACRO DESCUENTO', 'BANCO MACRO', 'MACRO'],
         'parser': '_parse_macro_descuento',
     },
     'nacion_descuento': {
         'label': 'NACION DESCUENTO',
+        'short_label': 'NACION',
         'aliases': ['NACION DESCUENTO', 'NACIÓN DESCUENTO', 'BANCO NACION', 'BANCO NACIÓN'],
         'parser': '_parse_nacion_descuento',
     },
     'provincia_descuento': {
         'label': 'PROVINCIA DESCUENTO',
+        'short_label': 'PROVINCIA',
         'aliases': ['PROVINCIA DESCUENTO', 'BANCO PROVINCIA'],
         'parser': '_parse_provincia_descuento',
     },
     'santander_descuento': {
         'label': 'SANTANDER DESCUENTO',
+        'short_label': 'SANTANDER',
         'aliases': ['SANTANDER DESCUENTO', 'BANCO SANTANDER', 'SANTANDER'],
         'parser': '_parse_santander_descuento',
     },
     'supervielle_descuento': {
         'label': 'SUPERVIELLE DESCUENTO',
+        'short_label': 'SUPERVIELLE',
         'aliases': ['SUPERVIELLE DESCUENTO', 'BANCO SUPERVIELLE', 'SUPERVIELLE'],
         'parser': '_parse_supervielle_descuento',
     },
@@ -375,7 +388,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         self._notify(_(
             'Atención: en %s el %s es del %.2f %% y no del esperado '
             '("%s"). La factura se creó con "%s", tal como figura en el '
-            'comprobante. Revisala y cambiala si no corresponde.'
+            'comprobante. Revisar y cambiar si no corresponde.'
         ) % (
             attachment.name,
             concept,
@@ -725,6 +738,60 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
 
         return self.env['account.account']
 
+    def _build_settlement_filename(self, provider_code, ref, invoice_date):
+        """
+        Arma el nombre del PDF que se adjunta a la factura:
+
+            MACRO-1234 16.08.26.pdf
+
+        Banco, últimos 4 dígitos de la referencia y fecha de
+        liquidación. Si falta algún dato se omite esa parte en vez de
+        dejar un nombre con huecos.
+        """
+        self.ensure_one()
+
+        config = LIQUIDATION_PROVIDERS.get(provider_code) or {}
+        bank = config.get('short_label') or _('LIQUIDACION')
+
+        parts = [bank]
+
+        digits = re.sub(r'\D', '', ref or '')
+
+        if digits:
+            parts[0] = '%s-%s' % (bank, digits[-4:])
+        elif ref:
+            parts[0] = '%s-%s' % (bank, ref)
+
+        if invoice_date:
+            parts.append(invoice_date.strftime('%d.%m.%y'))
+
+        # Caracteres que rompen el nombre de archivo al descargarlo.
+        filename = re.sub(r'[\\/:*?"<>|]', '-', ' '.join(parts))
+
+        return '%s.pdf' % filename
+
+    def _attach_settlement_pdf(self, attachment, move, provider_code):
+        """
+        Copia el PDF importado a la factura, renombrado.
+
+        El original que quedó en el wizard no se toca: se renombra
+        solamente la copia que el usuario va a descargar desde la
+        factura.
+        """
+        self.ensure_one()
+
+        filename = self._build_settlement_filename(
+            provider_code,
+            move.ref,
+            move.invoice_date,
+        )
+
+        return attachment.copy({
+            'name': filename,
+            'res_model': 'account.move',
+            'res_id': move.id,
+        })
+
     def _check_duplicated_move(self, ref, attachment_name=False):
         """Evita reimportar dos veces la misma liquidación."""
         self.ensure_one()
@@ -971,10 +1038,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         move._recompute_payment_terms_lines()
         # Último control.
         move._check_balanced()
-        attachment.copy({
-            'res_model': 'account.move',
-            'res_id': move.id,
-        })
+        self._attach_settlement_pdf(attachment, move, 'credicoop_descuento')
         self.validation_payment_settlement(move)
         return move
     
@@ -1507,10 +1571,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
                 sellos,
             ))
 
-        attachment.copy({
-            'res_model': 'account.move',
-            'res_id': move.id,
-        })
+        self._attach_settlement_pdf(attachment, move, 'macro_descuento')
         self.validation_payment_settlement(move)
 
         return move
@@ -1705,10 +1766,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         move._recompute_payment_terms_lines()
         # Último control.
         move._check_balanced()
-        attachment.copy({
-            'res_model': 'account.move',
-            'res_id': move.id,
-        })
+        self._attach_settlement_pdf(attachment, move, 'nacion_descuento')
         self.validation_payment_settlement(move)
         return move
 
@@ -2143,10 +2201,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
                 amount_acreditation,
             )
 
-        attachment.copy({
-            'res_model': 'account.move',
-            'res_id': move.id,
-        })
+        self._attach_settlement_pdf(attachment, move, 'bind_descuento')
         self.validation_payment_settlement(move)
         return move
     
@@ -2985,6 +3040,9 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             move._check_balanced()
 
             # Adjuntar los PDF de esta secuencia a su factura.
+            # Acá NO se renombran: una factura MAV agrupa muchos PDF y
+            # el nombre original (DD######) es lo que permite rastrear
+            # cada uno dentro de la secuencia.
             for pdf_attachment in data['attachments']:
                 pdf_attachment.copy({
                     'res_model': 'account.move',

@@ -51,6 +51,7 @@ class HrWorkArea(models.Model):
     name = fields.Char(string='Nombre', required=True)
     sequence = fields.Integer(string='Secuencia', default=10)
     active = fields.Boolean(string='Activo', default=True)
+    employee_id = fields.Many2one('hr.employee', string='Jefe de Área')
     employee_ids = fields.Many2many(
         'hr.employee',
         'hr_employee_work_area_rel',
