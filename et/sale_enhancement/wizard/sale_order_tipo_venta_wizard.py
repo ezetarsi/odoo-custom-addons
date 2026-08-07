@@ -95,7 +95,7 @@ class SaleOrderTipoVentaWizard(models.TransientModel):
         ))
         #recompute taxes
         sale._compute_tax_id()
-        sale.update_prices()
+        sale.update_prices_change()
         return {'type': 'ir.actions.act_window_close'}
     
     def _validate_partner_province(self):
