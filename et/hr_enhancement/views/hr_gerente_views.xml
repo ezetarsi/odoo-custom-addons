@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- ========================================================= -->
+    <!-- VISTAS: GERENTES                                         -->
+    <!-- ========================================================= -->
+    <record id="view_hr_manager_tree" model="ir.ui.view">
+        <field name="name">hr.manager.tree</field>
+        <field name="model">hr.manager</field>
+        <field name="arch" type="xml">
+            <tree string="Gerentes">
+                <field name="name"/>
+                <field name="email"/>
+                <field name="phone"/>
+                <field name="active"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_hr_manager_form" model="ir.ui.view">
+        <field name="name">hr.manager.form</field>
+        <field name="model">hr.manager</field>
+        <field name="arch" type="xml">
+            <form string="Gerente">
+                <sheet>
+                    <group>
+                        <group>
+                            <field name="name"/>
+                            <field name="email"/>
+                            <field name="phone"/>
+                            <field name="active"/>
+                        </group>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_hr_manager" model="ir.actions.act_window">
+        <field name="name">Gerentes</field>
+        <field name="res_model">hr.manager</field>
+        <field name="view_mode">tree,form</field>
+        <field name="context">{}</field>
+    </record>
+</odoo>
