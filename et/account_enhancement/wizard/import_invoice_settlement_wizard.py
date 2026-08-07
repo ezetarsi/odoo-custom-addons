@@ -801,16 +801,17 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
 
         return copied
 
-    def _build_download_action(self, attachment_ids):
+    def _build_download_action(self, attachment_ids, next_action=False):
         """
-        Acción que baja los PDF renombrados.
+        Acción que baja los PDF renombrados y después sigue con
+        ``next_action``.
 
-        Con un solo archivo se descarga directo; con varios se arma un
-        ZIP, porque Odoo solo puede devolver una acción por llamada.
+        Con un solo archivo se descarga ese; con varios se arma un ZIP,
+        porque Odoo solo puede devolver una acción por llamada.
 
-        target 'self' con una URL de descarga no navega: el servidor
-        responde con Content-Disposition attachment, así que el usuario
-        se queda donde está y el popup blocker no interviene.
+        Se usa la client action settlement_download_and_open en vez de
+        una ir.actions.act_url: la act_url corta la cadena de acciones y
+        dejaba de abrirse la factura después de descargar.
         """
         self.ensure_one()
 
@@ -822,11 +823,10 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             return False
 
         if len(attachments) == 1:
-            return {
-                'type': 'ir.actions.act_url',
-                'url': '/web/content/%s?download=true' % attachments.id,
-                'target': 'self',
-            }
+            return self._download_client_action(
+                attachments.id,
+                next_action,
+            )
 
         buffer = BytesIO()
         used_names = set()
@@ -868,10 +868,20 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             'mimetype': 'application/zip',
         })
 
+        return self._download_client_action(
+            zip_attachment.id,
+            next_action,
+        )
+
+    def _download_client_action(self, attachment_id, next_action=False):
+        """Descarga el adjunto y encadena la acción siguiente."""
         return {
-            'type': 'ir.actions.act_url',
-            'url': '/web/content/%s?download=true' % zip_attachment.id,
-            'target': 'self',
+            'type': 'ir.actions.client',
+            'tag': 'settlement_download_and_open',
+            'params': {
+                'url': '/web/content/%s?download=true' % attachment_id,
+                'next': next_action or False,
+            },
         }
 
     def _check_duplicated_move(self, ref, attachment_name=False):
@@ -3280,18 +3290,20 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
                 'res_id': created_moves.id,
             })
 
-        # Descarga de los PDF renombrados. En MAV no se arma porque los
-        # adjuntos conservan su nombre original y son muchos por
-        # factura, así que ahí se sigue abriendo la lista de facturas.
-        download_action = self._build_download_action(download_ids)
+        # La cadena queda: alerta -> descarga del PDF -> factura.
+        # La descarga va como client action justamente para no cortarla:
+        # baja el archivo y devuelve la acción siguiente.
+        #
+        # En MAV no se arma descarga porque los adjuntos conservan su
+        # nombre original y son varios por factura.
+        final_action = move_action if created_moves else False
 
-        # Odoo solo puede encadenar una acción con 'next', así que
-        # cuando hay descarga esa es la que sigue a la notificación.
-        # La descarga usa target 'self' y no navega: el usuario se
-        # queda donde está.
-        next_action = download_action or (
-            move_action if created_moves else False
+        download_action = self._build_download_action(
+            download_ids,
+            next_action=final_action,
         )
+
+        next_action = download_action or final_action
 
         if notifications:
             params = {
@@ -3317,24 +3329,6 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
                 'type': 'ir.actions.client',
                 'tag': 'display_notification',
                 'params': params,
-            }
-
-        # Sin advertencias: si hay PDF se descarga y se avisa qué
-        # facturas quedaron, porque la descarga reemplaza la apertura
-        # de la lista.
-        if download_action and created_moves:
-            return {
-                'type': 'ir.actions.client',
-                'tag': 'display_notification',
-                'params': {
-                    'title': _('Importación completada'),
-                    'message': _('Facturas creadas: %s') % ', '.join(
-                        created_moves.mapped('ref')
-                    ),
-                    'type': 'success',
-                    'sticky': False,
-                    'next': download_action,
-                },
             }
 
         return next_action or move_action

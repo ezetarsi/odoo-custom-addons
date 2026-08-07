@@ -25,6 +25,7 @@
             #JS
             'account_enhancement/static/src/js/action_report_xlsx.js',
             'account_enhancement/static/src/js/account_move.js',
+            'account_enhancement/static/src/js/import_invoice_settlement.js',
             'account_enhancement/static/src/js/list_row_number.js',
             'account_enhancement/static/src/js/move_line_footer_balance.js',
             'account_enhancement/static/src/js/monetary_expr.js',
