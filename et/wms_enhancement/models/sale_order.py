@@ -781,8 +781,6 @@ class SaleOrderLineInherit(models.Model):
             cuando se cancela la línea.
         """
         stock_moves_erp.write({
-            'quantity_compromising': 0.0,
-            'quantity': 0.0,
             'state': 'cancel',
         })
         return True
