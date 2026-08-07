@@ -630,7 +630,7 @@ class SaleOrderLineInherit(models.Model):
             qty_sent_task = sum(sent_task_lines.mapped('quantity')) #ejemplo si no hay nada enviado, qty_sent_task = 0
             qty_complet_task = sum(complet_task_lines.mapped('quantity_picked'))
             qty_not_sent_task = sum(not_sent_task_lines.mapped('quantity'))
-            qty_task = qty_sent_task + qty_complet_task + qty_not_sent_task
+            qty_task = qty_sent_task + qty_complet_task
             qty_task_sent_complet = qty_sent_task + qty_complet_task
             old_qty = line.product_uom_qty
             new_product_uom_qty = qty_task_sent_complet
