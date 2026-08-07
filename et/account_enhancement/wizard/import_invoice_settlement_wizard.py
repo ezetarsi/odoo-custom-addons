@@ -2952,13 +2952,27 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
                     notifications.append(str(discarded))
                     continue
 
+        # 'views' explícito: el webclient hace un spread sobre
+        # action.views y con una acción armada a mano, que solo trae
+        # view_mode, rompe con "action.views is not iterable".
         move_action = {
             'type': 'ir.actions.act_window',
             'name': _('Facturas creadas'),
             'res_model': 'account.move',
             'view_mode': 'tree,form',
+            'views': [(False, 'list'), (False, 'form')],
             'domain': [('id', 'in', created_moves.ids)],
+            'context': {'create': False},
+            'target': 'current',
         }
+
+        # Con una sola factura conviene abrir directamente el formulario.
+        if len(created_moves) == 1:
+            move_action.update({
+                'view_mode': 'form',
+                'views': [(False, 'form')],
+                'res_id': created_moves.id,
+            })
 
         # No bloquea. Muestra una advertencia y luego abre facturas.
         if notifications:
@@ -2968,7 +2982,12 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
                     if created_moves
                     else _('No se importó ninguna factura')
                 ),
-                'message': '\n'.join(notifications),
+                # Viñeta además del salto de línea: el widget de
+                # notificación escapa el HTML y colapsa los \n, así que
+                # sin el separador los mensajes quedan pegados.
+                'message': '\n'.join(
+                    '• %s' % message for message in notifications
+                ),
                 'type': 'warning',
                 'sticky': True,
             }
