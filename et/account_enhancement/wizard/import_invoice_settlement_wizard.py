@@ -116,8 +116,8 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
     account_payment_group_ids = fields.Many2many('account.payment.group', string='O. P.', help='Grupos de pagos al que se asociará la factura generada.') 
     is_mav = fields.Boolean(string='MAV', help='Indica si la liquidación es de tipo MAV.')
     validate = fields.Boolean(string='Validar BIN', compute='_compute_validate')
-    
-    @api.onchange('partner_id', 'company_id')    
+
+    @api.depends('partner_id', 'company_id')
     def _compute_validate(self):
         for record in self:
             record.validate = False
@@ -150,15 +150,38 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             return False, False
 
         partner_name = normalize_text(partner.name)
+
+        if not partner_name:
+            return False, False
+
+        # Primera pasada: coincidencia exacta sobre todos los proveedores.
+        # Se evalúa completa antes que la parcial para que un alias corto
+        # de un proveedor anterior no gane sobre la coincidencia exacta
+        # de uno posterior.
+        for code, config in LIQUIDATION_PROVIDERS.items():
+            for alias in config.get('aliases', []):
+                if partner_name == normalize_text(alias):
+                    return code, config
+
+        # Segunda pasada: coincidencia por palabra completa.
+        # El límite de palabra evita que "BINDER SA" matchee con "BIND",
+        # y el orden por longitud hace que gane el alias más específico
+        # ("BIND DESCUENTO" antes que "BIND").
+        candidates = []
+
         for code, config in LIQUIDATION_PROVIDERS.items():
             for alias in config.get('aliases', []):
                 alias_norm = normalize_text(alias)
 
-                if partner_name == alias_norm:
-                    return code, config
+                if not alias_norm:
+                    continue
 
-                if alias_norm and alias_norm in partner_name:
-                    return code, config
+                if re.search(r'\b%s\b' % re.escape(alias_norm), partner_name):
+                    candidates.append((len(alias_norm), code, config))
+
+        if candidates:
+            candidates.sort(key=lambda candidate: candidate[0], reverse=True)
+            return candidates[0][1], candidates[0][2]
 
         return False, False
 
@@ -190,10 +213,8 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         if not value:
             return 0.0
 
-        value = str(value).strip()
-        value = value.replace('$', '')
-        value = value.replace('%', '')
-        value = value.replace(' ', '')
+        # Saca $, %, ARS, espacios y cualquier otro adorno.
+        value = re.sub(r'[^\d,.\-]', '', str(value))
 
         # Caso Macro: 20,641,319.23
         if ',' in value and '.' in value and value.rfind('.') > value.rfind(','):
@@ -207,6 +228,10 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         elif ',' in value:
             value = value.replace(',', '.')
 
+        # Caso miles con punto y sin decimales: 2.000.000
+        elif value.count('.') > 1:
+            value = value.replace('.', '')
+
         try:
             return float(value)
         except Exception:
@@ -215,10 +240,15 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
     def _force_tax_amount(self, move, tax, amount):
         self.ensure_one()
 
-        if not amount:
+        # Sin impuesto el filtro de abajo compararía False == False y
+        # devolvería todas las líneas que NO son de impuesto, pisando
+        # una línea común de la factura.
+        if not tax or not amount:
             return
 
-        tax_line = move.line_ids.filtered(lambda l: l.tax_line_id.id == tax.id)
+        tax_line = move.line_ids.filtered(
+            lambda l: l.tax_line_id and l.tax_line_id.id == tax.id
+        )
 
         if not tax_line:
             raise UserError(_(
@@ -230,28 +260,29 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
 
         amount = abs(amount)
 
-        vals = {
+        tax_line.with_context(check_move_validity=False).write({
             'debit': amount,
             'credit': 0.0,
-        }
+            'amount_currency': amount,
+        })
 
-        if move.currency_id == move.company_currency_id:
-            vals['amount_currency'] = amount
-        else:
-            vals['amount_currency'] = amount
-
-        tax_line.with_context(check_move_validity=False).write(vals)    
-
-    def _get_tax_by_name(self, tax_name):
+    def _get_tax_by_name(self, tax_name, required=True):
+        # type_tax_use y active evitan levantar un impuesto de venta
+        # o uno archivado que comparta el nombre.
         tax = self.env['account.tax'].search([
             ('name', '=ilike', tax_name),
             ('company_id', '=', self.company_id.id),
+            ('type_tax_use', '=', 'purchase'),
+            ('active', '=', True),
         ], limit=1)
 
-        if not tax:
-            raise UserError(_('No se encontró el impuesto "%s".') % tax_name)
+        if not tax and required:
+            raise UserError(_(
+                'No se encontró el impuesto de compra "%s" '
+                'para la compañía "%s".'
+            ) % (tax_name, self.company_id.display_name))
 
-        return tax    
+        return tax
     
     def _get_credicoop_operation_date(self, text):
         """
@@ -461,7 +492,85 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             ) % (account_name, self.company_id.display_name))
 
         return account
-    
+
+    def _find_account(self, code=None, name=None, required=True):
+        """
+        Busca una cuenta por código y, como respaldo, por nombre.
+
+        El código se usa solamente como atajo: si la cuenta encontrada
+        por código no coincide con el nombre esperado se descarta, para
+        no imputar en silencio contra una cuenta equivocada cuando el
+        plan de cuentas de la compañía usa otra numeración.
+        """
+        self.ensure_one()
+
+        domain = [
+            ('company_id', '=', self.company_id.id),
+            ('deprecated', '=', False),
+        ]
+
+        if code:
+            account = self.env['account.account'].search(
+                domain + [('code', '=', code)],
+                limit=1,
+            )
+
+            if account:
+                if not name or normalize_text(name) in normalize_text(account.name):
+                    return account
+
+                _logger.warning(
+                    'La cuenta %s existe pero se llama "%s" y se esperaba '
+                    '"%s". Se busca por nombre.',
+                    code,
+                    account.name,
+                    name,
+                )
+
+        if name:
+            account = self.env['account.account'].search(
+                domain + [('name', '=ilike', name)],
+                limit=1,
+            )
+
+            if account:
+                return account
+
+        if required:
+            raise UserError(_(
+                'No se encontró la cuenta contable "%s %s" '
+                'para la compañía "%s".'
+            ) % (
+                code or '',
+                name or '',
+                self.company_id.display_name,
+            ))
+
+        return self.env['account.account']
+
+    def _check_duplicated_move(self, ref, attachment_name=False):
+        """Evita reimportar dos veces la misma liquidación."""
+        self.ensure_one()
+
+        existing_move = self.env['account.move'].search([
+            ('move_type', '=', 'in_invoice'),
+            ('partner_id', '=', self.partner_id.id),
+            ('company_id', '=', self.company_id.id),
+            ('ref', '=', ref),
+        ], limit=1)
+
+        if not existing_move:
+            return
+
+        message = _(
+            'Ya existe una factura de proveedor para la referencia %s: %s'
+        ) % (ref, existing_move.display_name)
+
+        if attachment_name:
+            message += _('\n\nArchivo: %s') % attachment_name
+
+        raise UserError(message)
+
     def _get_journal_by_name(self, journal_name):
         journal = self.env['account.journal'].search([
             ('name', '=ilike', journal_name),
@@ -498,27 +607,37 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
 
         return (0, 0, vals)
 
+    def _parser_not_implemented(self, label):
+        """
+        Los parsers pendientes tienen que cortar acá con un mensaje claro.
+        Devolver un valor que no sea un account.move rompe después en
+        action_import_invoice_settlement al hacer created_moves |= move.
+        """
+        raise UserError(_(
+            'La importación de liquidaciones de "%s" todavía no está '
+            'implementada.'
+        ) % label)
+
     def _parse_afip_aduana(self, attachment):
         self.ensure_one()
-        _logger.info('Importando liquidación AFIP ADUANA')
-        return True
+        return self._parser_not_implemented('AFIP ADUANA')
 
     def _parse_arca_aduana(self, attachment):
         self.ensure_one()
-        _logger.info('Importando liquidación ARCA ADUANA')
-        return True
+        return self._parser_not_implemented('ARCA ADUANA')
 
     def _parse_allaria_descuento(self, attachment):
         self.ensure_one()
-        _logger.info('Importando liquidación ALLARIA DESCUENTO')
-        return True
+        return self._parser_not_implemented('ALLARIA DESCUENTO')
 
     def _parse_bind_descuento(self, attachment):
         self.ensure_one()
-        if self.is_mav:
-            return self._parse_bind_descuento_mav(attachment)
-        else:
-            return self._parse_bind_descuento_standard(attachment)
+
+        # El circuito MAV se resuelve entero en
+        # action_import_invoice_settlement: procesa los ZIP de una sola
+        # vez y devuelve varias facturas más las advertencias. Acá solo
+        # llega el circuito estándar, una factura por PDF.
+        return self._parse_bind_descuento_standard(attachment)
 
     def _parse_credicoop_descuento(self, attachment):
         self.ensure_one()
@@ -557,7 +676,9 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         ])
 
         invoice_date = self._parse_date_ar(invoice_date_raw)
-        tasa = self._parse_amount_ar(tasa_raw)
+        # La TNA puede venir como 39,50 o como 39.50; _parse_amount_ar
+        # borra los puntos y devolvería 3950.
+        tasa = self._parse_amount_mixed(tasa_raw)
         sellos = self._parse_amount_ar(sellos_raw)
         intereses = self._parse_amount_ar(intereses_raw)
         neto_acreditar = self._parse_amount_ar(neto_acreditar_raw)
@@ -579,6 +700,8 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             raise UserError(_('No se pudo detectar el número de operación en %s.') % attachment.name)
 
         ref = 'DTO-%s' % operation_number
+        self._check_duplicated_move(ref, attachment.name)
+
         journal_id = self._get_journal_by_name('LIQ DESCUENTO CH')
         account_intereses = self._get_account_by_name('Intereses por descuento de CHPD')
         account_banco = self._get_account_by_name('Banco Credicoop CC $')
@@ -658,7 +781,10 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
     def _parse_macro_descuento(self, attachment):
         self.ensure_one()
         text = self._extract_pdf_text(attachment)
-        amount_pattern = r'(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2}'
+        # Acepta los dos formatos: 20,641,319.23 y 20.641.319,23.
+        # El lookahead final evita partir un importe sin decimales
+        # (20.641.319 se leería como 20.641.31).
+        amount_pattern = r'(?:\d{1,3}(?:[.,]\d{3})+|\d+)[.,]\d{2}(?!\d)'
 
         # ==========================================================
         # CABECERA
@@ -689,7 +815,9 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             rf'Percepci[oó]n\s+de\s+IIBB\s+de\s+la\s+Ciudad\s+'
             rf'A\.?\s+de\s+Bs\.?\s*As\.?\s*({amount_pattern})',
 
-            rf'Percepci[oó]n\s+de\s+IIBB.*?({amount_pattern})',
+            # Acotado: con re.DOTALL un .*? puede saltar de página y
+            # capturar un importe que no tiene nada que ver.
+            rf'Percepci[oó]n\s+de\s+IIBB.{{0,120}}?({amount_pattern})',
         ])
 
         sellos_raw = self._regex_value(text, [
@@ -699,7 +827,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             rf'Sellos\s+de\s+Ciudad\s+Aut[oó]noma\s+de\s+Buenos\s+Aires'
             rf'\s*({amount_pattern})',
 
-            rf'Sellos.*?Buenos\s+Aires\s*({amount_pattern})',
+            rf'Sellos.{{0,120}}?Buenos\s+Aires\s*({amount_pattern})',
         ])
 
         # ==========================================================
@@ -1016,21 +1144,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
 
         ref = 'DTO-%s' % ref_number
 
-        existing_move = self.env['account.move'].search([
-            ('move_type', '=', 'in_invoice'),
-            ('partner_id', '=', self.partner_id.id),
-            ('company_id', '=', self.company_id.id),
-            ('ref', '=', ref),
-        ], limit=1)
-
-        if existing_move:
-            raise UserError(_(
-                'Ya existe una factura de proveedor para la referencia '
-                '%s: %s'
-            ) % (
-                ref,
-                existing_move.display_name
-            ))
+        self._check_duplicated_move(ref, attachment.name)
 
         # ==========================================================
         # CUENTAS, DIARIO E IMPUESTOS
@@ -1131,14 +1245,61 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         # Actualiza la cuenta a pagar luego de modificar impuestos.
         move._recompute_payment_terms_lines()
         move._check_balanced()
+
+        # ==========================================================
+        # CONTROL DE CIERRE
+        #
+        # El resumen de Macro se deduce con heurísticas (el mayor
+        # importe es el neto, el menor la percepción de IVA, etc.).
+        # Si alguna sale mal la factura igual queda cuadrada, porque
+        # _recompute_payment_terms_lines ajusta la línea a pagar, y el
+        # error pasa desapercibido.
+        #
+        # Intereses + Neto + Sellos + IVA 10,5% + Percepciones tiene
+        # que dar el total de la operación informado en el PDF.
+        # ==========================================================
+        currency = move.currency_id or self.company_id.currency_id
+
+        if total_factura_pdf and currency.compare_amounts(
+            move.amount_total,
+            total_factura_pdf,
+        ) != 0:
+            raise UserError(_(
+                'Los importes leídos de %s no cierran contra el total '
+                'de la operación.\n\n'
+                'Total operación (PDF): %.2f\n'
+                'Total factura calculado: %.2f\n'
+                'Diferencia: %.2f\n\n'
+                'Detalle de lo detectado:\n'
+                'Liquidado antes de impuestos: %.2f\n'
+                'Intereses: %.2f\n'
+                'Neto liquidado: %.2f\n'
+                'IVA 10,5%%: %.2f\n'
+                'Percepción IVA: %.2f\n'
+                'Percepción IIBB: %.2f\n'
+                'Sellos: %.2f'
+            ) % (
+                attachment.name,
+                total_factura_pdf,
+                move.amount_total,
+                move.amount_total - total_factura_pdf,
+                liquidado_antes_impuestos,
+                intereses,
+                neto_liquidado,
+                iva_105_pdf,
+                iva_percepcion_pdf,
+                percepcion_iibb_pdf,
+                sellos,
+            ))
+
         attachment.copy({
             'res_model': 'account.move',
             'res_id': move.id,
         })
         self.validation_payment_settlement(move)
 
-        return move    
-    
+        return move
+
     def _parse_nacion_descuento(self, attachment):
         self.ensure_one()
         text = self._extract_pdf_text(attachment)
@@ -1160,7 +1321,9 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
 
         tasa = 0.0
         if tna_values:
-            tasa = max([self._parse_amount_ar(v) for v in tna_values])
+            # _parse_amount_mixed y no _parse_amount_ar: este último
+            # borra los puntos y convertiría 45.50 en 4550.
+            tasa = max([self._parse_amount_mixed(v) for v in tna_values])
 
         intereses_raw = self._regex_value(text, [
             r'Inter[eé]s:\s*\$\s*([\d\.\,]+)',
@@ -1242,17 +1405,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             raise UserError(_('No se pudo detectar Sellos CABA en %s.') % attachment.name)
 
         ref = 'DTO-%s' % operation_number
-        existing_move = self.env['account.move'].search([
-            ('move_type', '=', 'in_invoice'),
-            ('partner_id', '=', self.partner_id.id),
-            ('company_id', '=', self.company_id.id),
-            ('ref', '=', ref),
-        ], limit=1)
-
-        if existing_move:
-            raise UserError(_(
-                'Ya existe una factura de proveedor para la referencia %s: %s'
-            ) % (ref, existing_move.display_name))
+        self._check_duplicated_move(ref, attachment.name)
 
         account_intereses = self._get_account_by_name('Intereses por descuento de CHPD')
         account_impuestos = self._get_account_by_name('Impuestos Varios')
@@ -1329,148 +1482,98 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
 
     def _parse_provincia_descuento(self, attachment):
         self.ensure_one()
-        _logger.info('Importando liquidación PROVINCIA DESCUENTO')
-        return True
+        return self._parser_not_implemented('PROVINCIA DESCUENTO')
 
     def _parse_itau_descuento(self, attachment):
         self.ensure_one()
-        _logger.info('Importando liquidación ITAU DESCUENTO')
-        return True
+        return self._parser_not_implemented('ITAU DESCUENTO')
 
     def _parse_santander_descuento(self, attachment):
         self.ensure_one()
-        _logger.info('Importando liquidación SANTANDER DESCUENTO')
-        return True
+        return self._parser_not_implemented('SANTANDER DESCUENTO')
 
     def _parse_supervielle_descuento(self, attachment):
         self.ensure_one()
-        _logger.info('Importando liquidación SUPERVIELLE DESCUENTO')
-        return True
-    
+        return self._parser_not_implemented('SUPERVIELLE DESCUENTO')
+
+
     def validation_payment_settlement(self, move):
-        #VERIFICAR EL MONTO TOTAL EN UN PAGO DE PROVEEDOR PARTNER_ID Y X_AMOUNTS_TOTAL
-        payment_group = self.env['account.payment.group'].search([
-            ('partner_id', '=', self.partner_id.id),
-            ('company_id', '=', self.company_id.id),
-            ('x_payments_amount', '=', move.amount_total),
-        ])
-        if not payment_group:
-            move.write({'is_payment_settlement': False})
+        """
+        Marca is_payment_settlement según el total de la factura coincida
+        con el importe de la Orden de Pago.
+
+        Se valida contra la O.P. que eligió el usuario en el wizard. Si no
+        seleccionó ninguna se busca entre todas las del proveedor, que era
+        el comportamiento anterior.
+        """
+        self.ensure_one()
+
+        payment_group_model = self.env['account.payment.group']
+
+        if 'x_payments_amount' not in payment_group_model._fields:
+            _logger.warning(
+                'account.payment.group no tiene el campo x_payments_amount. '
+                'No se puede validar la liquidación de la factura %s.',
+                move.display_name,
+            )
+            return
+
+        candidates = self.account_payment_group_id
+        if not candidates:
+            candidates = payment_group_model.search([
+                ('partner_id', '=', self.partner_id.id),
+                ('company_id', '=', self.company_id.id),
+            ])
+
+        currency = move.currency_id or self.company_id.currency_id
+
+        # compare_amounts en vez de un '=' contra un float en el dominio:
+        # un centavo de redondeo dejaba la factura sin marcar.
+        matched = candidates.filtered(
+            lambda payment_group: currency.compare_amounts(
+                payment_group.x_payments_amount or 0.0,
+                move.amount_total,
+            ) == 0
+        )
+
+        move.write({'is_payment_settlement': bool(matched)})
+
+        if not matched:
+            _logger.warning(
+                'La factura %s por %.2f no coincide con el importe de '
+                'ninguna Orden de Pago de %s.',
+                move.display_name,
+                move.amount_total,
+                self.partner_id.display_name,
+            )
 
     #---------------------------------------------------------
     # BIND DESCUENTO
     #---------------------------------------------------------
     def _parse_bind_descuento_standard(self, attachment):
-        def _get_pdf_bytes(att):
-            """
-            Soporta:
-            - ir.attachment con datas
-            - binario base64 directo
-            """
-            data = att.datas if hasattr(att, 'datas') else att
-
-            if isinstance(data, str):
-                data = data.encode()
-
-            return base64.b64decode(data)
-
-        def _pdf_to_text(pdf_bytes):
-            reader = PdfReader(BytesIO(pdf_bytes))
-            text = ''
-            for page in reader.pages:
-                text += '\n' + (page.extract_text() or '')
-            return text
-
-        def _clean_text(value):
-            value = value or ''
-            value = unicodedata.normalize('NFKD', value)
-            value = ''.join(c for c in value if not unicodedata.combining(c))
-            value = value.upper()
-            value = re.sub(r'\s+', ' ', value)
-            return value.strip()
-
-        def _parse_amount(value):
-            """
-            Soporta:
-            86.139.897,94
-            10891578.30
-            2.000.000
-            """
-            if not value:
-                return 0.0
-
-            value = str(value)
-            value = value.replace('$', '')
-            value = value.replace('ARS', '')
-            value = value.replace(' ', '').strip()
-
-            if ',' in value and '.' in value:
-                # Formato argentino: 86.139.897,94
-                value = value.replace('.', '').replace(',', '.')
-            elif ',' in value:
-                value = value.replace(',', '.')
-            elif value.count('.') > 1:
-                # Formato 2.000.000
-                value = value.replace('.', '')
-
-            return float(value)
-
-        def _parse_date(value):
-            return datetime.strptime(value, '%d/%m/%Y').date()
+        self.ensure_one()
 
         def _amount_required(text, pattern, label):
             m = re.search(pattern, text, re.I)
             if not m:
-                raise UserError('No se pudo leer el importe de: %s' % label)
-            return _parse_amount(m.group(1))
+                raise UserError(_(
+                    'No se pudo leer el importe de "%s" en %s.'
+                ) % (label, attachment.name))
+            return self._parse_amount_mixed(m.group(1))
 
-        def _find_account(code=None, name=None, required=True):
-            domain = [
-                ('company_id', '=', self.company_id.id),
-                ('deprecated', '=', False),
-            ]
-
-            if code:
-                account = self.env['account.account'].search(domain + [('code', '=', code)], limit=1)
-                if account:
-                    return account
-
-            if name:
-                account = self.env['account.account'].search(domain + [('name', 'ilike', name)], limit=1)
-                if account:
-                    return account
-
-            if required:
-                raise UserError(
-                    'No se encontró la cuenta contable: %s %s' %
-                    (code or '', name or '')
-                )
-
-            return self.env['account.account']
-
-        def _find_tax(name, required=False):
-            tax = self.env['account.tax'].search([
-                ('company_id', '=', self.company_id.id),
-                ('type_tax_use', '=', 'purchase'),
-                ('name', 'ilike', name),
-                ('active', '=', True),
-            ], limit=1)
-
-            if required and not tax:
-                raise UserError('No se encontró el impuesto de compra: %s' % name)
-
-            return tax
-
-        pdf_bytes = _get_pdf_bytes(attachment)
-        raw_text = _pdf_to_text(pdf_bytes)
-        text = _clean_text(raw_text)
+        # _extract_pdf_text hace el fallback a PyMuPDF y da un error
+        # legible si falta la librería. Llamar a PdfReader directamente
+        # rompía con TypeError cuando pypdf no está instalado.
+        text = normalize_text(self._extract_pdf_text(attachment))
 
         # ---------------------------------------------------------
         # CABECERA
         # ---------------------------------------------------------
         liquidation_match = re.search(r'LIQUIDACION\s+(\d+)', text)
         if not liquidation_match:
-            raise UserError('No se pudo detectar el número de liquidación BIND.')
+            raise UserError(_(
+                'No se pudo detectar el número de liquidación BIND en %s.'
+            ) % attachment.name)
 
         liquidation_number = liquidation_match.group(1)
         ref = 'DTO-%s' % liquidation_number
@@ -1481,12 +1584,21 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         )
 
         if not header_match:
-            raise UserError('No se pudo leer la cabecera de la liquidación BIND.')
+            raise UserError(_(
+                'No se pudo leer la cabecera de la liquidación BIND en %s.'
+            ) % attachment.name)
 
-        invoice_date = _parse_date(header_match.group(1))
-        amount_acreditation = _parse_amount(header_match.group(2))
-        tna = header_match.group(3)
-        amount_checks = _parse_amount(header_match.group(4))
+        invoice_date = self._parse_date_ar(header_match.group(1))
+
+        if not invoice_date:
+            raise UserError(_(
+                'La fecha detectada en %s no es válida.\n\n'
+                'Valor detectado: %s'
+            ) % (attachment.name, header_match.group(1)))
+
+        amount_acreditation = self._parse_amount_mixed(header_match.group(2))
+        tna = self._parse_amount_mixed(header_match.group(3))
+        amount_checks = self._parse_amount_mixed(header_match.group(4))
         check_qty = int(header_match.group(5))
 
         # ---------------------------------------------------------
@@ -1551,39 +1663,28 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         # ---------------------------------------------------------
         # VALIDAR DUPLICADO
         # ---------------------------------------------------------
-        existing_move = self.env['account.move'].search([
-            ('move_type', '=', 'in_invoice'),
-            ('partner_id', '=', self.partner_id.id),
-            ('company_id', '=', self.company_id.id),
-            ('ref', '=', ref),
-        ], limit=1)
-
-        if existing_move:
-            raise UserError(
-                'Ya existe una factura de proveedor con referencia %s: %s' %
-                (ref, existing_move.name)
-            )
+        self._check_duplicated_move(ref, attachment.name)
 
         # ---------------------------------------------------------
         # CUENTAS
         # Ajustá códigos si en tu base tienen otro código.
         # ---------------------------------------------------------
-        account_interest = _find_account(
+        account_interest = self._find_account(
             code='5.6.1.01.040',
             name='Intereses por descuento de CHPD'
         )
 
-        account_stamp = _find_account(
+        account_stamp = self._find_account(
             code='5.4.1.01.010',
             name='Impuestos Varios'
         )
 
-        account_ley_25413 = _find_account(
+        account_ley_25413 = self._find_account(
             code='1.1.4.05.050',
             name='Impuesto Ley 25413'
         )
 
-        account_bind_bank = _find_account(
+        account_bind_bank = self._find_account(
             code='1.1.1.02.001',
             name='Banco Industrial'
         )
@@ -1592,9 +1693,25 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         # IMPUESTOS
         # Ajustá los nombres si tus impuestos se llaman distinto.
         # ---------------------------------------------------------
-        tax_iva_105 = _find_tax('IVA 10.5', required=True)
-        tax_iva_21 = _find_tax('IVA 21', required=True)
-        tax_iibb = _find_tax('Percepción IIBB CABA Sufrida', required=False)
+        tax_iva_105 = self._get_tax_by_name('IVA 10.5%')
+        tax_iva_21 = self._get_tax_by_name('IVA 21%')
+        tax_iibb = self._get_tax_by_name(
+            'Percepción IIBB CABA Sufrida',
+            required=False,
+        )
+
+        if not tax_iibb and perception_iibb_amount:
+            # Sin el impuesto la percepción del PDF no se puede imputar
+            # y la factura quedaría por debajo del total real.
+            raise UserError(_(
+                'La liquidación %s tiene una Percepción de Ingresos '
+                'Brutos de %.2f pero no existe el impuesto de compra '
+                '"Percepción IIBB CABA Sufrida" en la compañía "%s".'
+            ) % (
+                attachment.name,
+                perception_iibb_amount,
+                self.company_id.display_name,
+            ))
 
         # ---------------------------------------------------------
         # LINEAS
@@ -1650,6 +1767,8 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             'tax_ids': [(6, 0, [])],
         }))
 
+        journal_id = self._get_journal_by_name('LIQ DESCUENTO CH')
+
         move_vals = {
             'move_type': 'in_invoice',
             'partner_id': self.partner_id.id,
@@ -1658,7 +1777,9 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             'date': invoice_date,
             'invoice_date_due': invoice_date,
             'ref': ref,
+            'tna_porcent': tna,
             'invoice_line_ids': invoice_line_ids,
+            'journal_id': journal_id.id,
         }
 
         move = self.env['account.move'].with_company(self.company_id).with_context(check_move_validity=False).create(move_vals)
@@ -1670,6 +1791,37 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         move._recompute_payment_terms_lines()
         # Último control.
         move._check_balanced()
+
+        # Control de cierre contra el valor nominal de los cheques.
+        # Va como advertencia y no como error porque la composición
+        # exacta del total de BIND no está confirmada.
+        currency = move.currency_id or self.company_id.currency_id
+
+        if amount_checks and currency.compare_amounts(
+            move.amount_total,
+            amount_checks,
+        ) != 0:
+            _logger.warning(
+                'BIND %s - El total de la factura (%.2f) no coincide con '
+                'el valor nominal de los %s cheques (%.2f). '
+                'Intereses: %.2f - Comisiones: %.2f - '
+                'IVA comisiones: %.2f - IVA intereses: %.2f - '
+                'Sellos: %.2f - Ley 25413: %.2f - '
+                'Percepción IIBB: %.2f - Acreditado: %.2f',
+                attachment.name,
+                move.amount_total,
+                check_qty,
+                amount_checks,
+                interest_amount,
+                commission_total,
+                iva_commission_amount,
+                iva_interest_amount,
+                stamp_amount,
+                ley_25413_amount,
+                perception_iibb_amount,
+                amount_acreditation,
+            )
+
         attachment.copy({
             'res_model': 'account.move',
             'res_id': move.id,
@@ -1678,36 +1830,19 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         return move
     
     def _prepare_move_vals_bind_mav(self, data, journal_id):
+        self.ensure_one()
+
         invoice_lines = []
-        def _find_account(code=None, name=None, required=True):
-            domain = [('company_id', '=', self.company_id.id), ('deprecated', '=', False)]
-            if code:
-                account = self.env['account.account'].search(domain + [('code', '=', code)], limit=1)
-                if account:
-                    return account
 
-            if name:
-                account = self.env['account.account'].search(domain + [('name', 'ilike', name)], limit=1)
-                if account:
-                    return account
-
-            if required:
-                raise UserError(
-                    'No se encontró la cuenta contable: %s %s' %
-                    (code or '', name or '')
-                )
-
-            return self.env['account.account']
-
-        account_bind_bank = _find_account(
+        account_bind_bank = self._find_account(
             code='1.1.1.02.001',
             name='Banco Industrial'
         )
-        account_intereses = _find_account(
+        account_intereses = self._find_account(
             code='4.1.1.01.001',
             name='Intereses por descuento de CHPD'
         )
-            
+
         if data['total_importe_neto'] > 0:
             invoice_lines.append((0, 0, {
                 'name': '',
@@ -1732,7 +1867,10 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             'invoice_date': data['invoice_date'],
             'date': data['invoice_date'],
             'invoice_date_due': data['invoice_date'],
-            'ref': 'BIND MAV',
+            # data['ref'] identifica la secuencia (DD inicial-DD final).
+            # Con la referencia fija todas las facturas MAV quedaban con
+            # la misma ref y no había forma de detectar duplicados.
+            'ref': data.get('ref') or 'BIND MAV',
             'invoice_line_ids': invoice_lines,
             'tna_porcent': data['tna'],
             'journal_id': journal_id.id,
@@ -1948,6 +2086,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
 
         sequences = []
         attachments_without_dd = self.env['ir.attachment']
+        duplicated_dd_filenames = []
         sequence_index = 1
 
         for zip_attachment in zip_attachments:
@@ -2049,9 +2188,23 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
                         current_dd = pdf_item['dd_number']
                         gap = current_dd - previous_dd
 
-                        # gap 0: número duplicado.
+                        # gap 0: el mismo DD aparece dos veces en el ZIP.
+                        # Agregarlo a la secuencia sumaría sus importes
+                        # por duplicado, así que se descarta.
+                        if gap == 0:
+                            duplicated_dd_filenames.append(
+                                pdf_item['filename']
+                            )
+
+                            _logger.warning(
+                                'BIND MAV - Número DD duplicado, se '
+                                'descarta el PDF: %s',
+                                pdf_item['filename'],
+                            )
+                            continue
+
                         # gap <= límite: misma secuencia.
-                        if 0 <= gap <= max_sequence_gap:
+                        if gap <= max_sequence_gap:
                             current_group.append(pdf_item)
                         else:
                             groups.append(current_group)
@@ -2120,6 +2273,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         return {
             'sequences': sequences,
             'attachments_without_dd': attachments_without_dd,
+            'duplicated_dd_filenames': duplicated_dd_filenames,
         }
         
     def _extract_bind_mav_pdf_data(self, attachment):
@@ -2435,6 +2589,21 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
 
         sequences = zip_data['sequences']
 
+        # PDFs que venían en el ZIP pero no entraron en ninguna
+        # secuencia. Antes solo quedaban en el log y el usuario no se
+        # enteraba de que se habían salteado.
+        skipped_notifications = [
+            _('El archivo "%s" no tiene número DD y no se procesó.')
+            % skipped.name
+            for skipped in zip_data['attachments_without_dd']
+        ]
+
+        skipped_notifications += [
+            _('El archivo "%s" tiene un número DD repetido y no se procesó.')
+            % filename
+            for filename in zip_data['duplicated_dd_filenames']
+        ]
+
         sequence_data_list = []
 
         for sequence in sequences:
@@ -2449,6 +2618,8 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
                 sequence_data_list
             )
         )
+
+        notifications = skipped_notifications + notifications
 
         journal = self._get_journal_by_name(
             'LIQ DESCUENTO CH'
@@ -2466,6 +2637,8 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
                     data['end_dd'],
                 )
             )
+
+            self._check_duplicated_move(data['ref'])
 
             move_vals = self._prepare_move_vals_bind_mav(
                 data,
