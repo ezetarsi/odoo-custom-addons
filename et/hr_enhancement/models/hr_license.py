@@ -8,8 +8,9 @@ class hrLicense(models.Model):
     _description = 'Licencia del Empleado'
 
     description = fields.Text('Descripción', tracking=True)
-    employee_id = fields.Many2one('hr.employee', string="Empleado", required=True, tracking=True)
+    employee_id = fields.Many2one('hr.employee', string="Empleado", tracking=True)
     employee_name = fields.Char(string="Nombre del Empleado", store=True, readonly=True)
+    work_area_id = fields.Many2one('hr.work.area', string='Área de trabajo', ondelete='set null', tracking=True)
     requested_date = fields.Datetime('Fecha solicitada', default=lambda self: fields.Datetime.now())
     start_date = fields.Date('Fecha Inicio', required=True, default=fields.Date.today, tracking=True)
     end_date = fields.Date('Fecha Fin', store=True, default=fields.Date.today, tracking=True)
@@ -51,6 +52,7 @@ class hrLicense(models.Model):
         if employee:
             res['employee_id'] = employee.id
             res['employee_name'] = employee.name or ''
+            res['work_area_id'] = employee.work_area_id.id or False
         return res
     
     @api.constrains('employee_id', 'employee_name')
@@ -109,12 +111,14 @@ class hrLicense(models.Model):
                 "<p>El empleado <b>%s</b> solicitó una licencia:</p>"
                 "<ul>"
                 "<li><b>Tipo:</b> %s</li>"
+                "<li><b>Área:</b> %s</li>"
                 "<li><b>Período:</b> %s al %s (%s días)</li>"
                 "<li><b>Motivo:</b> %s</li>"
                 "</ul>"
             ) % (
-                record.employee_id.name or '',
+                record.employee_id.name or record.employee_name or '',
                 record.license_type_id.name or '',
+                record.work_area_id.name or 'Sin especificar',
                 record.start_date or '',
                 record.end_date or '',
                 record.days_qty or 0,
@@ -208,6 +212,14 @@ class hrLicense(models.Model):
 
                 if employee:
                     vals['employee_name'] = employee.name
+
+                    # Si no se indicó el área, se toma la habitual del empleado
+                    if not vals.get('work_area_id') and employee.work_area_id:
+                        vals['work_area_id'] = employee.work_area_id.id
+
+            elif vals.get('employee_name'):
+                # Solicitud cargada desde el portal sin empleado vinculado
+                vals['employee_name'] = vals['employee_name'].strip()
 
         return super().create(vals_list)
                 

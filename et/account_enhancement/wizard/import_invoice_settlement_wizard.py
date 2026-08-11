@@ -3098,13 +3098,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         for data in sequence_data_list:
             payment_group = data['payment_group']
 
-            data['ref'] = (
-                'BIND MAV DD%06d-DD%06d'
-                % (
-                    data['start_dd'],
-                    data['end_dd'],
-                )
-            )
+            data['ref'] = 'BIND MAV'
 
             self._check_duplicated_move(data['ref'])
 

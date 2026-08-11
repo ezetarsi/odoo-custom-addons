@@ -1,11 +1,14 @@
 # -*- coding: utf-8 -*-
 
+import json
+import logging
 import time
 
-from odoo import http, _, fields
+from odoo import http, _, fields, SUPERUSER_ID
+from odoo.exceptions import UserError, ValidationError
 from odoo.http import request
-import json
-import time
+
+_logger = logging.getLogger(__name__)
 
 
 class SebigusPortal(http.Controller):
@@ -61,12 +64,19 @@ class SebigusPortal(http.Controller):
         today = fields.Date.context_today(request.env.user)
         today_string = fields.Date.to_string(today)
 
+        # Mensajes de la última solicitud enviada (se muestran una sola vez)
+        success_message = request.session.pop('sebigus_license_success', None)
+        error_message = request.session.pop('sebigus_license_error', None)
+
         return request.render(
             'hr_enhancement.sebigus_internal',
             {
                 'work_areas': work_areas,
                 'license_types': license_types,
                 'today': today_string,
+                'section': kwargs.get('section') or '',
+                'success_message': success_message,
+                'error_message': error_message,
             }
         )
         
@@ -203,25 +213,23 @@ class SebigusPortal(http.Controller):
             # ---------------------------------------------------------
             # Área de trabajo
             # ---------------------------------------------------------
-            work_area = False
-            if work_area_id_value:
-                try:
-                    work_area_id = int(work_area_id_value)
-                except (TypeError, ValueError):
-                    work_area_id = 0
+            try:
+                work_area_id = int(work_area_id_value or 0)
+            except (TypeError, ValueError):
+                work_area_id = 0
 
-                work_area = request.env['hr.work.area'].sudo().search(
-                    [
-                        ('id', '=', work_area_id),
-                        ('active', '=', True),
-                    ],
-                    limit=1,
+            work_area = request.env['hr.work.area'].sudo().search(
+                [
+                    ('id', '=', work_area_id),
+                    ('active', '=', True),
+                ],
+                limit=1,
+            )
+
+            if not work_area:
+                raise ValueError(
+                    'Debe seleccionar un área de trabajo válida.'
                 )
-
-                if not work_area:
-                    raise ValueError(
-                        'El área seleccionada no es válida.'
-                    )
 
             # ---------------------------------------------------------
             # Fechas
@@ -239,13 +247,10 @@ class SebigusPortal(http.Controller):
                     'Debe ingresar la fecha de inicio y la fecha de fin.'
                 )
 
-            today = fields.Date.context_today(request.env.user)
-
-            # Según la regla indicada: ambas fechas deben ser hoy
-            if start_date != today or end_date != today:
+            if end_date < start_date:
                 raise ValueError(
-                    'La fecha de inicio y la fecha de fin deben ser '
-                    'iguales a la fecha de hoy.'
+                    'La fecha de fin no puede ser anterior '
+                    'a la fecha de inicio.'
                 )
 
             # ---------------------------------------------------------
@@ -256,19 +261,39 @@ class SebigusPortal(http.Controller):
                 'employee_id': employee.id if employee else False,
                 'employee_name': employee_name,
                 'license_type_id': license_type.id,
-                'work_area_id': work_area.id if work_area else False,
+                'work_area_id': work_area.id,
                 'start_date': start_date,
                 'end_date': end_date,
                 'description': notes,
                 'reason': notes[:255] if notes else False,
             }
 
-            license_record = (request.env['hr.license'].sudo().create(license_vals))
+            # Se crea como OdooBot para que el chatter no quede firmado
+            # por el usuario público del portal.
+            license_record = (
+                request.env['hr.license']
+                .with_user(SUPERUSER_ID)
+                .create(license_vals)
+            )
             # Pasa de Borrador a Pendiente y notifica a RRHH
             license_record.action_confirm()
             request.session['sebigus_license_success'] = ('La solicitud de licencia fue enviada correctamente a RRHH.')
-        except Exception as error:
-            request.session['sebigus_license_error'] = str(error)
+        except (ValueError, ValidationError, UserError) as error:
+            # Errores esperables de validación: se muestran tal cual
+            request.env.cr.rollback()
+            request.session['sebigus_license_error'] = (
+                getattr(error, 'name', None) or str(error)
+            )
+        except Exception:
+            # Cualquier otro error se registra y se muestra genérico
+            request.env.cr.rollback()
+            _logger.exception(
+                'Error creando la solicitud de licencia desde el portal.'
+            )
+            request.session['sebigus_license_error'] = (
+                'No se pudo registrar la solicitud. '
+                'Intente nuevamente o comuníquese con RRHH.'
+            )
         return request.redirect(
             '/sebigus-internal?section=rrhh'
         )

@@ -28,13 +28,19 @@
                 <sheet>
                     <group>
                         <group name="group_location_info" string="Información de Licencia">
-                            <field name="employee_id" string="Empleado" required="True" attrs="{'readonly': ['|', ('state', '!=', 'draft'), ('employee_id', '!=', False)]}"/>
+                            <!-- Las solicitudes del portal pueden llegar sin empleado vinculado:
+                                 queda editable hasta que RRHH lo asigna. -->
+                            <field name="employee_id" string="Empleado" required="True" attrs="{'readonly': [('employee_id', '!=', False)]}"/>
+                            <field name="employee_name" string="Nombre informado" attrs="{'invisible': [('employee_id', '!=', False)]}"/>
+                            <field name="work_area_id" string="Área de Trabajo" options="{'no_create': True}" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                             <field name="license_type_id" string="Tipo de Licencia" required="True" options="{'no_create': True}" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                             <field name="start_date" string="Fecha de Inicio" required="True" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                             <field name="end_date" string="Fecha de Fin" required="True" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                             <field name="days_qty" string="Cantidad de Días" required="True" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="document" filename="document_name" string="Documento de Licencia" required="True" widget="binary" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="description" string="Descripción" required="True" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                            <!-- Obligatorios solo en la carga manual (borrador); las solicitudes
+                                 del portal entran directo en Pendiente y sin adjunto. -->
+                            <field name="document" filename="document_name" string="Documento de Licencia" widget="binary" attrs="{'readonly': [('state', '!=', 'draft')], 'required': [('state', '=', 'draft')]}"/>
+                            <field name="description" string="Descripción" attrs="{'readonly': [('state', '!=', 'draft')], 'required': [('state', '=', 'draft')]}"/>
                         </group>
                     </group>
                 </sheet>
@@ -62,6 +68,9 @@
                 <!-- Filtro por estado 'rejected' -->
                 <filter name="filter_rejected" string="Rechazados" domain="[('state', '=', 'rejected')]"
                         help="Filtrar las licencias que están Rechazados." />
+                <!-- Solicitudes del portal que todavía no tienen empleado vinculado -->
+                <filter name="filter_without_employee" string="Sin empleado vinculado" domain="[('employee_id', '=', False)]"
+                        help="Solicitudes enviadas desde el portal en las que se escribió el nombre a mano." />
                 <!-- Filtro por empleado  agrupado-->
                 <filter name="filter_by_employee" string="Agrupar por Empleado"
                         context="{'group_by': 'employee_id'}" />
@@ -79,6 +88,8 @@
         <field name="arch" type="xml">
             <tree delete="false" string="Licencias del Empleado">
                 <field name="employee_id"/>
+                <field name="employee_name" string="Nombre informado" optional="show"/>
+                <field name="work_area_id" optional="show"/>
                 <field name="license_type_id"/>
                 <field name="start_date"/>
                 <field name="end_date"/>

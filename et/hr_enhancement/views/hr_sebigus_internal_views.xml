@@ -36,6 +36,7 @@
                 }
             </style>
             <div id="wrap"
+                 t-att-data-section="section"
                  class="bg-gray-100 min-h-screen flex flex-col font-sans text-gray-800">
 
                 <!-- Acá copiás el header del archivo -->
@@ -219,10 +220,21 @@
                                 </div>
                                 <button type="button" onclick="showWelcome()" class="text-xs bg-white border border-gray-300 text-gray-600 px-4 py-2 rounded-lg hover:bg-gray-100 font-medium shadow-sm transition">Descartar</button>
                             </div>
-                            <form id="rrhh-license-form" 
-                                action="http://localhost:5000/api/v1/tickets/rrhh" 
-                                method="POST" 
+                            <t t-if="success_message">
+                                <div class="mx-8 mt-6 rounded-lg border border-green-300 bg-green-50 px-4 py-3 text-sm font-medium text-green-800">
+                                    <t t-esc="success_message"/>
+                                </div>
+                            </t>
+                            <t t-if="error_message">
+                                <div class="mx-8 mt-6 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-800">
+                                    <t t-esc="error_message"/>
+                                </div>
+                            </t>
+                            <form id="rrhh-license-form"
+                                action="/sebigus-internal/license/create"
+                                method="POST"
                                 class="bg-odoo-form p-8 space-y-6">
+                                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-5">
                                     <div class="relative">
                                         <label class="block text-sm font-semibold text-gray-700 mb-1">
@@ -242,19 +254,22 @@
                                         <div id="rrhh_employee_results"
                                             class="hidden-section absolute left-0 right-0 top-full mt-1 bg-white border border-gray-300 rounded-lg shadow-lg z-50 max-h-60 overflow-y-auto">
                                         </div>
+                                        <p class="mt-1 text-xs text-gray-500">
+                                            Si no aparece en la lista, escriba el nombre completo y RRHH lo vinculará.
+                                        </p>
                                     </div>
                                     <div>
                                         <label class="block text-sm font-semibold text-gray-700 mb-1">
                                             Área de trabajo
                                         </label>
                                         <select id="rrhh_work_area"
-                                                name="department"
+                                                name="work_area_id"
                                                 required="required"
                                                 class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
 
                                             <option value="" disabled="disabled" selected="selected">Seleccione el área...</option>
                                             <t t-foreach="work_areas" t-as="area">
-                                                <option t-att-value="area.name">
+                                                <option t-att-value="area.id">
                                                     <t t-esc="area.name"/>
                                                 </option>
                                             </t>
@@ -266,39 +281,41 @@
                                         </label>
 
                                         <select id="rrhh_license_type"
-                                                name="request_type"
+                                                name="license_type_id"
                                                 required="required"
                                                 class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
 
                                             <option value="" disabled="disabled" selected="selected">Seleccione el tipo de licencia...</option>
                                             <t t-foreach="license_types" t-as="license_type">
-                                                <option t-att-value="license_type.name"
+                                                <option t-att-value="license_type.id"
+                                                        t-att-data-description="license_type.description or ''"
                                                         t-att-title="license_type.description or ''">
                                                     <t t-esc="license_type.name"/>
                                                 </option>
                                             </t>
                                         </select>
+                                        <p id="rrhh_license_type_help"
+                                           class="hidden-section mt-1 text-xs italic text-gray-500"></p>
                                     </div>
                                     <div>
                                         <label class="block text-sm font-semibold text-gray-700 mb-1">Fecha de Inicio</label>
                                         <input type="date"
+                                            id="rrhh_start_date"
                                             name="start_date"
                                             required="required"
                                             t-att-value="today"
-                                            t-att-min="today"
-                                            t-att-max="today"
                                             class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67] text-gray-700"/>
                                     </div>
 
                                     <div>
                                         <label class="block text-sm font-semibold text-gray-700 mb-1">Fecha de Fin</label>
                                         <input type="date"
+                                            id="rrhh_end_date"
                                             name="end_date"
                                             required="required"
                                             t-att-value="today"
-                                            t-att-min="today"
-                                            t-att-max="today"
                                             class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67] text-gray-700"/>
+                                        <p id="rrhh_days_help" class="mt-1 text-xs text-gray-500"></p>
                                     </div>
                                 </div>
                                 <div>
@@ -393,8 +410,8 @@
                 const rrhhEmployeeResults =
                     document.getElementById('rrhh_employee_results');
 
-                const rrhhDepartment =
-                    document.getElementById('rrhh_department');
+                const rrhhWorkArea =
+                    document.getElementById('rrhh_work_area');
 
                 const rrhhLicenseForm =
                     document.getElementById('rrhh-license-form');
@@ -414,23 +431,19 @@
                     rrhhUsername.setCustomValidity('');
 
                     /*
-                    * Completar automáticamente el departamento cuando coincide
-                    * con alguna opción del select.
+                    * Completar automáticamente el área habitual del empleado
+                    * cuando existe como opción del select.
                     */
-                    if (employee.department && rrhhDepartment) {
-                        const employeeDepartment =
-                            employee.department.trim().toLowerCase();
+                    if (employee.work_area_id && rrhhWorkArea) {
+                        const areaValue = String(employee.work_area_id);
 
-                        const departmentOption =
-                            Array.from(rrhhDepartment.options).find(function (option) {
-                                return (
-                                    option.value &&
-                                    option.value.trim().toLowerCase() === employeeDepartment
-                                );
+                        const areaOption =
+                            Array.from(rrhhWorkArea.options).find(function (option) {
+                                return option.value === areaValue;
                             });
 
-                        if (departmentOption) {
-                            rrhhDepartment.value = departmentOption.value;
+                        if (areaOption) {
+                            rrhhWorkArea.value = areaOption.value;
                         }
                     }
 
@@ -476,8 +489,8 @@
 
                         const details = [];
 
-                        if (employee.department) {
-                            details.push(employee.department);
+                        if (employee.work_area_name) {
+                            details.push(employee.work_area_name);
                         }
 
                         if (employee.job_title) {
@@ -568,24 +581,155 @@
 
 
                 /*
-                * Obligar a seleccionar un empleado real de hr.employee.
+                * Ayudas y validaciones del formulario de licencias.
+                */
+                const rrhhStartDate =
+                    document.getElementById('rrhh_start_date');
+
+                const rrhhEndDate =
+                    document.getElementById('rrhh_end_date');
+
+                const rrhhDaysHelp =
+                    document.getElementById('rrhh_days_help');
+
+                const rrhhLicenseType =
+                    document.getElementById('rrhh_license_type');
+
+                const rrhhLicenseTypeHelp =
+                    document.getElementById('rrhh_license_type_help');
+
+
+                function updateDaysHelp() {
+                    if (!rrhhStartDate || !rrhhEndDate || !rrhhDaysHelp) {
+                        return;
+                    }
+
+                    const startValue = rrhhStartDate.value;
+                    const endValue = rrhhEndDate.value;
+
+                    rrhhEndDate.setCustomValidity('');
+
+                    if (!startValue || !endValue) {
+                        rrhhDaysHelp.textContent = '';
+                        return;
+                    }
+
+                    if (endValue < startValue) {
+                        const dateError =
+                            'La fecha de fin no puede ser anterior a la de inicio.';
+
+                        rrhhDaysHelp.textContent = dateError;
+                        rrhhDaysHelp.className = 'mt-1 text-xs text-red-600';
+                        rrhhEndDate.setCustomValidity(dateError);
+                        return;
+                    }
+
+                    const days = Math.round(
+                        (new Date(endValue) - new Date(startValue)) / 86400000
+                    ) + 1;
+
+                    rrhhDaysHelp.textContent =
+                        'Total: ' + days + (days === 1 ? ' día' : ' días');
+
+                    rrhhDaysHelp.className = 'mt-1 text-xs text-gray-500';
+                }
+
+
+                function updateLicenseTypeHelp() {
+                    if (!rrhhLicenseType || !rrhhLicenseTypeHelp) {
+                        return;
+                    }
+
+                    const selectedOption =
+                        rrhhLicenseType.options[rrhhLicenseType.selectedIndex];
+
+                    const description = selectedOption
+                        ? (selectedOption.getAttribute('data-description') || '')
+                        : '';
+
+                    rrhhLicenseTypeHelp.textContent = description;
+
+                    if (description) {
+                        rrhhLicenseTypeHelp.classList.remove('hidden-section');
+                    } else {
+                        rrhhLicenseTypeHelp.classList.add('hidden-section');
+                    }
+                }
+
+
+                if (rrhhStartDate) {
+                    rrhhStartDate.addEventListener('change', function () {
+                        if (rrhhEndDate) {
+                            rrhhEndDate.min = rrhhStartDate.value || '';
+
+                            if (
+                                rrhhEndDate.value &&
+                                rrhhEndDate.value < rrhhStartDate.value
+                            ) {
+                                rrhhEndDate.value = rrhhStartDate.value;
+                            }
+                        }
+
+                        updateDaysHelp();
+                    });
+                }
+
+
+                if (rrhhEndDate) {
+                    rrhhEndDate.addEventListener('change', updateDaysHelp);
+                }
+
+
+                if (rrhhLicenseType) {
+                    rrhhLicenseType.addEventListener('change', updateLicenseTypeHelp);
+                }
+
+
+                /*
+                * El empleado puede elegirse del listado o escribirse a mano,
+                * por eso solo se exige que el nombre no quede vacío.
                 */
                 if (rrhhLicenseForm) {
                     rrhhLicenseForm.addEventListener('submit', function (event) {
-                        if (!rrhhEmployeeId.value) {
+                        if (!rrhhUsername.value.trim()) {
                             event.preventDefault();
 
                             rrhhUsername.setCustomValidity(
-                                'Seleccione un empleado de la lista.'
+                                'Escriba el nombre del empleado o selecciónelo de la lista.'
                             );
 
                             rrhhUsername.reportValidity();
                             rrhhUsername.focus();
-                        } else {
-                            rrhhUsername.setCustomValidity('');
+                            return;
+                        }
+
+                        rrhhUsername.setCustomValidity('');
+                        updateDaysHelp();
+
+                        if (rrhhEndDate && !rrhhEndDate.checkValidity()) {
+                            event.preventDefault();
+                            rrhhEndDate.reportValidity();
                         }
                     });
                 }
+
+
+                /*
+                * Al volver desde el envío (?section=rrhh) se abre
+                * directamente el panel correspondiente.
+                */
+                const wrapElement = document.getElementById('wrap');
+
+                const initialSection = wrapElement
+                    ? (wrapElement.dataset.section || '')
+                    : '';
+
+                if (initialSection === 'rrhh' || initialSection === 'it') {
+                    showForm(initialSection);
+                }
+
+                updateDaysHelp();
+                updateLicenseTypeHelp();
                 ]]>
             </script>
         </t>
