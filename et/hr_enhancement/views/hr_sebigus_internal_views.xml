@@ -79,8 +79,14 @@
 
                 <!-- ============ NOTIFICACIÓN FIJA (sticky) ============ -->
                 <t t-if="success_message or error_message">
+                    <!--
+                        La posición vertical la calcula el JS: hay que quedar
+                        por debajo de la barra del editor de Odoo (que solo
+                        aparece para usuarios logueados) y del header del portal.
+                    -->
                     <div id="sebigus-toast"
-                         t-attf-class="sebigus-toast fixed top-4 right-4 z-50 w-full max-w-sm rounded-xl border shadow-lg px-4 py-3 flex items-start gap-3 #{'border-green-300 bg-green-50' if success_message else 'border-red-300 bg-red-50'}"
+                         style="top: 1rem;"
+                         t-attf-class="sebigus-toast fixed right-4 left-4 sm:left-auto z-50 sm:w-full sm:max-w-sm rounded-xl border shadow-lg px-4 py-3 flex items-start gap-3 #{'border-green-300 bg-green-50' if success_message else 'border-red-300 bg-red-50'}"
                          role="status">
                         <t t-if="success_message">
                             <svg class="w-5 h-5 mt-0.5 flex-shrink-0 text-green-600" viewBox="0 0 20 20" fill="currentColor">
@@ -116,7 +122,8 @@
                 </t>
 
                 <!-- ==================== HEADER ==================== -->
-                <header class="bg-odoo-purple text-white px-6 py-3 flex items-center justify-between shadow-sm">
+                <header id="portal-header"
+                        class="bg-odoo-purple text-white px-6 py-3 flex items-center justify-between shadow-sm">
                     <div class="flex items-center space-x-4">
                         <a href="/sebigus-internal/inicio"
                            class="bg-white p-1 rounded-lg shadow-sm flex items-center justify-center w-9 h-9 cursor-pointer overflow-hidden"
@@ -413,6 +420,56 @@
                     sebigusToastClose.addEventListener('click', function () {
                         sebigusToast.remove();
                     });
+                }
+
+
+                /*
+                * Ubica el aviso debajo de todo lo que esté fijo arriba:
+                * la barra del editor de Odoo (solo visible para usuarios
+                * logueados) y el header del portal. Al hacer scroll el
+                * header sube y el aviso lo acompaña.
+                */
+                function positionSebigusToast() {
+                    if (!sebigusToast) {
+                        return;
+                    }
+
+                    const gap = 12;
+                    let top = gap;
+
+                    const editorNavbar =
+                        document.getElementById('oe_main_menu_navbar');
+
+                    if (editorNavbar) {
+                        top = Math.max(
+                            top,
+                            editorNavbar.getBoundingClientRect().bottom + gap
+                        );
+                    }
+
+                    const portalHeader =
+                        document.getElementById('portal-header');
+
+                    if (portalHeader) {
+                        top = Math.max(
+                            top,
+                            portalHeader.getBoundingClientRect().bottom + gap
+                        );
+                    }
+
+                    sebigusToast.style.top = Math.round(top) + 'px';
+                }
+
+
+                if (sebigusToast) {
+                    positionSebigusToast();
+
+                    window.addEventListener('resize', positionSebigusToast);
+                    window.addEventListener(
+                        'scroll',
+                        positionSebigusToast,
+                        { passive: true }
+                    );
                 }
 
 

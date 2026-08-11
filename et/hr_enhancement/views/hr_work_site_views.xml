@@ -14,6 +14,7 @@
                 <field name="name"/>
                 <field name="code"/>
                 <field name="address"/>
+                <field name="notification_group_id"/>
                 <field name="employee_count"/>
                 <field name="active"/>
             </tree>
@@ -36,6 +37,9 @@
                         <group>
                             <field name="address"/>
                             <field name="employee_count" readonly="1"/>
+                        </group>
+                        <group string="Notificaciones de licencias" colspan="2">
+                            <field name="notification_group_id" options="{'no_create': True}"/>
                         </group>
                     </group>
 

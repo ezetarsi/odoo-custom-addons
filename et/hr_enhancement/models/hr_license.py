@@ -11,6 +11,7 @@ class hrLicense(models.Model):
     employee_id = fields.Many2one('hr.employee', string="Empleado", tracking=True)
     employee_name = fields.Char(string="Nombre del Empleado", store=True, readonly=True)
     work_area_id = fields.Many2one('hr.work.area', string='Área de trabajo', ondelete='set null', tracking=True)
+    work_site_id = fields.Many2one('hr.work.site', string='Establecimiento', ondelete='set null', tracking=True)
     requested_date = fields.Datetime('Fecha solicitada', default=lambda self: fields.Datetime.now())
     start_date = fields.Date('Fecha Inicio', required=True, default=fields.Date.today, tracking=True)
     end_date = fields.Date('Fecha Fin', store=True, default=fields.Date.today, tracking=True)
@@ -53,6 +54,7 @@ class hrLicense(models.Model):
             res['employee_id'] = employee.id
             res['employee_name'] = employee.name or ''
             res['work_area_id'] = employee.work_area_id.id or False
+            res['work_site_id'] = employee._get_main_work_site().id or False
         return res
     
     @api.constrains('employee_id', 'employee_name')
@@ -64,20 +66,44 @@ class hrLicense(models.Model):
                 )
         
     # ============NOTIFICACIONES=============
-    def _notify_hr_admins(self, subject, body_html):
-        """Notifica a todos los usuarios del grupo HR Administrador."""
-        group = False
-        try:
-            # tu grupo custom, igual que en hr.overtime.request
-            group = self.env.ref('hr_enhancement.group_hr_administrador')
-        except ValueError:
-            # opcional: fallback al grupo nativo de Odoo
-            group = self.env.ref('hr.group_hr_manager', raise_if_not_found=False)
+    def _get_notification_partners(self):
+        """Destinatarios del aviso de la licencia.
 
-        if not group:
-            return
+        - Con establecimiento: solo el grupo de ese establecimiento.
+        - Sin establecimiento (solicitud del portal en la que no se
+          vinculó un empleado): los grupos de todos los establecimientos.
+        - Si ningún establecimiento tiene grupo configurado, se mantiene
+          el comportamiento anterior: administradores de RRHH.
+        """
+        self.ensure_one()
 
-        partners = group.users.mapped('partner_id')
+        groups = self.work_site_id.notification_group_id
+
+        if not groups:
+            groups = self.env['hr.work.site'].sudo().search([
+                ('notification_group_id', '!=', False),
+            ]).mapped('notification_group_id')
+
+        partners = groups.mapped('users').mapped('partner_id')
+
+        if not partners:
+            fallback_group = (
+                self.env.ref(
+                    'hr_enhancement.group_hr_administrador',
+                    raise_if_not_found=False,
+                )
+                or self.env.ref('hr.group_hr_manager', raise_if_not_found=False)
+            )
+
+            if fallback_group:
+                partners = fallback_group.users.mapped('partner_id')
+
+        return partners
+
+    def _notify_license_managers(self, subject, body_html):
+        """Notifica al grupo que corresponde según el establecimiento."""
+        partners = self._get_notification_partners()
+
         if partners:
             self.message_post(
                 subject=subject,
@@ -111,6 +137,7 @@ class hrLicense(models.Model):
                 "<p>El empleado <b>%s</b> solicitó una licencia:</p>"
                 "<ul>"
                 "<li><b>Tipo:</b> %s</li>"
+                "<li><b>Establecimiento:</b> %s</li>"
                 "<li><b>Área:</b> %s</li>"
                 "<li><b>Período:</b> %s al %s (%s días)</li>"
                 "<li><b>Motivo:</b> %s</li>"
@@ -118,13 +145,14 @@ class hrLicense(models.Model):
             ) % (
                 record.employee_id.name or record.employee_name or '',
                 record.license_type_id.name or '',
+                record.work_site_id.name or 'Sin especificar',
                 record.work_area_id.name or 'Sin especificar',
                 record.start_date or '',
                 record.end_date or '',
                 record.days_qty or 0,
                 (record.reason or '').replace('\n', '<br/>'),
             )
-            record._notify_hr_admins(subject, body)
+            record._notify_license_managers(subject, body)
 
     def action_approve(self):
         for record in self:
@@ -216,6 +244,10 @@ class hrLicense(models.Model):
                     # Si no se indicó el área, se toma la habitual del empleado
                     if not vals.get('work_area_id') and employee.work_area_id:
                         vals['work_area_id'] = employee.work_area_id.id
+
+                    # El establecimiento define a qué grupo se notifica
+                    if not vals.get('work_site_id'):
+                        vals['work_site_id'] = employee._get_main_work_site().id
 
             elif vals.get('employee_name'):
                 # Solicitud cargada desde el portal sin empleado vinculado

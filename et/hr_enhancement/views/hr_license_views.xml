@@ -32,6 +32,7 @@
                                  queda editable hasta que RRHH lo asigna. -->
                             <field name="employee_id" string="Empleado" required="True" attrs="{'readonly': [('employee_id', '!=', False)]}"/>
                             <field name="employee_name" string="Nombre informado" attrs="{'invisible': [('employee_id', '!=', False)]}"/>
+                            <field name="work_site_id" string="Establecimiento" options="{'no_create': True}" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                             <field name="work_area_id" string="Área de Trabajo" options="{'no_create': True}" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                             <field name="license_type_id" string="Tipo de Licencia" required="True" options="{'no_create': True}" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                             <field name="start_date" string="Fecha de Inicio" required="True" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
@@ -74,6 +75,9 @@
                 <!-- Filtro por empleado  agrupado-->
                 <filter name="filter_by_employee" string="Agrupar por Empleado"
                         context="{'group_by': 'employee_id'}" />
+                <!-- Filtro por establecimiento agrupado -->
+                <filter name="filter_by_work_site" string="Agrupar por Establecimiento"
+                        context="{'group_by': 'work_site_id'}" />
                 <!-- Filtro por estado  agrupado-->
                 <filter name="filter_by_state" string="Agrupar por Estado"
                         context="{'group_by': 'state'}" />
@@ -89,6 +93,7 @@
             <tree delete="false" string="Licencias del Empleado">
                 <field name="employee_id"/>
                 <field name="employee_name" string="Nombre informado" optional="show"/>
+                <field name="work_site_id" optional="show"/>
                 <field name="work_area_id" optional="show"/>
                 <field name="license_type_id"/>
                 <field name="start_date"/>

@@ -14,6 +14,15 @@ class HrWorkSite(models.Model):
     address = fields.Char(string='Dirección')
     notes = fields.Text(string='Notas')
 
+    notification_group_id = fields.Many2one(
+        'res.groups',
+        string='Grupo de notificación de licencias',
+        ondelete='set null',
+        help='Usuarios que reciben el aviso cuando se solicita una licencia '
+             'para un empleado de este establecimiento. Si la solicitud llega '
+             'sin empleado vinculado se notifica a todos los establecimientos.'
+    )
+
     area_ids = fields.Many2many(
         'hr.work.area',
         'hr_work_area_site_rel',

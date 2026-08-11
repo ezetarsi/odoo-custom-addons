@@ -93,6 +93,15 @@ class HrEmployee(models.Model):
     manager_area_id = fields.Many2one('hr.employee', string='Jefe de Área', tracking=True, ondelete='set null')
     hr_manager_id = fields.Many2one('hr.manager', string='Gerente', tracking=True, ondelete='set null')
 
+    def _get_main_work_site(self):
+        """Establecimiento de referencia del empleado.
+
+        Se usa el establecimiento principal y, si no está cargado, el
+        primero de los establecimientos asignados.
+        """
+        self.ensure_one()
+
+        return self.work_site_id or self.work_site_ids[:1]
 
     _sql_constraints = [
         ('unique_dni', 'UNIQUE(dni)', 'El DNI debe ser único por empleado.'),

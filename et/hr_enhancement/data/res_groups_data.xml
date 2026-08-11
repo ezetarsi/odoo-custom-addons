@@ -26,4 +26,28 @@
         <field name="category_id" ref="base.module_category_human_resources"/>
         <field name="implied_ids" eval="[(4, ref('hr_enhancement.group_hr_administrador'))]"/>
     </record>
+
+    <!-- ==================================================================
+         Grupos de notificación de licencias, uno por establecimiento.
+         Van en su propia categoría (sin implied_ids entre ellos) para que
+         en la ficha del usuario aparezcan como casillas independientes:
+         alguien que cubre las dos sedes puede estar en ambos.
+         Solo definen a quién se avisa, no otorgan permisos.
+         ================================================================== -->
+    <record id="module_category_hr_license_notifications" model="ir.module.category">
+        <field name="name">Notificaciones de Licencias</field>
+        <field name="sequence">30</field>
+    </record>
+
+    <record id="group_license_notif_lavalle" model="res.groups">
+        <field name="name">Licencias - Lavalle</field>
+        <field name="category_id" ref="hr_enhancement.module_category_hr_license_notifications"/>
+        <field name="comment">Reciben las solicitudes de licencia de los empleados del establecimiento Lavalle.</field>
+    </record>
+
+    <record id="group_license_notif_deposito" model="res.groups">
+        <field name="name">Licencias - Depósito</field>
+        <field name="category_id" ref="hr_enhancement.module_category_hr_license_notifications"/>
+        <field name="comment">Reciben las solicitudes de licencia de los empleados del establecimiento Depósito.</field>
+    </record>
 </odoo>
