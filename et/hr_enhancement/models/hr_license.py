@@ -85,19 +85,6 @@ class hrLicense(models.Model):
             ]).mapped('notification_group_id')
 
         partners = groups.mapped('users').mapped('partner_id')
-
-        if not partners:
-            fallback_group = (
-                self.env.ref(
-                    'hr_enhancement.group_hr_administrador',
-                    raise_if_not_found=False,
-                )
-                or self.env.ref('hr.group_hr_manager', raise_if_not_found=False)
-            )
-
-            if fallback_group:
-                partners = fallback_group.users.mapped('partner_id')
-
         return partners
 
     def _notify_license_managers(self, subject, body_html):
