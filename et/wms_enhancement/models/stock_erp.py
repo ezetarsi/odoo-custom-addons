@@ -318,13 +318,24 @@ class StockMovesERPInherit(models.Model):
         """
         Baja is_compromised del movimiento a la línea de venta.
 
-        El movimiento es la fuente de verdad: es el que suma y resta en
-        comprometido_unidades. La línea de venta solo lo refleja.
+        Con una excepción: cuando el movimiento se destilda porque se entregó
+        todo, eso es un descompromiso de STOCK, no de la venta. La venta cumplió
+        y tiene que seguir figurando como comprometida; el que libera unidades
+        es stock ERP. Sin esta salvedad, cada entrega total descomprometía la
+        venta.
         """
         for record in self:
             sale_line = record.sale_line_id
             if not sale_line:
                 continue
+
+            fully_delivered = (
+                record.quantity > 0
+                and record.quantity_delivered >= record.quantity
+            )
+            if not record.is_compromised and fully_delivered:
+                continue
+
             if sale_line.is_compromised != record.is_compromised:
                 sale_line.is_compromised = record.is_compromised
 
