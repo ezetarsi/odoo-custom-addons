@@ -357,7 +357,7 @@
                 <filter string="SLA en riesgo" name="sla_at_risk"
                         domain="[('sla_status', '=', 'at_risk')]"/>
                 <filter string="Vencen hoy" name="due_today"
-                        domain="[('date_deadline', '&lt;=', datetime.datetime.combine(context_today(), datetime.time(23,59,59))),
+                        domain="[('date_deadline', '&lt;', (context_today() + relativedelta(days=1)).strftime('%Y-%m-%d')),
                                  ('is_closed', '=', False)]"/>
                 <filter string="Trabados" name="blocked"
                         domain="[('kanban_state', '=', 'blocked')]"/>

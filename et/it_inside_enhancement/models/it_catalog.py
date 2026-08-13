@@ -78,12 +78,14 @@ class ItCatalog(models.Model):
 
     seats_used = fields.Integer(
         string='Puestos usados',
-        compute='_compute_counts'
+        compute='_compute_counts',
+        store=True
     )
 
     seats_free = fields.Integer(
         string='Puestos libres',
-        compute='_compute_counts'
+        compute='_compute_counts',
+        store=True
     )
 
     cost = fields.Float(
@@ -112,24 +114,30 @@ class ItCatalog(models.Model):
         string='Asignaciones'
     )
 
+    # Almacenados a propósito: así se pueden filtrar, agrupar y ordenar. Un
+    # compute sin store no se puede usar en un dominio de búsqueda.
     asset_count = fields.Integer(
         string='Unidades',
-        compute='_compute_counts'
+        compute='_compute_counts',
+        store=True
     )
 
     available_count = fields.Integer(
         string='Disponibles',
-        compute='_compute_counts'
+        compute='_compute_counts',
+        store=True
     )
 
     assigned_count = fields.Integer(
         string='Asignadas',
-        compute='_compute_counts'
+        compute='_compute_counts',
+        store=True
     )
 
     assignment_count = fields.Integer(
         string='Asignaciones vivas',
-        compute='_compute_counts'
+        compute='_compute_counts',
+        store=True
     )
 
     _sql_constraints = [
@@ -151,7 +159,13 @@ class ItCatalog(models.Model):
         Asset = self.env['it.asset']
         Assignment = self.env['it.assignment']
 
-        base = [('catalog_id', 'in', self.ids)]
+        # Los registros nuevos todavía no tienen id real: read_group no los
+        # puede consultar, quedan en cero hasta que se guarden.
+        stored_ids = [
+            record.id for record in self if isinstance(record.id, int)
+        ]
+
+        base = [('catalog_id', 'in', stored_ids)]
         totals = self._read_group_map(Asset, base)
         available = self._read_group_map(
             Asset, base + [('is_available', '=', True)])
