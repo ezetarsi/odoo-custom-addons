@@ -6,8 +6,16 @@
         <field name="name">it.ticket.kanban</field>
         <field name="model">it.ticket</field>
         <field name="arch" type="xml">
-            <kanban default_group_by="stage_id" class="o_kanban_small_column"
-                    quick_create="false" sample="1">
+            <!-- Las etapas se configuran en Configuración → Etapas, no se
+                 improvisan desde el tablero: cada una define tipo, pausa de
+                 SLA y transiciones permitidas. -->
+            <kanban default_group_by="stage_id"
+                    class="o_kanban_small_column o_it_board"
+                    quick_create="false"
+                    group_create="false"
+                    group_edit="false"
+                    group_delete="false"
+                    sample="1">
                 <field name="name"/>
                 <field name="subject"/>
                 <field name="priority"/>
@@ -24,8 +32,10 @@
 
                 <templates>
                     <t t-name="kanban-box">
-                        <div t-attf-class="oe_kanban_global_click o_kanban_record
-                                           #{record.sla_status.raw_value == 'breached' ? 'oe_kanban_color_1' : ''}">
+                        <div t-attf-class="oe_kanban_global_click o_kanban_record o_it_card
+                                           o_it_p#{record.priority.raw_value}
+                                           #{record.kanban_state.raw_value == 'blocked' ? 'o_it_blocked' : ''}
+                                           #{record.sla_status.raw_value == 'breached' ? 'o_it_overdue' : ''}">
                             <div class="o_kanban_record_top mb4">
                                 <div class="o_kanban_record_headings">
                                     <small class="text-muted">
@@ -44,13 +54,9 @@
                                     <field name="type"/>
                                 </div>
 
-                                <div class="mt4" t-if="record.date_deadline.raw_value">
+                                <div class="mt4 o_it_sla_row" t-if="record.date_deadline.raw_value">
                                     <field name="sla_progress" widget="progressbar"/>
-                                    <span t-attf-class="badge #{record.sla_status.raw_value == 'breached' ? 'badge-danger' :
-                                                               record.sla_status.raw_value == 'at_risk' ? 'badge-warning' :
-                                                               record.sla_status.raw_value == 'paused' ? 'badge-secondary' : 'badge-success'}">
-                                        <field name="date_deadline" widget="remaining_days"/>
-                                    </span>
+                                    <field name="date_deadline" widget="sla_countdown"/>
                                 </div>
 
                                 <div class="mt4 text-muted" t-if="record.child_count.raw_value">
@@ -77,6 +83,21 @@
         </field>
     </record>
 
+    <!-- Mismo tablero, con los recuadros del panel arriba. Hereda para no
+         duplicar la definición de la tarjeta. -->
+    <record id="view_it_ticket_dashboard_kanban" model="ir.ui.view">
+        <field name="name">it.ticket.kanban.dashboard</field>
+        <field name="model">it.ticket</field>
+        <field name="inherit_id" ref="view_it_ticket_kanban"/>
+        <field name="mode">primary</field>
+        <field name="priority">99</field>
+        <field name="arch" type="xml">
+            <kanban position="attributes">
+                <attribute name="js_class">it_dashboard</attribute>
+            </kanban>
+        </field>
+    </record>
+
     <!-- ============ TREE ============ -->
     <record id="view_it_ticket_tree" model="ir.ui.view">
         <field name="name">it.ticket.tree</field>
@@ -99,6 +120,9 @@
                 <field name="sla_status" optional="show"/>
                 <field name="sla_progress" widget="progressbar" optional="hide"/>
                 <field name="time_spent" widget="float_time" optional="hide" sum="Horas"/>
+                <field name="assign_sla_status" optional="hide"/>
+                <field name="time_to_first_response" widget="float_time" optional="hide"/>
+                <field name="time_to_close" widget="float_time" optional="hide"/>
                 <field name="create_date" optional="hide"/>
                 <field name="date_closed" optional="hide"/>
                 <field name="is_closed" invisible="1"/>
@@ -182,14 +206,14 @@
                          cambia solo con el paso del tiempo. -->
                     <div class="alert alert-danger" role="alert"
                          attrs="{'invisible': [('sla_status', '!=', 'breached')]}">
-                        <strong>SLA vencido.</strong>
-                        Vencía <field name="date_deadline" readonly="1" class="oe_inline"/>.
+                        <strong>SLA vencido —</strong>
+                        <field name="date_deadline" widget="sla_countdown" class="oe_inline"/>.
                     </div>
 
                     <div class="alert alert-warning" role="alert"
                          attrs="{'invisible': [('sla_status', '!=', 'at_risk')]}">
-                        <strong>SLA en riesgo.</strong>
-                        Vence <field name="date_deadline" widget="remaining_days" readonly="1" class="oe_inline"/>.
+                        <strong>SLA en riesgo —</strong>
+                        <field name="date_deadline" widget="sla_countdown" class="oe_inline"/>.
                     </div>
 
                     <div class="alert alert-info" role="alert"
@@ -228,10 +252,17 @@
 
                         <group string="Plazos" groups="it_inside_enhancement.group_it_agent">
                             <field name="sla_id"/>
+                            <field name="date_assign_deadline" readonly="1"
+                                   attrs="{'invisible': [('date_assign_deadline', '=', False)]}"/>
+                            <field name="assign_sla_status" readonly="1"
+                                   attrs="{'invisible': [('date_assign_deadline', '=', False)]}"/>
+                            <field name="date_first_response" readonly="1"/>
                             <field name="date_deadline" readonly="1"/>
                             <field name="sla_progress" widget="progressbar" readonly="1"/>
                             <field name="date_open" readonly="1"/>
                             <field name="date_closed" readonly="1"/>
+                            <field name="template_id" readonly="1"
+                                   attrs="{'invisible': [('template_id', '=', False)]}"/>
                         </group>
                     </group>
 
@@ -354,6 +385,8 @@
 
                 <filter string="SLA vencido" name="sla_breached"
                         domain="[('sla_status', '=', 'breached')]"/>
+                <filter string="Sin primera respuesta a tiempo" name="assign_breached"
+                        domain="[('assign_sla_status', '=', 'breached')]"/>
                 <filter string="SLA en riesgo" name="sla_at_risk"
                         domain="[('sla_status', '=', 'at_risk')]"/>
                 <filter string="Vencen hoy" name="due_today"
@@ -433,6 +466,13 @@
         <field name="res_model">it.ticket</field>
         <field name="view_mode">kanban,tree,form,pivot,graph</field>
         <field name="search_view_id" ref="view_it_ticket_search"/>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'sequence': 10, 'view_mode': 'kanban', 'view_id': ref('view_it_ticket_dashboard_kanban')}),
+            (0, 0, {'sequence': 20, 'view_mode': 'tree',   'view_id': ref('view_it_ticket_tree')}),
+            (0, 0, {'sequence': 30, 'view_mode': 'form',   'view_id': ref('view_it_ticket_form')}),
+            (0, 0, {'sequence': 40, 'view_mode': 'pivot',  'view_id': ref('view_it_ticket_pivot')}),
+            (0, 0, {'sequence': 50, 'view_mode': 'graph',  'view_id': ref('view_it_ticket_graph')}),
+        ]"/>
         <field name="context">{
             'search_default_assigned_to_me': 1,
             'search_default_open_tickets': 1,

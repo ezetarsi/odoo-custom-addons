@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 
+from dateutil.relativedelta import relativedelta
+
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 
@@ -108,7 +110,12 @@ class ItAsset(models.Model):
     )
 
     warranty_end = fields.Date(
-        string='Fin de garantía'
+        string='Fin de garantía',
+        compute='_compute_warranty_end',
+        store=True,
+        readonly=False,
+        help='Se calcula desde la fecha de alta y los meses de garantía del '
+             'producto. Se puede pisar a mano.'
     )
 
     notes = fields.Text(
@@ -144,6 +151,20 @@ class ItAsset(models.Model):
                 asset.availability_status = 'assigned'
             else:
                 asset.availability_status = asset.state
+
+    @api.depends('purchase_date', 'catalog_id.warranty_months')
+    def _compute_warranty_end(self):
+        for asset in self:
+            months = asset.catalog_id.warranty_months
+
+            if asset.purchase_date and months:
+                asset.warranty_end = asset.purchase_date + relativedelta(
+                    months=months
+                )
+            else:
+                # readonly=False: si no hay con qué calcular, se respeta lo
+                # que se haya cargado a mano.
+                asset.warranty_end = asset.warranty_end
 
     @api.model_create_multi
     def create(self, vals_list):

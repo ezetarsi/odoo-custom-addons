@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_it_ticket_template_tree" model="ir.ui.view">
+        <field name="name">it.ticket.template.tree</field>
+        <field name="model">it.ticket.template</field>
+        <field name="arch" type="xml">
+            <tree string="Plantillas">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="type"/>
+                <field name="team_id"/>
+                <field name="category_id"/>
+                <field name="ticket_count"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_it_ticket_template_form" model="ir.ui.view">
+        <field name="name">it.ticket.template.form</field>
+        <field name="model">it.ticket.template</field>
+        <field name="arch" type="xml">
+            <form string="Plantilla de ticket">
+                <header>
+                    <button name="action_open_wizard" type="object"
+                            string="Generar ticket" class="btn-primary"/>
+                </header>
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_open_tickets" type="object"
+                                class="oe_stat_button" icon="fa-ticket">
+                            <field name="ticket_count" widget="statinfo" string="Generados"/>
+                        </button>
+                    </div>
+
+                    <div class="oe_title">
+                        <label for="name" class="oe_edit_only"/>
+                        <h1><field name="name" placeholder="Ej: Alta de empleado"/></h1>
+                    </div>
+
+                    <group>
+                        <group string="Ticket padre">
+                            <field name="subject"
+                                   placeholder="Alta de {empleado}"/>
+                            <field name="type"/>
+                            <field name="category_id"/>
+                            <field name="team_id"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                        <group string="Prioridad inicial">
+                            <field name="impact"/>
+                            <field name="urgency"/>
+                        </group>
+                    </group>
+
+                    <div class="alert alert-info" role="alert">
+                        En el asunto podés escribir <code>{empleado}</code> y al generar el
+                        ticket se reemplaza por el nombre de la persona.
+                    </div>
+
+                    <notebook>
+                        <page string="Subtareas" name="subtasks">
+                            <field name="subtask_ids">
+                                <tree editable="bottom">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="name"/>
+                                    <field name="type"/>
+                                    <field name="category_id"/>
+                                    <field name="team_id"/>
+                                    <field name="description"/>
+                                </tree>
+                            </field>
+                        </page>
+
+                        <page string="Equipamiento a entregar" name="lines">
+                            <field name="line_ids">
+                                <tree editable="bottom">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="catalog_id"/>
+                                    <field name="quantity"/>
+                                    <field name="description"/>
+                                </tree>
+                            </field>
+                        </page>
+
+                        <page string="Descripción" name="description">
+                            <field name="description"/>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_it_ticket_template" model="ir.actions.act_window">
+        <field name="name">Plantillas de ticket</field>
+        <field name="res_model">it.ticket.template</field>
+        <field name="view_mode">tree,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Crear una plantilla</p>
+            <p>Un alta de empleado son seis tareas: notebook, usuario, correo, VPN,
+               teléfono y accesos. Cargalas una vez acá y después se generan de un click.</p>
+        </field>
+    </record>
+
+    <!-- ============ WIZARD ============ -->
+    <record id="view_it_ticket_template_apply_form" model="ir.ui.view">
+        <field name="name">it.ticket.template.apply.form</field>
+        <field name="model">it.ticket.template.apply</field>
+        <field name="arch" type="xml">
+            <form string="Generar ticket desde plantilla">
+                <group>
+                    <field name="template_id" readonly="1"/>
+                    <field name="employee_id"/>
+                </group>
+                <div class="alert alert-info" role="alert">
+                    Se va a crear el ticket padre con sus subtareas y con las líneas de
+                    equipamiento ya cargadas. Las reservas se generan después, desde el
+                    botón <strong>Reservar lo solicitado</strong> del ticket.
+                </div>
+                <footer>
+                    <button name="action_generate" type="object" string="Generar"
+                            class="btn-primary"/>
+                    <button string="Cancelar" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+</odoo>

@@ -48,6 +48,12 @@ todo. La segmentación es por usuario, no por compañía.
         'report/it_assignment_report.xml',
         'report/it_assignment_templates.xml',
     ],
+    'assets': {
+        'web.assets_backend': [
+            'it_inside_enhancement/static/src/scss/it_helpdesk.scss',
+            'it_inside_enhancement/static/src/js/sla_countdown.js',
+        ],
+    },
     'installable': True,
     'application': True,
 }

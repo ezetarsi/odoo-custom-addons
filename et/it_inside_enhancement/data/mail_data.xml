@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+
+        <!--
+            Subtipos propios para que el solicitante reciba avisos con
+            sentido en lugar de un «stage_id cambió». default=True hace que
+            los seguidores queden suscriptos a ellos automáticamente.
+        -->
+        <record id="mt_ticket_stage" model="mail.message.subtype">
+            <field name="name">Avance del ticket</field>
+            <field name="res_model">it.ticket</field>
+            <field name="default" eval="True"/>
+            <field name="description">El ticket avanzó de etapa</field>
+        </record>
+
+        <record id="mt_ticket_resolved" model="mail.message.subtype">
+            <field name="name">Ticket resuelto</field>
+            <field name="res_model">it.ticket</field>
+            <field name="default" eval="True"/>
+            <field name="description">El ticket fue resuelto</field>
+        </record>
+
+    </data>
+</odoo>

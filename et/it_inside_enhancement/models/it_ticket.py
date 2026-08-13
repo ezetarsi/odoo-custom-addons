@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 
-from odoo import _, api, fields, models
+from odoo import _, api, fields, models, tools
 from odoo.exceptions import UserError
 
 from .constants import (
@@ -185,6 +185,14 @@ class ItTicket(models.Model):
         help='Primera vez que el ticket entró en una etapa en curso.'
     )
 
+    date_first_response = fields.Datetime(
+        string='Primera respuesta',
+        readonly=True,
+        copy=False,
+        help='Primera vez que IT dio señales de vida: se tomó el ticket o se '
+             'le respondió al solicitante, lo que pase antes.'
+    )
+
     date_closed = fields.Datetime(
         string='Fecha de cierre',
         readonly=True,
@@ -197,6 +205,12 @@ class ItTicket(models.Model):
         compute='_compute_date_deadline',
         store=True,
         help='Calculado sobre el calendario laboral del equipo.'
+    )
+
+    date_assign_deadline = fields.Datetime(
+        string='Vence primera respuesta',
+        compute='_compute_date_deadline',
+        store=True
     )
 
     sla_paused_hours = fields.Float(
@@ -223,6 +237,21 @@ class ItTicket(models.Model):
     sla_progress = fields.Float(
         string='Plazo consumido (%)',
         compute='_compute_sla_status',
+        store=True
+    )
+
+    assign_sla_status = fields.Selection([
+        ('on_track', 'En plazo'),
+        ('at_risk', 'En riesgo'),
+        ('breached', 'Vencido'),
+        ('met', 'Cumplido'),
+        ('paused', 'En pausa'),
+    ], string='SLA de primera respuesta', compute='_compute_sla_status',
+        store=True)
+
+    time_to_first_response = fields.Float(
+        string='Horas hasta la primera respuesta',
+        compute='_compute_durations',
         store=True
     )
 
@@ -282,6 +311,13 @@ class ItTicket(models.Model):
         'ticket_id',
         'related_id',
         string='Tickets relacionados'
+    )
+
+    template_id = fields.Many2one(
+        'it.ticket.template',
+        string='Generado desde la plantilla',
+        readonly=True,
+        copy=False
     )
 
     # ------------------------------------------------------------------
@@ -395,23 +431,36 @@ class ItTicket(models.Model):
 
         return calendar.plan_hours(hours, start, compute_leaves=True)
 
-    @api.depends('sla_id', 'sla_id.time_to_close', 'create_date',
-                 'sla_paused_hours')
+    @api.depends('sla_id', 'sla_id.time_to_close', 'sla_id.time_to_assign',
+                 'create_date', 'sla_paused_hours')
     def _compute_date_deadline(self):
         for ticket in self:
             if not ticket.sla_id or not ticket.create_date:
                 ticket.date_deadline = False
+                ticket.date_assign_deadline = False
                 continue
 
-            hours = ticket.sla_id.time_to_close + (ticket.sla_paused_hours or 0.0)
+            paused = ticket.sla_paused_hours or 0.0
+
+            hours = ticket.sla_id.time_to_close + paused
             ticket.date_deadline = ticket._plan_hours(hours, ticket.create_date)
 
-    @api.depends('date_deadline', 'date_closed', 'is_closed', 'create_date',
+            if ticket.sla_id.time_to_assign:
+                ticket.date_assign_deadline = ticket._plan_hours(
+                    ticket.sla_id.time_to_assign + paused, ticket.create_date
+                )
+            else:
+                ticket.date_assign_deadline = False
+
+    @api.depends('date_deadline', 'date_assign_deadline', 'date_closed',
+                 'date_first_response', 'is_closed', 'create_date',
                  'stage_id.stops_sla')
     def _compute_sla_status(self):
         now = fields.Datetime.now()
 
         for ticket in self:
+            ticket.assign_sla_status = ticket._assign_sla_status(now)
+
             deadline = ticket.date_deadline
 
             if not deadline or not ticket.create_date:
@@ -441,7 +490,39 @@ class ItTicket(models.Model):
             else:
                 ticket.sla_status = 'on_track'
 
-    @api.depends('date_closed', 'create_date')
+    def _assign_sla_status(self, now):
+        """Estado del plazo de primera respuesta.
+
+        Se cierra en cuanto hay respuesta: a diferencia del plazo de
+        resolución, este no vuelve a moverse una vez que alguien contestó.
+        """
+        self.ensure_one()
+
+        deadline = self.date_assign_deadline
+
+        if not deadline:
+            return False
+
+        if self.date_first_response:
+            return 'met' if self.date_first_response <= deadline else 'breached'
+
+        if self.is_closed:
+            # Cerrado sin que nadie contestara: cuenta como incumplido.
+            return 'breached'
+
+        if self.stage_id.stops_sla:
+            return 'paused'
+
+        if now > deadline:
+            return 'breached'
+
+        total = (deadline - self.create_date).total_seconds()
+        if total > 0 and (deadline - now).total_seconds() / total < AT_RISK_THRESHOLD:
+            return 'at_risk'
+
+        return 'on_track'
+
+    @api.depends('date_closed', 'date_first_response', 'create_date')
     def _compute_durations(self):
         for ticket in self:
             if ticket.date_closed and ticket.create_date:
@@ -449,6 +530,12 @@ class ItTicket(models.Model):
                 ticket.time_to_close = delta.total_seconds() / 3600.0
             else:
                 ticket.time_to_close = 0.0
+
+            if ticket.date_first_response and ticket.create_date:
+                delta = ticket.date_first_response - ticket.create_date
+                ticket.time_to_first_response = delta.total_seconds() / 3600.0
+            else:
+                ticket.time_to_first_response = 0.0
 
     @api.depends('assignment_ids')
     def _compute_assignment_count(self):
@@ -505,6 +592,13 @@ class ItTicket(models.Model):
             for ticket in self:
                 ticket._subscribe_parties()
 
+        if vals.get('assigned_user_id'):
+            # Tomar el ticket cuenta como primera respuesta: es la señal de
+            # que IT lo vio, aunque todavía no haya escrito nada.
+            self.filtered(lambda t: not t.date_first_response).write({
+                'date_first_response': fields.Datetime.now(),
+            })
+
         return result
 
     def _subscribe_parties(self):
@@ -519,11 +613,128 @@ class ItTicket(models.Model):
             self.message_subscribe(partner_ids=partners.ids)
 
     # ==================================================================
+    # Correo y chatter
+    # ==================================================================
+    def _track_subtype(self, init_values):
+        self.ensure_one()
+
+        if 'stage_id' in init_values and self.stage_id:
+            if self.stage_id.stage_type == 'done':
+                return self.env.ref(
+                    'it_inside_enhancement.mt_ticket_resolved',
+                    raise_if_not_found=False
+                ) or super()._track_subtype(init_values)
+
+            return self.env.ref(
+                'it_inside_enhancement.mt_ticket_stage',
+                raise_if_not_found=False
+            ) or super()._track_subtype(init_values)
+
+        return super()._track_subtype(init_values)
+
+    def message_post(self, **kwargs):
+        message = super().message_post(**kwargs)
+
+        if message:
+            self._handle_reply(message)
+
+        return message
+
+    def _is_requester_partner(self, partner):
+        self.ensure_one()
+
+        return partner and partner in (
+            self.requester_user_id.partner_id
+            | self.requester_employee_id.user_id.partner_id
+        )
+
+    def _handle_reply(self, message):
+        """Reacciona a una respuesta en el chatter.
+
+        Del solicitante: saca el ticket de la espera, que es donde los tickets
+        se mueren si nadie mira. De un técnico: cuenta como primera respuesta.
+        """
+        self.ensure_one()
+
+        comment = self.env.ref('mail.mt_comment', raise_if_not_found=False)
+
+        if not comment or message.subtype_id != comment:
+            return
+
+        if message.message_type not in ('comment', 'email'):
+            return
+
+        if self._is_requester_partner(message.author_id):
+            self._reopen_after_requester_reply()
+        elif not self.date_first_response:
+            self.sudo().write({'date_first_response': fields.Datetime.now()})
+
+    def _reopen_after_requester_reply(self):
+        self.ensure_one()
+
+        if self.is_closed or not self.stage_id.stops_sla:
+            return
+
+        target = self.env['it.stage'].search(
+            [('stage_type', '=', 'in_progress')], order='sequence, id', limit=1
+        )
+
+        if not target:
+            return
+
+        self.with_context(it_skip_stage_validation=True).write({
+            'stage_id': target.id,
+        })
+
+        self.message_post(
+            body=_('El solicitante respondió: el ticket vuelve a «%s» y el '
+                   'reloj de SLA se reanuda.') % target.name,
+            message_type='notification',
+        )
+
+    @api.model
+    def message_new(self, msg_dict, custom_values=None):
+        """Crea el ticket a partir de un correo entrante al alias del equipo."""
+        values = dict(custom_values or {})
+        values.setdefault(
+            'subject', msg_dict.get('subject') or _('Consulta sin asunto')
+        )
+
+        if msg_dict.get('body'):
+            values.setdefault(
+                'description', tools.html2plaintext(msg_dict['body'])
+            )
+
+        email = tools.email_normalize(msg_dict.get('email_from') or '')
+
+        if email:
+            partner = self.env['res.partner'].sudo().search(
+                [('email_normalized', '=', email)], limit=1
+            )
+            user = partner.user_ids[:1]
+
+            if user:
+                values.setdefault('requester_user_id', user.id)
+                employee = self.env['hr.employee'].sudo().search(
+                    [('user_id', '=', user.id)], limit=1
+                )
+                if employee:
+                    values.setdefault('requester_employee_id', employee.id)
+
+        return super().message_new(msg_dict, values)
+
+    # ==================================================================
     # Workflow
     # ==================================================================
     def _validate_transition(self, target, vals):
         """Valida el salto de etapa. Corre también al arrastrar en el kanban."""
         self.ensure_one()
+
+        # Única excepción: la reapertura automática cuando el solicitante
+        # responde. Es una transición del sistema, no de una persona, y si la
+        # bloqueáramos el ticket quedaría en pausa para siempre.
+        if self.env.context.get('it_skip_stage_validation'):
+            return
 
         origin = self.stage_id
 
@@ -622,6 +833,18 @@ class ItTicket(models.Model):
 
         self._move_to_stage_type('done')
 
+        # El seguimiento de etapa ya avisa, pero el solicitante quiere leer
+        # qué se hizo, no que cambió una etapa.
+        for ticket in self:
+            ticket.message_post(
+                body=_('<p><b>Ticket resuelto.</b></p><p>%s</p>') % (
+                    ticket.resolution or dict(
+                        ticket._fields['resolution_type'].selection
+                    ).get(ticket.resolution_type, '')
+                ),
+                subtype_xmlid='it_inside_enhancement.mt_ticket_resolved',
+            )
+
     def action_cancel(self):
         self._move_to_stage_type('cancelled')
 
@@ -715,11 +938,64 @@ class ItTicket(models.Model):
         """
         tickets = self.search([
             ('is_closed', '=', False),
+            '|',
             ('date_deadline', '!=', False),
+            ('date_assign_deadline', '!=', False),
         ])
 
         if not tickets:
             return
 
         tickets._compute_sla_status()
-        tickets.flush(['sla_status', 'sla_progress'])
+        tickets.flush(['sla_status', 'sla_progress', 'assign_sla_status'])
+
+    # ==================================================================
+    # Panel
+    # ==================================================================
+    @api.model
+    def get_dashboard_data(self):
+        """Cifras del panel «Mi trabajo», consumidas por el controlador JS.
+
+        Va en Python y no en JS a propósito: acá se puede testear, y el JS
+        queda reducido a pintar.
+        """
+        today_end = fields.Datetime.to_string(
+            datetime.combine(fields.Date.context_today(self), time.max)
+        )
+        week_ago = fields.Datetime.to_string(
+            fields.Datetime.now() - timedelta(days=7)
+        )
+
+        mine = [('assigned_user_id', '=', self.env.uid), ('is_closed', '=', False)]
+        teams = self.env['it.team'].search([
+            '|',
+            ('member_ids', 'in', self.env.uid),
+            ('leader_id', '=', self.env.uid),
+        ])
+
+        closed_week = self.search([
+            ('assigned_user_id', '=', self.env.uid),
+            ('is_closed', '=', True),
+            ('date_closed', '>=', week_ago),
+        ])
+
+        durations = closed_week.mapped('time_to_close')
+
+        return {
+            'breached': self.search_count(
+                mine + [('sla_status', '=', 'breached')]),
+            'due_today': self.search_count(
+                mine + [('date_deadline', '<=', today_end),
+                        ('sla_status', '!=', 'breached')]),
+            'assigned': self.search_count(mine),
+            'blocked': self.search_count(
+                mine + [('kanban_state', '=', 'blocked')]),
+            'unassigned': self.search_count([
+                ('is_closed', '=', False),
+                ('assigned_user_id', '=', False),
+                ('team_id', 'in', teams.ids),
+            ]) if teams else 0,
+            'resolved_week': len(closed_week),
+            'avg_resolution': round(
+                sum(durations) / len(durations), 1) if durations else 0.0,
+        }

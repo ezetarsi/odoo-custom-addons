@@ -1,0 +1,164 @@
+// Animaciones y señales visuales de la mesa de ayuda IT.
+//
+// Todo cuelga de clases propias (.o_it_*) o del tablero (.o_it_board), que se
+// declara en el <kanban class="...">. Nada acá toca el resto del backend.
+
+$o-it-ease: cubic-bezier(.4, 0, .2, 1);
+
+$o-it-ok:      #1c7a4d;
+$o-it-risk:    #9d6000;
+$o-it-crit:    #b3261e;
+$o-it-muted:   #6c757d;
+$o-it-accent:  #0b6a72;
+
+// ---------------------------------------------------------------- keyframes
+@keyframes o_it_card_in {
+    from { opacity: 0; transform: translateY(6px); }
+    to   { opacity: 1; transform: none; }
+}
+
+@keyframes o_it_breathe {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: .5; }
+}
+
+@keyframes o_it_stripe_in {
+    from { transform: scaleY(0); }
+    to   { transform: scaleY(1); }
+}
+
+// ---------------------------------------------------------------- countdown
+// Se usa fuera del tablero también (formulario), por eso no va scopeado.
+.o_it_sla_countdown {
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+    white-space: nowrap;
+
+    &.o_it_sla_ok       { color: $o-it-ok; }
+    &.o_it_sla_risk     { color: $o-it-risk; }
+    &.o_it_sla_met      { color: $o-it-ok; }
+    &.o_it_sla_paused   { color: $o-it-muted; font-style: italic; }
+
+    &.o_it_sla_breached {
+        color: $o-it-crit;
+        font-weight: 700;
+        animation: o_it_breathe 2.4s ease-in-out infinite;
+    }
+}
+
+// ---------------------------------------------------------------- tablero
+.o_it_board {
+
+    .o_it_card {
+        position: relative;
+        overflow: hidden;
+        animation: o_it_card_in .22s $o-it-ease both;
+        transition: box-shadow .18s $o-it-ease, transform .18s $o-it-ease;
+
+        // Franja de severidad: la prioridad se lee de reojo, sin leer texto.
+        &::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 3px;
+            height: 100%;
+            background: transparent;
+            transform-origin: top;
+            animation: o_it_stripe_in .3s $o-it-ease both;
+        }
+
+        &.o_it_p0::before { background: rgba(0, 0, 0, .12); }
+        &.o_it_p1::before { background: $o-it-accent; }
+        &.o_it_p2::before { background: $o-it-risk; }
+        &.o_it_p3::before { background: $o-it-crit; }
+
+        &:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 14px rgba(0, 0, 0, .13);
+        }
+
+        &:active {
+            transform: translateY(0);
+            transition-duration: .05s;
+        }
+
+        // Trabado: rayado diagonal tenue, distinto de «vencido».
+        &.o_it_blocked {
+            background-image: repeating-linear-gradient(
+                45deg,
+                transparent,
+                transparent 9px,
+                rgba(0, 0, 0, .028) 9px,
+                rgba(0, 0, 0, .028) 18px
+            );
+        }
+
+        &.o_it_overdue {
+            border-color: rgba($o-it-crit, .45);
+            box-shadow: inset 0 0 0 1px rgba($o-it-crit, .18);
+        }
+    }
+
+    // La barra de plazo crece en vez de aparecer de golpe.
+    .o_it_sla_row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+
+        .o_progressbar {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .o_progressbar_value,
+        .o_progress {
+            transition: width .55s $o-it-ease;
+        }
+    }
+
+    // Columnas: el contador cambia de peso al actualizarse.
+    .o_kanban_header_title {
+        transition: color .15s $o-it-ease;
+    }
+
+    .o_column_title {
+        letter-spacing: .01em;
+    }
+
+    // Arrastre: la tarjeta que se está moviendo pierde la animación de
+    // entrada para que no titile mientras se la sostiene.
+    .ui-sortable-helper.o_it_card {
+        animation: none;
+        transform: rotate(1.2deg);
+        box-shadow: 0 8px 22px rgba(0, 0, 0, .2);
+    }
+
+    .o_kanban_group.o_kanban_hover {
+        transition: background-color .15s $o-it-ease;
+    }
+}
+
+// ---------------------------------------------------------------- formulario
+.o_form_view {
+    .alert {
+        animation: o_it_card_in .2s $o-it-ease both;
+    }
+}
+
+// ---------------------------------------------------------------- a11y
+@media (prefers-reduced-motion: reduce) {
+    .o_it_board .o_it_card,
+    .o_it_board .o_it_card::before,
+    .o_it_board .o_it_sla_row .o_progressbar_value,
+    .o_it_board .o_it_sla_row .o_progress,
+    .o_form_view .alert,
+    .o_it_sla_countdown.o_it_sla_breached {
+        animation: none !important;
+        transition: none !important;
+    }
+
+    .o_it_board .o_it_card:hover {
+        transform: none;
+    }
+}

@@ -169,6 +169,29 @@
                             <field name="sequence"/>
                             <field name="active" invisible="1"/>
                         </group>
+                        <group string="Casilla de correo">
+                            <field name="alias_id" invisible="1"/>
+                            <field name="alias_domain" invisible="1"/>
+                            <label for="alias_name"
+                                   attrs="{'invisible': [('alias_id', '=', False)]}"/>
+                            <div attrs="{'invisible': [('alias_id', '=', False)]}">
+                                <field name="alias_name" class="oe_inline"/>
+                                <span attrs="{'invisible': [('alias_domain', '=', False)]}">
+                                    @<field name="alias_domain" class="oe_inline" readonly="1"/>
+                                </span>
+                            </div>
+                            <div colspan="2" attrs="{'invisible': [('alias_id', '!=', False)]}">
+                                <button name="action_setup_alias" type="object"
+                                        string="Crear casilla de correo"
+                                        class="btn-link" icon="fa-envelope-o"/>
+                                <p class="text-muted mb0">
+                                    Un correo a esa dirección se convierte en ticket de este equipo.
+                                </p>
+                            </div>
+                        </group>
+                    </group>
+
+                    <group>
                         <group>
                             <field name="breached_ticket_count" readonly="1"/>
                         </group>
