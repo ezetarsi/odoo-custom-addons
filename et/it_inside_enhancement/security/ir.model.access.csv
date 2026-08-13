@@ -23,5 +23,13 @@ access_it_team_user,it.team lectura,model_it_team,base.group_user,1,0,0,0
 access_it_team_manager,it.team responsable,model_it_team,it_inside_enhancement.group_it_manager,1,1,1,1
 access_it_sla_user,it.sla lectura,model_it_sla,base.group_user,1,0,0,0
 access_it_sla_manager,it.sla responsable,model_it_sla,it_inside_enhancement.group_it_manager,1,1,1,1
+access_it_ticket_template_user,it.ticket.template lectura,model_it_ticket_template,base.group_user,1,0,0,0
+access_it_ticket_template_agent,it.ticket.template técnico,model_it_ticket_template,it_inside_enhancement.group_it_agent,1,0,0,0
+access_it_ticket_template_manager,it.ticket.template responsable,model_it_ticket_template,it_inside_enhancement.group_it_manager,1,1,1,1
+access_it_ticket_template_subtask_agent,it.ticket.template.subtask técnico,model_it_ticket_template_subtask,it_inside_enhancement.group_it_agent,1,0,0,0
+access_it_ticket_template_subtask_manager,it.ticket.template.subtask responsable,model_it_ticket_template_subtask,it_inside_enhancement.group_it_manager,1,1,1,1
+access_it_ticket_template_line_agent,it.ticket.template.line técnico,model_it_ticket_template_line,it_inside_enhancement.group_it_agent,1,0,0,0
+access_it_ticket_template_line_manager,it.ticket.template.line responsable,model_it_ticket_template_line,it_inside_enhancement.group_it_manager,1,1,1,1
+access_it_ticket_template_apply_agent,it.ticket.template.apply técnico,model_it_ticket_template_apply,it_inside_enhancement.group_it_agent,1,1,1,1
 access_it_assignment_return_agent,it.assignment.return técnico,model_it_assignment_return,it_inside_enhancement.group_it_agent,1,1,1,1
 access_it_asset_batch_create_agent,it.asset.batch.create técnico,model_it_asset_batch_create,it_inside_enhancement.group_it_agent,1,1,1,1

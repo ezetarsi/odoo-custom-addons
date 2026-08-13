@@ -11,4 +11,5 @@ from . import it_assignment
 from . import it_ticket
 from . import it_ticket_line
 from . import it_ticket_worklog
+from . import it_ticket_template
 from . import hr_employee

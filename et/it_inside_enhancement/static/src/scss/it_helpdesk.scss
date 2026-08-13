@@ -139,6 +139,74 @@ $o-it-accent:  #0b6a72;
     }
 }
 
+// ---------------------------------------------------------------- panel
+.o_it_dashboard {
+    padding: 12px 16px 0;
+
+    .o_it_tiles {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+        gap: 8px;
+    }
+
+    .o_it_tile {
+        border: 1px solid rgba(0, 0, 0, .12);
+        border-radius: 4px;
+        padding: 10px 12px;
+        background: #fff;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        animation: o_it_card_in .22s $o-it-ease both;
+        transition: transform .15s $o-it-ease, box-shadow .15s $o-it-ease;
+
+        b {
+            font-size: 1.55rem;
+            line-height: 1;
+            font-variant-numeric: tabular-nums;
+            color: $o-it-accent;
+        }
+
+        span {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: .05em;
+            color: #6c757d;
+            line-height: 1.25;
+        }
+
+        &[data-filter] {
+            cursor: pointer;
+
+            &:hover {
+                transform: translateY(-2px);
+                box-shadow: 0 3px 10px rgba(0, 0, 0, .12);
+            }
+        }
+
+        // Sin nada que atender, el recuadro se apaga en vez de gritar en rojo.
+        &.o_it_tile_empty {
+            opacity: .5;
+
+            b { color: #6c757d; }
+        }
+
+        &.o_it_tile_crit:not(.o_it_tile_empty) {
+            border-color: rgba($o-it-crit, .5);
+            background: rgba($o-it-crit, .06);
+            b { color: $o-it-crit; }
+        }
+
+        &.o_it_tile_warn:not(.o_it_tile_empty) {
+            border-color: rgba($o-it-risk, .5);
+            background: rgba($o-it-risk, .07);
+            b { color: $o-it-risk; }
+        }
+
+        &.o_it_tile_ok b { color: $o-it-ok; }
+    }
+}
+
 // ---------------------------------------------------------------- formulario
 .o_form_view {
     .alert {
@@ -152,13 +220,15 @@ $o-it-accent:  #0b6a72;
     .o_it_board .o_it_card::before,
     .o_it_board .o_it_sla_row .o_progressbar_value,
     .o_it_board .o_it_sla_row .o_progress,
+    .o_it_dashboard .o_it_tile,
     .o_form_view .alert,
     .o_it_sla_countdown.o_it_sla_breached {
         animation: none !important;
         transition: none !important;
     }
 
-    .o_it_board .o_it_card:hover {
+    .o_it_board .o_it_card:hover,
+    .o_it_dashboard .o_it_tile[data-filter]:hover {
         transform: none;
     }
 }

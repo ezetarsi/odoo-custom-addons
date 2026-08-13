@@ -17,18 +17,14 @@ todo. La segmentación es por usuario, no por compañía.
     'category': 'Services/Helpdesk',
     'author': 'Custom',
     'license': 'LGPL-3',
-    'depends': [
-        'base',
-        'mail',
-        'hr',
-        'resource',
-    ],
+    'depends': ['base', 'mail', 'hr', 'resource'],
     'data': [
         # Los grupos primero: los ACLs y los menús los referencian.
         'security/it_security.xml',
         'security/ir.model.access.csv',
         'security/it_record_rules.xml',
 
+        'data/mail_data.xml',
         'data/ir_sequence_data.xml',
         'data/it_stage_data.xml',
         'data/it_team_data.xml',
@@ -41,6 +37,7 @@ todo. La segmentación es por usuario, no por compañía.
         'views/it_assignment_views.xml',
         'views/it_config_views.xml',
         'views/it_ticket_views.xml',
+        'views/it_ticket_template_views.xml',
         'views/hr_employee_views.xml',
         # Último: referencia acciones de todos los archivos anteriores.
         'views/menu_views.xml',
@@ -52,6 +49,10 @@ todo. La segmentación es por usuario, no por compañía.
         'web.assets_backend': [
             'it_inside_enhancement/static/src/scss/it_helpdesk.scss',
             'it_inside_enhancement/static/src/js/sla_countdown.js',
+            'it_inside_enhancement/static/src/js/it_dashboard.js',
+        ],
+        'web.assets_qweb': [
+            'it_inside_enhancement/static/src/xml/it_dashboard.xml',
         ],
     },
     'installable': True,

@@ -215,3 +215,52 @@ class ItAsset(models.Model):
             'view_mode': 'tree,form',
             'domain': [('asset_id', '=', self.id)],
         }
+
+    # ------------------------------------------------------------------
+    # Cron
+    # ------------------------------------------------------------------
+    @api.model
+    def _cron_warranty_reminder(self, days=30):
+        """Avisa de las garantías que vencen dentro de los próximos días.
+
+        Una garantía se descubre tarde o no se descubre: para cuando el
+        equipo falla, ya venció. El aviso va como actividad al responsable
+        del equipo que lo tiene, o al del área si no está asignado.
+        """
+        today = fields.Date.context_today(self)
+        limit = today + relativedelta(days=days)
+
+        assets = self.search([
+            ('warranty_end', '!=', False),
+            ('warranty_end', '>=', today),
+            ('warranty_end', '<=', limit),
+            ('state', 'in', ('available', 'maintenance')),
+        ])
+
+        if not assets:
+            return
+
+        activity_type = self.env.ref(
+            'mail.mail_activity_data_todo', raise_if_not_found=False
+        )
+        fallback = self.env['it.team'].search([], limit=1).leader_id
+
+        for asset in assets:
+            # Sin duplicar: si ya hay una actividad viva sobre este equipo,
+            # el cron no vuelve a insistir todos los días.
+            if asset.activity_ids.filtered(
+                    lambda a: a.activity_type_id == activity_type):
+                continue
+
+            responsible = asset.user_id or fallback or self.env.user
+
+            asset.activity_schedule(
+                act_type_xmlid='mail.mail_activity_data_todo',
+                date_deadline=asset.warranty_end,
+                user_id=responsible.id,
+                summary=_('Garantía por vencer: %s') % asset.name,
+                note=_('La garantía de %(asset)s vence el %(date)s.') % {
+                    'asset': asset.display_name,
+                    'date': asset.warranty_end,
+                },
+            )

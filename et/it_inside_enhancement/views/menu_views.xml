@@ -109,6 +109,12 @@
               action="action_it_sla"
               sequence="40"/>
 
+    <menuitem id="menu_it_config_templates"
+              name="Plantillas de ticket"
+              parent="menu_it_config_root"
+              action="action_it_ticket_template"
+              sequence="45"/>
+
     <menuitem id="menu_it_config_batch_assets"
               name="Alta masiva de unidades"
               parent="menu_it_config_root"
