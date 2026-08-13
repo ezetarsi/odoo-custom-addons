@@ -71,6 +71,21 @@
             <xpath expr="//filter[@name='myattendances']" position="after">
                 <filter name="type_shift_day" string="Turno Día" domain="[('employee_id.type_shift', '=', 'day')]"/>
                 <filter name="type_shift_night" string="Turno Noche" domain="[('employee_id.type_shift', '=', 'night')]"/>
+                <separator/>
+                <!--
+                    Período de liquidación: del 21 de un mes al 20 del siguiente.
+                    Se ubica el período restando 20 días a hoy: el mes resultante
+                    es el que abre el período. Así el 13/08 cae en 21/07-20/08 y
+                    el 21/08 ya cae en 21/08-20/09, sin tener que fijar fechas.
+                -->
+                <filter name="payroll_period_current"
+                        string="Período actual (21 al 20)"
+                        domain="[('check_in', '&gt;=', ((context_today() - relativedelta(days=20)) + relativedelta(day=21)).strftime('%Y-%m-%d')),
+                                 ('check_in', '&lt;', ((context_today() - relativedelta(days=20)) + relativedelta(day=21, months=1)).strftime('%Y-%m-%d'))]"/>
+                <filter name="payroll_period_previous"
+                        string="Período anterior (21 al 20)"
+                        domain="[('check_in', '&gt;=', ((context_today() - relativedelta(days=20)) + relativedelta(day=21, months=-1)).strftime('%Y-%m-%d')),
+                                 ('check_in', '&lt;', ((context_today() - relativedelta(days=20)) + relativedelta(day=21)).strftime('%Y-%m-%d'))]"/>
             </xpath>
             <xpath expr="//filter[@name='employee']" position="after">
                 <filter name="employee_type_shift" string="Turno Asignado" context="{'group_by': 'employee_type_shift'}"/>
