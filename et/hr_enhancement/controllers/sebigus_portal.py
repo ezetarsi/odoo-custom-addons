@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 
+import base64
 import json
 import logging
+import os
 import time
 import uuid
 
@@ -19,6 +21,17 @@ PORTAL_SECTIONS = ('inicio', 'it', 'rrhh')
 # Duración de la sesión del portal (5 horas)
 PORTAL_SESSION_SECONDS = 5 * 60 * 60
 
+# Adjunto de la solicitud de licencia: solo PDF o Word, hasta 10 MB.
+# Se valida la firma del archivo además de la extensión porque el nombre
+# lo elige quien sube y se puede renombrar cualquier cosa a .pdf.
+MAX_DOCUMENT_SIZE = 10 * 1024 * 1024
+
+DOCUMENT_SIGNATURES = {
+    '.pdf': (b'%PDF-',),
+    '.doc': (b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1',),
+    '.docx': (b'PK\x03\x04',),
+}
+
 
 class SebigusPortal(http.Controller):
 
@@ -35,6 +48,47 @@ class SebigusPortal(http.Controller):
     def _clear_portal_session(self):
         request.session.pop('sebigus_portal_ok', None)
         request.session.pop('sebigus_portal_until', None)
+
+    def _read_license_document(self):
+        """Lee y valida el adjunto del formulario de licencias.
+
+        Devuelve (contenido_base64, nombre) o (False, False) si no se
+        adjuntó nada, ya que el archivo es opcional.
+        """
+        upload = request.httprequest.files.get('document')
+
+        if not upload or not upload.filename:
+            return False, False
+
+        # Solo el nombre del archivo: el navegador puede mandar una ruta
+        filename = os.path.basename(upload.filename.replace('\\', '/')).strip()
+        extension = os.path.splitext(filename)[1].lower()
+
+        if extension not in DOCUMENT_SIGNATURES:
+            raise ValueError(
+                'El archivo adjunto debe ser PDF o Word '
+                '(.pdf, .doc o .docx).'
+            )
+
+        content = upload.read()
+
+        if not content:
+            raise ValueError('El archivo adjunto está vacío.')
+
+        if len(content) > MAX_DOCUMENT_SIZE:
+            raise ValueError(
+                'El archivo adjunto no puede superar los 10 MB.'
+            )
+
+        signatures = DOCUMENT_SIGNATURES[extension]
+
+        if not any(content.startswith(signature) for signature in signatures):
+            raise ValueError(
+                'El archivo adjunto no es un PDF ni un documento de Word '
+                'válido. Verifique que no haya cambiado la extensión.'
+            )
+
+        return base64.b64encode(content), filename
 
     # =================================================================
     # Acceso
@@ -308,6 +362,11 @@ class SebigusPortal(http.Controller):
                 )
 
             # ---------------------------------------------------------
+            # Adjunto (opcional): certificado, acta, comprobante...
+            # ---------------------------------------------------------
+            document_content, document_filename = self._read_license_document()
+
+            # ---------------------------------------------------------
             # Red de seguridad contra duplicados: misma persona, mismo
             # tipo y mismo período cargados hace instantes.
             # ---------------------------------------------------------
@@ -349,6 +408,10 @@ class SebigusPortal(http.Controller):
                 'description': notes,
                 'reason': notes[:255] if notes else False,
             }
+
+            if document_content:
+                license_vals['document'] = document_content
+                license_vals['document_name'] = document_filename
 
             # Se crea como OdooBot para que el chatter no quede firmado
             # por el usuario público del portal.

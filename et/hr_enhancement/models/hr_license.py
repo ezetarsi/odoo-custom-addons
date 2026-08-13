@@ -128,6 +128,7 @@ class hrLicense(models.Model):
                 "<li><b>Área:</b> %s</li>"
                 "<li><b>Período:</b> %s al %s (%s días)</li>"
                 "<li><b>Motivo:</b> %s</li>"
+                "<li><b>Adjunto:</b> %s</li>"
                 "</ul>"
             ) % (
                 record.employee_id.name or record.employee_name or '',
@@ -138,6 +139,7 @@ class hrLicense(models.Model):
                 record.end_date or '',
                 record.days_qty or 0,
                 (record.reason or '').replace('\n', '<br/>'),
+                record.document_name or 'Sin adjunto',
             )
             record._notify_license_managers(subject, body)
 
