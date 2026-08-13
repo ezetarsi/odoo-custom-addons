@@ -1,58 +1,51 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
 
-    <record id="view_hr_employee_form_it_inside_enhancement" model="ir.ui.view">
-        <field name="name">hr.employee.form.it.inside.enhancement</field>
+    <record id="view_hr_employee_form_it" model="ir.ui.view">
+        <field name="name">hr.employee.form.it</field>
         <field name="model">hr.employee</field>
         <field name="inherit_id" ref="hr.view_employee_form"/>
         <field name="arch" type="xml">
 
-            <!-- Smart button -->
             <xpath expr="//div[@name='button_box']" position="inside">
-                <button name="action_open_it_assignments"
-                        type="object"
-                        class="oe_stat_button"
-                        icon="fa-laptop">
-                    <field name="it_assignment_count" widget="statinfo" string="Asignados"/>
+                <button name="action_open_it_assignments" type="object"
+                        class="oe_stat_button" icon="fa-laptop"
+                        groups="it_inside_enhancement.group_it_agent">
+                    <field name="it_assignment_count" widget="statinfo" string="Asignado"/>
+                </button>
+                <button name="action_open_it_tickets" type="object"
+                        class="oe_stat_button" icon="fa-ticket"
+                        groups="it_inside_enhancement.group_it_agent">
+                    <field name="it_open_ticket_count" widget="statinfo" string="Tickets IT"/>
                 </button>
             </xpath>
 
-            <!-- Pestaña dentro del empleado -->
             <xpath expr="//notebook" position="inside">
-                <page string="IT / Asignados">
-                    <group>
-                        <group>
-                            <field name="it_assignment_count" readonly="1"/>
-                        </group>
-                    </group>
+                <page string="IT" name="it_inside_enhancement"
+                      groups="it_inside_enhancement.group_it_agent">
+                    <separator string="Productos, licencias y accesos vigentes"/>
+                    <field name="it_assignment_ids" readonly="1">
+                        <tree>
+                            <field name="name"/>
+                            <field name="catalog_id"/>
+                            <field name="catalog_type"/>
+                            <field name="asset_id"/>
+                            <field name="ticket_id"/>
+                            <field name="date_assign"/>
+                            <field name="state"/>
+                        </tree>
+                    </field>
 
-                    <notebook>
-                        <page string="Productos / Servicios asignados">
-                            <field name="it_assignment_ids" readonly="1"
-                                   domain="[('state', '=', 'active')]">
-                                <tree string="Asignaciones activas">
-                                    <field name="name"/>
-                                    <field name="catalog_id"/>
-                                    <field name="catalog_type"/>
-                                    <field name="asset_id"/>
-                                    <field name="ticket_id"/>
-                                    <field name="date_assign"/>
-                                    <field name="state"/>
-                                </tree>
-                            </field>
-                        </page>
-
-                        <page string="Activos físicos asignados">
-                            <field name="it_asset_ids" readonly="1">
-                                <tree string="Activos físicos">
-                                    <field name="name"/>
-                                    <field name="catalog_id"/>
-                                    <field name="serial_number"/>
-                                    <field name="state"/>
-                                </tree>
-                            </field>
-                        </page>
-                    </notebook>
+                    <separator string="Equipos en su poder"/>
+                    <field name="it_asset_ids" readonly="1">
+                        <tree>
+                            <field name="name"/>
+                            <field name="catalog_id"/>
+                            <field name="serial_number"/>
+                            <field name="location"/>
+                            <field name="availability_status"/>
+                        </tree>
+                    </field>
                 </page>
             </xpath>
 

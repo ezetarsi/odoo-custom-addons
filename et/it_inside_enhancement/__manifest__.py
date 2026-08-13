@@ -1,21 +1,52 @@
+# -*- coding: utf-8 -*-
 {
     'name': 'IT Enhancement',
-    'version': '15.0.1.0.0',
-    'summary': 'Mesa de ayuda con productos, servicios, tickets y asignaciones',
-    'category': 'it',
+    'version': '15.0.2.0.0',
+    'summary': 'Mesa de ayuda IT con SLA, catálogo de equipamiento y asignaciones',
+    'description': """
+Mesa de ayuda interna de IT
+===========================
+
+Tickets con SLA calculado sobre el calendario laboral, prioridad derivada de
+impacto por urgencia, y un circuito de equipamiento donde el estado del equipo
+se deriva de la asignación viva en vez de mantenerse a mano.
+
+Cada empleado ve el avance de sus propias solicitudes; el personal de IT ve
+todo. La segmentación es por usuario, no por compañía.
+""",
+    'category': 'Services/Helpdesk',
     'author': 'Custom',
-    'depends': ['base', 'mail', 'hr'],
+    'license': 'LGPL-3',
+    'depends': [
+        'base',
+        'mail',
+        'hr',
+        'resource',
+    ],
     'data': [
+        # Los grupos primero: los ACLs y los menús los referencian.
+        'security/it_security.xml',
         'security/ir.model.access.csv',
-        'data/sequence.xml',
-        'data/stage_data.xml',
+        'security/it_record_rules.xml',
+
+        'data/ir_sequence_data.xml',
+        'data/it_stage_data.xml',
+        'data/it_team_data.xml',
+        'data/it_sla_data.xml',
+        'data/ir_cron_data.xml',
+
+        'wizards/it_wizard_views.xml',
+        'views/it_catalog_views.xml',
         'views/it_asset_views.xml',
         'views/it_assignment_views.xml',
-        'views/it_category_views.xml',
-        'views/it_catalog_views.xml',
+        'views/it_config_views.xml',
         'views/it_ticket_views.xml',
         'views/hr_employee_views.xml',
+        # Último: referencia acciones de todos los archivos anteriores.
         'views/menu_views.xml',
+
+        'report/it_assignment_report.xml',
+        'report/it_assignment_templates.xml',
     ],
     'installable': True,
     'application': True,

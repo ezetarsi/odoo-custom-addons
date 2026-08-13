@@ -1,58 +1,118 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
 
-    <!-- Menú raíz -->
     <menuitem id="menu_it_root"
-            name="IT "
-            web_icon="it_inside_enhancement,static/description/icon.png"
-            sequence="10"/>
-
-    <!-- Tickets -->
-    <menuitem id="menu_it_tickets_root"
-            name="Tickets"
-            parent="menu_it_root"
-            sequence="10"/>
-
-    <menuitem id="menu_it_tickets"
-              name="Tickets"
-              parent="menu_it_tickets_root"
-              action="action_it_ticket"
+              name="IT"
+              web_icon="it_inside_enhancement,static/description/icon.png"
               sequence="10"/>
 
-    <!-- Productos / Servicios -->
-    <menuitem id="menu_it_catalog_root"
-              name="Productos / Servicios"
+    <!-- ============ MESA DE AYUDA ============ -->
+    <menuitem id="menu_it_helpdesk_root"
+              name="Mesa de ayuda"
+              parent="menu_it_root"
+              sequence="10"/>
+
+    <menuitem id="menu_it_my_work"
+              name="Mi trabajo"
+              parent="menu_it_helpdesk_root"
+              action="action_it_ticket_my_work"
+              groups="it_inside_enhancement.group_it_agent"
+              sequence="10"/>
+
+    <menuitem id="menu_it_tickets"
+              name="Todos los tickets"
+              parent="menu_it_helpdesk_root"
+              action="action_it_ticket"
+              groups="it_inside_enhancement.group_it_agent"
+              sequence="20"/>
+
+    <menuitem id="menu_it_my_tickets"
+              name="Mis solicitudes"
+              parent="menu_it_helpdesk_root"
+              action="action_it_ticket_mine"
+              sequence="30"/>
+
+    <!-- ============ EQUIPAMIENTO ============ -->
+    <menuitem id="menu_it_equipment_root"
+              name="Equipamiento"
               parent="menu_it_root"
               sequence="20"/>
+
+    <menuitem id="menu_it_my_assignments"
+              name="Lo que tengo"
+              parent="menu_it_equipment_root"
+              action="action_it_assignment_mine"
+              sequence="10"/>
 
     <menuitem id="menu_it_catalog"
               name="Catálogo"
-              parent="menu_it_catalog_root"
+              parent="menu_it_equipment_root"
               action="action_it_catalog"
-              sequence="10"/>
+              groups="it_inside_enhancement.group_it_agent"
+              sequence="20"/>
 
     <menuitem id="menu_it_assets"
               name="Unidades físicas"
-              parent="menu_it_catalog_root"
+              parent="menu_it_equipment_root"
               action="action_it_asset"
-              sequence="20"/>
-
-    <!-- Asignaciones -->
-    <menuitem id="menu_it_assignment_root"
-              name="Asignaciones"
-              parent="menu_it_root"
+              groups="it_inside_enhancement.group_it_agent"
               sequence="30"/>
 
     <menuitem id="menu_it_assignment"
-              name="Asignados"
-              parent="menu_it_assignment_root"
+              name="Asignaciones"
+              parent="menu_it_equipment_root"
               action="action_it_assignment"
+              groups="it_inside_enhancement.group_it_agent"
+              sequence="40"/>
+
+    <!-- ============ INFORMES ============ -->
+    <menuitem id="menu_it_reporting_root"
+              name="Informes"
+              parent="menu_it_root"
+              groups="it_inside_enhancement.group_it_agent"
+              sequence="80"/>
+
+    <menuitem id="menu_it_worklog"
+              name="Trabajo registrado"
+              parent="menu_it_reporting_root"
+              action="action_it_worklog"
               sequence="10"/>
 
-    <!-- Configuración -->
+    <!-- ============ CONFIGURACIÓN ============ -->
     <menuitem id="menu_it_config_root"
               name="Configuración"
               parent="menu_it_root"
+              groups="it_inside_enhancement.group_it_manager"
               sequence="90"/>
+
+    <menuitem id="menu_it_config_teams"
+              name="Equipos"
+              parent="menu_it_config_root"
+              action="action_it_team"
+              sequence="10"/>
+
+    <menuitem id="menu_it_config_categories"
+              name="Categorías"
+              parent="menu_it_config_root"
+              action="action_it_category"
+              sequence="20"/>
+
+    <menuitem id="menu_it_config_stages"
+              name="Etapas"
+              parent="menu_it_config_root"
+              action="action_it_stage"
+              sequence="30"/>
+
+    <menuitem id="menu_it_config_sla"
+              name="Políticas de SLA"
+              parent="menu_it_config_root"
+              action="action_it_sla"
+              sequence="40"/>
+
+    <menuitem id="menu_it_config_batch_assets"
+              name="Alta masiva de unidades"
+              parent="menu_it_config_root"
+              action="action_it_asset_batch_create"
+              sequence="50"/>
 
 </odoo>

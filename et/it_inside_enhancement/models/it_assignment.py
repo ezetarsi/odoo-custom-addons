@@ -1,12 +1,38 @@
-from odoo import models, fields, api, _
-from odoo.exceptions import UserError
+# -*- coding: utf-8 -*-
+
+import logging
+
+from odoo import _, api, fields, models
+from odoo.exceptions import UserError, ValidationError
+
+_logger = logging.getLogger(__name__)
+
+LIVE_STATES = ('reserved', 'active')
+CLOSED_STATES = ('returned', 'cancelled')
+
+# Condición en la que vuelve el equipo -> ciclo de vida que le queda.
+RETURN_CONDITIONS = [
+    ('ok', 'En buen estado'),
+    ('maintenance', 'Con falla — a mantenimiento'),
+    ('lost', 'No se recuperó — perdido'),
+    ('retired', 'Fin de vida útil — retirado'),
+]
+
+RETURN_CONDITION_TO_ASSET_STATE = {
+    'ok': 'available',
+    'maintenance': 'maintenance',
+    'lost': 'lost',
+    'retired': 'retired',
+}
+
+UNIQUE_INDEX_NAME = 'it_assignment_one_live_per_asset'
 
 
 class ItAssignment(models.Model):
     _name = 'it.assignment'
-    _description = 'Asignación de Producto / Servicio'
+    _description = 'Asignación de producto / servicio IT'
     _inherit = ['mail.thread', 'mail.activity.mixin']
-    _order = 'date_assign desc, id desc'
+    _order = 'create_date desc, id desc'
 
     name = fields.Char(
         string='Referencia',
@@ -28,6 +54,11 @@ class ItAssignment(models.Model):
         related='catalog_id.type',
         string='Tipo',
         store=True
+    )
+
+    requires_asset = fields.Boolean(
+        related='catalog_id.requires_asset',
+        string='Requiere unidad física'
     )
 
     asset_id = fields.Many2one(
@@ -55,85 +86,343 @@ class ItAssignment(models.Model):
     ticket_id = fields.Many2one(
         'it.ticket',
         string='Ticket origen',
-        tracking=True
+        tracking=True,
+        index=True
+    )
+
+    ticket_line_id = fields.Many2one(
+        'it.ticket.line',
+        string='Línea de origen',
+        index=True,
+        ondelete='set null'
+    )
+
+    state = fields.Selection([
+        ('draft', 'Borrador'),
+        ('reserved', 'Reservada'),
+        ('active', 'Entregada'),
+        ('returned', 'Devuelta'),
+        ('cancelled', 'Cancelada'),
+    ], string='Estado', default='draft', required=True, tracking=True,
+        help='Reservada ya bloquea la unidad sin afirmar que se entregó.')
+
+    date_reserved = fields.Datetime(
+        string='Fecha de reserva',
+        readonly=True,
+        copy=False
     )
 
     date_assign = fields.Datetime(
-        string='Fecha de asignación',
-        default=fields.Datetime.now,
-        required=True,
+        string='Fecha de entrega',
+        readonly=True,
+        copy=False,
         tracking=True
     )
 
     date_return = fields.Datetime(
         string='Fecha de devolución',
+        readonly=True,
+        copy=False,
         tracking=True
     )
 
-    state = fields.Selection([
-        ('active', 'Activa'),
-        ('returned', 'Devuelta'),
-        ('cancelled', 'Cancelada'),
-    ], string='Estado', default='active', tracking=True)
+    return_condition = fields.Selection(
+        RETURN_CONDITIONS,
+        string='Condición de devolución',
+        readonly=True,
+        copy=False
+    )
 
     notes = fields.Text(
         string='Observaciones'
     )
 
-    @api.model
-    def create(self, vals):
-        if vals.get('name', _('Nuevo')) == _('Nuevo'):
-            vals['name'] = self.env['ir.sequence'].next_by_code(
-                'it.assignment'
-            ) or _('Nuevo')
+    active = fields.Boolean(
+        string='Activo',
+        default=True
+    )
 
-        record = super().create(vals)
+    # ------------------------------------------------------------------
+    # Invariante en base de datos
+    # ------------------------------------------------------------------
+    def init(self):
+        """Una sola asignación viva por unidad física, garantizado por Postgres.
 
-        if record.catalog_id.requires_asset and not record.asset_id:
-            raise UserError(_('Este producto requiere una unidad física.'))
+        No alcanza con validarlo en Python: dos técnicos reservando la misma
+        notebook en el mismo instante pasan los dos por el constrains. Como
+        _sql_constraints no admite cláusula WHERE, el índice parcial va acá.
+        """
+        self._cr.execute(
+            "SELECT 1 FROM pg_indexes WHERE indexname = %s", (UNIQUE_INDEX_NAME,)
+        )
+        if self._cr.fetchone():
+            return
 
-        if record.asset_id:
-            if record.asset_id.state != 'available':
-                raise UserError(_('La unidad física seleccionada no está disponible.'))
+        self._cr.execute(
+            """
+            SELECT asset_id, count(*)
+              FROM it_assignment
+             WHERE asset_id IS NOT NULL
+               AND state IN ('reserved', 'active')
+          GROUP BY asset_id
+            HAVING count(*) > 1
+            """
+        )
+        duplicates = self._cr.fetchall()
 
-            record.asset_id.write({
-                'state': 'assigned',
-                'employee_id': record.employee_id.id,
-                'user_id': record.user_id.id if record.user_id else False,
+        if duplicates:
+            _logger.error(
+                'it.assignment: no se pudo crear el índice único %s porque hay '
+                'unidades con más de una asignación viva: %s. Resolvé esas '
+                'asignaciones y volvé a actualizar el módulo.',
+                UNIQUE_INDEX_NAME,
+                ', '.join(str(asset_id) for asset_id, _count in duplicates),
+            )
+            return
+
+        self._cr.execute(
+            """
+            CREATE UNIQUE INDEX {name}
+                ON it_assignment (asset_id)
+             WHERE state IN ('reserved', 'active') AND asset_id IS NOT NULL
+            """.format(name=UNIQUE_INDEX_NAME)
+        )
+
+    # ------------------------------------------------------------------
+    # Validaciones
+    # ------------------------------------------------------------------
+    @api.constrains('catalog_id', 'asset_id', 'state')
+    def _check_asset_coherence(self):
+        for assignment in self:
+            asset = assignment.asset_id
+
+            if asset and asset.catalog_id != assignment.catalog_id:
+                raise ValidationError(_(
+                    'La unidad %s pertenece a otro producto del catálogo.'
+                ) % asset.name)
+
+            if assignment.state not in LIVE_STATES:
+                continue
+
+            if assignment.catalog_id.requires_asset and not asset:
+                raise ValidationError(_(
+                    '«%s» requiere una unidad física concreta.'
+                ) % assignment.catalog_id.display_name)
+
+            if asset and asset.state in ('draft', 'lost', 'retired'):
+                raise ValidationError(_(
+                    'La unidad %(asset)s está en estado «%(state)s» y no se '
+                    'puede asignar.'
+                ) % {
+                    'asset': asset.name,
+                    'state': dict(
+                        asset._fields['state'].selection
+                    ).get(asset.state, asset.state),
+                })
+
+    @api.constrains('catalog_id', 'state')
+    def _check_seats(self):
+        for assignment in self:
+            catalog = assignment.catalog_id
+
+            if (assignment.state not in LIVE_STATES
+                    or catalog.requires_asset or not catalog.seats):
+                continue
+
+            used = self.search_count([
+                ('catalog_id', '=', catalog.id),
+                ('state', 'in', LIVE_STATES),
+            ])
+
+            if used > catalog.seats:
+                raise ValidationError(_(
+                    '«%(catalog)s» tiene %(seats)s puestos y ya hay %(used)s '
+                    'entregados. Ampliá los puestos o registrá una devolución.'
+                ) % {
+                    'catalog': catalog.display_name,
+                    'seats': catalog.seats,
+                    'used': used,
+                })
+
+    # ------------------------------------------------------------------
+    # ORM
+    # ------------------------------------------------------------------
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            if vals.get('name', _('Nuevo')) == _('Nuevo'):
+                vals['name'] = self.env['ir.sequence'].next_by_code(
+                    'it.assignment'
+                ) or _('Nuevo')
+
+            state = vals.get('state', 'draft')
+            if state == 'reserved' and not vals.get('date_reserved'):
+                vals['date_reserved'] = fields.Datetime.now()
+            if state == 'active' and not vals.get('date_assign'):
+                vals['date_assign'] = fields.Datetime.now()
+
+        return super().create(vals_list)
+
+    def write(self, vals):
+        protected = {'catalog_id', 'asset_id', 'employee_id'} & set(vals)
+
+        if protected:
+            for assignment in self:
+                if assignment.state not in ('draft', 'reserved'):
+                    raise UserError(_(
+                        'No se puede cambiar el producto, la unidad ni el '
+                        'empleado de la asignación %(ref)s porque ya está '
+                        '%(state)s. Cancelala y creá una nueva.'
+                    ) % {
+                        'ref': assignment.name,
+                        'state': dict(
+                            self._fields['state'].selection
+                        ).get(assignment.state, assignment.state),
+                    })
+
+        return super().write(vals)
+
+    def unlink(self):
+        blocked = self.filtered(lambda a: a.state not in ('draft', 'cancelled'))
+
+        if blocked:
+            raise UserError(_(
+                'Solo se pueden borrar asignaciones en borrador o canceladas. '
+                'Devolvé o cancelá primero: %s'
+            ) % ', '.join(blocked.mapped('name')))
+
+        return super().unlink()
+
+    # ------------------------------------------------------------------
+    # Transiciones
+    # ------------------------------------------------------------------
+    def _ensure_asset_takeable(self):
+        """Chequeo amable antes de bloquear una unidad.
+
+        El índice único es la garantía real; esto existe para dar un mensaje
+        entendible en vez de un error de base de datos.
+        """
+        for assignment in self:
+            asset = assignment.asset_id
+            if not asset:
+                continue
+
+            if asset.state != 'available':
+                raise UserError(_(
+                    'La unidad %(asset)s no está disponible (%(state)s).'
+                ) % {
+                    'asset': asset.name,
+                    'state': dict(
+                        asset._fields['state'].selection
+                    ).get(asset.state, asset.state),
+                })
+
+            holder = asset.current_assignment_id
+            if holder and holder != assignment:
+                raise UserError(_(
+                    'La unidad %(asset)s ya está tomada por la asignación '
+                    '%(ref)s.'
+                ) % {'asset': asset.name, 'ref': holder.name})
+
+    def action_reserve(self):
+        for assignment in self:
+            if assignment.state != 'draft':
+                raise UserError(_(
+                    'Solo se pueden reservar asignaciones en borrador.'
+                ))
+
+        self._ensure_asset_takeable()
+        self.write({
+            'state': 'reserved',
+            'date_reserved': fields.Datetime.now(),
+        })
+
+    def action_deliver(self):
+        for assignment in self:
+            if assignment.state not in ('draft', 'reserved'):
+                raise UserError(_(
+                    'Solo se pueden entregar asignaciones en borrador o '
+                    'reservadas.'
+                ))
+
+        self.filtered(lambda a: a.state == 'draft')._ensure_asset_takeable()
+
+        now = fields.Datetime.now()
+        for assignment in self:
+            assignment.write({
+                'state': 'active',
+                'date_assign': now,
+                'date_reserved': assignment.date_reserved or now,
             })
 
-        return record
+    def action_open_return_wizard(self):
+        self.ensure_one()
+
+        if self.state != 'active':
+            raise UserError(_('Solo se pueden devolver asignaciones entregadas.'))
+
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Registrar devolución'),
+            'res_model': 'it.assignment.return',
+            'view_mode': 'form',
+            'target': 'new',
+            'context': {'default_assignment_id': self.id},
+        }
+
+    def _apply_return(self, condition='ok', notes=False):
+        """Cierra la asignación y deja el equipo en el estado que corresponde."""
+        now = fields.Datetime.now()
+
+        for assignment in self:
+            if assignment.state != 'active':
+                raise UserError(_(
+                    'Solo se pueden devolver asignaciones entregadas.'
+                ))
+
+            assignment.write({
+                'state': 'returned',
+                'date_return': now,
+                'return_condition': condition,
+                'notes': '\n'.join(filter(None, [assignment.notes, notes])),
+            })
+
+            asset = assignment.asset_id
+            if asset:
+                asset.write({
+                    'state': RETURN_CONDITION_TO_ASSET_STATE.get(
+                        condition, 'available'
+                    ),
+                })
 
     def action_return(self):
-        for record in self:
-            if record.state != 'active':
-                raise UserError(_('Solo puede devolver asignaciones activas.'))
-
-            record.write({
-                'state': 'returned',
-                'date_return': fields.Datetime.now(),
-            })
-
-            if record.asset_id:
-                record.asset_id.write({
-                    'state': 'available',
-                    'employee_id': False,
-                    'user_id': False,
-                })
+        """Devolución rápida, sin wizard: asume que el equipo vuelve bien."""
+        self._apply_return(condition='ok')
 
     def action_cancel(self):
-        for record in self:
-            if record.state != 'active':
-                raise UserError(_('Solo puede cancelar asignaciones activas.'))
+        for assignment in self:
+            if assignment.state in CLOSED_STATES:
+                raise UserError(_(
+                    'La asignación %s ya está cerrada.'
+                ) % assignment.name)
 
-            record.write({
-                'state': 'cancelled',
-                'date_return': fields.Datetime.now(),
-            })
+        self.write({
+            'state': 'cancelled',
+            'date_return': fields.Datetime.now(),
+        })
 
-            if record.asset_id:
-                record.asset_id.write({
-                    'state': 'available',
-                    'employee_id': False,
-                    'user_id': False,
-                })
+    def action_reset_draft(self):
+        for assignment in self:
+            if assignment.state != 'cancelled':
+                raise UserError(_(
+                    'Solo se pueden volver a borrador las asignaciones '
+                    'canceladas.'
+                ))
+
+        self.write({
+            'state': 'draft',
+            'date_reserved': False,
+            'date_assign': False,
+            'date_return': False,
+            'return_condition': False,
+        })
