@@ -1,8 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
+
+    <!--
+        Esta secuencia SÍ se reescribe en cada actualización (noupdate="0")
+        porque el formato ASG/AAAA/MM/00001 es parte del diseño y tiene que
+        quedar correcto sin depender de un script de migración.
+        Contrapartida: si cambiás el prefijo a mano, la próxima actualización
+        te lo vuelve a poner como está acá.
+    -->
+    <record id="seq_it_inside_enhancement_it_assignment" model="ir.sequence">
+        <field name="name">Asignación IT</field>
+        <field name="code">it.assignment</field>
+        <field name="prefix">ASG/%(range_year)s/%(range_month)s/</field>
+        <field name="padding">5</field>
+        <field name="implementation">no_gap</field>
+        <field name="use_date_range" eval="True"/>
+    </record>
+
     <data noupdate="1">
 
         <!--
+            Estas dos se cargan una sola vez para que puedas cambiarles el
+            prefijo sin que una actualización te lo pise.
+
             Los códigos tienen que coincidir exactamente con lo que piden los
             modelos en next_by_code(). Antes decían it.inside.enhancement.*
             mientras el código pedía it.*, así que la secuencia nunca resolvía
@@ -14,20 +34,6 @@
             <field name="prefix">HD/%(year)s/</field>
             <field name="padding">5</field>
             <field name="implementation">no_gap</field>
-        </record>
-
-        <!--
-            Numeración mensual: ASG/2026/08/00001, y el contador vuelve a 1
-            cada mes. Se apoya en los rangos de fecha de ir.sequence, que es
-            de donde salen %(range_year)s y %(range_month)s.
-        -->
-        <record id="seq_it_inside_enhancement_it_assignment" model="ir.sequence">
-            <field name="name">Asignación IT</field>
-            <field name="code">it.assignment</field>
-            <field name="prefix">ASG/%(range_year)s/%(range_month)s/</field>
-            <field name="padding">5</field>
-            <field name="implementation">no_gap</field>
-            <field name="use_date_range" eval="True"/>
         </record>
 
         <record id="seq_it_inside_enhancement_it_asset" model="ir.sequence">

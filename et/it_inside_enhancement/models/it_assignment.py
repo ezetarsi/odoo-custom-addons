@@ -29,6 +29,10 @@ RETURN_CONDITION_TO_ASSET_STATE = {
 
 UNIQUE_INDEX_NAME = 'it_assignment_one_live_per_asset'
 
+# Tiene que coincidir con data/ir_sequence_data.xml. Se repite acá para poder
+# reparar el registro si quedó con el escape sin resolver.
+ASSIGNMENT_PREFIX = 'ASG/%(range_year)s/%(range_month)s/'
+
 
 class ItAssignment(models.Model):
     _name = 'it.assignment'
@@ -266,6 +270,15 @@ class ItAssignment(models.Model):
             return self.env['ir.sequence'].next_by_code('it.assignment')
 
         sequence = sequence.sudo()
+
+        # Red de seguridad: si el prefijo quedó con el escape sin resolver
+        # («%%(range_year)s»), la referencia saldría con el marcador a la
+        # vista. Se repara antes de pedir el número.
+        if '%%(' in (sequence.prefix or ''):
+            sequence.write({
+                'prefix': ASSIGNMENT_PREFIX,
+                'use_date_range': True,
+            })
 
         if sequence.use_date_range:
             today = fields.Date.context_today(self)

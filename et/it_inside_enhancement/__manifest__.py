@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'IT Enhancement',
-    'version': '15.0.3.0.0',
+    'version': '15.0.3.1.0',
     'summary': 'Mesa de ayuda IT con SLA, catálogo de equipamiento y asignaciones',
     'description': """
 Mesa de ayuda interna de IT
