@@ -3100,7 +3100,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
 
             data['ref'] = 'BIND MAV'
 
-            self._check_duplicated_move(data['ref'])
+            #self._check_duplicated_move(data['ref'])
 
             move_vals = self._prepare_move_vals_bind_mav(
                 data,
