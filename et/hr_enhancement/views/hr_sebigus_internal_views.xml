@@ -38,6 +38,43 @@
                     background-color: #F9F9F6;
                 }
 
+                /*
+                    El botón del input de archivo se estiliza con CSS propio:
+                    las variantes file: de Tailwind solo saben combinar con
+                    utilidades suyas, no con las clases de esta hoja.
+                */
+                .file-input-odoo::file-selector-button {
+                    background-color: #714B67;
+                    color: #FFFFFF;
+                    border: 0;
+                    border-radius: .375rem;
+                    padding: .45rem .9rem;
+                    margin-right: .75rem;
+                    font-size: .75rem;
+                    font-weight: 500;
+                    letter-spacing: .02em;
+                    cursor: pointer;
+                    transition: background-color .15s ease;
+                }
+
+                .file-input-odoo::file-selector-button:hover {
+                    background-color: #5a3c52;
+                }
+
+                /* Navegadores WebKit viejos */
+                .file-input-odoo::-webkit-file-upload-button {
+                    background-color: #714B67;
+                    color: #FFFFFF;
+                    border: 0;
+                    border-radius: .375rem;
+                    padding: .45rem .9rem;
+                    margin-right: .75rem;
+                    font-size: .75rem;
+                    font-weight: 500;
+                    letter-spacing: .02em;
+                    cursor: pointer;
+                }
+
                 @keyframes sebigusToastIn {
                     from { opacity: 0; transform: translateY(-12px); }
                     to   { opacity: 1; transform: translateY(0); }
@@ -393,7 +430,7 @@
                                            id="rrhh_document"
                                            name="document"
                                            accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                                           class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition file:mr-3 file:rounded file:border-0 file:bg-odoo-purple file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-white file:cursor-pointer focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]"/>
+                                           class="file-input-odoo w-full cursor-pointer rounded border border-gray-300 bg-white p-2 text-sm text-gray-700 outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]"/>
                                     <p id="rrhh_document_help" class="mt-1 text-xs text-gray-500">
                                         Solo PDF o Word (.pdf, .doc o .docx). Hasta 10 MB.
                                     </p>

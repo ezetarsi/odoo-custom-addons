@@ -35,6 +35,7 @@
         'data/action_hr_payroll_salary.xml',
         #Vistas
         'views/hr_gerente_views.xml',
+        'views/hr_org_chart_views.xml',
         'views/hr_website_menu_views.xml',
         'views/hr_sebigus_portal_views.xml',
         'views/hr_sebigus_internal_views.xml',
@@ -68,10 +69,13 @@
     'assets': {
         'web.assets_backend': [
             'hr_enhancement/static/src/scss/style.scss',
+            'hr_enhancement/static/src/scss/hr_org_chart.scss',
             'hr_enhancement/static/src/js/attendance_list_button.js',
+            'hr_enhancement/static/src/js/hr_org_chart.js',
         ],
-        'web.assets_qweb': [ 
+        'web.assets_qweb': [
             'hr_enhancement/static/src/xml/attendance_list_button.xml',
-        ], 
+            'hr_enhancement/static/src/xml/hr_org_chart.xml',
+        ],
     },
 }

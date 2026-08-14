@@ -1,0 +1,175 @@
+# -*- coding: utf-8 -*-
+"""Datos del organigrama de RRHH.
+
+La jerarquía se arma en tres niveles: Gerente -> Jefe de Área -> Empleados.
+
+Ojo con dos particularidades del modelo de datos de este módulo:
+
+* `Gerente` (hr.manager) es un modelo aparte, no un empleado.
+* `parent_id` de hr.employee está reemplazado en la vista por
+  `manager_area_id`, así que el organigrama nativo de Odoo no aplica.
+"""
+
+from odoo import models, api
+
+
+class HrEmployeeOrgChart(models.AbstractModel):
+    _name = 'hr.org.chart'
+    _description = 'Organigrama de RRHH'
+
+    # -----------------------------------------------------------------
+    # Helpers
+    # -----------------------------------------------------------------
+    @api.model
+    def _get_org_chart_employees(self):
+        """Empleados que entran en el organigrama."""
+        return self.env['hr.employee'].search(
+            [('state', '!=', 'inactive')],
+            order='name asc',
+        )
+
+    @api.model
+    def _resolve_leader(self, employee):
+        """Jefe de área de un empleado.
+
+        Manda el campo del empleado y, si está vacío, se cae al jefe
+        cargado en su área de trabajo. Se descarta que alguien figure
+        como jefe de sí mismo.
+        """
+        leader = employee.manager_area_id or employee.work_area_id.employee_id
+
+        if leader and leader.id == employee.id:
+            return self.env['hr.employee']
+
+        return leader
+
+    @api.model
+    def _employee_card(self, employee):
+        """Datos mínimos de un empleado para dibujar su tarjeta."""
+        return {
+            'id': employee.id,
+            'name': employee.name or '',
+            'job_title': employee.job_title or '',
+            'work_area': employee.work_area_id.name or '',
+            'work_site': employee.work_site_id.name or '',
+            'is_eventual': employee.employee_type == 'eventual',
+        }
+
+    # -----------------------------------------------------------------
+    # API para el panel
+    # -----------------------------------------------------------------
+    @api.model
+    def get_org_chart_data(self):
+        """Devuelve el organigrama listo para renderizar.
+
+        Cada empleado aparece una sola vez: quien es jefe de alguien
+        encabeza su propia rama y no se repite como integrante.
+        """
+        employees = self._get_org_chart_employees()
+
+        # ---------------------------------------------------------
+        # Quién es jefe de quién
+        # ---------------------------------------------------------
+        leader_by_employee = {}
+        leader_ids = set()
+
+        for employee in employees:
+            leader = self._resolve_leader(employee)
+            leader_by_employee[employee.id] = leader
+
+            if leader:
+                leader_ids.add(leader.id)
+
+        # ---------------------------------------------------------
+        # Armado de las ramas por jefe de área
+        # ---------------------------------------------------------
+        # branches: clave -> datos de la rama
+        # La clave es el id del jefe, o ('no_leader', id_gerente) para
+        # los empleados que no tienen jefe cargado.
+        branches = {}
+
+        def _get_branch(key, leader, manager):
+            if key not in branches:
+                branches[key] = {
+                    'key': str(key),
+                    'leader': self._employee_card(leader) if leader else False,
+                    'leader_name': (
+                        leader.name if leader else 'Sin jefe asignado'
+                    ),
+                    'leader_area': (
+                        leader.work_area_id.name if leader else ''
+                    ),
+                    'manager_id': manager.id if manager else 0,
+                    'manager_name': (
+                        manager.name if manager else 'Sin gerente asignado'
+                    ),
+                    'employees': [],
+                }
+
+            return branches[key]
+
+        for employee in employees:
+            # Los jefes encabezan su rama, no se listan como integrantes
+            if employee.id in leader_ids:
+                leader = employee
+                _get_branch(employee.id, leader, employee.hr_manager_id)
+                continue
+
+            leader = leader_by_employee[employee.id]
+
+            if leader:
+                manager = leader.hr_manager_id
+                key = leader.id
+            else:
+                # Sin jefe: se agrupa igual bajo su propio gerente para
+                # no perder ese dato.
+                manager = employee.hr_manager_id
+                key = 'no_leader_%s' % (manager.id or 0)
+
+            branch = _get_branch(key, leader, manager)
+            branch['employees'].append(self._employee_card(employee))
+
+        # ---------------------------------------------------------
+        # Agrupado de las ramas por gerente
+        # ---------------------------------------------------------
+        managers = {}
+
+        for branch in branches.values():
+            manager_id = branch['manager_id']
+
+            if manager_id not in managers:
+                managers[manager_id] = {
+                    'id': manager_id,
+                    'name': branch['manager_name'],
+                    'is_unassigned': not manager_id,
+                    'branches': [],
+                    'employee_count': 0,
+                }
+
+            branch['employee_count'] = len(branch['employees'])
+            managers[manager_id]['branches'].append(branch)
+
+            # Total de la rama: integrantes más el jefe que la encabeza
+            managers[manager_id]['employee_count'] += (
+                branch['employee_count'] + (1 if branch['leader'] else 0)
+            )
+
+        # ---------------------------------------------------------
+        # Orden: gerentes por nombre, "sin asignar" siempre al final
+        # ---------------------------------------------------------
+        for manager in managers.values():
+            manager['branches'].sort(
+                key=lambda branch: (not branch['leader'], branch['leader_name'])
+            )
+
+        manager_list = sorted(
+            managers.values(),
+            key=lambda manager: (manager['is_unassigned'], manager['name']),
+        )
+
+        return {
+            'managers': manager_list,
+            'total_employees': len(employees),
+            'total_managers': len([m for m in manager_list if not m['is_unassigned']]),
+            'total_leaders': len(leader_ids),
+        }
