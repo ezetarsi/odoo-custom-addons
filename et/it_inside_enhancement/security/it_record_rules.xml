@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+
+        <!--
+            Las reglas de grupos distintos se combinan con O, las del mismo
+            grupo con Y. Como el técnico tiene base.group_user y group_it_agent,
+            la regla de acceso total le abre todo sin que haya que enumerar
+            excepciones en la regla del solicitante.
+        -->
+
+        <!-- ============ TICKETS ============ -->
+        <record id="rule_it_ticket_own" model="ir.rule">
+            <field name="name">Tickets: cada uno ve los suyos</field>
+            <field name="model_id" ref="model_it_ticket"/>
+            <field name="groups" eval="[(4, ref('base.group_user'))]"/>
+            <field name="domain_force">['|',
+                ('requester_user_id', '=', user.id),
+                ('requester_employee_id.user_id', '=', user.id)]</field>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_unlink" eval="False"/>
+        </record>
+
+        <record id="rule_it_ticket_agent" model="ir.rule">
+            <field name="name">Tickets: acceso total de IT</field>
+            <field name="model_id" ref="model_it_ticket"/>
+            <field name="groups" eval="[(4, ref('group_it_agent'))]"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+        </record>
+
+        <!-- ============ LÍNEAS DE TICKET ============ -->
+        <record id="rule_it_ticket_line_own" model="ir.rule">
+            <field name="name">Líneas: las de los tickets propios</field>
+            <field name="model_id" ref="model_it_ticket_line"/>
+            <field name="groups" eval="[(4, ref('base.group_user'))]"/>
+            <field name="domain_force">['|',
+                ('ticket_id.requester_user_id', '=', user.id),
+                ('ticket_id.requester_employee_id.user_id', '=', user.id)]</field>
+        </record>
+
+        <record id="rule_it_ticket_line_agent" model="ir.rule">
+            <field name="name">Líneas: acceso total de IT</field>
+            <field name="model_id" ref="model_it_ticket_line"/>
+            <field name="groups" eval="[(4, ref('group_it_agent'))]"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+        </record>
+
+        <!-- ============ TRABAJO REGISTRADO ============ -->
+        <record id="rule_it_worklog_own" model="ir.rule">
+            <field name="name">Trabajo: el de los tickets propios</field>
+            <field name="model_id" ref="model_it_ticket_worklog"/>
+            <field name="groups" eval="[(4, ref('base.group_user'))]"/>
+            <field name="domain_force">['|',
+                ('ticket_id.requester_user_id', '=', user.id),
+                ('ticket_id.requester_employee_id.user_id', '=', user.id)]</field>
+        </record>
+
+        <record id="rule_it_worklog_agent" model="ir.rule">
+            <field name="name">Trabajo: acceso total de IT</field>
+            <field name="model_id" ref="model_it_ticket_worklog"/>
+            <field name="groups" eval="[(4, ref('group_it_agent'))]"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+        </record>
+
+        <!-- ============ ASIGNACIONES ============ -->
+        <record id="rule_it_assignment_own" model="ir.rule">
+            <field name="name">Asignaciones: cada uno ve lo que tiene</field>
+            <field name="model_id" ref="model_it_assignment"/>
+            <field name="groups" eval="[(4, ref('base.group_user'))]"/>
+            <field name="domain_force">['|',
+                ('user_id', '=', user.id),
+                ('employee_id.user_id', '=', user.id)]</field>
+        </record>
+
+        <record id="rule_it_assignment_agent" model="ir.rule">
+            <field name="name">Asignaciones: acceso total de IT</field>
+            <field name="model_id" ref="model_it_assignment"/>
+            <field name="groups" eval="[(4, ref('group_it_agent'))]"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+        </record>
+
+        <!-- ============ EQUIPOS FÍSICOS ============ -->
+        <record id="rule_it_asset_own" model="ir.rule">
+            <field name="name">Equipos: cada uno ve el que tiene en la mano</field>
+            <field name="model_id" ref="model_it_asset"/>
+            <field name="groups" eval="[(4, ref('base.group_user'))]"/>
+            <field name="domain_force">[('employee_id.user_id', '=', user.id)]</field>
+        </record>
+
+        <record id="rule_it_asset_agent" model="ir.rule">
+            <field name="name">Equipos: acceso total de IT</field>
+            <field name="model_id" ref="model_it_asset"/>
+            <field name="groups" eval="[(4, ref('group_it_agent'))]"/>
+            <field name="domain_force">[(1, '=', 1)]</field>
+        </record>
+
+    </data>
+</odoo>

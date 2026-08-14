@@ -10,14 +10,16 @@
                 <field name="name"/>
                 <field name="type"/>
                 <field name="category_id"/>
-                <field name="brand"/>
-                <field name="model"/>
-                <field name="requires_asset"/>
-                <field name="asset_count"/>
-                <field name="available_count"/>
-                <field name="assigned_count"/>
-                <field name="assignment_count"/>
-                <field name="active"/>
+                <field name="brand" optional="show"/>
+                <field name="model_name" optional="show"/>
+                <field name="requires_asset" optional="hide"/>
+                <field name="asset_count" optional="show"/>
+                <field name="available_count" optional="show"/>
+                <field name="assigned_count" optional="hide"/>
+                <field name="seats" optional="hide"/>
+                <field name="seats_used" optional="hide"/>
+                <field name="seats_free" optional="hide"/>
+                <field name="active" invisible="1"/>
             </tree>
         </field>
     </record>
@@ -29,77 +31,89 @@
             <form string="Producto / Servicio">
                 <sheet>
                     <div class="oe_button_box" name="button_box">
-                        <button name="%(action_it_asset)d"
-                                type="action"
-                                class="oe_stat_button"
-                                icon="fa-laptop"
-                                context="{'search_default_group_catalog': 1, 'default_catalog_id': active_id}"
-                                domain="[('catalog_id', '=', active_id)]">
+                        <!-- Acciones Python: el atributo domain de un
+                             <button type="action"> no lo lee el cliente web. -->
+                        <button name="action_open_assets" type="object"
+                                class="oe_stat_button" icon="fa-laptop"
+                                attrs="{'invisible': [('requires_asset', '=', False)]}">
                             <field name="asset_count" widget="statinfo" string="Unidades"/>
                         </button>
-
-                        <button name="%(action_it_assignment)d"
-                                type="action"
-                                class="oe_stat_button"
-                                icon="fa-user"
-                                context="{'default_catalog_id': active_id}"
-                                domain="[('catalog_id', '=', active_id)]">
-                            <field name="assignment_count" widget="statinfo" string="Asignaciones"/>
+                        <button name="action_open_assignments" type="object"
+                                class="oe_stat_button" icon="fa-users">
+                            <field name="assignment_count" widget="statinfo" string="Entregadas"/>
                         </button>
                     </div>
 
+                    <field name="image_128" widget="image" class="oe_avatar"/>
+
                     <div class="oe_title">
-                        <label for="name"/>
+                        <label for="name" class="oe_edit_only"/>
                         <h1>
-                            <field name="name" placeholder="Ej: Notebook Lenovo / VPN / Office"/>
+                            <field name="name" placeholder="Ej: Notebook Lenovo T14 / Licencia Office 365"/>
                         </h1>
                     </div>
 
                     <group>
-                        <group string="Datos principales">
-                            <field name="code"/>
+                        <group string="Identificación">
+                            <field name="code" placeholder="NB-T14"/>
                             <field name="type"/>
                             <field name="category_id"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+
+                        <group string="Cómo se entrega">
                             <field name="requires_asset"/>
-                            <field name="active"/>
+                            <field name="seats"
+                                   attrs="{'invisible': [('requires_asset', '=', True)]}"/>
+                            <field name="seats_used" readonly="1"
+                                   attrs="{'invisible': ['|', ('requires_asset', '=', True), ('seats', '=', 0)]}"/>
+                            <field name="seats_free" readonly="1"
+                                   attrs="{'invisible': ['|', ('requires_asset', '=', True), ('seats', '=', 0)]}"/>
                         </group>
+                    </group>
 
-                        <group string="Marca / Modelo">
+                    <group>
+                        <group string="Marca y modelo"
+                               attrs="{'invisible': [('requires_asset', '=', False)]}">
                             <field name="brand"/>
-                            <field name="model"/>
+                            <field name="model_name"/>
+                            <field name="warranty_months"/>
+                        </group>
+
+                        <group string="Referencia">
+                            <field name="cost"/>
                         </group>
                     </group>
 
-                    <group string="Cantidades">
-                        <field name="asset_count" readonly="1"/>
-                        <field name="available_count" readonly="1"/>
-                        <field name="assigned_count" readonly="1"/>
-                        <field name="assignment_count" readonly="1"/>
-                    </group>
+                    <div class="alert alert-info" role="alert"
+                         attrs="{'invisible': ['|', ('requires_asset', '=', True), ('seats', '!=', 0)]}">
+                        Sin puestos configurados, este concepto se puede entregar sin límite.
+                        Poné un número en <strong>Puestos</strong> si tiene cupo, como una licencia.
+                    </div>
 
                     <notebook>
-                        <page string="Descripción">
+                        <page string="Descripción" name="description">
                             <field name="description"/>
                         </page>
 
-                        <page string="Unidades físicas">
+                        <page string="Unidades físicas" name="assets"
+                              attrs="{'invisible': [('requires_asset', '=', False)]}">
                             <field name="asset_ids" readonly="1">
                                 <tree>
                                     <field name="name"/>
                                     <field name="serial_number"/>
                                     <field name="employee_id"/>
-                                    <field name="user_id"/>
-                                    <field name="state"/>
+                                    <field name="location"/>
+                                    <field name="availability_status"/>
                                 </tree>
                             </field>
                         </page>
 
-                        <page string="Asignaciones">
+                        <page string="Asignaciones" name="assignments">
                             <field name="assignment_ids" readonly="1">
                                 <tree>
                                     <field name="name"/>
                                     <field name="employee_id"/>
-                                    <field name="user_id"/>
                                     <field name="asset_id"/>
                                     <field name="ticket_id"/>
                                     <field name="date_assign"/>
@@ -124,47 +138,45 @@
         <field name="name">it.catalog.kanban</field>
         <field name="model">it.catalog</field>
         <field name="arch" type="xml">
-            <kanban default_group_by="type" class="o_kanban_small_column">
+            <kanban default_group_by="type" class="o_kanban_small_column" sample="1">
                 <field name="name"/>
                 <field name="code"/>
-                <field name="type"/>
                 <field name="category_id"/>
+                <field name="requires_asset"/>
                 <field name="asset_count"/>
                 <field name="available_count"/>
-                <field name="assigned_count"/>
+                <field name="seats"/>
+                <field name="seats_free"/>
+                <field name="image_128"/>
 
                 <templates>
                     <t t-name="kanban-box">
-                        <div class="oe_kanban_global_click o_kanban_record">
-                            <div class="o_kanban_record_top">
-                                <strong>
-                                    <field name="name"/>
-                                </strong>
+                        <div class="oe_kanban_global_click o_kanban_record d-flex">
+                            <div class="o_kanban_image mr8" t-if="record.image_128.raw_value">
+                                <img t-att-src="kanban_image('it.catalog', 'image_128', record.id.raw_value)"
+                                     alt="Imagen" class="o_image_64_contain"/>
                             </div>
+                            <div class="oe_kanban_details">
+                                <strong><field name="name"/></strong>
+                                <div class="text-muted" t-if="record.code.raw_value">
+                                    <field name="code"/>
+                                </div>
+                                <div class="text-muted"><field name="category_id"/></div>
 
-                            <div>
-                                <span>Código: </span>
-                                <field name="code"/>
-                            </div>
+                                <div class="mt4" t-if="record.requires_asset.raw_value">
+                                    <span class="badge badge-success">
+                                        <field name="available_count"/> disponibles
+                                    </span>
+                                    <span class="text-muted ml4">
+                                        de <field name="asset_count"/>
+                                    </span>
+                                </div>
 
-                            <div>
-                                <span>Categoría: </span>
-                                <field name="category_id"/>
-                            </div>
-
-                            <div class="mt8">
-                                <span>Unidades: </span>
-                                <strong><field name="asset_count"/></strong>
-                            </div>
-
-                            <div>
-                                <span>Disponibles: </span>
-                                <strong><field name="available_count"/></strong>
-                            </div>
-
-                            <div>
-                                <span>Asignadas: </span>
-                                <strong><field name="assigned_count"/></strong>
+                                <div class="mt4" t-if="!record.requires_asset.raw_value and record.seats.raw_value">
+                                    <span class="badge badge-info">
+                                        <field name="seats_free"/> de <field name="seats"/> puestos
+                                    </span>
+                                </div>
                             </div>
                         </div>
                     </t>
@@ -177,15 +189,19 @@
         <field name="name">it.catalog.search</field>
         <field name="model">it.catalog</field>
         <field name="arch" type="xml">
-            <search string="Buscar productos / servicios">
-                <field name="name"/>
-                <field name="code"/>
+            <search string="Buscar en el catálogo">
+                <field name="name" string="Nombre o código"
+                       filter_domain="['|', ('code', 'ilike', self), ('name', 'ilike', self)]"/>
                 <field name="category_id"/>
                 <field name="brand"/>
-                <field name="model"/>
+                <field name="model_name"/>
 
-                <filter string="Activos" name="active_catalog" domain="[('active', '=', True)]"/>
-                <filter string="Archivados" name="inactive_catalog" domain="[('active', '=', False)]"/>
+                <filter string="Con unidad física" name="with_asset"
+                        domain="[('requires_asset', '=', True)]"/>
+                <filter string="Sin stock disponible" name="no_stock"
+                        domain="[('requires_asset', '=', True), ('available_count', '=', 0)]"/>
+                <filter string="Archivados" name="inactive_catalog"
+                        domain="[('active', '=', False)]"/>
 
                 <separator/>
 
@@ -208,7 +224,11 @@
         <field name="res_model">it.catalog</field>
         <field name="view_mode">kanban,tree,form</field>
         <field name="search_view_id" ref="view_it_catalog_search"/>
-        <field name="context">{'search_default_active_catalog': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Cargar el primer producto</p>
+            <p>Una fila por concepto, no por unidad: «Notebook Lenovo T14» va una sola vez,
+               por más que tengas veinte.</p>
+        </field>
     </record>
 
 </odoo>

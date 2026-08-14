@@ -1,17 +1,26 @@
-from odoo import models, fields, api, _
+# -*- coding: utf-8 -*-
+
+from dateutil.relativedelta import relativedelta
+
+from odoo import _, api, fields, models
 from odoo.exceptions import UserError
+
+LIVE_ASSIGNMENT_STATES = ('reserved', 'active')
 
 
 class ItAsset(models.Model):
     _name = 'it.asset'
-    _description = 'Unidad Física it'
+    _description = 'Unidad física IT'
     _inherit = ['mail.thread', 'mail.activity.mixin']
     _order = 'name'
 
     name = fields.Char(
         string='Referencia',
         required=True,
-        tracking=True
+        copy=False,
+        default=lambda self: _('Nuevo'),
+        tracking=True,
+        help='Etiqueta con la que se identifica el equipo físicamente.'
     )
 
     catalog_id = fields.Many2one(
@@ -19,36 +28,68 @@ class ItAsset(models.Model):
         string='Producto',
         required=True,
         tracking=True,
-        index=True
+        index=True,
+        domain=[('requires_asset', '=', True)]
     )
 
     serial_number = fields.Char(
-        string='Número de Serie / IMEI',
+        string='Número de serie / IMEI',
         tracking=True,
+        index=True
+    )
+
+    # --- Ciclo de vida propio del equipo -------------------------------
+    # «Asignado» no vive acá a propósito: no es un estado del equipo, es la
+    # existencia de una asignación viva. Ver availability_status.
+    state = fields.Selection([
+        ('draft', 'Borrador'),
+        ('available', 'Disponible'),
+        ('maintenance', 'En mantenimiento'),
+        ('lost', 'Perdido'),
+        ('retired', 'Retirado'),
+    ], string='Ciclo de vida', default='available', required=True, tracking=True)
+
+    # --- Tenencia, derivada de la asignación viva ----------------------
+    current_assignment_id = fields.Many2one(
+        'it.assignment',
+        string='Asignación vigente',
+        compute='_compute_current_assignment',
+        store=True,
         index=True
     )
 
     employee_id = fields.Many2one(
         'hr.employee',
         string='Empleado asignado',
-        tracking=True,
+        related='current_assignment_id.employee_id',
+        store=True,
         index=True
     )
 
     user_id = fields.Many2one(
         'res.users',
         string='Usuario asignado',
-        tracking=True,
+        related='current_assignment_id.user_id',
+        store=True,
         index=True
     )
 
-    state = fields.Selection([
+    is_available = fields.Boolean(
+        string='Disponible para asignar',
+        compute='_compute_current_assignment',
+        store=True
+    )
+
+    availability_status = fields.Selection([
+        ('draft', 'Borrador'),
         ('available', 'Disponible'),
         ('assigned', 'Asignado'),
         ('maintenance', 'En mantenimiento'),
         ('lost', 'Perdido'),
         ('retired', 'Retirado'),
-    ], string='Estado', default='available', tracking=True)
+    ], string='Situación', compute='_compute_current_assignment', store=True,
+        help='Combina el ciclo de vida del equipo con su tenencia actual. Es '
+             'el campo por el que conviene agrupar.')
 
     assignment_ids = fields.One2many(
         'it.assignment',
@@ -56,46 +97,170 @@ class ItAsset(models.Model):
         string='Historial de asignaciones'
     )
 
+    location = fields.Char(
+        string='Ubicación'
+    )
+
+    purchase_date = fields.Date(
+        string='Fecha de alta'
+    )
+
+    cost = fields.Float(
+        string='Costo'
+    )
+
+    warranty_end = fields.Date(
+        string='Fin de garantía',
+        compute='_compute_warranty_end',
+        store=True,
+        readonly=False,
+        help='Se calcula desde la fecha de alta y los meses de garantía del '
+             'producto. Se puede pisar a mano.'
+    )
+
     notes = fields.Text(
         string='Notas'
+    )
+
+    active = fields.Boolean(
+        string='Activo',
+        default=True
     )
 
     _sql_constraints = [
         (
             'serial_number_unique',
             'unique(serial_number)',
-            'El número de serie / IMEI ya existe.'
-        )
+            'El número de serie / IMEI ya existe en otra unidad.'
+        ),
     ]
 
+    @api.depends('state', 'assignment_ids.state')
+    def _compute_current_assignment(self):
+        for asset in self:
+            live = asset.assignment_ids.filtered(
+                lambda a: a.state in LIVE_ASSIGNMENT_STATES
+            )[:1]
+
+            asset.current_assignment_id = live
+            asset.is_available = asset.state == 'available' and not live
+
+            if asset.state in ('draft', 'lost', 'retired'):
+                asset.availability_status = asset.state
+            elif live:
+                asset.availability_status = 'assigned'
+            else:
+                asset.availability_status = asset.state
+
+    @api.depends('purchase_date', 'catalog_id.warranty_months')
+    def _compute_warranty_end(self):
+        for asset in self:
+            months = asset.catalog_id.warranty_months
+
+            if asset.purchase_date and months:
+                asset.warranty_end = asset.purchase_date + relativedelta(
+                    months=months
+                )
+            else:
+                # readonly=False: si no hay con qué calcular, se respeta lo
+                # que se haya cargado a mano.
+                asset.warranty_end = asset.warranty_end
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        for vals in vals_list:
+            if vals.get('name', _('Nuevo')) == _('Nuevo'):
+                vals['name'] = self.env['ir.sequence'].next_by_code(
+                    'it.asset'
+                ) or _('Nuevo')
+        return super().create(vals_list)
+
+    def _ensure_not_held(self, action):
+        for asset in self:
+            if asset.current_assignment_id:
+                raise UserError(_(
+                    'No se puede %(action)s la unidad %(asset)s: la tiene '
+                    '%(holder)s con la asignación %(ref)s. Registrá primero la '
+                    'devolución.'
+                ) % {
+                    'action': action,
+                    'asset': asset.name,
+                    'holder': asset.employee_id.name or _('un empleado'),
+                    'ref': asset.current_assignment_id.name,
+                })
+
     def action_set_available(self):
-        for record in self:
-            active_assignment = self.env['it.assignment'].search([
-                ('asset_id', '=', record.id),
-                ('state', '=', 'active'),
-            ], limit=1)
-
-            if active_assignment:
-                raise UserError(_('No puede colocar disponible un activo con asignación activa.'))
-
-            record.write({
-                'state': 'available',
-                'employee_id': False,
-                'user_id': False,
-            })
+        self._ensure_not_held(_('poner disponible'))
+        self.write({'state': 'available'})
 
     def action_set_maintenance(self):
-        for record in self:
-            record.state = 'maintenance'
+        # A propósito no se valida la tenencia: un equipo puede estar en
+        # mantenimiento y seguir asignado a la misma persona.
+        self.write({'state': 'maintenance'})
+
+    def action_set_lost(self):
+        self.write({'state': 'lost'})
 
     def action_set_retired(self):
-        for record in self:
-            active_assignment = self.env['it.assignment'].search([
-                ('asset_id', '=', record.id),
-                ('state', '=', 'active'),
-            ], limit=1)
+        self._ensure_not_held(_('retirar'))
+        self.write({'state': 'retired'})
 
-            if active_assignment:
-                raise UserError(_('No puede retirar un activo que está asignado.'))
+    def action_open_assignments(self):
+        self.ensure_one()
 
-            record.state = 'retired'
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Historial de %s') % self.name,
+            'res_model': 'it.assignment',
+            'view_mode': 'tree,form',
+            'domain': [('asset_id', '=', self.id)],
+        }
+
+    # ------------------------------------------------------------------
+    # Cron
+    # ------------------------------------------------------------------
+    @api.model
+    def _cron_warranty_reminder(self, days=30):
+        """Avisa de las garantías que vencen dentro de los próximos días.
+
+        Una garantía se descubre tarde o no se descubre: para cuando el
+        equipo falla, ya venció. El aviso va como actividad al responsable
+        del equipo que lo tiene, o al del área si no está asignado.
+        """
+        today = fields.Date.context_today(self)
+        limit = today + relativedelta(days=days)
+
+        assets = self.search([
+            ('warranty_end', '!=', False),
+            ('warranty_end', '>=', today),
+            ('warranty_end', '<=', limit),
+            ('state', 'in', ('available', 'maintenance')),
+        ])
+
+        if not assets:
+            return
+
+        activity_type = self.env.ref(
+            'mail.mail_activity_data_todo', raise_if_not_found=False
+        )
+        fallback = self.env['it.team'].search([], limit=1).leader_id
+
+        for asset in assets:
+            # Sin duplicar: si ya hay una actividad viva sobre este equipo,
+            # el cron no vuelve a insistir todos los días.
+            if asset.activity_ids.filtered(
+                    lambda a: a.activity_type_id == activity_type):
+                continue
+
+            responsible = asset.user_id or fallback or self.env.user
+
+            asset.activity_schedule(
+                act_type_xmlid='mail.mail_activity_data_todo',
+                date_deadline=asset.warranty_end,
+                user_id=responsible.id,
+                summary=_('Garantía por vencer: %s') % asset.name,
+                note=_('La garantía de %(asset)s vence el %(date)s.') % {
+                    'asset': asset.display_name,
+                    'date': asset.warranty_end,
+                },
+            )

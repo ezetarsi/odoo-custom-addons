@@ -1,83 +1,103 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
 
-    <!-- TREE: Asignaciones -->
     <record id="view_it_assignment_tree" model="ir.ui.view">
         <field name="name">it.assignment.tree</field>
         <field name="model">it.assignment</field>
         <field name="arch" type="xml">
-            <tree string="Asignaciones" decoration-success="state == 'active'" decoration-muted="state != 'active'">
+            <tree string="Asignaciones"
+                  decoration-success="state == 'active'"
+                  decoration-info="state == 'reserved'"
+                  decoration-muted="state in ('returned', 'cancelled')">
                 <field name="name"/>
                 <field name="employee_id"/>
-                <field name="user_id"/>
+                <field name="user_id" optional="hide"/>
                 <field name="catalog_id"/>
-                <field name="catalog_type"/>
+                <field name="catalog_type" optional="hide"/>
                 <field name="asset_id"/>
-                <field name="ticket_id"/>
-                <field name="date_assign"/>
-                <field name="date_return"/>
-                <field name="state"/>
+                <field name="ticket_id" optional="show"/>
+                <field name="date_reserved" optional="hide"/>
+                <field name="date_assign" optional="show"/>
+                <field name="date_return" optional="hide"/>
+                <field name="return_condition" optional="hide"/>
+                <field name="state" widget="badge"
+                       decoration-success="state == 'active'"
+                       decoration-info="state == 'reserved'"
+                       decoration-muted="state in ('returned', 'cancelled')"/>
             </tree>
         </field>
     </record>
 
-    <!-- FORM: Asignación -->
     <record id="view_it_assignment_form" model="ir.ui.view">
         <field name="name">it.assignment.form</field>
         <field name="model">it.assignment</field>
         <field name="arch" type="xml">
             <form string="Asignación">
                 <header>
-                    <button name="action_return"
-                            type="object"
-                            string="Devolver"
+                    <button name="action_reserve" type="object" string="Reservar"
                             class="btn-primary"
+                            attrs="{'invisible': [('state', '!=', 'draft')]}"/>
+
+                    <button name="action_deliver" type="object" string="Entregar"
+                            class="btn-primary"
+                            attrs="{'invisible': [('state', 'not in', ['draft', 'reserved'])]}"/>
+
+                    <button name="action_open_return_wizard" type="object"
+                            string="Registrar devolución" class="btn-primary"
                             attrs="{'invisible': [('state', '!=', 'active')]}"/>
 
-                    <button name="action_cancel"
-                            type="object"
-                            string="Cancelar"
-                            class="btn-secondary"
-                            attrs="{'invisible': [('state', '!=', 'active')]}"/>
+                    <button name="action_cancel" type="object" string="Cancelar"
+                            attrs="{'invisible': [('state', 'in', ['returned', 'cancelled'])]}"/>
 
-                    <field name="state" widget="statusbar" statusbar_visible="active,returned,cancelled"/>
+                    <button name="action_reset_draft" type="object" string="Volver a borrador"
+                            attrs="{'invisible': [('state', '!=', 'cancelled')]}"/>
+
+                    <field name="state" widget="statusbar"
+                           statusbar_visible="draft,reserved,active,returned"/>
                 </header>
 
                 <sheet>
                     <div class="oe_title">
-                        <h1>
-                            <field name="name" readonly="1"/>
-                        </h1>
+                        <h1><field name="name" readonly="1"/></h1>
                     </div>
 
+                    <field name="requires_asset" invisible="1"/>
+
                     <group>
-                        <group string="Asignado a">
-                            <field name="employee_id" required="1"/>
+                        <group string="Entregado a">
+                            <field name="employee_id"/>
                             <field name="user_id"/>
                         </group>
 
-                        <group string="Producto / Servicio">
-                            <field name="catalog_id" required="1"/>
+                        <group string="Qué se entrega">
+                            <field name="catalog_id"/>
                             <field name="catalog_type" readonly="1"/>
                             <field name="asset_id"
-                                   domain="[('catalog_id', '=', catalog_id), ('state', '=', 'available')]"
-                                   attrs="{'invisible': [('catalog_type', 'in', ['service', 'access'])]}"/>
+                                   domain="[('catalog_id', '=', catalog_id), ('is_available', '=', True)]"
+                                   attrs="{'invisible': [('requires_asset', '=', False)],
+                                           'required': [('requires_asset', '=', True),
+                                                        ('state', 'in', ['reserved', 'active'])]}"/>
                         </group>
                     </group>
 
                     <group>
                         <group string="Fechas">
+                            <field name="date_reserved"/>
                             <field name="date_assign"/>
-                            <field name="date_return" readonly="1"/>
+                            <field name="date_return"/>
+                            <field name="return_condition"
+                                   attrs="{'invisible': [('state', '!=', 'returned')]}"/>
                         </group>
 
                         <group string="Origen">
                             <field name="ticket_id"/>
+                            <field name="ticket_line_id" readonly="1"
+                                   attrs="{'invisible': [('ticket_line_id', '=', False)]}"/>
                         </group>
                     </group>
 
                     <notebook>
-                        <page string="Observaciones">
+                        <page string="Observaciones" name="notes">
                             <field name="notes"/>
                         </page>
                     </notebook>
@@ -92,12 +112,11 @@
         </field>
     </record>
 
-    <!-- KANBAN: Asignaciones -->
     <record id="view_it_assignment_kanban" model="ir.ui.view">
         <field name="name">it.assignment.kanban</field>
         <field name="model">it.assignment</field>
         <field name="arch" type="xml">
-            <kanban default_group_by="state" class="o_kanban_small_column">
+            <kanban default_group_by="state" class="o_kanban_small_column" sample="1">
                 <field name="name"/>
                 <field name="employee_id"/>
                 <field name="catalog_id"/>
@@ -109,30 +128,16 @@
                     <t t-name="kanban-box">
                         <div class="oe_kanban_global_click o_kanban_record">
                             <div class="o_kanban_record_top">
-                                <strong>
-                                    <field name="name"/>
-                                </strong>
+                                <small class="text-muted"><field name="name"/></small>
                             </div>
-
-                            <div class="mt8">
-                                <span>Empleado: </span>
-                                <strong>
-                                    <field name="employee_id"/>
-                                </strong>
+                            <div class="mt4">
+                                <strong><field name="employee_id"/></strong>
                             </div>
-
-                            <div>
-                                <span>Producto / Servicio: </span>
-                                <field name="catalog_id"/>
+                            <div><field name="catalog_id"/></div>
+                            <div class="text-muted" t-if="record.asset_id.raw_value">
+                                <i class="fa fa-barcode"/> <field name="asset_id"/>
                             </div>
-
-                            <div>
-                                <span>Unidad: </span>
-                                <field name="asset_id"/>
-                            </div>
-
-                            <div>
-                                <span>Fecha: </span>
+                            <div class="text-muted mt4" t-if="record.date_assign.raw_value">
                                 <field name="date_assign"/>
                             </div>
                         </div>
@@ -142,7 +147,6 @@
         </field>
     </record>
 
-    <!-- SEARCH: Asignaciones -->
     <record id="view_it_assignment_search" model="ir.ui.view">
         <field name="name">it.assignment.search</field>
         <field name="model">it.assignment</field>
@@ -150,23 +154,31 @@
             <search string="Buscar asignaciones">
                 <field name="name"/>
                 <field name="employee_id"/>
-                <field name="user_id"/>
                 <field name="catalog_id"/>
                 <field name="asset_id"/>
                 <field name="ticket_id"/>
 
+                <filter string="Vivas" name="live_assignments"
+                        domain="[('state', 'in', ['reserved', 'active'])]"/>
+                <filter string="Reservadas" name="reserved_assignments"
+                        domain="[('state', '=', 'reserved')]"/>
+                <filter string="Entregadas" name="active_assignments"
+                        domain="[('state', '=', 'active')]"/>
+                <filter string="Devueltas" name="returned_assignments"
+                        domain="[('state', '=', 'returned')]"/>
+                <filter string="Canceladas" name="cancelled_assignments"
+                        domain="[('state', '=', 'cancelled')]"/>
+
                 <separator/>
 
-                <filter string="Activas" name="active_assignments" domain="[('state', '=', 'active')]"/>
-                <filter string="Devueltas" name="returned_assignments" domain="[('state', '=', 'returned')]"/>
-                <filter string="Canceladas" name="cancelled_assignments" domain="[('state', '=', 'cancelled')]"/>
-
-                <separator/>
-
-                <filter string="Productos físicos" name="physical_products" domain="[('catalog_type', '=', 'product')]"/>
-                <filter string="Servicios" name="services" domain="[('catalog_type', '=', 'service')]"/>
-                <filter string="Licencias" name="licenses" domain="[('catalog_type', '=', 'license')]"/>
-                <filter string="Accesos" name="accesses" domain="[('catalog_type', '=', 'access')]"/>
+                <filter string="Productos físicos" name="type_product"
+                        domain="[('catalog_type', '=', 'product')]"/>
+                <filter string="Servicios" name="type_service"
+                        domain="[('catalog_type', '=', 'service')]"/>
+                <filter string="Licencias" name="type_license"
+                        domain="[('catalog_type', '=', 'license')]"/>
+                <filter string="Accesos" name="type_access"
+                        domain="[('catalog_type', '=', 'access')]"/>
 
                 <group expand="0" string="Agrupar por">
                     <filter string="Empleado" name="group_employee" context="{'group_by': 'employee_id'}"/>
@@ -174,25 +186,34 @@
                     <filter string="Estado" name="group_state" context="{'group_by': 'state'}"/>
                     <filter string="Tipo" name="group_type" context="{'group_by': 'catalog_type'}"/>
                     <filter string="Ticket" name="group_ticket" context="{'group_by': 'ticket_id'}"/>
+                    <filter string="Fecha de entrega" name="group_date" context="{'group_by': 'date_assign'}"/>
                 </group>
             </search>
         </field>
     </record>
 
-    <!-- ACTION: Asignaciones -->
     <record id="action_it_assignment" model="ir.actions.act_window">
         <field name="name">Asignaciones</field>
         <field name="res_model">it.assignment</field>
         <field name="view_mode">tree,kanban,form</field>
         <field name="search_view_id" ref="view_it_assignment_search"/>
-        <field name="context">{'search_default_active_assignments': 1}</field>
+        <field name="context">{'search_default_live_assignments': 1}</field>
         <field name="help" type="html">
-            <p class="o_view_nocontent_smiling_face">
-                Crear una asignación
-            </p>
-            <p>
-                Desde aquí podés ver qué producto, servicio, licencia o acceso fue entregado a cada empleado.
-            </p>
+            <p class="o_view_nocontent_smiling_face">Registrar una entrega</p>
+            <p>Qué producto, servicio, licencia o acceso tiene cada empleado, desde cuándo.</p>
+        </field>
+    </record>
+
+    <record id="action_it_assignment_mine" model="ir.actions.act_window">
+        <field name="name">Lo que tengo</field>
+        <field name="res_model">it.assignment</field>
+        <field name="view_mode">kanban,tree,form</field>
+        <field name="search_view_id" ref="view_it_assignment_search"/>
+        <field name="domain">['|', ('user_id', '=', uid), ('employee_id.user_id', '=', uid)]</field>
+        <field name="context">{'search_default_live_assignments': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Todavía no tenés nada asignado</p>
+            <p>Acá aparece el equipamiento, las licencias y los accesos que IT te entregó.</p>
         </field>
     </record>
 

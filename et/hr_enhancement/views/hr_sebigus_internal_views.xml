@@ -38,6 +38,43 @@
                     background-color: #F9F9F6;
                 }
 
+                /*
+                    El botón del input de archivo se estiliza con CSS propio:
+                    las variantes file: de Tailwind solo saben combinar con
+                    utilidades suyas, no con las clases de esta hoja.
+                */
+                .file-input-odoo::file-selector-button {
+                    background-color: #714B67;
+                    color: #FFFFFF;
+                    border: 0;
+                    border-radius: .375rem;
+                    padding: .45rem .9rem;
+                    margin-right: .75rem;
+                    font-size: .75rem;
+                    font-weight: 500;
+                    letter-spacing: .02em;
+                    cursor: pointer;
+                    transition: background-color .15s ease;
+                }
+
+                .file-input-odoo::file-selector-button:hover {
+                    background-color: #5a3c52;
+                }
+
+                /* Navegadores WebKit viejos */
+                .file-input-odoo::-webkit-file-upload-button {
+                    background-color: #714B67;
+                    color: #FFFFFF;
+                    border: 0;
+                    border-radius: .375rem;
+                    padding: .45rem .9rem;
+                    margin-right: .75rem;
+                    font-size: .75rem;
+                    font-weight: 500;
+                    letter-spacing: .02em;
+                    cursor: pointer;
+                }
+
                 @keyframes sebigusToastIn {
                     from { opacity: 0; transform: translateY(-12px); }
                     to   { opacity: 1; transform: translateY(0); }
@@ -296,6 +333,7 @@
                             <form id="rrhh-license-form"
                                 action="/sebigus-internal/license/create"
                                 method="POST"
+                                enctype="multipart/form-data"
                                 class="bg-odoo-form p-8 space-y-6">
                                 <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                                 <!-- Token de un solo uso: evita que un segundo envío duplique la licencia -->
@@ -382,6 +420,20 @@
                                             class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67] text-gray-700"/>
                                         <p id="rrhh_days_help" class="mt-1 text-xs text-gray-500"></p>
                                     </div>
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-semibold text-gray-700 mb-1">
+                                        Certificado o comprobante
+                                        <span class="font-normal text-gray-500">(opcional)</span>
+                                    </label>
+                                    <input type="file"
+                                           id="rrhh_document"
+                                           name="document"
+                                           accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                                           class="file-input-odoo w-full cursor-pointer rounded border border-gray-300 bg-white p-2 text-sm text-gray-700 outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]"/>
+                                    <p id="rrhh_document_help" class="mt-1 text-xs text-gray-500">
+                                        Solo PDF o Word (.pdf, .doc o .docx). Hasta 10 MB.
+                                    </p>
                                 </div>
                                 <div>
                                     <label class="block text-sm font-semibold text-gray-700 mb-1">Detalles Adicionales</label>
@@ -798,6 +850,74 @@
 
                 if (rrhhLicenseType) {
                     rrhhLicenseType.addEventListener('change', updateLicenseTypeHelp);
+                }
+
+
+                /* ---------------- Archivo adjunto ---------------- */
+
+                const rrhhDocument =
+                    document.getElementById('rrhh_document');
+
+                const rrhhDocumentHelp =
+                    document.getElementById('rrhh_document_help');
+
+                const ALLOWED_DOCUMENT_EXTENSIONS = ['.pdf', '.doc', '.docx'];
+                const MAX_DOCUMENT_SIZE = 10 * 1024 * 1024;
+                const DOCUMENT_HELP_TEXT =
+                    'Solo PDF o Word (.pdf, .doc o .docx). Hasta 10 MB.';
+
+
+                function setDocumentError(message) {
+                    rrhhDocument.value = '';
+                    rrhhDocument.setCustomValidity(message);
+                    rrhhDocumentHelp.textContent = message;
+                    rrhhDocumentHelp.className = 'mt-1 text-xs text-red-600';
+                }
+
+
+                function clearDocumentError(message) {
+                    rrhhDocument.setCustomValidity('');
+                    rrhhDocumentHelp.textContent = message || DOCUMENT_HELP_TEXT;
+                    rrhhDocumentHelp.className = 'mt-1 text-xs text-gray-500';
+                }
+
+
+                if (rrhhDocument && rrhhDocumentHelp) {
+                    rrhhDocument.addEventListener('change', function () {
+                        const file = rrhhDocument.files[0];
+
+                        if (!file) {
+                            clearDocumentError();
+                            return;
+                        }
+
+                        const name = file.name.toLowerCase();
+
+                        const isAllowed =
+                            ALLOWED_DOCUMENT_EXTENSIONS.some(function (extension) {
+                                return name.endsWith(extension);
+                            });
+
+                        if (!isAllowed) {
+                            setDocumentError(
+                                'Solo se aceptan archivos PDF o Word (.pdf, .doc o .docx).'
+                            );
+                            return;
+                        }
+
+                        if (file.size > MAX_DOCUMENT_SIZE) {
+                            setDocumentError(
+                                'El archivo supera los 10 MB. Adjunte uno más liviano.'
+                            );
+                            return;
+                        }
+
+                        const sizeInMb = (file.size / (1024 * 1024)).toFixed(1);
+
+                        clearDocumentError(
+                            'Archivo listo: ' + file.name + ' (' + sizeInMb + ' MB)'
+                        );
+                    });
                 }
 
 

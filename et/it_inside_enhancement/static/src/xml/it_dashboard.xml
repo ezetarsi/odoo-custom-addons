@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <t t-name="it_inside_enhancement.Dashboard">
+        <div class="o_it_tiles">
+            <div class="o_it_tile o_it_tile_crit" data-filter="breached"
+                 t-att-class="values.breached ? '' : 'o_it_tile_empty'">
+                <b><t t-esc="values.breached"/></b>
+                <span>SLA vencido</span>
+            </div>
+
+            <div class="o_it_tile o_it_tile_warn" data-filter="due_today"
+                 t-att-class="values.due_today ? '' : 'o_it_tile_empty'">
+                <b><t t-esc="values.due_today"/></b>
+                <span>Vencen hoy</span>
+            </div>
+
+            <div class="o_it_tile o_it_tile_accent" data-filter="assigned">
+                <b><t t-esc="values.assigned"/></b>
+                <span>Asignados a mí</span>
+            </div>
+
+            <div class="o_it_tile o_it_tile_accent" data-filter="blocked"
+                 t-att-class="values.blocked ? '' : 'o_it_tile_empty'">
+                <b><t t-esc="values.blocked"/></b>
+                <span>Trabados</span>
+            </div>
+
+            <div class="o_it_tile o_it_tile_accent" data-filter="unassigned">
+                <b><t t-esc="values.unassigned"/></b>
+                <span>Sin asignar en mi equipo</span>
+            </div>
+
+            <div class="o_it_tile o_it_tile_ok">
+                <b><t t-esc="values.resolved_week"/></b>
+                <span>Resueltos en 7 días</span>
+            </div>
+
+            <div class="o_it_tile o_it_tile_ok">
+                <b><t t-esc="values.avg_resolution"/> h</b>
+                <span>Media de resolución</span>
+            </div>
+        </div>
+    </t>
+
+</templates>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="module_category_it" model="ir.module.category">
+        <field name="name">Mesa de ayuda IT</field>
+        <field name="description">Gestión de tickets, equipamiento y asignaciones de IT.</field>
+        <field name="sequence">20</field>
+    </record>
+
+    <!--
+        No hay un grupo para el solicitante: todo empleado lo es por
+        definición. El acceso base cuelga de base.group_user y las reglas de
+        registro recortan las filas.
+    -->
+    <record id="group_it_agent" model="res.groups">
+        <field name="name">Técnico</field>
+        <field name="category_id" ref="module_category_it"/>
+        <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
+        <field name="comment">Ve y gestiona todos los tickets, el equipamiento y las asignaciones.</field>
+    </record>
+
+    <record id="group_it_manager" model="res.groups">
+        <field name="name">Responsable</field>
+        <field name="category_id" ref="module_category_it"/>
+        <field name="implied_ids" eval="[(4, ref('group_it_agent'))]"/>
+        <field name="users" eval="[(4, ref('base.user_admin'))]"/>
+        <field name="comment">Además configura catálogo, categorías, etapas, equipos y políticas de SLA, y puede borrar registros.</field>
+    </record>
+
+</odoo>

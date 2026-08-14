@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- Panel de organigrama: Gerente -> Jefe de Área -> Empleados -->
+    <record id="action_hr_org_chart" model="ir.actions.client">
+        <field name="name">Organigrama</field>
+        <field name="tag">hr_org_chart_panel</field>
+    </record>
+
+    <menuitem id="hr_enhancement.menu_hr_org_chart"
+        name="Organigrama"
+        parent="hr.menu_hr_root"
+        action="hr_enhancement.action_hr_org_chart"
+        sequence="12"
+        groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
+
+</odoo>

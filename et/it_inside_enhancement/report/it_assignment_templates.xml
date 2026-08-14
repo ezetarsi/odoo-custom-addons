@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <template id="report_it_assignment_document">
+        <t t-call="web.external_layout">
+            <div class="page">
+
+                <h2 class="mt0">Acta de entrega de equipamiento</h2>
+                <p class="text-muted">
+                    <strong t-field="doc.name"/>
+                </p>
+
+                <div class="row mt32 mb32">
+                    <div class="col-6">
+                        <strong>Entregado a</strong>
+                        <div t-field="doc.employee_id"/>
+                        <div t-if="doc.employee_id.job_title" class="text-muted"
+                             t-field="doc.employee_id.job_title"/>
+                        <div t-if="doc.employee_id.department_id" class="text-muted"
+                             t-field="doc.employee_id.department_id"/>
+                    </div>
+                    <div class="col-6">
+                        <strong>Fecha de entrega</strong>
+                        <div t-field="doc.date_assign"/>
+                        <t t-if="doc.ticket_id">
+                            <strong class="d-block mt8">Ticket de origen</strong>
+                            <div t-field="doc.ticket_id.name"/>
+                        </t>
+                    </div>
+                </div>
+
+                <table class="table table-sm">
+                    <thead>
+                        <tr>
+                            <th>Producto / Servicio</th>
+                            <th>Tipo</th>
+                            <th>Unidad</th>
+                            <th>Número de serie</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td t-field="doc.catalog_id"/>
+                            <td t-field="doc.catalog_type"/>
+                            <td>
+                                <span t-if="doc.asset_id" t-field="doc.asset_id.name"/>
+                                <span t-else="">—</span>
+                            </td>
+                            <td>
+                                <span t-if="doc.asset_id.serial_number"
+                                      t-field="doc.asset_id.serial_number"/>
+                                <span t-else="">—</span>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <div t-if="doc.asset_id" class="row mt16">
+                    <div class="col-6">
+                        <strong>Marca y modelo</strong>
+                        <div>
+                            <span t-field="doc.catalog_id.brand"/>
+                            <span t-field="doc.catalog_id.model_name"/>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <strong>Fin de garantía</strong>
+                        <div>
+                            <span t-if="doc.asset_id.warranty_end"
+                                  t-field="doc.asset_id.warranty_end"/>
+                            <span t-else="">—</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div t-if="doc.notes" class="mt16">
+                    <strong>Observaciones</strong>
+                    <div t-field="doc.notes"/>
+                </div>
+
+                <p class="mt32">
+                    Quien recibe deja constancia de haber recibido el equipamiento detallado
+                    en buen estado de funcionamiento, se compromete a darle un uso acorde a su
+                    función y a devolverlo cuando le sea requerido o al finalizar su relación
+                    laboral.
+                </p>
+
+                <div class="row mt64">
+                    <div class="col-5">
+                        <div style="border-top: 1px solid #000; padding-top: 4px;">
+                            Firma de quien recibe
+                        </div>
+                        <div class="text-muted" t-field="doc.employee_id"/>
+                    </div>
+                    <div class="col-2"/>
+                    <div class="col-5">
+                        <div style="border-top: 1px solid #000; padding-top: 4px;">
+                            Firma por IT
+                        </div>
+                        <div class="text-muted">Aclaración y fecha</div>
+                    </div>
+                </div>
+
+            </div>
+        </t>
+    </template>
+
+    <template id="report_it_assignment">
+        <t t-call="web.html_container">
+            <t t-foreach="docs" t-as="doc">
+                <t t-call="it_inside_enhancement.report_it_assignment_document"/>
+            </t>
+        </t>
+    </template>
+
+</odoo>

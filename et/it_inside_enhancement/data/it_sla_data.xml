@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+
+        <!--
+            Políticas genéricas: sin equipo, aplican a todos. Si un equipo
+            necesita plazos propios, se crea una política con su team_id y
+            _find_for_ticket la prefiere por ser más específica.
+
+            Urgente no usa calendario laboral a propósito: si se cae el
+            servidor un sábado, el plazo corre igual.
+        -->
+        <record id="sla_it_urgent" model="it.sla">
+            <field name="name">Urgente — 30 min / 4 h corridas</field>
+            <field name="priority">3</field>
+            <field name="time_to_assign">0.5</field>
+            <field name="time_to_close">4</field>
+            <field name="use_calendar" eval="False"/>
+        </record>
+
+        <record id="sla_it_high" model="it.sla">
+            <field name="name">Alta — 2 h / 8 h hábiles</field>
+            <field name="priority">2</field>
+            <field name="time_to_assign">2</field>
+            <field name="time_to_close">8</field>
+            <field name="use_calendar" eval="True"/>
+        </record>
+
+        <record id="sla_it_normal" model="it.sla">
+            <field name="name">Normal — 4 h / 24 h hábiles</field>
+            <field name="priority">1</field>
+            <field name="time_to_assign">4</field>
+            <field name="time_to_close">24</field>
+            <field name="use_calendar" eval="True"/>
+        </record>
+
+        <record id="sla_it_low" model="it.sla">
+            <field name="name">Baja — 8 h / 72 h hábiles</field>
+            <field name="priority">0</field>
+            <field name="time_to_assign">8</field>
+            <field name="time_to_close">72</field>
+            <field name="use_calendar" eval="True"/>
+        </record>
+
+    </data>
+</odoo>

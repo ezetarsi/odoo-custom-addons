@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+
+        <record id="team_it_support" model="it.team">
+            <field name="name">Soporte IT</field>
+            <field name="sequence">1</field>
+        </record>
+
+    </data>
+</odoo>

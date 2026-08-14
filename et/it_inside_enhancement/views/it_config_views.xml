@@ -1,0 +1,351 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- ================= CATEGORÍAS ================= -->
+    <record id="view_it_category_tree" model="ir.ui.view">
+        <field name="name">it.category.tree</field>
+        <field name="model">it.category</field>
+        <field name="arch" type="xml">
+            <tree string="Categorías">
+                <field name="complete_name" string="Categoría"/>
+                <field name="parent_id" optional="hide"/>
+                <field name="team_id"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_it_category_form" model="ir.ui.view">
+        <field name="name">it.category.form</field>
+        <field name="model">it.category</field>
+        <field name="arch" type="xml">
+            <form string="Categoría">
+                <sheet>
+                    <div class="oe_title">
+                        <label for="name" class="oe_edit_only"/>
+                        <h1><field name="name" placeholder="Ej: Hardware / Notebook"/></h1>
+                    </div>
+                    <group>
+                        <field name="parent_id"/>
+                        <field name="team_id"/>
+                        <field name="active" invisible="1"/>
+                    </group>
+                    <field name="child_ids" readonly="1">
+                        <tree><field name="complete_name"/></tree>
+                    </field>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_it_category_search" model="ir.ui.view">
+        <field name="name">it.category.search</field>
+        <field name="model">it.category</field>
+        <field name="arch" type="xml">
+            <search string="Buscar categorías">
+                <field name="complete_name" string="Categoría"/>
+                <field name="team_id"/>
+                <filter string="Archivadas" name="inactive" domain="[('active', '=', False)]"/>
+                <group expand="0" string="Agrupar por">
+                    <filter string="Categoría padre" name="group_parent" context="{'group_by': 'parent_id'}"/>
+                    <filter string="Equipo" name="group_team" context="{'group_by': 'team_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_it_category" model="ir.actions.act_window">
+        <field name="name">Categorías</field>
+        <field name="res_model">it.category</field>
+        <field name="view_mode">tree,form</field>
+        <field name="search_view_id" ref="view_it_category_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Crear una categoría</p>
+            <p>Sirven para clasificar tickets y para rutearlos automáticamente al equipo que corresponde.</p>
+        </field>
+    </record>
+
+    <!-- ================= ETAPAS ================= -->
+    <record id="view_it_stage_tree" model="ir.ui.view">
+        <field name="name">it.stage.tree</field>
+        <field name="model">it.stage</field>
+        <field name="arch" type="xml">
+            <tree string="Etapas">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="stage_type"/>
+                <field name="stops_sla"/>
+                <field name="requires_assignee"/>
+                <field name="requires_resolution"/>
+                <field name="fold"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_it_stage_form" model="ir.ui.view">
+        <field name="name">it.stage.form</field>
+        <field name="model">it.stage</field>
+        <field name="arch" type="xml">
+            <form string="Etapa">
+                <sheet>
+                    <div class="oe_title">
+                        <label for="name" class="oe_edit_only"/>
+                        <h1><field name="name"/></h1>
+                    </div>
+                    <group>
+                        <group string="Comportamiento">
+                            <field name="stage_type"/>
+                            <field name="sequence"/>
+                            <field name="fold"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                        <group string="Qué exige">
+                            <field name="stops_sla"/>
+                            <field name="requires_assignee"/>
+                            <field name="requires_resolution"/>
+                            <field name="is_closed" readonly="1"/>
+                        </group>
+                    </group>
+                    <group string="Transiciones permitidas">
+                        <field name="next_stage_ids" widget="many2many_tags" nolabel="1"
+                               colspan="2"/>
+                    </group>
+                    <div class="alert alert-info" role="alert">
+                        Si no se declara ninguna transición, el ticket puede pasar a cualquier
+                        etapa. Con una o más declaradas, solo se permiten esas.
+                    </div>
+                    <group string="Descripción">
+                        <field name="description" nolabel="1" colspan="2"
+                               placeholder="Se muestra como ayuda en la columna del kanban."/>
+                    </group>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_it_stage" model="ir.actions.act_window">
+        <field name="name">Etapas</field>
+        <field name="res_model">it.stage</field>
+        <field name="view_mode">tree,form</field>
+    </record>
+
+    <!-- ================= EQUIPOS ================= -->
+    <record id="view_it_team_tree" model="ir.ui.view">
+        <field name="name">it.team.tree</field>
+        <field name="model">it.team</field>
+        <field name="arch" type="xml">
+            <tree string="Equipos">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="leader_id"/>
+                <field name="calendar_id"/>
+                <field name="open_ticket_count"/>
+                <field name="breached_ticket_count"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_it_team_form" model="ir.ui.view">
+        <field name="name">it.team.form</field>
+        <field name="model">it.team</field>
+        <field name="arch" type="xml">
+            <form string="Equipo">
+                <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_open_tickets" type="object"
+                                class="oe_stat_button" icon="fa-ticket">
+                            <field name="open_ticket_count" widget="statinfo" string="Abiertos"/>
+                        </button>
+                    </div>
+
+                    <div class="oe_title">
+                        <label for="name" class="oe_edit_only"/>
+                        <h1><field name="name" placeholder="Ej: Soporte N1"/></h1>
+                    </div>
+
+                    <group>
+                        <group>
+                            <field name="leader_id"/>
+                            <field name="calendar_id"/>
+                            <field name="sequence"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                        <group string="Casilla de correo">
+                            <field name="alias_id" invisible="1"/>
+                            <field name="alias_domain" invisible="1"/>
+                            <label for="alias_name"
+                                   attrs="{'invisible': [('alias_id', '=', False)]}"/>
+                            <div attrs="{'invisible': [('alias_id', '=', False)]}">
+                                <field name="alias_name" class="oe_inline"/>
+                                <span attrs="{'invisible': [('alias_domain', '=', False)]}">
+                                    @<field name="alias_domain" class="oe_inline" readonly="1"/>
+                                </span>
+                            </div>
+                            <div colspan="2" attrs="{'invisible': [('alias_id', '!=', False)]}">
+                                <button name="action_setup_alias" type="object"
+                                        string="Crear casilla de correo"
+                                        class="btn-link" icon="fa-envelope-o"/>
+                                <p class="text-muted mb0">
+                                    Un correo a esa dirección se convierte en ticket de este equipo.
+                                </p>
+                            </div>
+                        </group>
+                    </group>
+
+                    <group>
+                        <group>
+                            <field name="breached_ticket_count" readonly="1"/>
+                        </group>
+                    </group>
+
+                    <group string="Integrantes">
+                        <field name="member_ids" widget="many2many_tags" nolabel="1" colspan="2"/>
+                    </group>
+
+                    <notebook>
+                        <page string="Categorías que atiende" name="categories">
+                            <field name="category_ids">
+                                <tree editable="bottom">
+                                    <field name="complete_name" readonly="1"/>
+                                    <field name="name"/>
+                                </tree>
+                            </field>
+                        </page>
+                        <page string="Políticas de SLA" name="slas">
+                            <field name="sla_ids">
+                                <tree editable="bottom">
+                                    <field name="name"/>
+                                    <field name="priority"/>
+                                    <field name="ticket_type"/>
+                                    <field name="time_to_assign"/>
+                                    <field name="time_to_close"/>
+                                    <field name="use_calendar"/>
+                                </tree>
+                            </field>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_it_team" model="ir.actions.act_window">
+        <field name="name">Equipos</field>
+        <field name="res_model">it.team</field>
+        <field name="view_mode">tree,form</field>
+    </record>
+
+    <!-- ================= SLA ================= -->
+    <record id="view_it_sla_tree" model="ir.ui.view">
+        <field name="name">it.sla.tree</field>
+        <field name="model">it.sla</field>
+        <field name="arch" type="xml">
+            <tree string="Políticas de SLA" editable="bottom">
+                <field name="name"/>
+                <field name="team_id"/>
+                <field name="priority"/>
+                <field name="ticket_type"/>
+                <field name="time_to_assign"/>
+                <field name="time_to_close"/>
+                <field name="use_calendar"/>
+                <field name="calendar_id" optional="hide"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_it_sla_form" model="ir.ui.view">
+        <field name="name">it.sla.form</field>
+        <field name="model">it.sla</field>
+        <field name="arch" type="xml">
+            <form string="Política de SLA">
+                <sheet>
+                    <div class="oe_title">
+                        <label for="name" class="oe_edit_only"/>
+                        <h1><field name="name"/></h1>
+                    </div>
+                    <group>
+                        <group string="A qué se aplica">
+                            <field name="priority"/>
+                            <field name="team_id"/>
+                            <field name="ticket_type"/>
+                            <field name="active" invisible="1"/>
+                        </group>
+                        <group string="Plazos">
+                            <field name="time_to_assign"/>
+                            <field name="time_to_close"/>
+                            <field name="use_calendar"/>
+                            <field name="calendar_id"
+                                   attrs="{'invisible': [('use_calendar', '=', False)]}"/>
+                        </group>
+                    </group>
+                    <div class="alert alert-info" role="alert">
+                        Con <strong>horas hábiles</strong> activo el plazo se proyecta sobre el
+                        calendario laboral: un ticket cargado el viernes a las 17 h no vence el
+                        sábado. Para prioridad Urgente normalmente conviene desactivarlo.
+                    </div>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_it_sla" model="ir.actions.act_window">
+        <field name="name">Políticas de SLA</field>
+        <field name="res_model">it.sla</field>
+        <field name="view_mode">tree,form</field>
+    </record>
+
+    <!-- ================= TRABAJO REGISTRADO ================= -->
+    <record id="view_it_worklog_tree" model="ir.ui.view">
+        <field name="name">it.ticket.worklog.tree</field>
+        <field name="model">it.ticket.worklog</field>
+        <field name="arch" type="xml">
+            <tree string="Trabajo registrado">
+                <field name="date"/>
+                <field name="ticket_id"/>
+                <field name="team_id" optional="show"/>
+                <field name="user_id" widget="many2one_avatar_user"/>
+                <field name="name"/>
+                <field name="hours" widget="float_time" sum="Total"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_it_worklog_search" model="ir.ui.view">
+        <field name="name">it.ticket.worklog.search</field>
+        <field name="model">it.ticket.worklog</field>
+        <field name="arch" type="xml">
+            <search string="Buscar trabajo">
+                <field name="ticket_id"/>
+                <field name="user_id"/>
+                <filter string="Mío" name="mine" domain="[('user_id', '=', uid)]"/>
+                <filter string="Este mes" name="this_month"
+                        domain="[('date', '&gt;=', (context_today() + relativedelta(day=1)).strftime('%Y-%m-%d'))]"/>
+                <group expand="0" string="Agrupar por">
+                    <filter string="Técnico" name="group_user" context="{'group_by': 'user_id'}"/>
+                    <filter string="Equipo" name="group_team" context="{'group_by': 'team_id'}"/>
+                    <filter string="Ticket" name="group_ticket" context="{'group_by': 'ticket_id'}"/>
+                    <filter string="Fecha" name="group_date" context="{'group_by': 'date'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="view_it_worklog_pivot" model="ir.ui.view">
+        <field name="name">it.ticket.worklog.pivot</field>
+        <field name="model">it.ticket.worklog</field>
+        <field name="arch" type="xml">
+            <pivot string="Horas de IT" sample="1">
+                <field name="user_id" type="row"/>
+                <field name="date" interval="month" type="col"/>
+                <field name="hours" type="measure"/>
+            </pivot>
+        </field>
+    </record>
+
+    <record id="action_it_worklog" model="ir.actions.act_window">
+        <field name="name">Trabajo registrado</field>
+        <field name="res_model">it.ticket.worklog</field>
+        <field name="view_mode">tree,pivot</field>
+        <field name="search_view_id" ref="view_it_worklog_search"/>
+    </record>
+
+</odoo>

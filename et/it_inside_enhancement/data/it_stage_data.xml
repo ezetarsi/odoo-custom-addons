@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- ============ ETAPAS ============ -->
+    <record id="stage_it_new" model="it.stage">
+        <field name="name">Nuevo</field>
+        <field name="sequence">1</field>
+        <field name="stage_type">new</field>
+        <field name="description">Entró y todavía nadie lo miró.</field>
+    </record>
+
+    <record id="stage_it_diagnosis" model="it.stage">
+        <field name="name">Diagnóstico</field>
+        <field name="sequence">2</field>
+        <field name="stage_type">in_progress</field>
+        <field name="description">Alguien lo tomó y está entendiendo qué pasa.</field>
+    </record>
+
+    <record id="stage_it_progress" model="it.stage">
+        <field name="name">En curso</field>
+        <field name="sequence">3</field>
+        <field name="stage_type">in_progress</field>
+        <field name="description">Se está resolviendo.</field>
+    </record>
+
+    <record id="stage_it_waiting" model="it.stage">
+        <field name="name">Esperando al usuario</field>
+        <field name="sequence">4</field>
+        <field name="stage_type">waiting</field>
+        <field name="description">El reloj de SLA está en pausa: el tiempo que pase acá no cuenta contra el técnico.</field>
+    </record>
+
+    <record id="stage_it_review" model="it.stage">
+        <field name="name">En revisión</field>
+        <field name="sequence">5</field>
+        <field name="stage_type">in_progress</field>
+        <field name="description">Resuelto a la espera de que alguien lo verifique.</field>
+    </record>
+
+    <record id="stage_it_done" model="it.stage">
+        <field name="name">Resuelto</field>
+        <field name="sequence">6</field>
+        <field name="stage_type">done</field>
+        <field name="fold">1</field>
+        <field name="description">Cerrado. Exige tipo de resolución.</field>
+    </record>
+
+    <record id="stage_it_cancel" model="it.stage">
+        <field name="name">Cancelado</field>
+        <field name="sequence">7</field>
+        <field name="stage_type">cancelled</field>
+        <field name="fold">1</field>
+        <field name="description">Se descartó. Exige un motivo.</field>
+    </record>
+
+    <!--
+        Transiciones. Van en un segundo bloque porque las referencias hacia
+        adelante no resuelven dentro del mismo registro.
+    -->
+    <record id="stage_it_new" model="it.stage">
+        <field name="next_stage_ids" eval="[(6, 0, [
+            ref('stage_it_diagnosis'),
+            ref('stage_it_cancel'),
+        ])]"/>
+    </record>
+
+    <record id="stage_it_diagnosis" model="it.stage">
+        <field name="next_stage_ids" eval="[(6, 0, [
+            ref('stage_it_progress'),
+            ref('stage_it_waiting'),
+            ref('stage_it_cancel'),
+        ])]"/>
+    </record>
+
+    <record id="stage_it_progress" model="it.stage">
+        <field name="next_stage_ids" eval="[(6, 0, [
+            ref('stage_it_waiting'),
+            ref('stage_it_review'),
+            ref('stage_it_done'),
+            ref('stage_it_cancel'),
+        ])]"/>
+    </record>
+
+    <record id="stage_it_waiting" model="it.stage">
+        <field name="next_stage_ids" eval="[(6, 0, [
+            ref('stage_it_progress'),
+            ref('stage_it_done'),
+            ref('stage_it_cancel'),
+        ])]"/>
+    </record>
+
+    <record id="stage_it_review" model="it.stage">
+        <field name="next_stage_ids" eval="[(6, 0, [
+            ref('stage_it_progress'),
+            ref('stage_it_done'),
+        ])]"/>
+    </record>
+
+    <record id="stage_it_done" model="it.stage">
+        <field name="next_stage_ids" eval="[(6, 0, [
+            ref('stage_it_progress'),
+        ])]"/>
+    </record>
+
+    <record id="stage_it_cancel" model="it.stage">
+        <field name="next_stage_ids" eval="[(6, 0, [
+            ref('stage_it_new'),
+        ])]"/>
+    </record>
+
+</odoo>
