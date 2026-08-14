@@ -48,7 +48,7 @@
         <field name="name">it.asset.batch.create.form</field>
         <field name="model">it.asset.batch.create</field>
         <field name="arch" type="xml">
-            <form string="Alta masiva de unidades">
+            <form string="Alta masiva de equipos">
                 <group>
                     <group>
                         <field name="catalog_id"/>
@@ -70,8 +70,8 @@
                 </group>
 
                 <div class="alert alert-info" role="alert">
-                    Si pegás una lista de series se crea una unidad por línea y se ignora la
-                    cantidad. La referencia de cada unidad sale de la secuencia
+                    Si pegás una lista de series se crea un equipo por línea y se ignora la
+                    cantidad. La etiqueta de cada equipo sale de la secuencia
                     <strong>EQ/</strong>, así que no hace falta inventarla.
                 </div>
 
@@ -85,7 +85,7 @@
     </record>
 
     <record id="action_it_asset_batch_create" model="ir.actions.act_window">
-        <field name="name">Alta masiva de unidades</field>
+        <field name="name">Alta masiva de equipos</field>
         <field name="res_model">it.asset.batch.create</field>
         <field name="view_mode">form</field>
         <field name="target">new</field>

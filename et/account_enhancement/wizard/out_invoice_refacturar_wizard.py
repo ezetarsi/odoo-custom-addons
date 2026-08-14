@@ -142,7 +142,7 @@ class OutInvoiceRefacturarWizard(models.TransientModel):
             # precio: si hay pricelist, recalculo; si no, dejo el de origen
             if line.product_id:
                 if move_src.special_price:
-                    price_unit = line.price_unit
+                    price_unit = self.new_price_unit(line, company, move_src)
                 else:
                     price_unit = pricelist.price_get(
                         line.product_id.id,
@@ -299,3 +299,12 @@ class OutInvoiceRefacturarWizard(models.TransientModel):
                 'context': dict(self.env.context, search_default_customer=1, default_move_type='out_invoice'),
             }
         return action
+    
+    def new_price_unit(self, line, company, move_src):
+        """Calcular la compañia nueva sea diferente a 1 y si la factura original sea de la compañia 1"""
+        if company.id != 1 and move_src.company_id.id == 1:
+            price_unit = line.price_unit/1.21  # Ejemplo: quitar IVA (21%) para la compañía destino
+        else:
+            # Si la compañía destino es 1 o la factura original no es de la compañía 1, mantener el precio unitario original
+            price_unit = line.price_unit
+        return price_unit

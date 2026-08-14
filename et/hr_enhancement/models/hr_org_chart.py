@@ -90,12 +90,30 @@ class HrEmployeeOrgChart(models.AbstractModel):
 
         def _get_branch(key, leader, manager):
             if key not in branches:
+                # No tener jefe de área no siempre es un dato faltante:
+                # si hay gerente, esa gente le reporta directo.
+                if leader:
+                    leader_role = 'Jefe de Área'
+                    leader_name = leader.name
+                    leader_hint = ''
+                elif manager:
+                    leader_role = 'Reporte directo'
+                    leader_name = 'Equipo directo de la gerencia'
+                    leader_hint = 'Sin jefe de área intermedio.'
+                else:
+                    leader_role = 'Pendiente'
+                    leader_name = 'Equipo sin asignar'
+                    leader_hint = (
+                        'Falta cargar el gerente o el jefe de área '
+                        'en la ficha de estos empleados.'
+                    )
+
                 branches[key] = {
                     'key': str(key),
                     'leader': self._employee_card(leader) if leader else False,
-                    'leader_name': (
-                        leader.name if leader else 'Sin jefe asignado'
-                    ),
+                    'leader_role': leader_role,
+                    'leader_name': leader_name,
+                    'leader_hint': leader_hint,
                     'leader_area': (
                         leader.work_area_id.name if leader else ''
                     ),
@@ -103,6 +121,9 @@ class HrEmployeeOrgChart(models.AbstractModel):
                     'manager_name': (
                         manager.name if manager else 'Sin gerente asignado'
                     ),
+                    # Solo es un hueco de carga si no hay ni jefe ni gerente
+                    'is_unassigned': not leader and not manager,
+                    'is_direct': not leader and bool(manager),
                     'employees': [],
                 }
 

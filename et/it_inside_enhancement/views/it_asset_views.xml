@@ -5,7 +5,7 @@
         <field name="name">it.asset.tree</field>
         <field name="model">it.asset</field>
         <field name="arch" type="xml">
-            <tree string="Unidades físicas"
+            <tree string="Equipos"
                   decoration-success="availability_status == 'available'"
                   decoration-info="availability_status == 'assigned'"
                   decoration-warning="availability_status == 'maintenance'"
@@ -31,18 +31,23 @@
         <field name="name">it.asset.form</field>
         <field name="model">it.asset</field>
         <field name="arch" type="xml">
-            <form string="Unidad física">
+            <form string="Equipo">
                 <header>
-                    <button name="action_set_available" type="object" string="Disponible"
+                    <button name="action_set_available" type="object" string="Marcar disponible"
                             class="btn-primary"
                             attrs="{'invisible': [('state', '=', 'available')]}"/>
                     <button name="action_set_maintenance" type="object" string="A mantenimiento"
                             attrs="{'invisible': [('state', '=', 'maintenance')]}"/>
                     <button name="action_set_lost" type="object" string="Marcar perdido"
+                            confirm="El equipo va a quedar fuera de circulación y no se va a poder entregar. ¿Confirmás?"
                             attrs="{'invisible': [('state', '=', 'lost')]}"/>
-                    <button name="action_set_retired" type="object" string="Retirar"
+                    <button name="action_set_retired" type="object" string="Dar de baja"
+                            confirm="El equipo se retira definitivamente del parque. ¿Confirmás?"
                             attrs="{'invisible': [('state', '=', 'retired')]}"/>
 
+                    <!-- Único indicador de estado del formulario. Antes había
+                         además un campo «Situación» abajo con cuatro valores
+                         idénticos, y no se entendía cuál tocar. -->
                     <field name="state" widget="statusbar"
                            statusbar_visible="draft,available,maintenance,retired"/>
                 </header>
@@ -55,6 +60,10 @@
                         </button>
                     </div>
 
+                    <field name="current_assignment_id" invisible="1"/>
+                    <field name="is_available" invisible="1"/>
+                    <field name="active" invisible="1"/>
+
                     <div class="oe_title">
                         <label for="name" class="oe_edit_only"/>
                         <h1><field name="name" readonly="1"/></h1>
@@ -62,34 +71,27 @@
 
                     <div class="alert alert-info" role="alert"
                          attrs="{'invisible': [('current_assignment_id', '=', False)]}">
-                        En poder de <field name="employee_id" readonly="1" class="oe_inline"/>
-                        según <field name="current_assignment_id" readonly="1" class="oe_inline"/>.
+                        Lo tiene <field name="employee_id" readonly="1" class="oe_inline"/>
+                        desde la entrega <field name="current_assignment_id" readonly="1" class="oe_inline"/>.
+                        Para recuperarlo, registrá la devolución desde esa entrega.
+                    </div>
+
+                    <div class="alert alert-success" role="alert"
+                         attrs="{'invisible': [('is_available', '=', False)]}">
+                        Libre en depósito, listo para entregar.
                     </div>
 
                     <group>
-                        <group string="Producto">
+                        <group string="Qué es">
                             <field name="catalog_id"/>
-                            <field name="serial_number"/>
-                            <field name="location"/>
+                            <field name="serial_number" placeholder="4XR8891"/>
+                            <field name="location" placeholder="Depósito central"/>
                         </group>
 
-                        <group string="Situación">
-                            <field name="availability_status" readonly="1"/>
-                            <field name="current_assignment_id" readonly="1"/>
-                            <field name="employee_id" readonly="1"/>
-                            <field name="user_id" readonly="1"/>
-                            <field name="is_available" invisible="1"/>
-                        </group>
-                    </group>
-
-                    <group>
-                        <group string="Alta y garantía">
+                        <group string="Compra y garantía">
                             <field name="purchase_date"/>
                             <field name="cost"/>
                             <field name="warranty_end"/>
-                        </group>
-                        <group>
-                            <field name="active" invisible="1"/>
                         </group>
                     </group>
 
@@ -158,22 +160,26 @@
         <field name="name">it.asset.search</field>
         <field name="model">it.asset</field>
         <field name="arch" type="xml">
-            <search string="Buscar unidades">
-                <field name="name"/>
+            <search string="Buscar equipos">
+                <field name="name" string="Etiqueta, serie o modelo"
+                       filter_domain="['|', '|', ('name', 'ilike', self),
+                                       ('serial_number', 'ilike', self),
+                                       ('catalog_id', 'ilike', self)]"/>
                 <field name="catalog_id"/>
-                <field name="serial_number"/>
                 <field name="employee_id"/>
                 <field name="location"/>
 
-                <filter string="Disponibles" name="available_assets"
+                <filter string="Libres para entregar" name="available_assets"
                         domain="[('is_available', '=', True)]"/>
-                <filter string="Asignadas" name="assigned_assets"
+                <filter string="En manos de alguien" name="assigned_assets"
                         domain="[('current_assignment_id', '!=', False)]"/>
                 <filter string="En mantenimiento" name="maintenance_assets"
                         domain="[('state', '=', 'maintenance')]"/>
-                <filter string="Perdidas" name="lost_assets"
+                <filter string="Sin preparar" name="draft_assets"
+                        domain="[('state', '=', 'draft')]"/>
+                <filter string="Perdidos" name="lost_assets"
                         domain="[('state', '=', 'lost')]"/>
-                <filter string="Retiradas" name="retired_assets"
+                <filter string="Dados de baja" name="retired_assets"
                         domain="[('state', '=', 'retired')]"/>
 
                 <separator/>
@@ -185,8 +191,8 @@
 
                 <group expand="0" string="Agrupar por">
                     <filter string="Situación" name="group_status" context="{'group_by': 'availability_status'}"/>
-                    <filter string="Producto" name="group_catalog" context="{'group_by': 'catalog_id'}"/>
-                    <filter string="Empleado" name="group_employee" context="{'group_by': 'employee_id'}"/>
+                    <filter string="Catálogo" name="group_catalog" context="{'group_by': 'catalog_id'}"/>
+                    <filter string="Quién lo tiene" name="group_employee" context="{'group_by': 'employee_id'}"/>
                     <filter string="Ubicación" name="group_location" context="{'group_by': 'location'}"/>
                 </group>
             </search>
@@ -194,14 +200,16 @@
     </record>
 
     <record id="action_it_asset" model="ir.actions.act_window">
-        <field name="name">Unidades físicas</field>
+        <field name="name">Equipos</field>
         <field name="res_model">it.asset</field>
         <field name="view_mode">kanban,tree,form</field>
         <field name="search_view_id" ref="view_it_asset_search"/>
         <field name="help" type="html">
-            <p class="o_view_nocontent_smiling_face">Dar de alta equipamiento</p>
-            <p>Una fila por equipo físico con su número de serie. Para cargar varios de una,
-               usá el alta masiva desde el menú de Configuración.</p>
+            <p class="o_view_nocontent_smiling_face">Dar de alta el primer equipo</p>
+            <p>Acá va una fila por máquina, con su etiqueta y su número de serie: las
+               veinte notebooks son veinte filas.</p>
+            <p>El modelo «Notebook Lenovo T14» se carga una sola vez, y va en
+               <b>Catálogo</b>. Si recibiste un lote, usá <b>Alta masiva de equipos</b>.</p>
         </field>
     </record>
 

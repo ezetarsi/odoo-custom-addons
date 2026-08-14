@@ -322,6 +322,13 @@ $o-org-muted: #6c757d;
         color: #fff;
     }
 
+    // ---------------- Reporte directo a la gerencia ----------------
+    // No es un hueco de carga: se marca en turquesa, no en ámbar.
+    .o_org_chart_direct > .o_org_chart_branch_header {
+        background-color: #e8f5f5;
+        border-bottom-color: #bfe0df;
+    }
+
     // ---------------- Ramas sin datos cargados ----------------
     .o_org_chart_unassigned {
         > .o_org_chart_manager_header {

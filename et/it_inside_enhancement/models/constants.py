@@ -65,5 +65,5 @@ CATALOG_TYPES = [
     ('other', 'Otro'),
 ]
 
-# Tipos de catálogo que por defecto necesitan una unidad física detrás.
+# Tipos de catálogo que por defecto se entregan como equipo físico.
 TYPES_REQUIRING_ASSET = ('product',)

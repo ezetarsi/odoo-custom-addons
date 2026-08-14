@@ -28,7 +28,7 @@ class ItAssignmentReturn(models.TransientModel):
 
     asset_id = fields.Many2one(
         related='assignment_id.asset_id',
-        string='Unidad física'
+        string='Equipo'
     )
 
     condition = fields.Selection(

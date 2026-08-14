@@ -4,23 +4,25 @@ from dateutil.relativedelta import relativedelta
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
+from odoo.osv import expression
 
 LIVE_ASSIGNMENT_STATES = ('reserved', 'active')
 
 
 class ItAsset(models.Model):
     _name = 'it.asset'
-    _description = 'Unidad física IT'
+    _description = 'Equipo IT'
     _inherit = ['mail.thread', 'mail.activity.mixin']
     _order = 'name'
 
     name = fields.Char(
-        string='Referencia',
+        string='Etiqueta',
         required=True,
         copy=False,
         default=lambda self: _('Nuevo'),
         tracking=True,
-        help='Etiqueta con la que se identifica el equipo físicamente.'
+        help='Código con el que se identifica el equipo físicamente. Es el '
+             'que conviene pegarle encima.'
     )
 
     catalog_id = fields.Many2one(
@@ -29,7 +31,9 @@ class ItAsset(models.Model):
         required=True,
         tracking=True,
         index=True,
-        domain=[('requires_asset', '=', True)]
+        domain=[('requires_asset', '=', True)],
+        help='Qué es este equipo. Solo aparecen los productos del catálogo '
+             'marcados como «se entrega un equipo físico».'
     )
 
     serial_number = fields.Char(
@@ -42,12 +46,16 @@ class ItAsset(models.Model):
     # «Asignado» no vive acá a propósito: no es un estado del equipo, es la
     # existencia de una asignación viva. Ver availability_status.
     state = fields.Selection([
-        ('draft', 'Borrador'),
+        ('draft', 'Sin preparar'),
         ('available', 'Disponible'),
         ('maintenance', 'En mantenimiento'),
         ('lost', 'Perdido'),
-        ('retired', 'Retirado'),
-    ], string='Ciclo de vida', default='available', required=True, tracking=True)
+        ('retired', 'Dado de baja'),
+    ], string='Estado del equipo', default='available', required=True,
+        tracking=True,
+        help='En qué condición está el equipo, independientemente de quién lo '
+             'tenga. «Sin preparar» es el que llegó pero todavía no se puede '
+             'entregar.')
 
     # --- Tenencia, derivada de la asignación viva ----------------------
     current_assignment_id = fields.Many2one(
@@ -80,16 +88,18 @@ class ItAsset(models.Model):
         store=True
     )
 
+    # Solo para listas, kanban y agrupaciones. En el formulario no se muestra:
+    # tener dos desplegables que dicen «Disponible» es lo que confunde.
     availability_status = fields.Selection([
-        ('draft', 'Borrador'),
+        ('draft', 'Sin preparar'),
         ('available', 'Disponible'),
-        ('assigned', 'Asignado'),
+        ('assigned', 'Entregado'),
         ('maintenance', 'En mantenimiento'),
         ('lost', 'Perdido'),
-        ('retired', 'Retirado'),
+        ('retired', 'Dado de baja'),
     ], string='Situación', compute='_compute_current_assignment', store=True,
-        help='Combina el ciclo de vida del equipo con su tenencia actual. Es '
-             'el campo por el que conviene agrupar.')
+        help='Resumen para listados: cruza el estado del equipo con si lo '
+             'tiene alguien.')
 
     assignment_ids = fields.One2many(
         'it.assignment',
@@ -102,11 +112,11 @@ class ItAsset(models.Model):
     )
 
     purchase_date = fields.Date(
-        string='Fecha de alta'
+        string='Fecha de compra'
     )
 
     cost = fields.Float(
-        string='Costo'
+        string='Costo de compra'
     )
 
     warranty_end = fields.Date(
@@ -165,6 +175,46 @@ class ItAsset(models.Model):
                 # readonly=False: si no hay con qué calcular, se respeta lo
                 # que se haya cargado a mano.
                 asset.warranty_end = asset.warranty_end
+
+    def name_get(self):
+        """«EQ/00042 · Notebook Lenovo T14 · S/N 4XR8891».
+
+        Sin esto, elegir equipo en una asignación es elegir entre una lista de
+        EQ/000xx indistinguibles entre sí.
+        """
+        result = []
+
+        for asset in self:
+            parts = [asset.name]
+
+            if asset.catalog_id:
+                parts.append(asset.catalog_id.name)
+            if asset.serial_number:
+                parts.append('S/N %s' % asset.serial_number)
+
+            result.append((asset.id, ' · '.join(parts)))
+
+        return result
+
+    @api.model
+    def _name_search(self, name, args=None, operator='ilike', limit=100,
+                     name_get_uid=None):
+        args = list(args or [])
+
+        if name and operator in ('ilike', '=ilike', 'like', '=like', '='):
+            domain = [
+                '|', '|',
+                ('name', operator, name),
+                ('serial_number', operator, name),
+                ('catalog_id.name', operator, name),
+            ]
+            args = expression.AND([domain, args])
+            name = ''
+
+        return super()._name_search(
+            name, args, operator=operator, limit=limit,
+            name_get_uid=name_get_uid
+        )
 
     @api.model_create_multi
     def create(self, vals_list):

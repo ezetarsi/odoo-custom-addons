@@ -8,8 +8,14 @@ from .constants import CATALOG_TYPES, TYPES_REQUIRING_ASSET
 
 
 class ItCatalog(models.Model):
+    """Qué existe como concepto: una fila por modelo o servicio.
+
+    «Notebook Lenovo T14» va una sola vez por más que haya veinte en el
+    depósito. Las veinte viven en it.asset.
+    """
+
     _name = 'it.catalog'
-    _description = 'Catálogo IT — Producto / Servicio'
+    _description = 'Artículo del catálogo IT'
     _inherit = ['mail.thread', 'mail.activity.mixin']
     _order = 'name'
 
@@ -55,29 +61,30 @@ class ItCatalog(models.Model):
     )
 
     model_name = fields.Char(
-        string='Modelo'
+        string='Modelo del fabricante'
     )
 
     requires_asset = fields.Boolean(
-        string='Requiere unidad física',
+        string='Se entrega un equipo físico',
         compute='_compute_requires_asset',
         store=True,
         readonly=False,
-        help='Si está activo, cada entrega consume una unidad física concreta '
-             'con su número de serie. Se sugiere según el tipo, pero se puede '
-             'forzar a mano.'
+        help='Activo: cada entrega consume un equipo concreto del depósito, '
+             'con su etiqueta y su número de serie (una notebook, un '
+             'monitor).\n'
+             'Inactivo: no hay nada físico que entregar y el control es por '
+             'cantidad de puestos (una licencia, un acceso, un servicio).'
     )
 
     seats = fields.Integer(
-        string='Puestos',
+        string='Puestos contratados',
         default=0,
-        help='Cantidad máxima de entregas simultáneas para conceptos sin '
-             'unidad física, como licencias o accesos. Cero significa sin '
+        help='Cuántas personas pueden tenerlo a la vez. Cero significa sin '
              'límite.'
     )
 
     seats_used = fields.Integer(
-        string='Puestos usados',
+        string='Puestos en uso',
         compute='_compute_counts',
         store=True
     )
@@ -105,7 +112,7 @@ class ItCatalog(models.Model):
     asset_ids = fields.One2many(
         'it.asset',
         'catalog_id',
-        string='Unidades físicas'
+        string='Equipos'
     )
 
     assignment_ids = fields.One2many(
@@ -117,25 +124,25 @@ class ItCatalog(models.Model):
     # Almacenados a propósito: así se pueden filtrar, agrupar y ordenar. Un
     # compute sin store no se puede usar en un dominio de búsqueda.
     asset_count = fields.Integer(
-        string='Unidades',
+        string='Equipos en total',
         compute='_compute_counts',
         store=True
     )
 
     available_count = fields.Integer(
-        string='Disponibles',
+        string='Libres para entregar',
         compute='_compute_counts',
         store=True
     )
 
     assigned_count = fields.Integer(
-        string='Asignadas',
+        string='En manos de alguien',
         compute='_compute_counts',
         store=True
     )
 
     assignment_count = fields.Integer(
-        string='Asignaciones vivas',
+        string='Entregas vigentes',
         compute='_compute_counts',
         store=True
     )
@@ -232,10 +239,27 @@ class ItCatalog(models.Model):
 
         return {
             'type': 'ir.actions.act_window',
-            'name': _('Unidades de %s') % self.name,
+            'name': _('Equipos de %s') % self.name,
             'res_model': 'it.asset',
             'view_mode': 'kanban,tree,form',
             'domain': [('catalog_id', '=', self.id)],
+            'context': {'default_catalog_id': self.id},
+        }
+
+    def action_open_batch_create(self):
+        """Alta masiva desde el propio artículo del catálogo.
+
+        Un técnico que recibe diez notebooks tiene que poder cargarlas desde
+        acá, no ir a buscar el asistente al menú de Configuración.
+        """
+        self.ensure_one()
+
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Dar de alta equipos de %s') % self.name,
+            'res_model': 'it.asset.batch.create',
+            'view_mode': 'form',
+            'target': 'new',
             'context': {'default_catalog_id': self.id},
         }
 

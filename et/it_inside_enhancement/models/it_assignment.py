@@ -58,12 +58,12 @@ class ItAssignment(models.Model):
 
     requires_asset = fields.Boolean(
         related='catalog_id.requires_asset',
-        string='Requiere unidad física'
+        string='Se entrega un equipo físico'
     )
 
     asset_id = fields.Many2one(
         'it.asset',
-        string='Unidad física',
+        string='Equipo',
         tracking=True,
         index=True
     )
@@ -206,7 +206,7 @@ class ItAssignment(models.Model):
 
             if assignment.catalog_id.requires_asset and not asset:
                 raise ValidationError(_(
-                    '«%s» requiere una unidad física concreta.'
+                    '«%s» se entrega como equipo físico: elegí cuál.'
                 ) % assignment.catalog_id.display_name)
 
             if asset and asset.state in ('draft', 'lost', 'retired'):

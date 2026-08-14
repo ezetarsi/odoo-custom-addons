@@ -52,11 +52,20 @@
               sequence="20"/>
 
     <menuitem id="menu_it_assets"
-              name="Unidades físicas"
+              name="Equipos"
               parent="menu_it_equipment_root"
               action="action_it_asset"
               groups="it_inside_enhancement.group_it_agent"
               sequence="30"/>
+
+    <!-- Estaba bajo Configuración, que es solo para responsables: el técnico
+         que recibe un lote de equipos no llegaba al asistente. -->
+    <menuitem id="menu_it_assets_batch"
+              name="Alta masiva de equipos"
+              parent="menu_it_equipment_root"
+              action="action_it_asset_batch_create"
+              groups="it_inside_enhancement.group_it_agent"
+              sequence="35"/>
 
     <menuitem id="menu_it_assignment"
               name="Asignaciones"
@@ -115,10 +124,5 @@
               action="action_it_ticket_template"
               sequence="45"/>
 
-    <menuitem id="menu_it_config_batch_assets"
-              name="Alta masiva de unidades"
-              parent="menu_it_config_root"
-              action="action_it_asset_batch_create"
-              sequence="50"/>
 
 </odoo>

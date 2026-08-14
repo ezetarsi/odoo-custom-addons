@@ -81,7 +81,7 @@
 
                         <div class="o_org_chart_branches">
                             <t t-foreach="manager.branches" t-as="branch">
-                                <div t-attf-class="o_org_chart_branch #{branch.leader ? '' : 'o_org_chart_unassigned'}">
+                                <div t-attf-class="o_org_chart_branch #{branch.is_unassigned ? 'o_org_chart_unassigned' : ''} #{branch.is_direct ? 'o_org_chart_direct' : ''}">
 
                                     <!-- Nivel 2: Jefe de Área -->
                                     <div class="o_org_chart_branch_header">
@@ -96,7 +96,9 @@
                                                          alt=""/>
                                                 </div>
                                                 <div class="o_org_chart_person_info">
-                                                    <span class="o_org_chart_role">Jefe de Área</span>
+                                                    <span class="o_org_chart_role">
+                                                        <t t-esc="branch.leader_role"/>
+                                                    </span>
                                                     <span class="o_org_chart_person_name">
                                                         <t t-esc="branch.leader.name"/>
                                                     </span>
@@ -115,10 +117,17 @@
 
                                         <t t-else="">
                                             <div class="o_org_chart_person_info">
-                                                <span class="o_org_chart_role">Sin jefe de área</span>
-                                                <span class="o_org_chart_person_name">
-                                                    Empleados sin jefe asignado
+                                                <span class="o_org_chart_role">
+                                                    <t t-esc="branch.leader_role"/>
                                                 </span>
+                                                <span class="o_org_chart_person_name">
+                                                    <t t-esc="branch.leader_name"/>
+                                                </span>
+                                                <t t-if="branch.leader_hint">
+                                                    <span class="o_org_chart_person_meta">
+                                                        <t t-esc="branch.leader_hint"/>
+                                                    </span>
+                                                </t>
                                             </div>
                                         </t>
 

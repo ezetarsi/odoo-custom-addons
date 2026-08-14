@@ -5,20 +5,23 @@
         <field name="name">it.catalog.tree</field>
         <field name="model">it.catalog</field>
         <field name="arch" type="xml">
-            <tree string="Catálogo" decoration-muted="active == False">
+            <!-- Lo primero que pregunta un técnico es «¿tengo uno para dar?»,
+                 así que Libres va antes que el resto de los contadores. -->
+            <tree string="Catálogo" decoration-muted="active == False"
+                  decoration-warning="requires_asset and available_count == 0">
                 <field name="code"/>
                 <field name="name"/>
                 <field name="type"/>
                 <field name="category_id"/>
-                <field name="brand" optional="show"/>
-                <field name="model_name" optional="show"/>
+                <field name="available_count" string="Libres"/>
+                <field name="asset_count" string="Total"/>
+                <field name="seats_free" string="Puestos libres" optional="show"/>
+                <field name="brand" optional="hide"/>
+                <field name="model_name" optional="hide"/>
                 <field name="requires_asset" optional="hide"/>
-                <field name="asset_count" optional="show"/>
-                <field name="available_count" optional="show"/>
                 <field name="assigned_count" optional="hide"/>
                 <field name="seats" optional="hide"/>
                 <field name="seats_used" optional="hide"/>
-                <field name="seats_free" optional="hide"/>
                 <field name="active" invisible="1"/>
             </tree>
         </field>
@@ -28,7 +31,12 @@
         <field name="name">it.catalog.form</field>
         <field name="model">it.catalog</field>
         <field name="arch" type="xml">
-            <form string="Producto / Servicio">
+            <form string="Artículo del catálogo">
+                <header>
+                    <button name="action_open_batch_create" type="object"
+                            string="Dar de alta equipos" class="btn-primary"
+                            attrs="{'invisible': [('requires_asset', '=', False)]}"/>
+                </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
                         <!-- Acciones Python: el atributo domain de un
@@ -36,15 +44,18 @@
                         <button name="action_open_assets" type="object"
                                 class="oe_stat_button" icon="fa-laptop"
                                 attrs="{'invisible': [('requires_asset', '=', False)]}">
-                            <field name="asset_count" widget="statinfo" string="Unidades"/>
+                            <field name="available_count" widget="statinfo"
+                                   string="Libres"/>
                         </button>
                         <button name="action_open_assignments" type="object"
                                 class="oe_stat_button" icon="fa-users">
-                            <field name="assignment_count" widget="statinfo" string="Entregadas"/>
+                            <field name="assignment_count" widget="statinfo"
+                                   string="Entregados"/>
                         </button>
                     </div>
 
                     <field name="image_128" widget="image" class="oe_avatar"/>
+                    <field name="active" invisible="1"/>
 
                     <div class="oe_title">
                         <label for="name" class="oe_edit_only"/>
@@ -53,42 +64,57 @@
                         </h1>
                     </div>
 
+                    <!-- La decisión más importante de la ficha, planteada en
+                         castellano y no como un checkbox de jerga. -->
+                    <group string="¿Cómo se entrega?">
+                        <label for="requires_asset" string="Modo de entrega"/>
+                        <div>
+                            <field name="requires_asset" class="oe_inline"/>
+                            <span class="ml4">Se entrega un equipo físico con número de serie</span>
+                            <p class="text-muted mb0 mt4"
+                               attrs="{'invisible': [('requires_asset', '=', False)]}">
+                                Cada entrega consume una máquina concreta del depósito.
+                                Los equipos se cargan aparte, con el botón
+                                <b>Dar de alta equipos</b>.
+                            </p>
+                            <p class="text-muted mb0 mt4"
+                               attrs="{'invisible': [('requires_asset', '=', True)]}">
+                                No hay nada físico que entregar. El control es por cantidad
+                                de puestos: típico de licencias, accesos y servicios.
+                            </p>
+                        </div>
+                    </group>
+
                     <group>
                         <group string="Identificación">
                             <field name="code" placeholder="NB-T14"/>
                             <field name="type"/>
                             <field name="category_id"/>
-                            <field name="active" invisible="1"/>
+                            <field name="cost"/>
                         </group>
 
-                        <group string="Cómo se entrega">
-                            <field name="requires_asset"/>
-                            <field name="seats"
-                                   attrs="{'invisible': [('requires_asset', '=', True)]}"/>
+                        <group string="Puestos"
+                               attrs="{'invisible': [('requires_asset', '=', True)]}">
+                            <field name="seats"/>
                             <field name="seats_used" readonly="1"
-                                   attrs="{'invisible': ['|', ('requires_asset', '=', True), ('seats', '=', 0)]}"/>
+                                   attrs="{'invisible': [('seats', '=', 0)]}"/>
                             <field name="seats_free" readonly="1"
-                                   attrs="{'invisible': ['|', ('requires_asset', '=', True), ('seats', '=', 0)]}"/>
+                                   attrs="{'invisible': [('seats', '=', 0)]}"/>
                         </group>
-                    </group>
 
-                    <group>
                         <group string="Marca y modelo"
                                attrs="{'invisible': [('requires_asset', '=', False)]}">
                             <field name="brand"/>
                             <field name="model_name"/>
                             <field name="warranty_months"/>
                         </group>
-
-                        <group string="Referencia">
-                            <field name="cost"/>
-                        </group>
                     </group>
 
-                    <div class="alert alert-info" role="alert"
+                    <div class="alert alert-warning" role="alert"
                          attrs="{'invisible': ['|', ('requires_asset', '=', True), ('seats', '!=', 0)]}">
-                        Sin puestos configurados, este concepto se puede entregar sin límite.
-                        Poné un número en <strong>Puestos</strong> si tiene cupo, como una licencia.
+                        Con cero puestos esto se puede entregar sin límite. Si la licencia
+                        tiene cupo, cargá el número en <strong>Puestos contratados</strong>
+                        y el sistema va a frenar la entrega que lo pase.
                     </div>
 
                     <notebook>
@@ -96,7 +122,7 @@
                             <field name="description"/>
                         </page>
 
-                        <page string="Unidades físicas" name="assets"
+                        <page string="Equipos" name="assets"
                               attrs="{'invisible': [('requires_asset', '=', False)]}">
                             <field name="asset_ids" readonly="1">
                                 <tree>
@@ -164,11 +190,11 @@
                                 <div class="text-muted"><field name="category_id"/></div>
 
                                 <div class="mt4" t-if="record.requires_asset.raw_value">
-                                    <span class="badge badge-success">
-                                        <field name="available_count"/> disponibles
+                                    <span t-attf-class="badge #{record.available_count.raw_value ? 'badge-success' : 'badge-danger'}">
+                                        <field name="available_count"/> libres
                                     </span>
                                     <span class="text-muted ml4">
-                                        de <field name="asset_count"/>
+                                        de <field name="asset_count"/> equipos
                                     </span>
                                 </div>
 
@@ -196,10 +222,12 @@
                 <field name="brand"/>
                 <field name="model_name"/>
 
-                <filter string="Con unidad física" name="with_asset"
+                <filter string="Se entrega un equipo" name="with_asset"
                         domain="[('requires_asset', '=', True)]"/>
-                <filter string="Sin stock disponible" name="no_stock"
+                <filter string="Sin equipos libres" name="no_stock"
                         domain="[('requires_asset', '=', True), ('available_count', '=', 0)]"/>
+                <filter string="Sin puestos libres" name="no_seats"
+                        domain="[('requires_asset', '=', False), ('seats', '!=', 0), ('seats_free', '=', 0)]"/>
                 <filter string="Archivados" name="inactive_catalog"
                         domain="[('active', '=', False)]"/>
 
@@ -225,9 +253,11 @@
         <field name="view_mode">kanban,tree,form</field>
         <field name="search_view_id" ref="view_it_catalog_search"/>
         <field name="help" type="html">
-            <p class="o_view_nocontent_smiling_face">Cargar el primer producto</p>
-            <p>Una fila por concepto, no por unidad: «Notebook Lenovo T14» va una sola vez,
-               por más que tengas veinte.</p>
+            <p class="o_view_nocontent_smiling_face">Cargar el primer artículo</p>
+            <p>Acá va <b>qué existe</b>: «Notebook Lenovo T14» se carga una sola vez,
+               por más que tengas veinte en el depósito.</p>
+            <p>Las veinte máquinas concretas, cada una con su etiqueta y su número de
+               serie, viven en <b>Equipos</b>.</p>
         </field>
     </record>
 

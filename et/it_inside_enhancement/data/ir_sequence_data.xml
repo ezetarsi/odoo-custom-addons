@@ -25,7 +25,7 @@
         </record>
 
         <record id="seq_it_inside_enhancement_it_asset" model="ir.sequence">
-            <field name="name">Unidad física IT</field>
+            <field name="name">Equipo IT</field>
             <field name="code">it.asset</field>
             <field name="prefix">EQ/</field>
             <field name="padding">5</field>

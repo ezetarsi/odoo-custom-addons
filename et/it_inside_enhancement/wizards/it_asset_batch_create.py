@@ -6,11 +6,11 @@ from odoo.exceptions import UserError
 
 class ItAssetBatchCreate(models.TransientModel):
     _name = 'it.asset.batch.create'
-    _description = 'Alta masiva de unidades físicas'
+    _description = 'Alta masiva de equipos'
 
     catalog_id = fields.Many2one(
         'it.catalog',
-        string='Producto',
+        string='Catálogo',
         required=True,
         domain=[('requires_asset', '=', True)]
     )
@@ -19,12 +19,12 @@ class ItAssetBatchCreate(models.TransientModel):
         string='Cantidad',
         default=1,
         help='Se ignora si se cargan números de serie: en ese caso se crea '
-             'una unidad por cada línea.'
+             'un equipo por cada línea.'
     )
 
     serial_numbers = fields.Text(
         string='Números de serie',
-        help='Uno por línea. Dejalo vacío para dar de alta unidades sin serie.'
+        help='Uno por línea. Dejalo vacío para dar de alta equipos sin serie.'
     )
 
     location = fields.Char(
@@ -32,7 +32,7 @@ class ItAssetBatchCreate(models.TransientModel):
     )
 
     purchase_date = fields.Date(
-        string='Fecha de alta',
+        string='Fecha de compra',
         default=fields.Date.context_today
     )
 
@@ -45,10 +45,12 @@ class ItAssetBatchCreate(models.TransientModel):
     )
 
     state = fields.Selection([
-        ('draft', 'Borrador'),
+        ('draft', 'Sin preparar'),
         ('available', 'Disponible'),
         ('maintenance', 'En mantenimiento'),
-    ], string='Ciclo de vida inicial', default='available', required=True)
+    ], string='¿En qué estado quedan?', default='available', required=True,
+        help='«Sin preparar» si llegaron pero todavía hay que configurarlos: '
+             'no van a aparecer como libres para entregar.')
 
     def _parsed_serials(self):
         self.ensure_one()

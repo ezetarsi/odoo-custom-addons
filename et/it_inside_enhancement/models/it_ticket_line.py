@@ -38,14 +38,14 @@ class ItTicketLine(models.Model):
 
     requires_asset = fields.Boolean(
         related='catalog_id.requires_asset',
-        string='Requiere unidad física'
+        string='Se entrega un equipo físico'
     )
 
     asset_id = fields.Many2one(
         'it.asset',
-        string='Unidad sugerida',
-        help='Opcional. Si se deja vacío se toma la primera unidad disponible '
-             'del producto.'
+        string='Equipo sugerido',
+        help='Opcional. Si se deja vacío se toma el primer equipo libre de '
+             'ese producto.'
     )
 
     quantity = fields.Integer(
