@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'IT Enhancement',
-    'version': '15.0.2.0.0',
+    'version': '15.0.3.0.0',
     'summary': 'Mesa de ayuda IT con SLA, catálogo de equipamiento y asignaciones',
     'description': """
 Mesa de ayuda interna de IT
@@ -31,6 +31,11 @@ todo. La segmentación es por usuario, no por compañía.
         'data/it_sla_data.xml',
         'data/ir_cron_data.xml',
 
+        # Antes que las vistas: el formulario de asignación referencia la
+        # acción del reporte para el botón «Imprimir acta».
+        'report/it_assignment_report.xml',
+        'report/it_assignment_templates.xml',
+
         'wizards/it_wizard_views.xml',
         'views/it_catalog_views.xml',
         'views/it_asset_views.xml',
@@ -41,18 +46,17 @@ todo. La segmentación es por usuario, no por compañía.
         'views/hr_employee_views.xml',
         # Último: referencia acciones de todos los archivos anteriores.
         'views/menu_views.xml',
-
-        'report/it_assignment_report.xml',
-        'report/it_assignment_templates.xml',
     ],
     'assets': {
         'web.assets_backend': [
             'it_inside_enhancement/static/src/scss/it_helpdesk.scss',
             'it_inside_enhancement/static/src/js/sla_countdown.js',
             'it_inside_enhancement/static/src/js/it_dashboard.js',
+            'it_inside_enhancement/static/src/js/it_catalog_overview.js',
         ],
         'web.assets_qweb': [
             'it_inside_enhancement/static/src/xml/it_dashboard.xml',
+            'it_inside_enhancement/static/src/xml/it_catalog_overview.xml',
         ],
     },
     'installable': True,

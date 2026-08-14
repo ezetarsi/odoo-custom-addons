@@ -46,8 +46,15 @@
                             string="Registrar devolución" class="btn-primary"
                             attrs="{'invisible': [('state', '!=', 'active')]}"/>
 
+                    <button name="%(action_report_it_assignment)d" type="action"
+                            string="Imprimir acta"
+                            attrs="{'invisible': [('state', 'not in', ['active', 'returned'])]}"/>
+
+                    <!-- Cancelar no aparece para una entrega ya hecha: eso se
+                         cierra con la devolución, que deja registro de en qué
+                         condición volvió el equipo. -->
                     <button name="action_cancel" type="object" string="Cancelar"
-                            attrs="{'invisible': [('state', 'in', ['returned', 'cancelled'])]}"/>
+                            attrs="{'invisible': [('state', 'not in', ['draft', 'reserved'])]}"/>
 
                     <button name="action_reset_draft" type="object" string="Volver a borrador"
                             attrs="{'invisible': [('state', '!=', 'cancelled')]}"/>

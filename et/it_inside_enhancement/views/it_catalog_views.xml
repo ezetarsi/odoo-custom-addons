@@ -164,7 +164,8 @@
         <field name="name">it.catalog.kanban</field>
         <field name="model">it.catalog</field>
         <field name="arch" type="xml">
-            <kanban default_group_by="type" class="o_kanban_small_column" sample="1">
+            <kanban default_group_by="type" class="o_kanban_small_column"
+                    js_class="it_catalog_overview" sample="1">
                 <field name="name"/>
                 <field name="code"/>
                 <field name="category_id"/>

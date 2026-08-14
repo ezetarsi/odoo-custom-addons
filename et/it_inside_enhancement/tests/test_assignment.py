@@ -2,6 +2,7 @@
 
 import psycopg2
 
+from odoo import fields
 from odoo.exceptions import UserError, ValidationError
 from odoo.tests import tagged
 from odoo.tools import mute_logger
@@ -20,6 +21,64 @@ class TestAssignment(ItCase):
         self.assertNotEqual(assignment.name, 'Nuevo')
         self.assertTrue(assignment.name.startswith('ASG/'))
         self.assertTrue(self.asset_a.name.startswith('EQ/'))
+
+    def test_reference_is_monthly(self):
+        """ASG/AAAA/MM/00001, con el contador reiniciando cada mes."""
+        today = fields.Date.context_today(self.Assignment)
+        expected_prefix = 'ASG/%s/' % today.strftime('%Y/%m')
+
+        first = self._new_assignment(asset=self.asset_a)
+        second = self._new_assignment(asset=self.asset_b)
+
+        self.assertTrue(first.name.startswith(expected_prefix), first.name)
+        self.assertTrue(second.name.startswith(expected_prefix), second.name)
+
+        # El rango del mes en curso existe y es solo de ese mes.
+        sequence = self.env.ref(
+            'it_inside_enhancement.seq_it_inside_enhancement_it_assignment')
+        date_range = self.env['ir.sequence.date_range'].search([
+            ('sequence_id', '=', sequence.id),
+            ('date_from', '<=', today),
+            ('date_to', '>=', today),
+        ])
+
+        self.assertTrue(date_range)
+        self.assertEqual(date_range.date_from, today.replace(day=1))
+        self.assertLess(
+            (date_range.date_to - date_range.date_from).days, 31)
+
+    def test_cannot_cancel_a_delivered_assignment(self):
+        """Cancelar liberaría el equipo sin registrar cómo volvió."""
+        assignment = self._new_assignment(asset=self.asset_a)
+        assignment.action_deliver()
+
+        with self.assertRaises(UserError):
+            assignment.action_cancel()
+
+    def test_can_cancel_a_reserved_assignment(self):
+        assignment = self._new_assignment(asset=self.asset_a)
+        assignment.action_reserve()
+
+        assignment.action_cancel()
+
+        self.assertEqual(assignment.state, 'cancelled')
+        self.assertTrue(self.asset_a.is_available)
+
+    def test_catalog_overview_shape(self):
+        data = self.Catalog.get_overview_data()
+
+        self.assertIn('buckets', data)
+        self.assertIn('shortages', data)
+
+        by_type = {bucket['type']: bucket for bucket in data['buckets']}
+
+        self.assertIn('product', by_type)
+        self.assertTrue(by_type['product']['has_stock'])
+        self.assertEqual(by_type['product']['available'], 2)
+
+        self.assertIn('license', by_type)
+        self.assertTrue(by_type['license']['has_seats'])
+        self.assertEqual(by_type['license']['seats'], 2)
 
     def test_deliver_and_return_cycle(self):
         """Entregar saca la unidad de disponibles; devolver la repone."""

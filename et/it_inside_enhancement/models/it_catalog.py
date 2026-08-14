@@ -246,6 +246,75 @@ class ItCatalog(models.Model):
             'context': {'default_catalog_id': self.id},
         }
 
+    # ------------------------------------------------------------------
+    # Panorama
+    # ------------------------------------------------------------------
+    TYPE_ICONS = {
+        'product': 'fa-laptop',
+        'license': 'fa-key',
+        'access': 'fa-id-card-o',
+        'service': 'fa-life-ring',
+        'other': 'fa-cube',
+    }
+
+    @api.model
+    def get_overview_data(self):
+        """Qué hay de cada cosa y qué está por faltar.
+
+        Va en Python y no en JS para que las cifras se puedan testear y para
+        que el panel no dependa de que el navegador sepa sumar bien.
+        """
+        buckets = []
+
+        for code, label in CATALOG_TYPES:
+            records = self.search([('type', '=', code)])
+
+            if not records:
+                continue
+
+            physical = records.filtered('requires_asset')
+            seated = records.filtered(
+                lambda r: not r.requires_asset and r.seats
+            )
+
+            buckets.append({
+                'type': code,
+                'label': label,
+                'icon': self.TYPE_ICONS.get(code, 'fa-cube'),
+                'articles': len(records),
+                'has_stock': bool(physical),
+                'units': sum(physical.mapped('asset_count')),
+                'available': sum(physical.mapped('available_count')),
+                'assigned': sum(physical.mapped('assigned_count')),
+                'has_seats': bool(seated),
+                'seats': sum(seated.mapped('seats')),
+                'seats_free': sum(seated.mapped('seats_free')),
+                'delivered': sum(records.mapped('assignment_count')),
+            })
+
+        shortages = self.search([
+            '|',
+            '&', ('requires_asset', '=', True), ('available_count', '=', 0),
+            '&', '&', ('requires_asset', '=', False),
+            ('seats', '!=', 0), ('seats_free', '=', 0),
+        ], limit=12)
+
+        return {
+            'buckets': buckets,
+            'shortages': [
+                {
+                    'id': record.id,
+                    'name': record.display_name,
+                    'type_label': dict(CATALOG_TYPES).get(record.type, ''),
+                    'reason': (
+                        'sin equipos libres' if record.requires_asset
+                        else 'sin puestos libres'
+                    ),
+                }
+                for record in shortages
+            ],
+        }
+
     def action_open_batch_create(self):
         """Alta masiva desde el propio artículo del catálogo.
 

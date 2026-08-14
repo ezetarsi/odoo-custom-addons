@@ -2,6 +2,8 @@
 
 import logging
 
+from dateutil.relativedelta import relativedelta
+
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
 
@@ -198,8 +200,8 @@ class ItAssignment(models.Model):
 
             if asset and asset.catalog_id != assignment.catalog_id:
                 raise ValidationError(_(
-                    'La unidad %s pertenece a otro producto del catálogo.'
-                ) % asset.name)
+                    'El equipo %s es de otro producto del catálogo.'
+                ) % asset.display_name)
 
             if assignment.state not in LIVE_STATES:
                 continue
@@ -211,10 +213,10 @@ class ItAssignment(models.Model):
 
             if asset and asset.state in ('draft', 'lost', 'retired'):
                 raise ValidationError(_(
-                    'La unidad %(asset)s está en estado «%(state)s» y no se '
-                    'puede asignar.'
+                    'El equipo %(asset)s está «%(state)s» y no se puede '
+                    'entregar.'
                 ) % {
-                    'asset': asset.name,
+                    'asset': asset.display_name,
                     'state': dict(
                         asset._fields['state'].selection
                     ).get(asset.state, asset.state),
@@ -247,13 +249,56 @@ class ItAssignment(models.Model):
     # ------------------------------------------------------------------
     # ORM
     # ------------------------------------------------------------------
+    @api.model
+    def _next_reference(self):
+        """Numeración mensual: ASG/2026/08/00001, reiniciando cada mes.
+
+        Odoo, librado a su suerte, crea un rango anual y el contador reinicia
+        una vez por año. Creando nosotros el rango del mes en curso, el
+        reinicio pasa a ser mensual sin tocar nada del core.
+        """
+        sequence = self.env.ref(
+            'it_inside_enhancement.seq_it_inside_enhancement_it_assignment',
+            raise_if_not_found=False,
+        )
+
+        if not sequence:
+            return self.env['ir.sequence'].next_by_code('it.assignment')
+
+        sequence = sequence.sudo()
+
+        if sequence.use_date_range:
+            today = fields.Date.context_today(self)
+            DateRange = self.env['ir.sequence.date_range'].sudo()
+
+            existing = DateRange.search([
+                ('sequence_id', '=', sequence.id),
+                ('date_from', '<=', today),
+                ('date_to', '>=', today),
+            ], limit=1)
+
+            if not existing:
+                first = today.replace(day=1)
+                DateRange.create({
+                    'sequence_id': sequence.id,
+                    'date_from': first,
+                    'date_to': first + relativedelta(months=1, days=-1),
+                })
+
+        return sequence.next_by_id()
+
+    @api.onchange('employee_id')
+    def _onchange_employee_id(self):
+        """El usuario sale del empleado: elegirlos por separado invita a que
+        queden dos personas distintas en el mismo registro."""
+        if self.employee_id and self.employee_id.user_id:
+            self.user_id = self.employee_id.user_id
+
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
             if vals.get('name', _('Nuevo')) == _('Nuevo'):
-                vals['name'] = self.env['ir.sequence'].next_by_code(
-                    'it.assignment'
-                ) or _('Nuevo')
+                vals['name'] = self._next_reference() or _('Nuevo')
 
             state = vals.get('state', 'draft')
             if state == 'reserved' and not vals.get('date_reserved'):
@@ -404,6 +449,15 @@ class ItAssignment(models.Model):
             if assignment.state in CLOSED_STATES:
                 raise UserError(_(
                     'La asignación %s ya está cerrada.'
+                ) % assignment.name)
+
+            # Cancelar una entrega ya hecha liberaría el equipo sin dejar
+            # registro de en qué condición volvió. Para eso está la devolución.
+            if assignment.state == 'active':
+                raise UserError(_(
+                    'La asignación %s ya fue entregada. Registrá la devolución '
+                    'en lugar de cancelarla, así queda asentado en qué '
+                    'condición volvió el equipo.'
                 ) % assignment.name)
 
         self.write({

@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <t t-name="it_inside_enhancement.CatalogOverview">
+        <div class="o_it_overview_inner">
+
+            <div class="o_it_type_cards">
+                <t t-foreach="data.buckets" t-as="bucket" t-key="bucket.type">
+                    <div class="o_it_type_card" t-att-data-type="bucket.type">
+                        <div class="o_it_type_head">
+                            <i t-attf-class="fa #{bucket.icon}"/>
+                            <span class="o_it_type_label"><t t-esc="bucket.label"/></span>
+                            <span class="o_it_type_articles">
+                                <t t-esc="bucket.articles"/>
+                            </span>
+                        </div>
+
+                        <!-- Cosas con equipo físico: libres sobre el total -->
+                        <t t-if="bucket.has_stock">
+                            <div class="o_it_type_figure">
+                                <b t-attf-class="#{bucket.available ? '' : 'text-danger'}">
+                                    <t t-esc="bucket.available"/>
+                                </b>
+                                <span>libres de <t t-esc="bucket.units"/></span>
+                            </div>
+                            <div class="o_it_bar">
+                                <span class="o_it_bar_fill"
+                                      t-attf-style="width: #{bucket.units ? Math.round(bucket.assigned * 100 / bucket.units) : 0}%"/>
+                            </div>
+                            <div class="o_it_type_foot">
+                                <t t-esc="bucket.assigned"/> en manos de alguien
+                            </div>
+                        </t>
+
+                        <!-- Licencias y accesos con cupo: puestos libres -->
+                        <t t-elif="bucket.has_seats">
+                            <div class="o_it_type_figure">
+                                <b t-attf-class="#{bucket.seats_free ? '' : 'text-danger'}">
+                                    <t t-esc="bucket.seats_free"/>
+                                </b>
+                                <span>puestos libres de <t t-esc="bucket.seats"/></span>
+                            </div>
+                            <div class="o_it_bar">
+                                <span class="o_it_bar_fill"
+                                      t-attf-style="width: #{bucket.seats ? Math.round((bucket.seats - bucket.seats_free) * 100 / bucket.seats) : 0}%"/>
+                            </div>
+                            <div class="o_it_type_foot">
+                                <t t-esc="bucket.delivered"/> entregados
+                            </div>
+                        </t>
+
+                        <!-- Servicios sin cupo: solo cuántos hay entregados -->
+                        <t t-else="">
+                            <div class="o_it_type_figure">
+                                <b><t t-esc="bucket.delivered"/></b>
+                                <span>entregados</span>
+                            </div>
+                            <div class="o_it_type_foot">sin límite de cupo</div>
+                        </t>
+                    </div>
+                </t>
+
+                <div class="o_it_type_card o_it_overview_all" t-if="data.buckets.length">
+                    <div class="o_it_type_head">
+                        <i class="fa fa-th-list"/>
+                        <span class="o_it_type_label">Ver todo</span>
+                    </div>
+                    <div class="o_it_type_foot">Quitar el filtro por tipo</div>
+                </div>
+            </div>
+
+            <div class="o_it_shortages" t-if="data.shortages.length">
+                <div class="o_it_shortages_title">
+                    <i class="fa fa-exclamation-triangle"/> Sin nada para entregar
+                </div>
+                <div class="o_it_shortages_list">
+                    <t t-foreach="data.shortages" t-as="item" t-key="item.id">
+                        <span class="o_it_shortage" t-att-data-id="item.id">
+                            <b><t t-esc="item.name"/></b>
+                            <small><t t-esc="item.reason"/></small>
+                        </span>
+                    </t>
+                </div>
+            </div>
+
+        </div>
+    </t>
+
+</templates>
