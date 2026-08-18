@@ -80,6 +80,48 @@ IT_REQUEST_TYPES = {
 VALID_IMPACT = ('low', 'medium', 'high')
 VALID_URGENCY = ('low', 'medium', 'high')
 
+# Qué puede pedir un empleado, en su idioma y no en el nuestro.
+#
+# Es una lista fija a propósito: el catálogo de IT tiene modelos concretos
+# («Notebook Lenovo T14 16GB») que el empleado no conoce ni tiene por qué
+# elegir. Acá pide «una portátil» y el modelo lo decide IT al entregar.
+IT_EQUIPMENT_GROUPS = [
+    {
+        'label': 'Equipos',
+        'items': [
+            ('portatil', 'Portátil / Notebook'),
+            ('pc', 'PC de escritorio'),
+            ('monitor', 'Monitor'),
+            ('telefono', 'Teléfono'),
+        ],
+    },
+    {
+        'label': 'Periféricos de oficina',
+        'items': [
+            ('mouse', 'Mouse'),
+            ('teclado', 'Teclado'),
+            ('auriculares', 'Auriculares'),
+            ('webcam', 'Cámara web'),
+            ('docking', 'Docking / Base para notebook'),
+        ],
+    },
+    {
+        'label': 'Impresión y conectividad',
+        'items': [
+            ('impresora', 'Impresora'),
+            ('toner', 'Tóner o cartucho'),
+            ('cable', 'Cable o adaptador'),
+            ('almacenamiento', 'Pendrive o disco externo'),
+        ],
+    },
+]
+
+IT_EQUIPMENT_LABELS = {
+    code: label
+    for group in IT_EQUIPMENT_GROUPS
+    for code, label in group['items']
+}
+
 
 class SebigusPortal(http.Controller):
 
@@ -174,23 +216,25 @@ class SebigusPortal(http.Controller):
         return base64.b64encode(content), filename
 
     def _it_portal_catalog(self):
-        """Qué puede pedir un empleado desde el portal.
+        """Opciones del formulario de IT.
 
-        Se separa en dos listas porque la pregunta es distinta: el equipamiento
-        se elige de una tilde múltiple —se puede necesitar mouse y teclado a
-        la vez— y el software de una sola opción.
+        El equipamiento sale de una lista fija en castellano llano; solo el
+        software y las licencias salen del catálogo, porque ahí el empleado sí
+        sabe qué producto necesita por su nombre.
 
-        Si el responsable todavía no marcó nada como «se puede pedir desde el
-        portal», se muestra todo: es preferible una lista larga a un formulario
-        sin opciones.
+        Si el responsable todavía no marcó ninguna licencia como «se puede
+        pedir desde el portal», se muestran todas: es preferible una lista
+        larga a un formulario sin opciones.
         """
         catalog = request.env['it.catalog'].sudo()
-        curated = catalog.search_count([('available_in_portal', '=', True)])
+        curated = catalog.search_count([
+            ('available_in_portal', '=', True),
+            ('requires_asset', '=', False),
+        ])
         base = [('available_in_portal', '=', True)] if curated else []
 
         return {
-            'it_equipment': catalog.search(
-                base + [('requires_asset', '=', True)], order='name asc'),
+            'it_equipment_groups': IT_EQUIPMENT_GROUPS,
             'it_software': catalog.search(
                 base + [('requires_asset', '=', False)], order='name asc'),
         }
@@ -280,7 +324,7 @@ class SebigusPortal(http.Controller):
             'section': section,
             'success_message': success_message,
             'error_message': error_message,
-            'it_equipment': [],
+            'it_equipment_groups': [],
             'it_software': [],
         }
 
@@ -555,14 +599,9 @@ class SebigusPortal(http.Controller):
         el portal solo agrega un campo que casi nadie toca.
         """
         if request_type == 'equipment':
-            catalogs = self._resolve_equipment_request(post)
-
-            if catalogs:
-                values['catalog_id'] = catalogs[0].id
-                values['line_ids'] = [
-                    (0, 0, {'catalog_id': catalog.id, 'quantity': 1})
-                    for catalog in catalogs
-                ]
+            # Solo se valida que haya pedido algo. No se cargan líneas: el
+            # empleado pidió «un mouse» y cuál se le entrega lo decide IT.
+            self._resolve_equipment_request(post)
             return
 
         if request_type == 'software':
@@ -588,40 +627,27 @@ class SebigusPortal(http.Controller):
                 )
 
     def _resolve_equipment_request(self, post):
-        """Tilde múltiple: se puede necesitar mouse y teclado a la vez."""
-        raw_ids = request.httprequest.form.getlist('catalog_ids')
+        """Tilde múltiple: se puede necesitar mouse y teclado a la vez.
+
+        Devuelve las etiquetas legibles de lo marcado, para dejarlas escritas
+        en el ticket tal como las eligió el empleado.
+        """
+        marcados = request.httprequest.form.getlist('equipment_items')
         other = (post.get('other_equipment') or '').strip()
 
-        catalog_ids = []
-        for raw_id in raw_ids:
-            try:
-                catalog_ids.append(int(raw_id))
-            except (TypeError, ValueError):
-                continue
+        labels = [
+            IT_EQUIPMENT_LABELS[code]
+            for code in marcados
+            if code in IT_EQUIPMENT_LABELS
+        ]
 
-        if not catalog_ids and not other:
+        if not labels and not other:
             raise ValueError(
                 'Marcá al menos una cosa de la lista, o escribí qué '
                 'necesitás en «Otra cosa».'
             )
 
-        if not catalog_ids:
-            # Solo texto libre: el ticket queda sin líneas y IT las carga
-            # cuando defina qué corresponde entregar.
-            return request.env['it.catalog'].sudo().browse()
-
-        catalogs = request.env['it.catalog'].sudo().search([
-            ('id', 'in', catalog_ids),
-            ('requires_asset', '=', True),
-        ])
-
-        if not catalogs:
-            raise ValueError(
-                'Lo que marcaste ya no está disponible. Volvé a elegir '
-                'de la lista.'
-            )
-
-        return catalogs
+        return labels
 
     def _resolve_software_request(self, post):
         try:
@@ -681,9 +707,21 @@ class SebigusPortal(http.Controller):
         if reason:
             parts.append('Motivo de la devolución: %s' % reason)
 
-        other_equipment = (post.get('other_equipment') or '').strip()
-        if other_equipment and request_type == 'equipment':
-            parts.append('Además pidió: %s' % other_equipment)
+        if request_type == 'equipment':
+            marcados = request.httprequest.form.getlist('equipment_items')
+
+            labels = [
+                IT_EQUIPMENT_LABELS[code]
+                for code in marcados
+                if code in IT_EQUIPMENT_LABELS
+            ]
+
+            if labels:
+                parts.append('Pidió: %s' % ', '.join(labels))
+
+            other_equipment = (post.get('other_equipment') or '').strip()
+            if other_equipment:
+                parts.append('Además pidió: %s' % other_equipment)
 
         custom = (post.get('custom_type') or '').strip()
         if custom and request_type == 'other':

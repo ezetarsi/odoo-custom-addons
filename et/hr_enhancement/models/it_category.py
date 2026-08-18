@@ -34,19 +34,21 @@ class ItCategory(models.Model):
 
 
 class ItCatalog(models.Model):
-    """Qué puede pedir un empleado desde el portal interno.
+    """Qué licencias y accesos se pueden pedir desde el portal interno.
 
-    El empleado pide «un mouse», no «Logitech M170»: el modelo concreto lo
-    elige IT. Por eso lo que se ofrece en el portal es una lista corta y
-    genérica que arma el responsable, no el catálogo entero.
+    El equipamiento físico no sale de acá: el empleado pide «un mouse», no
+    «Logitech M170», así que el portal le ofrece una lista fija de tipos de
+    cosa y el modelo concreto lo decide IT al entregar.
+
+    Con el software es distinto —quien necesita AutoCAD sabe que necesita
+    AutoCAD— y por eso esas sí se eligen del catálogo.
     """
 
     _inherit = 'it.catalog'
 
     available_in_portal = fields.Boolean(
         string='Se puede pedir desde el portal',
-        help='Aparece en el formulario del portal interno. Conviene marcar '
-             'entradas genéricas —«Notebook», «Mouse», «Auriculares»— y no '
-             'los modelos concretos, que los decide IT al momento de '
-             'entregar.'
+        help='Solo aplica a licencias, accesos y servicios: son los que el '
+             'empleado elige por su nombre en el portal interno. Si no marcás '
+             'ninguno se muestran todos.'
     )
