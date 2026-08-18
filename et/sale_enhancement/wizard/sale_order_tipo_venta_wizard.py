@@ -63,6 +63,10 @@ class SaleOrderTipoVentaWizard(models.TransientModel):
         self._validate_partner_province()
         if not self.pricelist_id:
             raise UserError(_('No se encontró una lista de precios válida para la compañía seleccionada.'))
+        
+        if sale.state in ['draft', 'cancel']:
+            raise UserError(_('No se puede modificar un pedido que está en estado borrador o cancelado.'))
+
         #cambiar el warehouse si corresponde
         warehouse = False
         if self.company_id.id == 1:  # Producción B
