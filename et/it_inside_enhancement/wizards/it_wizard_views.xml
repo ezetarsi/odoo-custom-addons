@@ -66,17 +66,20 @@
                     </group>
                 </group>
 
-                <group string="Números de serie">
+                <group string="Etiquetas">
+                    <field name="asset_names" nolabel="1" colspan="2"
+                           placeholder="Una por línea, por ejemplo:&#10;DESKTOP-LAVALLE-01&#10;DESKTOP-LAVALLE-02&#10;DESKTOP-LAVALLE-03"/>
+                </group>
+
+                <group string="Números de serie (opcional)">
                     <field name="serial_numbers" nolabel="1" colspan="2"
-                           placeholder="Uno por línea:&#10;4XR8891&#10;4XR8892&#10;4XR8893"/>
-                    <field name="quantity"
-                           attrs="{'invisible': [('serial_numbers', '!=', False)]}"/>
+                           placeholder="Uno por línea, en el mismo orden que las etiquetas:&#10;4XR8891&#10;4XR8892&#10;4XR8893"/>
                 </group>
 
                 <div class="alert alert-info" role="alert">
-                    Si pegás una lista de series se crea un equipo por línea y se ignora la
-                    cantidad. La etiqueta de cada equipo sale de la secuencia
-                    <strong>EQ/</strong>, así que no hace falta inventarla.
+                    Se crea un equipo por cada etiqueta. Si además cargás números de serie,
+                    tiene que haber la misma cantidad de líneas en los dos campos y en el
+                    mismo orden.
                 </div>
 
                 <footer>

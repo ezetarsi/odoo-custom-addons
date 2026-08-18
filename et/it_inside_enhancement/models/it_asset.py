@@ -1,14 +1,18 @@
 # -*- coding: utf-8 -*-
 
+import logging
+
 from dateutil.relativedelta import relativedelta
 
 from odoo import _, api, fields, models
-from odoo.exceptions import UserError
+from odoo.exceptions import UserError, ValidationError
 from odoo.osv import expression
 
-from .sequence_utils import next_reference
-
 LIVE_ASSIGNMENT_STATES = ('reserved', 'active')
+
+_logger = logging.getLogger(__name__)
+
+NAME_UNIQUE_INDEX = 'it_asset_name_unique_ci'
 
 
 class ItAsset(models.Model):
@@ -20,11 +24,10 @@ class ItAsset(models.Model):
     name = fields.Char(
         string='Etiqueta',
         required=True,
-        copy=False,
-        default=lambda self: _('Nuevo'),
         tracking=True,
-        help='Código con el que se identifica el equipo físicamente. Es el '
-             'que conviene pegarle encima.'
+        help='La escribís vos: el hostname de la máquina, un código interno, '
+             'lo que uses en tu inventario. No se genera sola y no puede '
+             'repetirse.'
     )
 
     catalog_id = fields.Many2one(
@@ -40,6 +43,7 @@ class ItAsset(models.Model):
 
     serial_number = fields.Char(
         string='Número de serie / IMEI',
+        copy=False,
         tracking=True,
         index=True
     )
@@ -147,6 +151,62 @@ class ItAsset(models.Model):
         ),
     ]
 
+    def init(self):
+        """Etiqueta única sin distinguir mayúsculas.
+
+        unique(name) de Postgres sí distingue mayúsculas, y acá dos técnicos
+        escribiendo el mismo hostname con distinta capitalización tienen que
+        chocar igual. Por eso va como índice de expresión y no en
+        _sql_constraints.
+        """
+        self._cr.execute(
+            "SELECT 1 FROM pg_indexes WHERE indexname = %s", (NAME_UNIQUE_INDEX,)
+        )
+        if self._cr.fetchone():
+            return
+
+        self._cr.execute(
+            """
+            SELECT lower(name), count(*)
+              FROM it_asset
+          GROUP BY lower(name)
+            HAVING count(*) > 1
+            """
+        )
+        duplicates = self._cr.fetchall()
+
+        if duplicates:
+            _logger.error(
+                'it.asset: no se pudo crear el índice único de etiquetas '
+                'porque hay equipos con el mismo nombre (sin importar '
+                'mayúsculas): %s. Renombralos y volvé a actualizar el módulo.',
+                ', '.join(name for name, _count in duplicates),
+            )
+            return
+
+        self._cr.execute(
+            'CREATE UNIQUE INDEX %s ON it_asset (lower(name))' % NAME_UNIQUE_INDEX
+        )
+
+    @api.constrains('name')
+    def _check_name_unique(self):
+        """Chequeo amable antes del índice: un mensaje entendible en vez de
+        un error de base de datos."""
+        for asset in self:
+            if not asset.name:
+                continue
+
+            duplicate = self.search([
+                ('id', '!=', asset.id),
+                ('name', '=ilike', asset.name),
+            ], limit=1)
+
+            if duplicate:
+                raise ValidationError(_(
+                    'Ya existe otro equipo con la etiqueta «%(name)s»: '
+                    '%(other)s.'
+                ) % {'name': asset.name, 'other': duplicate.display_name})
+
     @api.depends('state', 'assignment_ids.state')
     def _compute_current_assignment(self):
         for asset in self:
@@ -179,10 +239,10 @@ class ItAsset(models.Model):
                 asset.warranty_end = asset.warranty_end
 
     def name_get(self):
-        """«EQ/00042 · Notebook Lenovo T14 · S/N 4XR8891».
+        """«DESKTOP-LAVALLE-01 · Notebook Lenovo T14 · S/N 4XR8891».
 
-        Sin esto, elegir equipo en una asignación es elegir entre una lista de
-        EQ/000xx indistinguibles entre sí.
+        Sin esto, elegir equipo en una asignación es elegir entre etiquetas
+        sueltas que no dicen qué modelo son.
         """
         result = []
 
@@ -217,17 +277,6 @@ class ItAsset(models.Model):
             name, args, operator=operator, limit=limit,
             name_get_uid=name_get_uid
         )
-
-    @api.model_create_multi
-    def create(self, vals_list):
-        for vals in vals_list:
-            if vals.get('name', _('Nuevo')) == _('Nuevo'):
-                vals['name'] = next_reference(
-                    self.env,
-                    'it_inside_enhancement.seq_it_inside_enhancement_it_asset',
-                    'it.asset',
-                ) or _('Nuevo')
-        return super().create(vals_list)
 
     def _ensure_not_held(self, action):
         for asset in self:

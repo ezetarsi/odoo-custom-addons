@@ -65,7 +65,7 @@ class SaleOrderTipoVentaWizard(models.TransientModel):
             raise UserError(_('No se encontró una lista de precios válida para la compañía seleccionada.'))
         
         if sale.state in ['draft', 'cancel']:
-            raise UserError(_('No se puede modificar un pedido que está en estado borrador o cancelado.'))
+            raise UserError(_('Esta Acción no se puede realizar en un pedido que está en estado borrador, solo cuando ya fue confirmado.'))
 
         #cambiar el warehouse si corresponde
         warehouse = False

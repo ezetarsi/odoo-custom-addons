@@ -20,26 +20,21 @@
     <data noupdate="1">
 
         <!--
-            Estas dos se cargan una sola vez para que puedas cambiarles el
-            prefijo sin que una actualización te lo pise.
+            Se carga una sola vez para que puedas cambiarle el prefijo sin
+            que una actualización te lo pise.
 
-            Los códigos tienen que coincidir exactamente con lo que piden los
-            modelos en next_by_code(). Antes decían it.inside.enhancement.*
-            mientras el código pedía it.*, así que la secuencia nunca resolvía
-            y todos los registros quedaban llamados «Nuevo».
+            El código tiene que coincidir exactamente con lo que pide el
+            modelo en next_by_code(). Antes decía it.inside.enhancement.*
+            mientras el código pedía it.ticket, así que la secuencia nunca
+            resolvía y todos los tickets quedaban llamados «Nuevo».
+
+            Los equipos (it.asset) ya no usan secuencia: la etiqueta la
+            escribe a mano quien carga el equipo, y tiene que ser única.
         -->
         <record id="seq_it_inside_enhancement_it_ticket" model="ir.sequence">
             <field name="name">Ticket IT</field>
             <field name="code">it.ticket</field>
             <field name="prefix">HD/%(year)s/</field>
-            <field name="padding">5</field>
-            <field name="implementation">no_gap</field>
-        </record>
-
-        <record id="seq_it_inside_enhancement_it_asset" model="ir.sequence">
-            <field name="name">Equipo IT</field>
-            <field name="code">it.asset</field>
-            <field name="prefix">EQ/</field>
             <field name="padding">5</field>
             <field name="implementation">no_gap</field>
         </record>
