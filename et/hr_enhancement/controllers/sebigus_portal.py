@@ -32,6 +32,54 @@ DOCUMENT_SIGNATURES = {
     '.docx': (b'PK\x03\x04',),
 }
 
+# El adjunto del ticket de IT admite además capturas de pantalla, que para
+# una incidencia suelen explicar más que tres párrafos.
+TICKET_ATTACHMENT_SIGNATURES = {
+    '.pdf': (b'%PDF-',),
+    '.png': (b'\x89PNG\r\n\x1a\n',),
+    '.jpg': (b'\xff\xd8\xff',),
+    '.jpeg': (b'\xff\xd8\xff',),
+}
+
+# Qué le preguntamos al empleado en castellano llano -> cómo se traduce a un
+# ticket. `ask_severity` marca las opciones donde tiene sentido preguntar
+# impacto y urgencia; en el resto se usan los valores por defecto.
+IT_REQUEST_TYPES = {
+    'malfunction': {
+        'ticket_type': 'incident',
+        'ask_severity': True,
+        'impact': 'low',
+        'urgency': 'medium',
+    },
+    'equipment': {
+        'ticket_type': 'request',
+        'ask_severity': False,
+        'impact': 'low',
+        'urgency': 'low',
+    },
+    'software': {
+        'ticket_type': 'request',
+        'ask_severity': False,
+        'impact': 'low',
+        'urgency': 'low',
+    },
+    'return': {
+        'ticket_type': 'return',
+        'ask_severity': False,
+        'impact': 'low',
+        'urgency': 'low',
+    },
+    'other': {
+        'ticket_type': 'incident',
+        'ask_severity': True,
+        'impact': 'low',
+        'urgency': 'low',
+    },
+}
+
+VALID_IMPACT = ('low', 'medium', 'high')
+VALID_URGENCY = ('low', 'medium', 'high')
+
 
 class SebigusPortal(http.Controller):
 
@@ -89,6 +137,67 @@ class SebigusPortal(http.Controller):
             )
 
         return base64.b64encode(content), filename
+
+    def _read_ticket_attachment(self):
+        """Lee y valida el adjunto del ticket de IT. Es opcional."""
+        upload = request.httprequest.files.get('attachment')
+
+        if not upload or not upload.filename:
+            return False, False
+
+        filename = os.path.basename(upload.filename.replace('\\', '/')).strip()
+        extension = os.path.splitext(filename)[1].lower()
+
+        if extension not in TICKET_ATTACHMENT_SIGNATURES:
+            raise ValueError(
+                'El archivo adjunto debe ser una imagen (.png, .jpg) o un PDF.'
+            )
+
+        content = upload.read()
+
+        if not content:
+            raise ValueError('El archivo adjunto está vacío.')
+
+        if len(content) > MAX_DOCUMENT_SIZE:
+            raise ValueError(
+                'El archivo adjunto no puede superar los 10 MB.'
+            )
+
+        signatures = TICKET_ATTACHMENT_SIGNATURES[extension]
+
+        if not any(content.startswith(signature) for signature in signatures):
+            raise ValueError(
+                'El archivo adjunto no es una imagen ni un PDF válido. '
+                'Verifique que no le hayan cambiado la extensión.'
+            )
+
+        return base64.b64encode(content), filename
+
+    def _it_portal_catalog(self):
+        """Qué puede pedir un empleado desde el portal.
+
+        Se separa en dos listas porque la pregunta es distinta: un equipo se
+        pide de una lista de cosas físicas y una licencia de otra.
+        """
+        catalog = request.env['it.catalog'].sudo()
+
+        return {
+            'it_equipment': catalog.search(
+                [('requires_asset', '=', True)], order='name asc'),
+            'it_software': catalog.search(
+                [('requires_asset', '=', False)], order='name asc'),
+        }
+
+    def _it_category_for(self, request_type):
+        """Categoría IT mapeada a la opción elegida en el portal."""
+        if not request_type:
+            return False
+
+        return request.env['it.category'].sudo().search(
+            [('portal_request_type', '=', request_type)],
+            order='complete_name asc',
+            limit=1,
+        )
 
     # =================================================================
     # Acceso
@@ -155,23 +264,79 @@ class SebigusPortal(http.Controller):
         success_message = request.session.pop('sebigus_license_success', None)
         error_message = request.session.pop('sebigus_license_error', None)
 
-        # Token de un solo uso para el formulario de licencias
+        # Token de un solo uso: cada formulario tiene el suyo
         form_token = ''
+        values = {
+            'work_areas': work_areas,
+            'license_types': license_types,
+            'today': today_string,
+            'section': section,
+            'success_message': success_message,
+            'error_message': error_message,
+            'it_equipment': [],
+            'it_software': [],
+        }
+
         if section == 'rrhh':
             form_token = str(uuid.uuid4())
             request.session['sebigus_license_form_token'] = form_token
 
-        return request.render(
-            'hr_enhancement.sebigus_internal',
+        elif section == 'it':
+            form_token = str(uuid.uuid4())
+            request.session['sebigus_ticket_form_token'] = form_token
+            values.update(self._it_portal_catalog())
+
+        values['form_token'] = form_token
+
+        return request.render('hr_enhancement.sebigus_internal', values)
+
+    # =================================================================
+    # Equipos que tiene un empleado (para el formulario de IT)
+    # =================================================================
+    @http.route('/sebigus/it/assets', type='http', auth='public', website=True, methods=['GET'], csrf=False)
+    def sebigus_it_assets(self, employee_id='', **kwargs):
+        """Devuelve el equipamiento en poder de un empleado.
+
+        Sirve para que quien reporta una falla elija «mi notebook» de una
+        lista en vez de describirla con palabras.
+        """
+        if not self._portal_session_is_valid():
+            return self._json_response(
+                {'success': False, 'items': []}, status=403
+            )
+
+        try:
+            employee_id = int(employee_id or 0)
+        except (TypeError, ValueError):
+            employee_id = 0
+
+        if not employee_id:
+            return self._json_response({'success': True, 'items': []})
+
+        assets = request.env['it.asset'].sudo().search(
+            [('employee_id', '=', employee_id)], order='name asc'
+        )
+
+        items = [
             {
-                'work_areas': work_areas,
-                'license_types': license_types,
-                'today': today_string,
-                'section': section,
-                'form_token': form_token,
-                'success_message': success_message,
-                'error_message': error_message,
+                'id': asset.id,
+                'name': asset.name or '',
+                'catalog': asset.catalog_id.name or '',
+                'serial': asset.serial_number or '',
             }
+            for asset in assets
+        ]
+
+        return self._json_response({'success': True, 'items': items})
+
+    def _json_response(self, payload, status=200):
+        return request.make_response(
+            json.dumps(payload, ensure_ascii=False),
+            headers=[
+                ('Content-Type', 'application/json; charset=utf-8'),
+                ('Cache-Control', 'no-store'),
+            ],
+            status=status,
         )
 
     # =================================================================
@@ -231,6 +396,268 @@ class SebigusPortal(http.Controller):
                 ('Content-Type', 'application/json; charset=utf-8'),
                 ('Cache-Control', 'no-store'),
             ],
+        )
+
+    # =================================================================
+    # Alta del ticket de IT
+    # =================================================================
+    @http.route('/sebigus-internal/ticket/create', type='http', auth='public', website=True, methods=['POST'], csrf=True)
+    def sebigus_create_ticket(self, **post):
+        if not self._portal_session_is_valid():
+            self._clear_portal_session()
+
+            return request.redirect('/sebigus_portal')
+
+        # Token de un solo uso: doble clic, F5 o el botón «atrás» no
+        # generan un segundo ticket.
+        expected_token = request.session.get('sebigus_ticket_form_token')
+        posted_token = post.get('form_token') or ''
+
+        if not expected_token or posted_token != expected_token:
+            return request.redirect('/sebigus-internal/inicio')
+
+        request.session.pop('sebigus_ticket_form_token', None)
+
+        try:
+            ticket = self._build_portal_ticket(post)
+
+            request.session['sebigus_license_success'] = (
+                'Tu solicitud quedó registrada con el número %s. '
+                'IT ya la está viendo.' % ticket.name
+            )
+        except (ValueError, ValidationError, UserError) as error:
+            request.env.cr.rollback()
+            request.session['sebigus_license_error'] = (
+                getattr(error, 'name', None) or str(error)
+            )
+
+            return request.redirect('/sebigus-internal/it')
+        except Exception:
+            request.env.cr.rollback()
+            _logger.exception(
+                'Error creando el ticket de IT desde el portal interno.'
+            )
+            request.session['sebigus_license_error'] = (
+                'No se pudo registrar la solicitud. Intente nuevamente o '
+                'comuníquese con IT.'
+            )
+
+            return request.redirect('/sebigus-internal/it')
+
+        return request.redirect('/sebigus-internal/inicio')
+
+    def _build_portal_ticket(self, post):
+        """Traduce el formulario del portal a un it.ticket."""
+        request_type = post.get('request_type') or ''
+
+        if request_type not in IT_REQUEST_TYPES:
+            raise ValueError('Elegí qué necesitás de la lista.')
+
+        config = IT_REQUEST_TYPES[request_type]
+
+        subject = (post.get('subject') or '').strip()
+        if not subject:
+            raise ValueError(
+                'Escribí en una línea qué te pasa o qué necesitás.'
+            )
+
+        employee = self._resolve_portal_employee(post)
+        description = self._compose_description(post, request_type)
+
+        values = {
+            'subject': subject[:200],
+            'description': description,
+            'type': config['ticket_type'],
+            'requester_employee_id': employee.id,
+            'requester_user_id': employee.user_id.id if employee.user_id else False,
+            'impact': config['impact'],
+            'urgency': config['urgency'],
+        }
+
+        # Impacto y urgencia solo se preguntan donde tiene sentido.
+        if config['ask_severity']:
+            impact = post.get('impact')
+            urgency = post.get('urgency')
+
+            if impact in VALID_IMPACT:
+                values['impact'] = impact
+            if urgency in VALID_URGENCY:
+                values['urgency'] = urgency
+
+        category = self._it_category_for(request_type)
+        if category:
+            values['category_id'] = category.id
+
+        work_area = self._resolve_work_area(post)
+        if work_area:
+            values['location'] = work_area.name
+
+        self._apply_request_specifics(values, post, request_type)
+
+        # Como SUPERUSER: el visitante del portal es el usuario público y no
+        # tiene permiso para crear tickets ni para leer el catálogo.
+        ticket = request.env['it.ticket'].with_user(SUPERUSER_ID).with_context(
+            mail_notify_force_send=False
+        ).create(values)
+
+        self._attach_portal_file(ticket)
+
+        return ticket
+
+    def _resolve_portal_employee(self, post):
+        """El empleado es obligatorio: sin él el ticket no tiene dueño."""
+        try:
+            employee_id = int(post.get('employee_id') or 0)
+        except (TypeError, ValueError):
+            employee_id = 0
+
+        if not employee_id:
+            raise ValueError(
+                'Elegí tu nombre de la lista que aparece al escribir.'
+            )
+
+        employee = request.env['hr.employee'].sudo().search(
+            [('id', '=', employee_id), ('state', '!=', 'inactive')], limit=1
+        )
+
+        if not employee:
+            raise ValueError(
+                'El empleado seleccionado no existe o está dado de baja.'
+            )
+
+        return employee
+
+    def _resolve_work_area(self, post):
+        try:
+            work_area_id = int(post.get('work_area_id') or 0)
+        except (TypeError, ValueError):
+            return False
+
+        if not work_area_id:
+            return False
+
+        return request.env['hr.work.area'].sudo().search(
+            [('id', '=', work_area_id), ('active', '=', True)], limit=1
+        )
+
+    def _apply_request_specifics(self, values, post, request_type):
+        """Agrega al ticket lo propio de cada tipo de pedido."""
+        if request_type in ('equipment', 'software'):
+            catalog, quantity = self._resolve_catalog_request(
+                post, physical=(request_type == 'equipment')
+            )
+
+            values['catalog_id'] = catalog.id
+            # La línea es lo que después deja al técnico pulsar «Reservar
+            # lo solicitado» sin tener que cargar nada a mano.
+            values['line_ids'] = [(0, 0, {
+                'catalog_id': catalog.id,
+                'quantity': quantity,
+                'description': (post.get('subject') or '').strip()[:100],
+            })]
+            return
+
+        if request_type in ('malfunction', 'return'):
+            asset = self._resolve_employee_asset(post)
+
+            if asset:
+                values['asset_id'] = asset.id
+                values['catalog_id'] = asset.catalog_id.id
+            elif request_type == 'return':
+                raise ValueError(
+                    'Elegí cuál de tus equipos vas a devolver.'
+                )
+
+    def _resolve_catalog_request(self, post, physical):
+        try:
+            catalog_id = int(post.get('catalog_id') or 0)
+        except (TypeError, ValueError):
+            catalog_id = 0
+
+        if not catalog_id:
+            raise ValueError('Elegí qué necesitás de la lista.')
+
+        catalog = request.env['it.catalog'].sudo().search(
+            [('id', '=', catalog_id), ('requires_asset', '=', physical)],
+            limit=1,
+        )
+
+        if not catalog:
+            raise ValueError(
+                'Lo que elegiste ya no está disponible en el catálogo. '
+                'Volvé a elegir de la lista.'
+            )
+
+        try:
+            quantity = int(post.get('quantity') or 1)
+        except (TypeError, ValueError):
+            quantity = 1
+
+        if quantity < 1 or quantity > 50:
+            raise ValueError('La cantidad tiene que estar entre 1 y 50.')
+
+        return catalog, quantity
+
+    def _resolve_employee_asset(self, post):
+        """Solo se acepta un equipo que la persona realmente tenga."""
+        try:
+            asset_id = int(post.get('asset_id') or 0)
+        except (TypeError, ValueError):
+            return False
+
+        if not asset_id:
+            return False
+
+        try:
+            employee_id = int(post.get('employee_id') or 0)
+        except (TypeError, ValueError):
+            employee_id = 0
+
+        return request.env['it.asset'].sudo().search(
+            [('id', '=', asset_id), ('employee_id', '=', employee_id)],
+            limit=1,
+        )
+
+    def _compose_description(self, post, request_type):
+        """Arma la descripción con lo que el formulario preguntó aparte."""
+        parts = []
+
+        detail = (post.get('description') or '').strip()
+        if detail:
+            parts.append(detail)
+
+        since = (post.get('since') or '').strip()
+        if since:
+            parts.append('Desde cuándo pasa: %s' % since)
+
+        reason = (post.get('reason') or '').strip()
+        if reason:
+            parts.append('Motivo de la devolución: %s' % reason)
+
+        custom = (post.get('custom_type') or '').strip()
+        if custom and request_type == 'other':
+            parts.append('Tipo indicado por el solicitante: %s' % custom)
+
+        return '\n\n'.join(parts)
+
+    def _attach_portal_file(self, ticket):
+        content, filename = self._read_ticket_attachment()
+
+        if not content:
+            return
+
+        request.env['ir.attachment'].with_user(SUPERUSER_ID).create({
+            'name': filename,
+            'datas': content,
+            'res_model': 'it.ticket',
+            'res_id': ticket.id,
+        })
+
+        ticket.with_user(SUPERUSER_ID).with_context(
+            mail_notify_force_send=False
+        ).message_post(
+            body='Se adjuntó <b>%s</b> desde el portal interno.' % filename,
+            message_type='notification',
         )
 
     # =================================================================

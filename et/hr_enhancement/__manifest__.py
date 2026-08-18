@@ -20,7 +20,7 @@
     'version': '0.1',
 
     # any module necessary for this one to work correctly
-    'depends': ['hr', 'base', 'web', 'website', 'hr_attendance', 'mail'],
+    'depends': ['hr', 'base', 'web', 'website', 'hr_attendance', 'mail', 'it_inside_enhancement'],
 
     # always loaded
     'data': [
@@ -39,6 +39,7 @@
         'views/hr_website_menu_views.xml',
         'views/hr_sebigus_portal_views.xml',
         'views/hr_sebigus_internal_views.xml',
+        'views/it_category_portal_views.xml',
         'views/hr_work_site_views.xml',
         'views/hr_license_views.xml',
         'views/hr_location_views.xml',

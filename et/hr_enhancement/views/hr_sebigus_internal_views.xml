@@ -265,48 +265,227 @@
                                 </div>
                                 <a href="/sebigus-internal/inicio" class="text-xs bg-white border border-gray-300 text-gray-600 px-4 py-2 rounded-lg hover:bg-gray-100 font-medium shadow-sm transition">Descartar</a>
                             </div>
-                            <form action="http://localhost:5000/api/v1/tickets/it" method="POST" class="bg-odoo-form p-8 space-y-6">
+                            <form id="it-ticket-form"
+                                  action="/sebigus-internal/ticket/create"
+                                  method="POST"
+                                  enctype="multipart/form-data"
+                                  class="bg-odoo-form p-8 space-y-6">
+                                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                <!-- Token de un solo uso: evita que un segundo envío duplique el ticket -->
+                                <input type="hidden" name="form_token" t-att-value="form_token"/>
+
                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-5">
-                                    <div>
-                                        <label class="block text-sm font-semibold text-gray-700 mb-1">Nombre de Usuario</label>
+                                    <div class="relative">
+                                        <label class="block text-sm font-semibold text-gray-700 mb-1">Tu nombre</label>
                                         <input type="text"
-                                            name="username"
-                                            class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]"
-                                            placeholder="Ej. juan.perez"/>
+                                               id="it_username"
+                                               name="username"
+                                               required="required"
+                                               autocomplete="off"
+                                               class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]"
+                                               placeholder="Escribí al menos 2 letras, por ejemplo José..."/>
+                                        <input type="hidden" id="it_employee_id" name="employee_id"/>
+                                        <div id="it_employee_results"
+                                             class="hidden-section absolute left-0 right-0 top-full mt-1 bg-white border border-gray-300 rounded-lg shadow-lg z-50 max-h-60 overflow-y-auto"></div>
+                                        <p class="mt-1 text-xs text-gray-500">
+                                            Elegite de la lista para que IT sepa a quién responderle.
+                                        </p>
                                     </div>
                                     <div>
-                                        <label class="block text-sm font-semibold text-gray-700 mb-1">Área / Departamento</label>
-                                        <select name="department" class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
-                                            <option value="" disabled="disabled" selected="selected">Seleccione su área...</option>
+                                        <label class="block text-sm font-semibold text-gray-700 mb-1">Área de trabajo</label>
+                                        <select id="it_work_area"
+                                                name="work_area_id"
+                                                class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
+                                            <option value="">Seleccioná tu área...</option>
                                             <t t-foreach="work_areas" t-as="area">
-                                                <option t-att-value="area.name">
-                                                    <t t-esc="area.name"/>
-                                                </option>
+                                                <option t-att-value="area.id"><t t-esc="area.name"/></option>
                                             </t>
                                         </select>
-                                    </div>
-                                    <div>
-                                        <label class="block text-sm font-semibold text-gray-700 mb-1">Tipo de Incidencia</label>
-                                        <select id="ticket_type" name="ticket_type" onchange="toggleOtrosField()" class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
-                                            <option value="" disabled="disabled" selected="selected">Seleccione una opción...</option>
-                                            <option value="Mal funcionamiento">Mal funcionamiento</option>
-                                            <option value="Solicitud de equipo y/o accesorios">Solicitud de equipo y/o accesorios</option>
-                                            <option value="Baja">Baja</option>
-                                            <option value="Solicitud de Software o licencias">Solicitud de Software o licencias</option>
-                                            <option value="Otros">Otros</option>
-                                        </select>
+                                        <p class="mt-1 text-xs text-gray-500">
+                                            Ayuda a saber dónde ir si hay que acercarse.
+                                        </p>
                                     </div>
                                 </div>
-                                <div id="custom-type-container" class="hidden-section bg-white p-4 rounded border border-amber-300">
-                                    <label class="block text-sm font-semibold text-amber-900 mb-1">Especifique otro tipo de caso:</label>
-                                    <input type="text" id="custom_type" name="custom_type" class="w-full rounded border border-amber-300 bg-amber-50/30 p-2.5 text-sm outline-none focus:border-amber-500" placeholder="Describa el motivo..." />
-                                </div>
+
                                 <div>
-                                    <label class="block text-sm font-semibold text-gray-700 mb-1">Descripción</label>
-                                    <textarea name="description" rows="5" class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]" placeholder="Describa los detalles técnicos del inconveniente..."></textarea>
+                                    <label class="block text-sm font-semibold text-gray-700 mb-1">¿Qué necesitás?</label>
+                                    <select id="it_request_type"
+                                            name="request_type"
+                                            required="required"
+                                            class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
+                                        <option value="" disabled="disabled" selected="selected">Elegí una opción...</option>
+                                        <option value="malfunction">Algo no funciona</option>
+                                        <option value="equipment">Necesito un equipo o accesorio</option>
+                                        <option value="software">Necesito software, licencia o acceso</option>
+                                        <option value="return">Devolver o dar de baja un equipo</option>
+                                        <option value="other">Otra cosa</option>
+                                    </select>
                                 </div>
+
+                                <!-- ====== ALGO NO FUNCIONA ====== -->
+                                <div id="it-block-malfunction" class="hidden-section it-block space-y-5 bg-white p-5 rounded border border-gray-200">
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-5">
+                                        <div>
+                                            <label class="block text-sm font-semibold text-gray-700 mb-1">¿Qué equipo es?</label>
+                                            <select name="asset_id"
+                                                    class="it-asset-select w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
+                                                <option value="">Ninguno en particular</option>
+                                            </select>
+                                            <p class="mt-1 text-xs text-gray-500 it-asset-help">
+                                                Aparecen los equipos que figuran a tu nombre.
+                                            </p>
+                                        </div>
+                                        <div>
+                                            <label class="block text-sm font-semibold text-gray-700 mb-1">¿Desde cuándo pasa?</label>
+                                            <input type="text" name="since"
+                                                   class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]"
+                                                   placeholder="Ej. desde ayer a la tarde"/>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- ====== NECESITO UN EQUIPO ====== -->
+                                <div id="it-block-equipment" class="hidden-section it-block bg-white p-5 rounded border border-gray-200">
+                                    <div class="grid grid-cols-1 md:grid-cols-3 gap-x-8 gap-y-5">
+                                        <div class="md:col-span-2">
+                                            <label class="block text-sm font-semibold text-gray-700 mb-1">¿Qué equipo necesitás?</label>
+                                            <select name="catalog_id" data-required="1"
+                                                    class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
+                                                <option value="">Elegí del catálogo...</option>
+                                                <t t-foreach="it_equipment" t-as="item">
+                                                    <option t-att-value="item.id"><t t-esc="item.display_name"/></option>
+                                                </t>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label class="block text-sm font-semibold text-gray-700 mb-1">Cantidad</label>
+                                            <input type="number" name="quantity" value="1" min="1" max="50"
+                                                   class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]"/>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- ====== NECESITO SOFTWARE ====== -->
+                                <div id="it-block-software" class="hidden-section it-block bg-white p-5 rounded border border-gray-200">
+                                    <div class="grid grid-cols-1 md:grid-cols-3 gap-x-8 gap-y-5">
+                                        <div class="md:col-span-2">
+                                            <label class="block text-sm font-semibold text-gray-700 mb-1">¿Qué necesitás?</label>
+                                            <select name="catalog_id" data-required="1"
+                                                    class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
+                                                <option value="">Elegí del catálogo...</option>
+                                                <t t-foreach="it_software" t-as="item">
+                                                    <option t-att-value="item.id"><t t-esc="item.display_name"/></option>
+                                                </t>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label class="block text-sm font-semibold text-gray-700 mb-1">Cantidad</label>
+                                            <input type="number" name="quantity" value="1" min="1" max="50"
+                                                   class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]"/>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- ====== DEVOLVER ====== -->
+                                <div id="it-block-return" class="hidden-section it-block space-y-5 bg-white p-5 rounded border border-gray-200">
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-5">
+                                        <div>
+                                            <label class="block text-sm font-semibold text-gray-700 mb-1">¿Qué equipo devolvés?</label>
+                                            <select name="asset_id" data-required="1"
+                                                    class="it-asset-select w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
+                                                <option value="">Elegí tu nombre primero...</option>
+                                            </select>
+                                            <p class="mt-1 text-xs text-gray-500 it-asset-help">
+                                                Aparecen los equipos que figuran a tu nombre.
+                                            </p>
+                                        </div>
+                                        <div>
+                                            <label class="block text-sm font-semibold text-gray-700 mb-1">Motivo</label>
+                                            <input type="text" name="reason"
+                                                   class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]"
+                                                   placeholder="Ej. cambio de puesto, ya no lo uso"/>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- ====== OTRA COSA ====== -->
+                                <div id="it-block-other" class="hidden-section it-block bg-white p-5 rounded border border-amber-300">
+                                    <label class="block text-sm font-semibold text-amber-900 mb-1">¿De qué se trata?</label>
+                                    <input type="text" name="custom_type"
+                                           class="w-full rounded border border-amber-300 bg-amber-50/30 p-2.5 text-sm outline-none focus:border-amber-500"
+                                           placeholder="En pocas palabras, qué tipo de pedido es"/>
+                                </div>
+
+                                <!-- ====== SEVERIDAD (solo incidencias) ====== -->
+                                <div id="it-block-severity" class="hidden-section bg-white p-5 rounded border border-gray-200">
+                                    <p class="text-xs text-gray-500 mb-3">
+                                        Con estas dos respuestas IT calcula la prioridad. No hace falta que
+                                        la elijas vos.
+                                    </p>
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-5">
+                                        <div>
+                                            <label class="block text-sm font-semibold text-gray-700 mb-1">¿A cuánta gente afecta?</label>
+                                            <select name="impact"
+                                                    class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
+                                                <option value="low" selected="selected">Solo a mí</option>
+                                                <option value="medium">A mi área</option>
+                                                <option value="high">A toda la empresa</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label class="block text-sm font-semibold text-gray-700 mb-1">¿Podés seguir trabajando?</label>
+                                            <select name="urgency"
+                                                    class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
+                                                <option value="low">Sí, sin problema</option>
+                                                <option value="medium" selected="selected">A medias</option>
+                                                <option value="high">No, estoy frenado</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label class="block text-sm font-semibold text-gray-700 mb-1">Resumilo en una línea</label>
+                                    <input type="text"
+                                           id="it_subject"
+                                           name="subject"
+                                           required="required"
+                                           maxlength="200"
+                                           class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]"
+                                           placeholder="Ej. No arranca la notebook después de la actualización"/>
+                                </div>
+
+                                <div>
+                                    <label class="block text-sm font-semibold text-gray-700 mb-1">
+                                        Contanos más
+                                        <span class="font-normal text-gray-500">(opcional pero ayuda)</span>
+                                    </label>
+                                    <textarea name="description" rows="4"
+                                              class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]"
+                                              placeholder="Qué pasó, qué probaste, si aparece algún mensaje de error..."></textarea>
+                                </div>
+
+                                <div>
+                                    <label class="block text-sm font-semibold text-gray-700 mb-1">
+                                        Captura o archivo
+                                        <span class="font-normal text-gray-500">(opcional)</span>
+                                    </label>
+                                    <input type="file"
+                                           id="it_attachment"
+                                           name="attachment"
+                                           accept=".png,.jpg,.jpeg,.pdf,image/png,image/jpeg,application/pdf"
+                                           class="file-input-odoo w-full cursor-pointer rounded border border-gray-300 bg-white p-2 text-sm text-gray-700 outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]"/>
+                                    <p id="it_attachment_help" class="mt-1 text-xs text-gray-500">
+                                        Una foto de la pantalla explica más que tres párrafos. PNG, JPG o PDF, hasta 10 MB.
+                                    </p>
+                                </div>
+
                                 <div class="pt-2">
-                                    <button type="submit" class="bg-odoo-purple text-white font-medium px-6 py-2.5 rounded-lg shadow-sm hover:bg-[#5a3c52] transition text-sm">Guardar Ticket</button>
+                                    <button type="submit"
+                                            id="it-submit-button"
+                                            class="bg-odoo-purple text-white font-medium px-6 py-2.5 rounded-lg shadow-sm hover:bg-[#5a3c52] transition text-sm disabled:opacity-60 disabled:cursor-not-allowed">
+                                        Enviar a IT
+                                    </button>
                                 </div>
                             </form>
                         </div>
@@ -529,32 +708,385 @@
                 * ===============================================================
                 * Formulario de IT
                 * ===============================================================
+                * El formulario muestra un bloque distinto según lo que el
+                * empleado elija. Los bloques ocultos se deshabilitan, no solo
+                * se esconden: un campo required dentro de un display:none hace
+                * que el navegador se niegue a enviar sin decir por qué.
                 */
-                const ticketTypeSelect =
-                    document.getElementById('ticket_type');
+                const itForm = document.getElementById('it-ticket-form');
+                const itRequestType = document.getElementById('it_request_type');
+                const itUsername = document.getElementById('it_username');
+                const itEmployeeId = document.getElementById('it_employee_id');
+                const itEmployeeResults = document.getElementById('it_employee_results');
+                const itWorkArea = document.getElementById('it_work_area');
+                const itSubmitButton = document.getElementById('it-submit-button');
+                const itSeverityBlock = document.getElementById('it-block-severity');
 
-                const customTypeContainer =
-                    document.getElementById('custom-type-container');
+                /* Opciones que sí ameritan preguntar impacto y urgencia */
+                const IT_SEVERITY_TYPES = ['malfunction', 'other'];
 
-                const customTypeInput =
-                    document.getElementById('custom_type');
+                let itSearchTimer = null;
 
 
-                function toggleOtrosField() {
-                    if (!ticketTypeSelect || !customTypeContainer || !customTypeInput) {
+                /* ---------------- Bloques según el tipo ---------------- */
+
+                function setBlockEnabled(block, enabled) {
+                    const fields = block.querySelectorAll('input, select, textarea');
+
+                    fields.forEach(function (field) {
+                        field.disabled = !enabled;
+
+                        if (field.dataset.required === '1') {
+                            if (enabled) {
+                                field.setAttribute('required', 'required');
+                            } else {
+                                field.removeAttribute('required');
+                            }
+                        }
+                    });
+                }
+
+
+                function updateItBlocks() {
+                    if (!itRequestType) {
                         return;
                     }
 
-                    if (ticketTypeSelect.value === 'Otros') {
-                        customTypeContainer.classList.remove('hidden-section');
-                        customTypeInput.setAttribute('required', 'required');
-                        customTypeInput.focus();
-                    } else {
-                        customTypeContainer.classList.add('hidden-section');
-                        customTypeInput.removeAttribute('required');
-                        customTypeInput.value = '';
+                    const selected = itRequestType.value;
+                    const blocks = document.querySelectorAll('.it-block');
+
+                    blocks.forEach(function (block) {
+                        const isActive = block.id === 'it-block-' + selected;
+
+                        block.classList.toggle('hidden-section', !isActive);
+                        setBlockEnabled(block, isActive);
+                    });
+
+                    if (itSeverityBlock) {
+                        const showSeverity =
+                            IT_SEVERITY_TYPES.indexOf(selected) !== -1;
+
+                        itSeverityBlock.classList.toggle(
+                            'hidden-section', !showSeverity
+                        );
+
+                        setBlockEnabled(itSeverityBlock, showSeverity);
                     }
                 }
+
+
+                /* ---------------- Equipos del empleado ---------------- */
+
+                function fillAssetSelects(items) {
+                    const selects =
+                        document.querySelectorAll('.it-asset-select');
+
+                    selects.forEach(function (select) {
+                        const keepFirst = select.options[0]
+                            ? select.options[0].textContent
+                            : '';
+
+                        select.innerHTML = '';
+
+                        const placeholder = document.createElement('option');
+                        placeholder.value = '';
+                        placeholder.textContent = items.length
+                            ? 'Elegí un equipo...'
+                            : 'No figura ningún equipo a tu nombre';
+                        select.appendChild(placeholder);
+
+                        items.forEach(function (item) {
+                            const option = document.createElement('option');
+                            const details = [item.catalog];
+
+                            if (item.serial) {
+                                details.push('S/N ' + item.serial);
+                            }
+
+                            option.value = item.id;
+                            option.textContent =
+                                item.name + ' · ' + details.join(' · ');
+
+                            select.appendChild(option);
+                        });
+
+                        /* El bloque «Algo no funciona» admite no elegir nada */
+                        if (select.dataset.required !== '1' && items.length) {
+                            placeholder.textContent = 'Ninguno en particular';
+                        }
+
+                        void keepFirst;
+                    });
+                }
+
+
+                async function loadEmployeeAssets(employeeId) {
+                    if (!employeeId) {
+                        fillAssetSelects([]);
+                        return;
+                    }
+
+                    try {
+                        const response = await fetch(
+                            '/sebigus/it/assets?employee_id=' +
+                            encodeURIComponent(employeeId),
+                            {
+                                method: 'GET',
+                                credentials: 'same-origin',
+                                headers: { 'Accept': 'application/json' }
+                            }
+                        );
+
+                        if (!response.ok) {
+                            fillAssetSelects([]);
+                            return;
+                        }
+
+                        const data = await response.json();
+                        fillAssetSelects(data.items || []);
+                    } catch (error) {
+                        console.error('Error buscando equipos:', error);
+                        fillAssetSelects([]);
+                    }
+                }
+
+
+                /* ---------------- Autocompletado de empleados ---------------- */
+
+                function hideItResults() {
+                    if (!itEmployeeResults) {
+                        return;
+                    }
+
+                    itEmployeeResults.innerHTML = '';
+                    itEmployeeResults.classList.add('hidden-section');
+                }
+
+
+                function selectItEmployee(employee) {
+                    itUsername.value = employee.name;
+                    itEmployeeId.value = employee.id;
+                    itUsername.setCustomValidity('');
+
+                    if (employee.work_area_id && itWorkArea) {
+                        const areaValue = String(employee.work_area_id);
+
+                        const areaOption =
+                            Array.from(itWorkArea.options).find(function (option) {
+                                return option.value === areaValue;
+                            });
+
+                        if (areaOption) {
+                            itWorkArea.value = areaOption.value;
+                        }
+                    }
+
+                    hideItResults();
+                    loadEmployeeAssets(employee.id);
+                }
+
+
+                function renderItResults(employees) {
+                    itEmployeeResults.innerHTML = '';
+
+                    if (!employees.length) {
+                        const empty = document.createElement('div');
+                        empty.className = 'px-4 py-3 text-sm text-gray-500';
+                        empty.textContent = 'No se encontraron empleados.';
+                        itEmployeeResults.appendChild(empty);
+                        itEmployeeResults.classList.remove('hidden-section');
+                        return;
+                    }
+
+                    employees.forEach(function (employee) {
+                        const button = document.createElement('button');
+
+                        button.type = 'button';
+                        button.className =
+                            'w-full px-4 py-3 text-left border-b border-gray-100 hover:bg-gray-100 focus:bg-gray-100 outline-none';
+
+                        const name = document.createElement('div');
+                        name.className = 'text-sm font-semibold text-gray-800';
+                        name.textContent = employee.name;
+                        button.appendChild(name);
+
+                        const details = [];
+
+                        if (employee.work_area_name) {
+                            details.push(employee.work_area_name);
+                        }
+
+                        if (employee.job_title) {
+                            details.push(employee.job_title);
+                        }
+
+                        if (details.length) {
+                            const sub = document.createElement('div');
+                            sub.className = 'text-xs text-gray-500 mt-1';
+                            sub.textContent = details.join(' · ');
+                            button.appendChild(sub);
+                        }
+
+                        button.addEventListener('mousedown', function (event) {
+                            event.preventDefault();
+                            selectItEmployee(employee);
+                        });
+
+                        itEmployeeResults.appendChild(button);
+                    });
+
+                    itEmployeeResults.classList.remove('hidden-section');
+                }
+
+
+                async function searchItEmployees(term) {
+                    try {
+                        const response = await fetch(
+                            '/sebigus/employees/search?term=' +
+                            encodeURIComponent(term),
+                            {
+                                method: 'GET',
+                                credentials: 'same-origin',
+                                headers: { 'Accept': 'application/json' }
+                            }
+                        );
+
+                        if (!response.ok) {
+                            hideItResults();
+                            return;
+                        }
+
+                        const data = await response.json();
+                        renderItResults(data.items || []);
+                    } catch (error) {
+                        console.error('Error buscando empleados:', error);
+                        hideItResults();
+                    }
+                }
+
+
+                if (itUsername) {
+                    itUsername.addEventListener('input', function () {
+                        const term = itUsername.value.trim();
+
+                        itEmployeeId.value = '';
+                        itUsername.setCustomValidity('');
+                        fillAssetSelects([]);
+
+                        clearTimeout(itSearchTimer);
+
+                        if (term.length < 2) {
+                            hideItResults();
+                            return;
+                        }
+
+                        itSearchTimer = setTimeout(function () {
+                            searchItEmployees(term);
+                        }, 300);
+                    });
+
+                    itUsername.addEventListener('blur', function () {
+                        setTimeout(hideItResults, 200);
+                    });
+                }
+
+
+                if (itRequestType) {
+                    itRequestType.addEventListener('change', updateItBlocks);
+                }
+
+
+                /* ---------------- Adjunto ---------------- */
+
+                const itAttachment = document.getElementById('it_attachment');
+                const itAttachmentHelp = document.getElementById('it_attachment_help');
+
+                const IT_ALLOWED_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.pdf'];
+                const IT_ATTACHMENT_HELP =
+                    'Una foto de la pantalla explica más que tres párrafos. PNG, JPG o PDF, hasta 10 MB.';
+
+
+                if (itAttachment && itAttachmentHelp) {
+                    itAttachment.addEventListener('change', function () {
+                        const file = itAttachment.files[0];
+
+                        if (!file) {
+                            itAttachment.setCustomValidity('');
+                            itAttachmentHelp.textContent = IT_ATTACHMENT_HELP;
+                            itAttachmentHelp.className = 'mt-1 text-xs text-gray-500';
+                            return;
+                        }
+
+                        const name = file.name.toLowerCase();
+
+                        const allowed = IT_ALLOWED_EXTENSIONS.some(function (extension) {
+                            return name.endsWith(extension);
+                        });
+
+                        if (!allowed) {
+                            itAttachment.value = '';
+                            itAttachment.setCustomValidity(
+                                'Solo se aceptan imágenes PNG o JPG, o archivos PDF.'
+                            );
+                            itAttachmentHelp.textContent =
+                                'Solo se aceptan imágenes PNG o JPG, o archivos PDF.';
+                            itAttachmentHelp.className = 'mt-1 text-xs text-red-600';
+                            return;
+                        }
+
+                        if (file.size > 10 * 1024 * 1024) {
+                            itAttachment.value = '';
+                            itAttachment.setCustomValidity(
+                                'El archivo supera los 10 MB.'
+                            );
+                            itAttachmentHelp.textContent =
+                                'El archivo supera los 10 MB. Adjuntá uno más liviano.';
+                            itAttachmentHelp.className = 'mt-1 text-xs text-red-600';
+                            return;
+                        }
+
+                        const sizeInMb = (file.size / (1024 * 1024)).toFixed(1);
+
+                        itAttachment.setCustomValidity('');
+                        itAttachmentHelp.textContent =
+                            'Archivo listo: ' + file.name + ' (' + sizeInMb + ' MB)';
+                        itAttachmentHelp.className = 'mt-1 text-xs text-gray-500';
+                    });
+                }
+
+
+                /* ---------------- Envío ---------------- */
+
+                if (itForm) {
+                    itForm.addEventListener('submit', function (event) {
+                        if (itForm.dataset.submitted === '1') {
+                            event.preventDefault();
+                            return;
+                        }
+
+                        if (!itEmployeeId.value) {
+                            event.preventDefault();
+                            itUsername.setCustomValidity(
+                                'Elegí tu nombre de la lista que aparece al escribir.'
+                            );
+                            itUsername.reportValidity();
+                            itUsername.focus();
+                            return;
+                        }
+
+                        itUsername.setCustomValidity('');
+                        itForm.dataset.submitted = '1';
+
+                        if (itSubmitButton) {
+                            itSubmitButton.disabled = true;
+                            itSubmitButton.textContent = 'Enviando...';
+                        }
+                    });
+                }
+
+
+                /* Estado inicial: sin tipo elegido, ningún bloque activo */
+                updateItBlocks();
 
 
                 /*
@@ -996,6 +1528,15 @@
                 window.addEventListener('pageshow', function (event) {
                     if (event.persisted) {
                         unlockLicenseForm();
+
+                        if (itForm) {
+                            itForm.dataset.submitted = '';
+
+                            if (itSubmitButton) {
+                                itSubmitButton.disabled = false;
+                                itSubmitButton.textContent = 'Enviar a IT';
+                            }
+                        }
                     }
                 });
 
