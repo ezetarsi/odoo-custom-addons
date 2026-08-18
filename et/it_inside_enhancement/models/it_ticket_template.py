@@ -59,7 +59,7 @@ class ItTicketTemplate(models.Model):
 
     team_id = fields.Many2one(
         'it.team',
-        string='Equipo'
+        string='Grupo de soporte'
     )
 
     impact = fields.Selection(
@@ -225,7 +225,7 @@ class ItTicketTemplateSubtask(models.Model):
 
     team_id = fields.Many2one(
         'it.team',
-        string='Equipo',
+        string='Grupo de soporte',
         help='Si se deja vacío hereda el de la plantilla.'
     )
 

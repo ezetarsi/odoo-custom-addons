@@ -41,8 +41,8 @@ class ItCategory(models.Model):
 
     team_id = fields.Many2one(
         'it.team',
-        string='Equipo por defecto',
-        help='Los tickets de esta categoría se rutean automáticamente a este equipo.'
+        string='Grupo de soporte por defecto',
+        help='Los tickets de esta categoría se rutean automáticamente a este grupo.'
     )
 
     active = fields.Boolean(

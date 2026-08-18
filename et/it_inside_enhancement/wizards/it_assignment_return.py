@@ -31,6 +31,13 @@ class ItAssignmentReturn(models.TransientModel):
         string='Equipo'
     )
 
+    date_return = fields.Datetime(
+        string='Fecha de devolución',
+        required=True,
+        default=fields.Datetime.now,
+        help='Cambiala si estás registrando una devolución que ya ocurrió.'
+    )
+
     condition = fields.Selection(
         RETURN_CONDITIONS,
         string='¿En qué condición vuelve?',
@@ -50,6 +57,7 @@ class ItAssignmentReturn(models.TransientModel):
         self.assignment_id._apply_return(
             condition=self.condition,
             notes=self.notes,
+            date_return=self.date_return,
         )
 
         return {'type': 'ir.actions.act_window_close'}

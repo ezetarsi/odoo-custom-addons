@@ -44,7 +44,7 @@ class ItTicketWorklog(models.Model):
 
     team_id = fields.Many2one(
         related='ticket_id.team_id',
-        string='Equipo',
+        string='Grupo de soporte',
         store=True
     )
 

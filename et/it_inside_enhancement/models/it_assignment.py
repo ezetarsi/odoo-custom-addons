@@ -38,7 +38,10 @@ class ItAssignment(models.Model):
     _name = 'it.assignment'
     _description = 'Asignación de producto / servicio IT'
     _inherit = ['mail.thread', 'mail.activity.mixin']
-    _order = 'create_date desc, id desc'
+    # Por fecha de entrega y no de creación: al cargar entregas viejas, lo
+    # importante es cuándo pasaron, no cuándo se registraron. Las que todavía
+    # no se entregaron quedan arriba, que es donde hay algo para hacer.
+    _order = 'date_assign desc, id desc'
 
     name = fields.Char(
         string='Referencia',
@@ -112,22 +115,24 @@ class ItAssignment(models.Model):
     ], string='Estado', default='draft', required=True, tracking=True,
         help='Reservada ya bloquea la unidad sin afirmar que se entregó.')
 
+    # Editables a propósito: al cargar equipamiento que la gente ya tiene hace
+    # años, la fecha real importa más que la de hoy. Si se dejan vacías, las
+    # completa la acción correspondiente con el momento actual.
     date_reserved = fields.Datetime(
         string='Fecha de reserva',
-        readonly=True,
         copy=False
     )
 
     date_assign = fields.Datetime(
         string='Fecha de entrega',
-        readonly=True,
         copy=False,
-        tracking=True
+        tracking=True,
+        help='Cuándo se entregó realmente. Cargala antes de pulsar Entregar '
+             'si estás registrando algo que ya pasó.'
     )
 
     date_return = fields.Datetime(
         string='Fecha de devolución',
-        readonly=True,
         copy=False,
         tracking=True
     )
@@ -225,6 +230,22 @@ class ItAssignment(models.Model):
                         asset._fields['state'].selection
                     ).get(asset.state, asset.state),
                 })
+
+    @api.constrains('date_reserved', 'date_assign', 'date_return')
+    def _check_date_order(self):
+        """Con las fechas editables conviene atajar el error de tipeo."""
+        for assignment in self:
+            if (assignment.date_reserved and assignment.date_assign
+                    and assignment.date_assign < assignment.date_reserved):
+                raise ValidationError(_(
+                    'La entrega no puede ser anterior a la reserva en %s.'
+                ) % assignment.name)
+
+            if (assignment.date_assign and assignment.date_return
+                    and assignment.date_return < assignment.date_assign):
+                raise ValidationError(_(
+                    'La devolución no puede ser anterior a la entrega en %s.'
+                ) % assignment.name)
 
     @api.constrains('catalog_id', 'state')
     def _check_seats(self):
@@ -390,10 +411,13 @@ class ItAssignment(models.Model):
                 ))
 
         self._ensure_asset_takeable()
-        self.write({
-            'state': 'reserved',
-            'date_reserved': fields.Datetime.now(),
-        })
+
+        now = fields.Datetime.now()
+        for assignment in self:
+            assignment.write({
+                'state': 'reserved',
+                'date_reserved': assignment.date_reserved or now,
+            })
 
     def action_deliver(self):
         for assignment in self:
@@ -407,10 +431,13 @@ class ItAssignment(models.Model):
 
         now = fields.Datetime.now()
         for assignment in self:
+            # Se respeta lo que ya esté cargado: es la vía para registrar una
+            # entrega vieja con su fecha real.
+            entregada = assignment.date_assign or now
             assignment.write({
                 'state': 'active',
-                'date_assign': now,
-                'date_reserved': assignment.date_reserved or now,
+                'date_assign': entregada,
+                'date_reserved': assignment.date_reserved or entregada,
             })
 
     def action_open_return_wizard(self):
@@ -428,7 +455,7 @@ class ItAssignment(models.Model):
             'context': {'default_assignment_id': self.id},
         }
 
-    def _apply_return(self, condition='ok', notes=False):
+    def _apply_return(self, condition='ok', notes=False, date_return=False):
         """Cierra la asignación y deja el equipo en el estado que corresponde."""
         now = fields.Datetime.now()
 
@@ -440,7 +467,7 @@ class ItAssignment(models.Model):
 
             assignment.write({
                 'state': 'returned',
-                'date_return': now,
+                'date_return': date_return or assignment.date_return or now,
                 'return_condition': condition,
                 'notes': '\n'.join(filter(None, [assignment.notes, notes])),
             })

@@ -89,9 +89,11 @@
 
                     <group>
                         <group string="Fechas">
-                            <field name="date_reserved"/>
-                            <field name="date_assign"/>
-                            <field name="date_return"/>
+                            <field name="date_reserved"
+                                   attrs="{'readonly': [('state', 'in', ['returned', 'cancelled'])]}"/>
+                            <field name="date_assign"
+                                   attrs="{'readonly': [('state', 'in', ['returned', 'cancelled'])]}"/>
+                            <field name="date_return" readonly="1"/>
                             <field name="return_condition"
                                    attrs="{'invisible': [('state', '!=', 'returned')]}"/>
                         </group>

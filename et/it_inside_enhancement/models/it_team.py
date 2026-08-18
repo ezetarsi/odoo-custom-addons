@@ -7,7 +7,7 @@ from odoo import _, api, fields, models
 
 class ItTeam(models.Model):
     _name = 'it.team'
-    _description = 'Equipo IT'
+    _description = 'Grupo de soporte IT'
     _order = 'sequence, name'
 
     name = fields.Char(
@@ -28,7 +28,7 @@ class ItTeam(models.Model):
 
     leader_id = fields.Many2one(
         'res.users',
-        string='Responsable del equipo',
+        string='Responsable del grupo',
         domain=lambda self: self._domain_it_agents()
     )
 
@@ -64,7 +64,7 @@ class ItTeam(models.Model):
         'it.category',
         'team_id',
         string='Categorías que atiende',
-        help='Los tickets creados con estas categorías se rutean a este equipo.'
+        help='Los tickets creados con estas categorías se rutean a este grupo.'
     )
 
     sla_ids = fields.One2many(
@@ -96,7 +96,7 @@ class ItTeam(models.Model):
     )
 
     alias_email = fields.Char(
-        string='Casilla del equipo',
+        string='Casilla del grupo',
         compute='_compute_alias_domain'
     )
 

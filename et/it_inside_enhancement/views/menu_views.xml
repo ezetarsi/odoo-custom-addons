@@ -95,7 +95,7 @@
               sequence="90"/>
 
     <menuitem id="menu_it_config_teams"
-              name="Equipos"
+              name="Grupos de soporte"
               parent="menu_it_config_root"
               action="action_it_team"
               sequence="10"/>

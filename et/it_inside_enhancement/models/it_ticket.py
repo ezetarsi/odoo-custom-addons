@@ -71,7 +71,7 @@ class ItTicket(models.Model):
 
     team_id = fields.Many2one(
         'it.team',
-        string='Equipo',
+        string='Grupo de soporte',
         compute='_compute_team_id',
         store=True,
         readonly=False,

@@ -47,7 +47,7 @@
                 <filter string="Archivadas" name="inactive" domain="[('active', '=', False)]"/>
                 <group expand="0" string="Agrupar por">
                     <filter string="Categoría padre" name="group_parent" context="{'group_by': 'parent_id'}"/>
-                    <filter string="Equipo" name="group_team" context="{'group_by': 'team_id'}"/>
+                    <filter string="Grupo" name="group_team" context="{'group_by': 'team_id'}"/>
                 </group>
             </search>
         </field>
@@ -60,7 +60,7 @@
         <field name="search_view_id" ref="view_it_category_search"/>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">Crear una categoría</p>
-            <p>Sirven para clasificar tickets y para rutearlos automáticamente al equipo que corresponde.</p>
+            <p>Sirven para clasificar tickets y para rutearlos automáticamente al grupo de soporte que corresponde.</p>
         </field>
     </record>
 
@@ -133,7 +133,7 @@
         <field name="name">it.team.tree</field>
         <field name="model">it.team</field>
         <field name="arch" type="xml">
-            <tree string="Equipos">
+            <tree string="Grupos de soporte">
                 <field name="sequence" widget="handle"/>
                 <field name="name"/>
                 <field name="leader_id"/>
@@ -148,7 +148,7 @@
         <field name="name">it.team.form</field>
         <field name="model">it.team</field>
         <field name="arch" type="xml">
-            <form string="Equipo">
+            <form string="Grupo de soporte">
                 <sheet>
                     <div class="oe_button_box" name="button_box">
                         <button name="action_open_tickets" type="object"
@@ -325,7 +325,7 @@
                         domain="[('date', '&gt;=', (context_today() + relativedelta(day=1)).strftime('%Y-%m-%d'))]"/>
                 <group expand="0" string="Agrupar por">
                     <filter string="Técnico" name="group_user" context="{'group_by': 'user_id'}"/>
-                    <filter string="Equipo" name="group_team" context="{'group_by': 'team_id'}"/>
+                    <filter string="Grupo" name="group_team" context="{'group_by': 'team_id'}"/>
                     <filter string="Ticket" name="group_ticket" context="{'group_by': 'ticket_id'}"/>
                     <filter string="Fecha" name="group_date" context="{'group_by': 'date'}"/>
                 </group>
