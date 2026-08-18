@@ -125,11 +125,6 @@
                     <div class="o_it_team_card">
                         <div class="o_it_team_name"><t t-esc="team.name"/></div>
 
-                        <div class="o_it_team_alias" t-if="team.alias">
-                            <i class="fa fa-envelope-o"/>
-                            <t t-esc="team.alias"/>
-                        </div>
-
                         <div class="o_it_team_actions">
                             <button class="btn btn-primary btn-sm o_it_team_open"
                                     t-att-data-team="team.id" data-metric="open">

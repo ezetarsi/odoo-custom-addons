@@ -2,7 +2,7 @@
 
 from datetime import datetime, time, timedelta
 
-from odoo import _, api, fields, models, tools
+from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 
 from .sequence_utils import next_reference
@@ -570,6 +570,7 @@ class ItTicket(models.Model):
 
         for ticket in tickets:
             ticket._subscribe_parties()
+            ticket._notify_team_of_new_ticket()
 
         return tickets
 
@@ -695,36 +696,92 @@ class ItTicket(models.Model):
             message_type='notification',
         )
 
-    @api.model
-    def message_new(self, msg_dict, custom_values=None):
-        """Crea el ticket a partir de un correo entrante al alias del equipo."""
-        values = dict(custom_values or {})
-        values.setdefault(
-            'subject', msg_dict.get('subject') or _('Consulta sin asunto')
+    def _notify_team_of_new_ticket(self):
+        """Avisa por correo a los integrantes del grupo que entró un ticket.
+
+        Va por message_notify y no por message_subscribe a propósito: es un
+        aviso puntual para que alguien lo tome, no una suscripción a todo lo
+        que pase después. Con cinco técnicos suscriptos a cada ticket, en dos
+        semanas nadie lee más los correos de la mesa de ayuda.
+
+        Quien lo toma queda como seguidor por _subscribe_parties, y a partir
+        de ahí sí recibe el seguimiento completo.
+        """
+        self.ensure_one()
+
+        # El portal define el grupo recién después de crear el ticket, para
+        # que la elección del empleado le gane al ruteo por categoría. Ahí
+        # difiere el aviso y lo dispara cuando el grupo ya es el definitivo.
+        if self.env.context.get('it_defer_team_notification'):
+            return
+
+        team = self.team_id
+
+        if not team or not team.notify_members_on_new:
+            return
+
+        # Ya tiene dueño: no hay nada que ofrecer.
+        if self.assigned_user_id:
+            return
+
+        partners = team.notification_partners(
+            exclude_users=self.requester_user_id
         )
 
-        if msg_dict.get('body'):
-            values.setdefault(
-                'description', tools.html2plaintext(msg_dict['body'])
-            )
+        if not partners:
+            return
 
-        email = tools.email_normalize(msg_dict.get('email_from') or '')
+        self.message_notify(
+            partner_ids=partners.ids,
+            subject=_('Ticket sin tomar: %s') % self.subject,
+            body=self._new_ticket_notification_body(),
+        )
 
-        if email:
-            partner = self.env['res.partner'].sudo().search(
-                [('email_normalized', '=', email)], limit=1
-            )
-            user = partner.user_ids[:1]
+    def _new_ticket_notification_body(self):
+        """Lo mínimo para decidir si tomarlo sin tener que abrirlo."""
+        self.ensure_one()
 
-            if user:
-                values.setdefault('requester_user_id', user.id)
-                employee = self.env['hr.employee'].sudo().search(
-                    [('user_id', '=', user.id)], limit=1
-                )
-                if employee:
-                    values.setdefault('requester_employee_id', employee.id)
+        def label(field_name):
+            selection = dict(self._fields[field_name].selection)
+            return selection.get(self[field_name], '')
 
-        return super().message_new(msg_dict, values)
+        filas = [
+            (_('Solicitante'), self.requester_employee_id.name
+                or self.requester_user_id.name or _('Sin identificar')),
+            (_('Tipo'), label('type')),
+            (_('Prioridad'), label('priority')),
+        ]
+
+        if self.category_id:
+            filas.append((_('Categoría'), self.category_id.display_name))
+
+        if self.location:
+            filas.append((_('Ubicación'), self.location))
+
+        if self.date_deadline:
+            filas.append((
+                _('Vence'),
+                fields.Datetime.to_string(self.date_deadline),
+            ))
+
+        detalle = ''.join(
+            '<li><b>%s:</b> %s</li>' % (etiqueta, valor)
+            for etiqueta, valor in filas if valor
+        )
+
+        cuerpo = '<p>%s</p><ul>%s</ul>' % (
+            _('Entró un ticket sin responsable en tu grupo de soporte.'),
+            detalle,
+        )
+
+        if self.description:
+            cuerpo += '<p>%s</p>' % self.description[:400].replace('\n', '<br/>')
+
+        cuerpo += '<p>%s</p>' % _(
+            'Abrilo con el botón de abajo y usá <b>Tomar</b> si te lo quedás.'
+        )
+
+        return cuerpo
 
     # ==================================================================
     # Workflow
@@ -1128,7 +1185,6 @@ class ItTicket(models.Model):
             cards.append({
                 'id': team.id,
                 'name': team.name,
-                'alias': team.alias_email or False,
                 'closed_week': self.search_count(
                     base + [('is_closed', '=', True),
                             ('date_closed', '>=', week_ago)]),

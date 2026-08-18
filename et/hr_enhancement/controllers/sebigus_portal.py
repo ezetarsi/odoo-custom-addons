@@ -237,6 +237,8 @@ class SebigusPortal(http.Controller):
             'it_equipment_groups': IT_EQUIPMENT_GROUPS,
             'it_software': catalog.search(
                 base + [('requires_asset', '=', False)], order='name asc'),
+            'it_teams': request.env['it.team'].sudo().search(
+                [], order='sequence asc, name asc'),
         }
 
     def _it_category_for(self, request_type):
@@ -326,6 +328,7 @@ class SebigusPortal(http.Controller):
             'error_message': error_message,
             'it_equipment_groups': [],
             'it_software': [],
+            'it_teams': [],
         }
 
         if section == 'rrhh':
@@ -548,12 +551,56 @@ class SebigusPortal(http.Controller):
         # Como SUPERUSER: el visitante del portal es el usuario público y no
         # tiene permiso para crear tickets ni para leer el catálogo.
         ticket = request.env['it.ticket'].with_user(SUPERUSER_ID).with_context(
-            mail_notify_force_send=False
+            mail_notify_force_send=False,
+            it_defer_team_notification=True,
         ).create(values)
 
+        self._apply_chosen_team(ticket, post)
         self._attach_portal_file(ticket)
 
+        # Recién ahora: con el grupo ya definido, el aviso llega a quien
+        # corresponde y no al que había elegido el ruteo automático.
+        ticket.with_context(
+            it_defer_team_notification=False
+        )._notify_team_of_new_ticket()
+
         return ticket
+
+    def _apply_chosen_team(self, ticket, post):
+        """Respeta el grupo que eligió el empleado.
+
+        Se asigna después de crear y no en los valores: it.ticket.team_id se
+        calcula desde la categoría, y si van los dos en el mismo create el
+        ruteo automático le pisa la elección. Un write posterior sobre
+        team_id solo no vuelve a disparar ese cálculo, que depende de
+        category_id.
+        """
+        team = self._resolve_portal_team(post)
+
+        if team and ticket.team_id != team:
+            ticket.with_user(SUPERUSER_ID).team_id = team.id
+
+    def _resolve_portal_team(self, post):
+        """Grupo elegido en el formulario. Vacío = que lo decida IT."""
+        try:
+            team_id = int(post.get('team_id') or 0)
+        except (TypeError, ValueError):
+            return False
+
+        if not team_id:
+            return False
+
+        team = request.env['it.team'].sudo().search(
+            [('id', '=', team_id)], limit=1
+        )
+
+        if not team:
+            raise ValueError(
+                'El grupo que elegiste ya no existe. Volvé a elegir de la '
+                'lista o dejá que lo decida IT.'
+            )
+
+        return team
 
     def _resolve_portal_employee(self, post):
         """El empleado es obligatorio: sin él el ticket no tiene dueño."""

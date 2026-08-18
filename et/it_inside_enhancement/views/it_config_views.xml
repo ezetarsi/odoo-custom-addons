@@ -169,24 +169,13 @@
                             <field name="sequence"/>
                             <field name="active" invisible="1"/>
                         </group>
-                        <group string="Casilla de correo">
-                            <field name="alias_id" invisible="1"/>
-                            <field name="alias_domain" invisible="1"/>
-                            <label for="alias_name"
-                                   attrs="{'invisible': [('alias_id', '=', False)]}"/>
-                            <div attrs="{'invisible': [('alias_id', '=', False)]}">
-                                <field name="alias_name" class="oe_inline"/>
-                                <span attrs="{'invisible': [('alias_domain', '=', False)]}">
-                                    @<field name="alias_domain" class="oe_inline" readonly="1"/>
-                                </span>
-                            </div>
-                            <div colspan="2" attrs="{'invisible': [('alias_id', '!=', False)]}">
-                                <button name="action_setup_alias" type="object"
-                                        string="Crear casilla de correo"
-                                        class="btn-link" icon="fa-envelope-o"/>
-                                <p class="text-muted mb0">
-                                    Un correo a esa dirección se convierte en ticket de este equipo.
-                                </p>
+                        <group string="Avisos">
+                            <field name="notify_members_on_new"/>
+                            <div colspan="2" class="text-muted"
+                                 attrs="{'invisible': [('notify_members_on_new', '=', False)]}">
+                                Al entrar un ticket sin responsable, los integrantes reciben
+                                un correo con un botón para abrirlo y tomarlo. Es un aviso
+                                puntual: no quedan siguiendo el ticket.
                             </div>
                         </group>
                     </group>
