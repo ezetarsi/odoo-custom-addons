@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <data noupdate="1">
+
+        <!--
+            Rescate para los tickets que quedaron llamados «Nuevo» porque la
+            secuencia devolvía False. El campo es de solo lectura en el
+            formulario, así que sin esto no había forma de corregirlos desde
+            la interfaz.
+
+            Aparece en el menú Acción de la lista de tickets, solo para el
+            responsable de IT.
+        -->
+        <record id="action_it_ticket_renumber" model="ir.actions.server">
+            <field name="name">Renumerar los tickets sin número</field>
+            <field name="model_id" ref="model_it_ticket"/>
+            <field name="binding_model_id" ref="model_it_ticket"/>
+            <field name="binding_view_types">list</field>
+            <field name="groups_id" eval="[(4, ref('group_it_manager'))]"/>
+            <field name="state">code</field>
+            <field name="code">action = records.action_renumber_placeholders()</field>
+        </record>
+
+    </data>
+</odoo>

@@ -6,6 +6,8 @@ from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 from odoo.osv import expression
 
+from .sequence_utils import next_reference
+
 LIVE_ASSIGNMENT_STATES = ('reserved', 'active')
 
 
@@ -220,8 +222,10 @@ class ItAsset(models.Model):
     def create(self, vals_list):
         for vals in vals_list:
             if vals.get('name', _('Nuevo')) == _('Nuevo'):
-                vals['name'] = self.env['ir.sequence'].next_by_code(
-                    'it.asset'
+                vals['name'] = next_reference(
+                    self.env,
+                    'it_inside_enhancement.seq_it_inside_enhancement_it_asset',
+                    'it.asset',
                 ) or _('Nuevo')
         return super().create(vals_list)
 

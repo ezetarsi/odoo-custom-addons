@@ -30,6 +30,7 @@ todo. La segmentación es por usuario, no por compañía.
         'data/it_team_data.xml',
         'data/it_sla_data.xml',
         'data/ir_cron_data.xml',
+        'data/ir_actions_data.xml',
 
         # Antes que las vistas: el formulario de asignación referencia la
         # acción del reporte para el botón «Imprimir acta».

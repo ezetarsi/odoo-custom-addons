@@ -13,7 +13,8 @@
                             string="Cambiar tipo de venta"
                             type="action"
                             class="btn-secondary"
-                            groups="sale_enhancement.group_sale_order_special_permissions"/>
+                            groups="sale_enhancement.group_sale_order_special_permissions"
+                            attrs="{'invisible': [('state', 'in', ['draft', 'cancel'])]}"/>
                     <button name="cancel_order"
                             string="Cancelar Pedido"
                             type="object"

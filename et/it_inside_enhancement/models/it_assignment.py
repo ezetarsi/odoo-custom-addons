@@ -7,6 +7,8 @@ from dateutil.relativedelta import relativedelta
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
 
+from .sequence_utils import resolve_sequence
+
 _logger = logging.getLogger(__name__)
 
 LIVE_STATES = ('reserved', 'active')
@@ -282,15 +284,14 @@ class ItAssignment(models.Model):
         una vez por año. Creando nosotros el rango del mes en curso, el
         reinicio pasa a ser mensual sin tocar nada del core.
         """
-        sequence = self.env.ref(
+        sequence = resolve_sequence(
+            self.env,
             'it_inside_enhancement.seq_it_inside_enhancement_it_assignment',
-            raise_if_not_found=False,
+            'it.assignment',
         )
 
         if not sequence:
-            return self.env['ir.sequence'].next_by_code('it.assignment')
-
-        sequence = sequence.sudo()
+            return False
 
         # Red de seguridad: si el prefijo quedó con el escape sin resolver
         # («%%(range_year)s»), la referencia saldría con el marcador a la

@@ -5,6 +5,7 @@ from datetime import datetime, time, timedelta
 from odoo import _, api, fields, models, tools
 from odoo.exceptions import UserError
 
+from .sequence_utils import next_reference
 from .constants import (
     CLOSED_STAGE_TYPES,
     IMPACT_LEVELS,
@@ -559,8 +560,10 @@ class ItTicket(models.Model):
     def create(self, vals_list):
         for vals in vals_list:
             if vals.get('name', _('Nuevo')) == _('Nuevo'):
-                vals['name'] = self.env['ir.sequence'].next_by_code(
-                    'it.ticket'
+                vals['name'] = next_reference(
+                    self.env,
+                    'it_inside_enhancement.seq_it_inside_enhancement_it_ticket',
+                    'it.ticket',
                 ) or _('Nuevo')
 
         tickets = super().create(vals_list)
@@ -948,6 +951,50 @@ class ItTicket(models.Model):
 
         tickets._compute_sla_status()
         tickets.flush(['sla_status', 'sla_progress', 'assign_sla_status'])
+
+    def action_renumber_placeholders(self):
+        """Repone el número de los tickets que quedaron llamados «Nuevo».
+
+        Existen porque la secuencia devolvía False sin avisar. Se numeran en
+        orden de creación para que la cronología quede coherente con el resto.
+        """
+        pendientes = self.filtered(
+            lambda t: not t.name or t.name in ('Nuevo', 'New')
+        ).sorted('id')
+
+        renumerados = 0
+
+        for ticket in pendientes:
+            reference = next_reference(
+                self.env,
+                'it_inside_enhancement.seq_it_inside_enhancement_it_ticket',
+                'it.ticket',
+            )
+
+            if reference:
+                ticket.name = reference
+                renumerados += 1
+
+        if renumerados:
+            message = _('Se renumeraron %s tickets.') % renumerados
+        elif pendientes:
+            message = _(
+                'Hay %s tickets sin número pero no se pudo leer la secuencia. '
+                'Revisá Ajustes → Técnico → Secuencias.'
+            ) % len(pendientes)
+        else:
+            message = _('No había tickets sin número en la selección.')
+
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'title': _('Numeración de tickets'),
+                'message': message,
+                'type': 'success' if renumerados else 'warning',
+                'sticky': False,
+            },
+        }
 
     # ==================================================================
     # Panel
