@@ -952,6 +952,35 @@ class ItTicket(models.Model):
     # ==================================================================
     # Panel
     # ==================================================================
+    def _avg_open_hours(self):
+        """Horas promedio que llevan abiertos los tickets del recordset."""
+        if not self:
+            return 0.0
+
+        now = fields.Datetime.now()
+        dated = self.filtered('create_date')
+
+        if not dated:
+            return 0.0
+
+        total = sum(
+            (now - ticket.create_date).total_seconds() for ticket in dated
+        )
+
+        return round(total / len(dated) / 3600.0, 1)
+
+    @staticmethod
+    def _sla_success_rate(tickets):
+        """Porcentaje cerrado dentro del plazo. False si no hay con qué medir."""
+        measurable = tickets.filtered('sla_status')
+
+        if not measurable:
+            return False
+
+        met = len(measurable.filtered(lambda t: t.sla_status == 'met'))
+
+        return round(met * 100.0 / len(measurable), 1)
+
     @api.model
     def get_dashboard_data(self):
         """Cifras del panel «Mi trabajo», consumidas por el controlador JS.
@@ -959,43 +988,110 @@ class ItTicket(models.Model):
         Va en Python y no en JS a propósito: acá se puede testear, y el JS
         queda reducido a pintar.
         """
-        today_end = fields.Datetime.to_string(
-            datetime.combine(fields.Date.context_today(self), time.max)
+        uid = self.env.uid
+        now = fields.Datetime.now()
+        today_start = datetime.combine(
+            fields.Date.context_today(self), time.min
         )
-        week_ago = fields.Datetime.to_string(
-            fields.Datetime.now() - timedelta(days=7)
-        )
+        week_ago = now - timedelta(days=7)
 
-        mine = [('assigned_user_id', '=', self.env.uid), ('is_closed', '=', False)]
-        teams = self.env['it.team'].search([
+        # --- Mis tickets, por prioridad ---------------------------------
+        mine = self.search([
+            ('assigned_user_id', '=', uid),
+            ('is_closed', '=', False),
+        ])
+
+        buckets = {
+            'all': mine,
+            'high': mine.filtered(lambda t: t.priority == '2'),
+            'urgent': mine.filtered(lambda t: t.priority == '3'),
+        }
+
+        my_tickets = {
+            key: {
+                'open': len(records),
+                'avg_hours': records._avg_open_hours(),
+                'breached': len(
+                    records.filtered(lambda t: t.sla_status == 'breached')
+                ),
+            }
+            for key, records in buckets.items()
+        }
+
+        # --- Mi desempeño ------------------------------------------------
+        closed_today = self.search([
+            ('assigned_user_id', '=', uid),
+            ('is_closed', '=', True),
+            ('date_closed', '>=', fields.Datetime.to_string(today_start)),
+        ])
+
+        closed_week = self.search([
+            ('assigned_user_id', '=', uid),
+            ('is_closed', '=', True),
+            ('date_closed', '>=', fields.Datetime.to_string(week_ago)),
+        ])
+
+        team = self._user_teams()[:1]
+
+        performance = {
+            'today': {
+                'closed': len(closed_today),
+                'sla_rate': self._sla_success_rate(closed_today),
+            },
+            'week': {
+                'closed': round(len(closed_week) / 7.0, 1),
+                'sla_rate': self._sla_success_rate(closed_week),
+            },
+            'target': {
+                'closed': team.daily_target if team else 1,
+                'sla_rate': team.sla_target_rate if team else 85.0,
+            },
+        }
+
+        return {
+            'my_tickets': my_tickets,
+            'performance': performance,
+            'teams': self._team_dashboard_cards(),
+        }
+
+    @api.model
+    def _user_teams(self):
+        """Los equipos del usuario; si no está en ninguno, todos."""
+        Team = self.env['it.team']
+
+        teams = Team.search([
             '|',
             ('member_ids', 'in', self.env.uid),
             ('leader_id', '=', self.env.uid),
         ])
 
-        closed_week = self.search([
-            ('assigned_user_id', '=', self.env.uid),
-            ('is_closed', '=', True),
-            ('date_closed', '>=', week_ago),
-        ])
+        return teams or Team.search([])
 
-        durations = closed_week.mapped('time_to_close')
+    @api.model
+    def _team_dashboard_cards(self):
+        week_ago = fields.Datetime.to_string(
+            fields.Datetime.now() - timedelta(days=7)
+        )
+        cards = []
 
-        return {
-            'breached': self.search_count(
-                mine + [('sla_status', '=', 'breached')]),
-            'due_today': self.search_count(
-                mine + [('date_deadline', '<=', today_end),
-                        ('sla_status', '!=', 'breached')]),
-            'assigned': self.search_count(mine),
-            'blocked': self.search_count(
-                mine + [('kanban_state', '=', 'blocked')]),
-            'unassigned': self.search_count([
-                ('is_closed', '=', False),
-                ('assigned_user_id', '=', False),
-                ('team_id', 'in', teams.ids),
-            ]) if teams else 0,
-            'resolved_week': len(closed_week),
-            'avg_resolution': round(
-                sum(durations) / len(durations), 1) if durations else 0.0,
-        }
+        for team in self._user_teams():
+            base = [('team_id', '=', team.id)]
+            open_domain = base + [('is_closed', '=', False)]
+
+            cards.append({
+                'id': team.id,
+                'name': team.name,
+                'alias': team.alias_email or False,
+                'closed_week': self.search_count(
+                    base + [('is_closed', '=', True),
+                            ('date_closed', '>=', week_ago)]),
+                'open': self.search_count(open_domain),
+                'unassigned': self.search_count(
+                    open_domain + [('assigned_user_id', '=', False)]),
+                'urgent': self.search_count(
+                    open_domain + [('priority', '=', '3')]),
+                'breached': self.search_count(
+                    open_domain + [('sla_status', '=', 'breached')]),
+            })
+
+        return cards

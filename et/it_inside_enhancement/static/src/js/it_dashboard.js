@@ -2,11 +2,13 @@ odoo.define('it_inside_enhancement.dashboard', function (require) {
 "use strict";
 
 /**
- * Recuadros de resumen encima del tablero de «Mi trabajo».
+ * Panel «Mi trabajo»: matriz de mis tickets por prioridad, mi desempeño
+ * contra el objetivo, y una tarjeta por equipo.
  *
- * Las cifras las calcula Python en it.ticket.get_dashboard_data(); acá solo
- * se pintan. Si algo falla, se traga el error y queda el kanban normal: un
- * panel roto no puede dejar al técnico sin tablero.
+ * Las cifras las calcula it.ticket.get_dashboard_data() en Python; acá solo
+ * se pintan y se traducen los clicks a dominios. Si algo falla se traga el
+ * error y queda el kanban normal: un panel roto no puede dejar al técnico
+ * sin tablero.
  */
 
 var KanbanController = require('web.KanbanController');
@@ -16,9 +18,16 @@ var core = require('web.core');
 
 var QWeb = core.qweb;
 
+var PRIORITY_BY_BUCKET = {
+    high: '2',
+    urgent: '3',
+};
+
 var ItDashboardController = KanbanController.extend({
     events: _.extend({}, KanbanController.prototype.events, {
-        'click .o_it_tile[data-filter]': '_onTileClicked',
+        'click .o_it_click[data-bucket]': '_onMyCellClicked',
+        'click .o_it_click[data-team]': '_onTeamStatClicked',
+        'click .o_it_team_open': '_onTeamStatClicked',
     }),
 
     /**
@@ -61,7 +70,7 @@ var ItDashboardController = KanbanController.extend({
         }).then(function (data) {
             try {
                 self.$dashboard.html(QWeb.render(
-                    'it_inside_enhancement.Dashboard', { values: data }
+                    'it_inside_enhancement.Dashboard', { data: data }
                 ));
             } catch (error) {
                 self.$dashboard.empty();
@@ -74,32 +83,51 @@ var ItDashboardController = KanbanController.extend({
     },
 
     /**
-     * Cada recuadro es un atajo: click aplica el filtro correspondiente.
+     * Una celda de «Mis tickets»: mis abiertos, acotados por prioridad y,
+     * si se clickeó la fila de SLA, por incumplidos.
      */
-    _onTileClicked: function (event) {
-        var filter = $(event.currentTarget).data('filter');
+    _onMyCellClicked: function (event) {
+        var $cell = $(event.currentTarget);
+        var domain = [
+            ['assigned_user_id', '=', this.getSession().uid],
+            ['is_closed', '=', false],
+        ];
 
-        if (!filter) {
-            return;
+        var priority = PRIORITY_BY_BUCKET[$cell.data('bucket')];
+        if (priority) {
+            domain.push(['priority', '=', priority]);
         }
 
-        this.update({ domain: this._domainForFilter(filter) }, { reload: true });
+        if ($cell.data('metric') === 'breached') {
+            domain.push(['sla_status', '=', 'breached']);
+        }
+
+        this.update({ domain: domain }, { reload: true });
     },
 
-    _domainForFilter: function (filter) {
-        var uid = this.getSession().uid;
-        var mine = [['assigned_user_id', '=', uid], ['is_closed', '=', false]];
+    /**
+     * Un contador de la tarjeta de equipo.
+     */
+    _onTeamStatClicked: function (event) {
+        var $stat = $(event.currentTarget);
+        var domain = [
+            ['team_id', '=', $stat.data('team')],
+            ['is_closed', '=', false],
+        ];
 
-        switch (filter) {
-            case 'breached':
-                return mine.concat([['sla_status', '=', 'breached']]);
-            case 'blocked':
-                return mine.concat([['kanban_state', '=', 'blocked']]);
+        switch ($stat.data('metric')) {
             case 'unassigned':
-                return [['assigned_user_id', '=', false], ['is_closed', '=', false]];
-            default:
-                return mine;
+                domain.push(['assigned_user_id', '=', false]);
+                break;
+            case 'urgent':
+                domain.push(['priority', '=', '3']);
+                break;
+            case 'breached':
+                domain.push(['sla_status', '=', 'breached']);
+                break;
         }
+
+        this.update({ domain: domain }, { reload: true });
     },
 });
 

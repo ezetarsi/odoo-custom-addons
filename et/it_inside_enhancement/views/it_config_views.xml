@@ -192,6 +192,10 @@
                     </group>
 
                     <group>
+                        <group string="Objetivos del panel">
+                            <field name="daily_target"/>
+                            <field name="sla_target_rate"/>
+                        </group>
                         <group>
                             <field name="breached_ticket_count" readonly="1"/>
                         </group>

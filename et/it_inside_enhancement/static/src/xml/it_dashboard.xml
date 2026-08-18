@@ -2,44 +2,171 @@
 <templates xml:space="preserve">
 
     <t t-name="it_inside_enhancement.Dashboard">
-        <div class="o_it_tiles">
-            <div class="o_it_tile o_it_tile_crit" data-filter="breached"
-                 t-att-class="values.breached ? '' : 'o_it_tile_empty'">
-                <b><t t-esc="values.breached"/></b>
-                <span>SLA vencido</span>
+        <div class="o_it_dash">
+
+            <div class="o_it_dash_top">
+
+                <!-- ============ MIS TICKETS ============ -->
+                <section class="o_it_block">
+                    <h3 class="o_it_block_title">Mis tickets</h3>
+
+                    <table class="o_it_matrix">
+                        <thead>
+                            <tr>
+                                <th class="o_it_matrix_corner"/>
+                                <th class="o_it_cell o_it_head">
+                                    <b>
+                                        <t t-esc="data.my_tickets.all.open"/>
+                                    </b>
+                                    <span>Tickets</span>
+                                </th>
+                                <th t-attf-class="o_it_cell o_it_head #{data.my_tickets.high.open ? 'o_it_hot' : ''}">
+                                    <span class="o_it_stars">★★</span>
+                                    <b><t t-esc="data.my_tickets.high.open"/></b>
+                                    <span>Alta prioridad</span>
+                                </th>
+                                <th t-attf-class="o_it_cell o_it_head #{data.my_tickets.urgent.open ? 'o_it_hot' : ''}">
+                                    <span class="o_it_stars">★★★</span>
+                                    <b><t t-esc="data.my_tickets.urgent.open"/></b>
+                                    <span>Urgente</span>
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <th class="o_it_row_label">Tickets abiertos</th>
+                                <t t-foreach="['all', 'high', 'urgent']" t-as="key" t-key="key">
+                                    <td class="o_it_cell o_it_click"
+                                        t-att-data-bucket="key" data-metric="open">
+                                        <t t-esc="data.my_tickets[key].open"/>
+                                    </td>
+                                </t>
+                            </tr>
+                            <tr>
+                                <th class="o_it_row_label">Promedio de horas abiertas</th>
+                                <t t-foreach="['all', 'high', 'urgent']" t-as="key" t-key="key">
+                                    <td class="o_it_cell">
+                                        <t t-esc="data.my_tickets[key].avg_hours"/>h
+                                    </td>
+                                </t>
+                            </tr>
+                            <tr>
+                                <th class="o_it_row_label">SLA no cumplido</th>
+                                <t t-foreach="['all', 'high', 'urgent']" t-as="key" t-key="key">
+                                    <td t-attf-class="o_it_cell o_it_click #{data.my_tickets[key].breached ? 'o_it_bad' : ''}"
+                                        t-att-data-bucket="key" data-metric="breached">
+                                        <t t-esc="data.my_tickets[key].breached"/>
+                                    </td>
+                                </t>
+                            </tr>
+                        </tbody>
+                    </table>
+                </section>
+
+                <!-- ============ MI DESEMPEÑO ============ -->
+                <section class="o_it_block">
+                    <h3 class="o_it_block_title">Mi desempeño</h3>
+
+                    <table class="o_it_matrix">
+                        <thead>
+                            <tr>
+                                <th class="o_it_matrix_corner"/>
+                                <th class="o_it_cell o_it_head">
+                                    <b><t t-esc="data.performance.today.closed"/></b>
+                                    <span>Tickets cerrados</span>
+                                </th>
+                                <th class="o_it_cell o_it_head">
+                                    <b>
+                                        <t t-if="data.performance.today.sla_rate === false">—</t>
+                                        <t t-else=""><t t-esc="data.performance.today.sla_rate"/> %</t>
+                                    </b>
+                                    <span>Cumplimiento de SLA</span>
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <th class="o_it_row_label">Hoy</th>
+                                <td class="o_it_cell">
+                                    <t t-esc="data.performance.today.closed"/>
+                                </td>
+                                <td class="o_it_cell">
+                                    <t t-if="data.performance.today.sla_rate === false">—</t>
+                                    <t t-else=""><t t-esc="data.performance.today.sla_rate"/> %</t>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th class="o_it_row_label">Promedio de los últimos 7 días</th>
+                                <td class="o_it_cell">
+                                    <t t-esc="data.performance.week.closed"/>
+                                </td>
+                                <td class="o_it_cell">
+                                    <t t-if="data.performance.week.sla_rate === false">—</t>
+                                    <t t-else=""><t t-esc="data.performance.week.sla_rate"/> %</t>
+                                </td>
+                            </tr>
+                            <tr>
+                                <th class="o_it_row_label">Objetivo</th>
+                                <td class="o_it_cell o_it_goal">
+                                    <t t-esc="data.performance.target.closed"/>
+                                </td>
+                                <td class="o_it_cell o_it_goal">
+                                    <t t-esc="data.performance.target.sla_rate"/> %
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </section>
             </div>
 
-            <div class="o_it_tile o_it_tile_warn" data-filter="due_today"
-                 t-att-class="values.due_today ? '' : 'o_it_tile_empty'">
-                <b><t t-esc="values.due_today"/></b>
-                <span>Vencen hoy</span>
+            <!-- ============ EQUIPOS ============ -->
+            <div class="o_it_team_cards" t-if="data.teams.length">
+                <t t-foreach="data.teams" t-as="team" t-key="team.id">
+                    <div class="o_it_team_card">
+                        <div class="o_it_team_name"><t t-esc="team.name"/></div>
+
+                        <div class="o_it_team_alias" t-if="team.alias">
+                            <i class="fa fa-envelope-o"/>
+                            <t t-esc="team.alias"/>
+                        </div>
+
+                        <div class="o_it_team_actions">
+                            <button class="btn btn-primary btn-sm o_it_team_open"
+                                    t-att-data-team="team.id" data-metric="open">
+                                Tickets
+                            </button>
+                            <span class="o_it_team_closed">
+                                Cerrados (7 días)
+                                <b><t t-esc="team.closed_week"/></b>
+                            </span>
+                        </div>
+
+                        <div class="o_it_team_foot">
+                            <span class="o_it_team_stat o_it_click"
+                                  t-att-data-team="team.id" data-metric="open">
+                                <b><t t-esc="team.open"/></b>
+                                <small>Abiertos</small>
+                            </span>
+                            <span class="o_it_team_stat o_it_click"
+                                  t-att-data-team="team.id" data-metric="unassigned">
+                                <b><t t-esc="team.unassigned"/></b>
+                                <small>Sin asignar</small>
+                            </span>
+                            <span class="o_it_team_stat o_it_click"
+                                  t-att-data-team="team.id" data-metric="urgent">
+                                <b><t t-esc="team.urgent"/></b>
+                                <small>Urgentes</small>
+                            </span>
+                            <span t-attf-class="o_it_team_stat o_it_click #{team.breached ? 'o_it_bad' : ''}"
+                                  t-att-data-team="team.id" data-metric="breached">
+                                <b><t t-esc="team.breached"/></b>
+                                <small>Vencidos</small>
+                            </span>
+                        </div>
+                    </div>
+                </t>
             </div>
 
-            <div class="o_it_tile o_it_tile_accent" data-filter="assigned">
-                <b><t t-esc="values.assigned"/></b>
-                <span>Asignados a mí</span>
-            </div>
-
-            <div class="o_it_tile o_it_tile_accent" data-filter="blocked"
-                 t-att-class="values.blocked ? '' : 'o_it_tile_empty'">
-                <b><t t-esc="values.blocked"/></b>
-                <span>Trabados</span>
-            </div>
-
-            <div class="o_it_tile o_it_tile_accent" data-filter="unassigned">
-                <b><t t-esc="values.unassigned"/></b>
-                <span>Sin asignar en mi equipo</span>
-            </div>
-
-            <div class="o_it_tile o_it_tile_ok">
-                <b><t t-esc="values.resolved_week"/></b>
-                <span>Resueltos en 7 días</span>
-            </div>
-
-            <div class="o_it_tile o_it_tile_ok">
-                <b><t t-esc="values.avg_resolution"/> h</b>
-                <span>Media de resolución</span>
-            </div>
         </div>
     </t>
 

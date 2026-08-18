@@ -40,6 +40,19 @@ class ItTeam(models.Model):
         string='Integrantes'
     )
 
+    daily_target = fields.Integer(
+        string='Objetivo diario de cierres',
+        default=1,
+        help='Cuántos tickets se espera que cierre cada técnico por día. '
+             'Se muestra en el panel como referencia.'
+    )
+
+    sla_target_rate = fields.Float(
+        string='Objetivo de cumplimiento de SLA (%)',
+        default=85.0,
+        help='Porcentaje de tickets que deberían cerrarse dentro del plazo.'
+    )
+
     calendar_id = fields.Many2one(
         'resource.calendar',
         string='Horario de atención',

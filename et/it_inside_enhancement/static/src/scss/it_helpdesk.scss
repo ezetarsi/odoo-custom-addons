@@ -68,7 +68,7 @@ $o-it-accent:  #0b6a72;
             animation: o_it_stripe_in .3s $o-it-ease both;
         }
 
-        &.o_it_p0::before { background: rgba(0, 0, 0, .12); }
+        &.o_it_p0::before { background: rgba(128, 128, 128, .4); }
         &.o_it_p1::before { background: $o-it-accent; }
         &.o_it_p2::before { background: $o-it-risk; }
         &.o_it_p3::before { background: $o-it-crit; }
@@ -89,8 +89,8 @@ $o-it-accent:  #0b6a72;
                 45deg,
                 transparent,
                 transparent 9px,
-                rgba(0, 0, 0, .028) 9px,
-                rgba(0, 0, 0, .028) 18px
+                rgba(128, 128, 128, .09) 9px,
+                rgba(128, 128, 128, .09) 18px
             );
         }
 
@@ -140,70 +140,169 @@ $o-it-accent:  #0b6a72;
 }
 
 // ---------------------------------------------------------------- panel
+// Neutrales en rgba y colores por currentColor: el backend puede estar en
+// tema claro u oscuro y esto tiene que leerse en los dos.
 .o_it_dashboard {
-    padding: 12px 16px 0;
+    padding: 14px 16px 0;
 
-    .o_it_tiles {
+    .o_it_dash_top {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
-        gap: 8px;
+        grid-template-columns: 1fr;
+        gap: 22px;
+        align-items: start;
+
+        @media (min-width: 992px) {
+            grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+        }
     }
 
-    .o_it_tile {
-        border: 1px solid rgba(0, 0, 0, .12);
+    .o_it_block_title {
+        font-size: 1.05rem;
+        font-weight: 600;
+        margin: 0 0 10px;
+    }
+
+    .o_it_matrix {
+        border-collapse: separate;
+        border-spacing: 4px;
+        width: 100%;
+        table-layout: fixed;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .o_it_matrix_corner {
+        width: 34%;
+        border: none;
+        background: none;
+    }
+
+    .o_it_row_label {
+        text-align: left;
+        font-weight: 400;
+        font-size: 12.5px;
+        opacity: .75;
+        padding: 6px 10px 6px 0;
+        vertical-align: middle;
+        border: none;
+    }
+
+    .o_it_cell {
+        text-align: center;
+        padding: 9px 8px;
         border-radius: 4px;
-        padding: 10px 12px;
-        background: #fff;
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-        animation: o_it_card_in .22s $o-it-ease both;
-        transition: transform .15s $o-it-ease, box-shadow .15s $o-it-ease;
+        background: rgba(128, 128, 128, .12);
+        font-size: 15px;
+        vertical-align: middle;
+        transition: background-color .15s $o-it-ease, transform .15s $o-it-ease;
+    }
+
+    .o_it_head {
+        padding: 11px 8px;
+        line-height: 1.2;
 
         b {
-            font-size: 1.55rem;
-            line-height: 1;
-            font-variant-numeric: tabular-nums;
-            color: $o-it-accent;
+            display: block;
+            font-size: 1.5rem;
+            font-weight: 600;
         }
 
         span {
+            display: block;
             font-size: 11px;
-            text-transform: uppercase;
-            letter-spacing: .05em;
-            color: #6c757d;
-            line-height: 1.25;
+            opacity: .7;
         }
 
-        &[data-filter] {
-            cursor: pointer;
-
-            &:hover {
-                transform: translateY(-2px);
-                box-shadow: 0 3px 10px rgba(0, 0, 0, .12);
-            }
+        .o_it_stars {
+            font-size: 11px;
+            opacity: .85;
+            margin-bottom: 2px;
         }
+    }
 
-        // Sin nada que atender, el recuadro se apaga en vez de gritar en rojo.
-        &.o_it_tile_empty {
-            opacity: .5;
+    .o_it_hot { background: rgba(128, 128, 128, .22); }
 
-            b { color: #6c757d; }
+    .o_it_goal {
+        background: none;
+        border: 1px dashed rgba(128, 128, 128, .45);
+        opacity: .8;
+    }
+
+    .o_it_bad {
+        background: rgba($o-it-crit, .18);
+        color: $o-it-crit;
+        font-weight: 700;
+    }
+
+    .o_it_click {
+        cursor: pointer;
+
+        &:hover {
+            background: rgba(128, 128, 128, .28);
+            transform: translateY(-1px);
         }
+    }
 
-        &.o_it_tile_crit:not(.o_it_tile_empty) {
-            border-color: rgba($o-it-crit, .5);
-            background: rgba($o-it-crit, .06);
-            b { color: $o-it-crit; }
-        }
+    // ---------------- tarjetas de equipo ----------------
+    .o_it_team_cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 10px;
+        margin-top: 18px;
+    }
 
-        &.o_it_tile_warn:not(.o_it_tile_empty) {
-            border-color: rgba($o-it-risk, .5);
-            background: rgba($o-it-risk, .07);
-            b { color: $o-it-risk; }
-        }
+    .o_it_team_card {
+        border: 1px solid rgba(128, 128, 128, .3);
+        border-radius: 5px;
+        padding: 12px 14px;
+        animation: o_it_card_in .22s $o-it-ease both;
+    }
 
-        &.o_it_tile_ok b { color: $o-it-ok; }
+    .o_it_team_name {
+        font-weight: 600;
+        font-size: 1rem;
+        margin-bottom: 3px;
+    }
+
+    .o_it_team_alias {
+        font-size: 12px;
+        opacity: .7;
+        margin-bottom: 10px;
+
+        i { margin-right: 5px; }
+    }
+
+    .o_it_team_actions {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid rgba(128, 128, 128, .25);
+    }
+
+    .o_it_team_closed {
+        font-size: 11.5px;
+        opacity: .8;
+
+        b { margin-left: 6px; font-size: 14px; }
+    }
+
+    .o_it_team_foot {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 4px;
+        margin-top: 10px;
+    }
+
+    .o_it_team_stat {
+        text-align: center;
+        padding: 6px 2px;
+        border-radius: 4px;
+        line-height: 1.2;
+        transition: background-color .15s $o-it-ease;
+
+        b { display: block; font-size: 1.15rem; font-weight: 600; }
+        small { display: block; font-size: 10px; opacity: .7; }
     }
 }
 
@@ -218,10 +317,10 @@ $o-it-accent:  #0b6a72;
     }
 
     .o_it_type_card {
-        border: 1px solid rgba(0, 0, 0, .12);
+        border: 1px solid rgba(128, 128, 128, .3);
         border-radius: 5px;
         padding: 12px 14px;
-        background: #fff;
+        background: rgba(128, 128, 128, .07);
         cursor: pointer;
         animation: o_it_card_in .22s $o-it-ease both;
         transition: transform .15s $o-it-ease, box-shadow .15s $o-it-ease,
@@ -253,7 +352,7 @@ $o-it-accent:  #0b6a72;
             font-family: monospace;
             font-size: 11px;
             color: #6c757d;
-            background: rgba(0, 0, 0, .05);
+            background: rgba(128, 128, 128, .18);
             border-radius: 9px;
             padding: 1px 7px;
         }
@@ -278,7 +377,7 @@ $o-it-accent:  #0b6a72;
     .o_it_bar {
         height: 4px;
         border-radius: 2px;
-        background: rgba(0, 0, 0, .08);
+        background: rgba(128, 128, 128, .22);
         overflow: hidden;
         margin-bottom: 6px;
 
@@ -325,7 +424,7 @@ $o-it-accent:  #0b6a72;
         flex-direction: column;
         line-height: 1.25;
         border: 1px solid rgba($o-it-crit, .3);
-        background: #fff;
+        background: rgba(128, 128, 128, .12);
         border-radius: 4px;
         padding: 4px 9px;
         cursor: pointer;
@@ -351,7 +450,8 @@ $o-it-accent:  #0b6a72;
     .o_it_board .o_it_card::before,
     .o_it_board .o_it_sla_row .o_progressbar_value,
     .o_it_board .o_it_sla_row .o_progress,
-    .o_it_dashboard .o_it_tile,
+    .o_it_dashboard .o_it_cell,
+    .o_it_dashboard .o_it_team_card,
     .o_it_overview .o_it_type_card,
     .o_it_overview .o_it_bar_fill,
     .o_form_view .alert,
@@ -361,7 +461,7 @@ $o-it-accent:  #0b6a72;
     }
 
     .o_it_board .o_it_card:hover,
-    .o_it_dashboard .o_it_tile[data-filter]:hover,
+    .o_it_dashboard .o_it_click:hover,
     .o_it_overview .o_it_type_card:hover {
         transform: none;
     }
