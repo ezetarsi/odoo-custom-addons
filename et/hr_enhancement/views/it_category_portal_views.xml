@@ -23,4 +23,39 @@
         </field>
     </record>
 
+    <!-- ============ CATÁLOGO ============ -->
+    <record id="view_it_catalog_form_portal" model="ir.ui.view">
+        <field name="name">it.catalog.form.portal</field>
+        <field name="model">it.catalog</field>
+        <field name="inherit_id" ref="it_inside_enhancement.view_it_catalog_form"/>
+        <field name="arch" type="xml">
+            <field name="category_id" position="after">
+                <field name="available_in_portal"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="view_it_catalog_tree_portal" model="ir.ui.view">
+        <field name="name">it.catalog.tree.portal</field>
+        <field name="model">it.catalog</field>
+        <field name="inherit_id" ref="it_inside_enhancement.view_it_catalog_tree"/>
+        <field name="arch" type="xml">
+            <field name="category_id" position="after">
+                <field name="available_in_portal" optional="show"/>
+            </field>
+        </field>
+    </record>
+
+    <record id="view_it_catalog_search_portal" model="ir.ui.view">
+        <field name="name">it.catalog.search.portal</field>
+        <field name="model">it.catalog</field>
+        <field name="inherit_id" ref="it_inside_enhancement.view_it_catalog_search"/>
+        <field name="arch" type="xml">
+            <filter name="with_asset" position="before">
+                <filter string="Se pide desde el portal" name="in_portal"
+                        domain="[('available_in_portal', '=', True)]"/>
+            </filter>
+        </field>
+    </record>
+
 </odoo>

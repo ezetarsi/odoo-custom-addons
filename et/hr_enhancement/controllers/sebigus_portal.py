@@ -176,16 +176,23 @@ class SebigusPortal(http.Controller):
     def _it_portal_catalog(self):
         """Qué puede pedir un empleado desde el portal.
 
-        Se separa en dos listas porque la pregunta es distinta: un equipo se
-        pide de una lista de cosas físicas y una licencia de otra.
+        Se separa en dos listas porque la pregunta es distinta: el equipamiento
+        se elige de una tilde múltiple —se puede necesitar mouse y teclado a
+        la vez— y el software de una sola opción.
+
+        Si el responsable todavía no marcó nada como «se puede pedir desde el
+        portal», se muestra todo: es preferible una lista larga a un formulario
+        sin opciones.
         """
         catalog = request.env['it.catalog'].sudo()
+        curated = catalog.search_count([('available_in_portal', '=', True)])
+        base = [('available_in_portal', '=', True)] if curated else []
 
         return {
             'it_equipment': catalog.search(
-                [('requires_asset', '=', True)], order='name asc'),
+                base + [('requires_asset', '=', True)], order='name asc'),
             'it_software': catalog.search(
-                [('requires_asset', '=', False)], order='name asc'),
+                base + [('requires_asset', '=', False)], order='name asc'),
         }
 
     def _it_category_for(self, request_type):
@@ -541,20 +548,32 @@ class SebigusPortal(http.Controller):
         )
 
     def _apply_request_specifics(self, values, post, request_type):
-        """Agrega al ticket lo propio de cada tipo de pedido."""
-        if request_type in ('equipment', 'software'):
-            catalog, quantity = self._resolve_catalog_request(
-                post, physical=(request_type == 'equipment')
-            )
+        """Agrega al ticket lo propio de cada tipo de pedido.
+
+        La cantidad siempre es 1: si alguien necesita dos monitores lo aclara
+        en el detalle y lo confirma IT al momento de entregar. Preguntarla en
+        el portal solo agrega un campo que casi nadie toca.
+        """
+        if request_type == 'equipment':
+            catalogs = self._resolve_equipment_request(post)
+
+            if catalogs:
+                values['catalog_id'] = catalogs[0].id
+                values['line_ids'] = [
+                    (0, 0, {'catalog_id': catalog.id, 'quantity': 1})
+                    for catalog in catalogs
+                ]
+            return
+
+        if request_type == 'software':
+            catalog = self._resolve_software_request(post)
 
             values['catalog_id'] = catalog.id
             # La línea es lo que después deja al técnico pulsar «Reservar
             # lo solicitado» sin tener que cargar nada a mano.
-            values['line_ids'] = [(0, 0, {
-                'catalog_id': catalog.id,
-                'quantity': quantity,
-                'description': (post.get('subject') or '').strip()[:100],
-            })]
+            values['line_ids'] = [
+                (0, 0, {'catalog_id': catalog.id, 'quantity': 1})
+            ]
             return
 
         if request_type in ('malfunction', 'return'):
@@ -568,7 +587,43 @@ class SebigusPortal(http.Controller):
                     'Elegí cuál de tus equipos vas a devolver.'
                 )
 
-    def _resolve_catalog_request(self, post, physical):
+    def _resolve_equipment_request(self, post):
+        """Tilde múltiple: se puede necesitar mouse y teclado a la vez."""
+        raw_ids = request.httprequest.form.getlist('catalog_ids')
+        other = (post.get('other_equipment') or '').strip()
+
+        catalog_ids = []
+        for raw_id in raw_ids:
+            try:
+                catalog_ids.append(int(raw_id))
+            except (TypeError, ValueError):
+                continue
+
+        if not catalog_ids and not other:
+            raise ValueError(
+                'Marcá al menos una cosa de la lista, o escribí qué '
+                'necesitás en «Otra cosa».'
+            )
+
+        if not catalog_ids:
+            # Solo texto libre: el ticket queda sin líneas y IT las carga
+            # cuando defina qué corresponde entregar.
+            return request.env['it.catalog'].sudo().browse()
+
+        catalogs = request.env['it.catalog'].sudo().search([
+            ('id', 'in', catalog_ids),
+            ('requires_asset', '=', True),
+        ])
+
+        if not catalogs:
+            raise ValueError(
+                'Lo que marcaste ya no está disponible. Volvé a elegir '
+                'de la lista.'
+            )
+
+        return catalogs
+
+    def _resolve_software_request(self, post):
         try:
             catalog_id = int(post.get('catalog_id') or 0)
         except (TypeError, ValueError):
@@ -578,7 +633,7 @@ class SebigusPortal(http.Controller):
             raise ValueError('Elegí qué necesitás de la lista.')
 
         catalog = request.env['it.catalog'].sudo().search(
-            [('id', '=', catalog_id), ('requires_asset', '=', physical)],
+            [('id', '=', catalog_id), ('requires_asset', '=', False)],
             limit=1,
         )
 
@@ -588,15 +643,7 @@ class SebigusPortal(http.Controller):
                 'Volvé a elegir de la lista.'
             )
 
-        try:
-            quantity = int(post.get('quantity') or 1)
-        except (TypeError, ValueError):
-            quantity = 1
-
-        if quantity < 1 or quantity > 50:
-            raise ValueError('La cantidad tiene que estar entre 1 y 50.')
-
-        return catalog, quantity
+        return catalog
 
     def _resolve_employee_asset(self, post):
         """Solo se acepta un equipo que la persona realmente tenga."""
@@ -633,6 +680,10 @@ class SebigusPortal(http.Controller):
         reason = (post.get('reason') or '').strip()
         if reason:
             parts.append('Motivo de la devolución: %s' % reason)
+
+        other_equipment = (post.get('other_equipment') or '').strip()
+        if other_equipment and request_type == 'equipment':
+            parts.append('Además pidió: %s' % other_equipment)
 
         custom = (post.get('custom_type') or '').strip()
         if custom and request_type == 'other':

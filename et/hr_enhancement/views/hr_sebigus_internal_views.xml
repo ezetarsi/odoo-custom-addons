@@ -346,44 +346,59 @@
 
                                 <!-- ====== NECESITO UN EQUIPO ====== -->
                                 <div id="it-block-equipment" class="hidden-section it-block bg-white p-5 rounded border border-gray-200">
-                                    <div class="grid grid-cols-1 md:grid-cols-3 gap-x-8 gap-y-5">
-                                        <div class="md:col-span-2">
-                                            <label class="block text-sm font-semibold text-gray-700 mb-1">¿Qué equipo necesitás?</label>
-                                            <select name="catalog_id" data-required="1"
-                                                    class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
-                                                <option value="">Elegí del catálogo...</option>
-                                                <t t-foreach="it_equipment" t-as="item">
-                                                    <option t-att-value="item.id"><t t-esc="item.display_name"/></option>
-                                                </t>
-                                            </select>
-                                        </div>
-                                        <div>
-                                            <label class="block text-sm font-semibold text-gray-700 mb-1">Cantidad</label>
-                                            <input type="number" name="quantity" value="1" min="1" max="50"
-                                                   class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]"/>
-                                        </div>
+                                    <label class="block text-sm font-semibold text-gray-700 mb-1">
+                                        ¿Qué necesitás? Marcá todo lo que haga falta
+                                    </label>
+                                    <p class="text-xs text-gray-500 mb-3">
+                                        El modelo concreto lo elige IT. Si necesitás más de uno de
+                                        algo, aclaralo abajo en el detalle.
+                                    </p>
+
+                                    <div id="it-equipment-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                        <t t-foreach="it_equipment" t-as="item">
+                                            <label class="flex items-start gap-2.5 rounded border border-gray-200 bg-gray-50/60 p-2.5 cursor-pointer hover:border-odoo-purple hover:bg-white transition">
+                                                <input type="checkbox"
+                                                       name="catalog_ids"
+                                                       t-att-value="item.id"
+                                                       class="it-equipment-check mt-0.5 h-4 w-4 accent-[#714B67] cursor-pointer"/>
+                                                <span class="text-sm text-gray-700 leading-snug">
+                                                    <t t-esc="item.name"/>
+                                                    <t t-if="item.description">
+                                                        <span class="block text-xs text-gray-400">
+                                                            <t t-esc="item.description"/>
+                                                        </span>
+                                                    </t>
+                                                </span>
+                                            </label>
+                                        </t>
+                                    </div>
+
+                                    <div class="mt-4">
+                                        <label class="block text-sm font-semibold text-gray-700 mb-1">
+                                            Otra cosa
+                                            <span class="font-normal text-gray-500">(si no está en la lista)</span>
+                                        </label>
+                                        <input type="text" name="other_equipment"
+                                               id="it_other_equipment"
+                                               class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]"
+                                               placeholder="Ej. una base para la notebook, un adaptador HDMI..."/>
                                     </div>
                                 </div>
 
                                 <!-- ====== NECESITO SOFTWARE ====== -->
                                 <div id="it-block-software" class="hidden-section it-block bg-white p-5 rounded border border-gray-200">
-                                    <div class="grid grid-cols-1 md:grid-cols-3 gap-x-8 gap-y-5">
-                                        <div class="md:col-span-2">
-                                            <label class="block text-sm font-semibold text-gray-700 mb-1">¿Qué necesitás?</label>
-                                            <select name="catalog_id" data-required="1"
-                                                    class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
-                                                <option value="">Elegí del catálogo...</option>
-                                                <t t-foreach="it_software" t-as="item">
-                                                    <option t-att-value="item.id"><t t-esc="item.display_name"/></option>
-                                                </t>
-                                            </select>
-                                        </div>
-                                        <div>
-                                            <label class="block text-sm font-semibold text-gray-700 mb-1">Cantidad</label>
-                                            <input type="number" name="quantity" value="1" min="1" max="50"
-                                                   class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]"/>
-                                        </div>
-                                    </div>
+                                    <label class="block text-sm font-semibold text-gray-700 mb-1">¿Qué necesitás?</label>
+                                    <select name="catalog_id" data-required="1"
+                                            class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
+                                        <option value="">Elegí de la lista...</option>
+                                        <t t-foreach="it_software" t-as="item">
+                                            <option t-att-value="item.id"><t t-esc="item.name"/></option>
+                                        </t>
+                                    </select>
+                                    <p class="mt-1 text-xs text-gray-500">
+                                        Si no está en la lista, elegí «Otra cosa» en la pregunta de arriba
+                                        y contanos qué necesitás.
+                                    </p>
                                 </div>
 
                                 <!-- ====== DEVOLVER ====== -->
@@ -1055,6 +1070,45 @@
                 }
 
 
+                /* ---------------- Tilde múltiple de equipamiento ---------------- */
+
+                const itOtherEquipment =
+                    document.getElementById('it_other_equipment');
+
+
+                function itEquipmentIsFilled() {
+                    const marcados = document.querySelectorAll(
+                        '.it-equipment-check:checked'
+                    );
+
+                    if (marcados.length) {
+                        return true;
+                    }
+
+                    return Boolean(
+                        itOtherEquipment && itOtherEquipment.value.trim()
+                    );
+                }
+
+
+                /* Limpiar el aviso apenas corrige */
+                document.querySelectorAll('.it-equipment-check').forEach(
+                    function (check) {
+                        check.addEventListener('change', function () {
+                            if (itOtherEquipment) {
+                                itOtherEquipment.setCustomValidity('');
+                            }
+                        });
+                    }
+                );
+
+                if (itOtherEquipment) {
+                    itOtherEquipment.addEventListener('input', function () {
+                        itOtherEquipment.setCustomValidity('');
+                    });
+                }
+
+
                 /* ---------------- Envío ---------------- */
 
                 if (itForm) {
@@ -1075,6 +1129,26 @@
                         }
 
                         itUsername.setCustomValidity('');
+
+                        /*
+                        * La tilde múltiple no se puede validar con required:
+                        * el navegador exigiría marcar todas. Alcanza con una,
+                        * o con el texto de «Otra cosa».
+                        */
+                        if (itRequestType.value === 'equipment' &&
+                            !itEquipmentIsFilled()) {
+                            event.preventDefault();
+
+                            itOtherEquipment.setCustomValidity(
+                                'Marcá al menos una cosa de la lista, o escribí acá qué necesitás.'
+                            );
+
+                            itOtherEquipment.reportValidity();
+                            itOtherEquipment.focus();
+                            return;
+                        }
+
+                        itOtherEquipment.setCustomValidity('');
                         itForm.dataset.submitted = '1';
 
                         if (itSubmitButton) {
