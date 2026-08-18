@@ -14,7 +14,7 @@
                         <thead>
                             <tr>
                                 <th class="o_it_matrix_corner"/>
-                                <th class="o_it_cell o_it_head">
+                                <th t-attf-class="o_it_cell o_it_head #{data.my_tickets.all.open ? 'o_it_hot' : ''}">
                                     <b>
                                         <t t-esc="data.my_tickets.all.open"/>
                                     </b>
@@ -71,7 +71,7 @@
                         <thead>
                             <tr>
                                 <th class="o_it_matrix_corner"/>
-                                <th class="o_it_cell o_it_head">
+                                <th t-attf-class="o_it_cell o_it_head #{data.performance.today.closed ? 'o_it_hot' : ''}">
                                     <b><t t-esc="data.performance.today.closed"/></b>
                                     <span>Tickets cerrados</span>
                                 </th>
