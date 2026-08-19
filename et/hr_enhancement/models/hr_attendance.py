@@ -56,6 +56,14 @@ class HrAttendance(models.Model):
         store=True,
         compute='_compute_day_of_week'
     )
+    check_in_fortnight = fields.Char(
+        string='Quincena',
+        store=True,
+        index=True,
+        compute='_compute_check_in_fortnight',
+        help='Quincena calendario de la fecha de entrada: del 1 al 15 y del '
+             '16 a fin de mes. Sirve para agrupar en la lista de asistencias.'
+    )
     type_income = fields.Selection(
         selection=[
             ('P', 'Presente'),
@@ -151,6 +159,27 @@ class HrAttendance(models.Model):
                 rec.day_of_week = str(local_dt.weekday())
             else:
                 rec.day_of_week = False
+
+    @api.depends('check_in', 'employee_id')
+    def _compute_check_in_fortnight(self):
+        """Quincena calendario de la entrada: 1-15 y 16-fin de mes.
+
+        La etiqueta arranca con año-mes para que el agrupado quede en orden
+        cronológico, ya que Odoo ordena los grupos de un Char alfabéticamente.
+        """
+        for rec in self:
+            if not rec.check_in:
+                rec.check_in_fortnight = False
+                continue
+
+            # Se usa la fecha local, igual que "Día Trabajado": una entrada
+            # nocturna del día 15 no debe caer en la quincena siguiente.
+            local_date = rec._to_local(rec.check_in, rec._employee_tz()).date()
+            half = '1ª' if local_date.day <= 15 else '2ª'
+
+            rec.check_in_fortnight = '%04d-%02d · %s quincena' % (
+                local_date.year, local_date.month, half
+            )
 
     @api.depends('check_in', 'employee_id')
     def _compute_hours_late(self):

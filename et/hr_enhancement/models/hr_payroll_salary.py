@@ -95,6 +95,29 @@ class HrPayrollSalary(models.Model):
     import_filename = fields.Char('Nombre archivo')
     labor_cost_id = fields.Many2one('hr.season.labor.cost', string="Costo Laboral", help="Costo laboral aplicado a la planilla", store=True)   # como forzar guardado de un dato si esta readonly
 
+    # ---- Tarifas de la temporada, visibles en la planilla ----
+    hour_cost_normal = fields.Monetary(
+        related='labor_cost_id.hour_cost_normal', string='Hora Normal',
+        currency_field='currency_id', readonly=True)
+    hour_cost_night = fields.Monetary(
+        related='labor_cost_id.hour_cost_night', string='Hora Nocturna',
+        currency_field='currency_id', readonly=True)
+    hour_cost_extra = fields.Monetary(
+        related='labor_cost_id.hour_cost_extra', string='Hora Extra (50%)',
+        currency_field='currency_id', readonly=True)
+    hour_cost_holiday = fields.Monetary(
+        related='labor_cost_id.hour_cost_holiday', string='Hora Feriado (100%)',
+        currency_field='currency_id', readonly=True)
+
+    # ---- Resumen de la planilla ----
+    line_count = fields.Integer(string='Empleados', compute='_compute_line_stats')
+    paid_line_count = fields.Integer(string='Liquidados', compute='_compute_line_stats')
+    pending_line_count = fields.Integer(string='Pendientes', compute='_compute_line_stats')
+    payment_progress = fields.Float(string='Avance', compute='_compute_line_stats')
+    total_worked_hours = fields.Float(string='Total H. Trabajadas', compute='_compute_line_stats')
+    total_overtime = fields.Float(string='Total H. 50%', compute='_compute_line_stats')
+    total_holiday_hours = fields.Float(string='Total H. 100%', compute='_compute_line_stats')
+
 
     @api.model
     def create(self, vals):
@@ -121,6 +144,23 @@ class HrPayrollSalary(models.Model):
     def _compute_total_amount(self):
         for rec in self:
             rec.total_amount = sum(rec.line_ids.mapped('net_amount'))
+
+    @api.depends('line_ids.is_paid', 'line_ids.worked_hours',
+                 'line_ids.overtime', 'line_ids.holiday_hours')
+    def _compute_line_stats(self):
+        for rec in self:
+            lines = rec.line_ids
+
+            rec.line_count = len(lines)
+            rec.paid_line_count = len(lines.filtered('is_paid'))
+            rec.pending_line_count = rec.line_count - rec.paid_line_count
+            rec.payment_progress = (
+                (rec.paid_line_count / rec.line_count) * 100.0
+                if rec.line_count else 0.0
+            )
+            rec.total_worked_hours = sum(lines.mapped('worked_hours'))
+            rec.total_overtime = sum(lines.mapped('overtime'))
+            rec.total_holiday_hours = sum(lines.mapped('holiday_hours'))
             
     def action_confirm(self):
         for record in self:
@@ -138,8 +178,11 @@ class HrPayrollSalary(models.Model):
 
     def action_paid(self):
         for record in self:
-            if record.state != 'confirmed':
-                raise ValidationError('Solo se puede marcar una planilla como Pagada en estado Confirmado.')
+            # Se acepta 'partial_paid' además de 'confirmed': si no, una vez
+            # que la planilla quedaba parcialmente liquidada no había forma
+            # de terminar de cerrarla.
+            if record.state not in ('confirmed', 'partial_paid'):
+                raise ValidationError('Solo se puede marcar una planilla como Pagada en estado Confirmado o Parcialmente Pagado.')
             total = len(record.line_ids)
             pagadas = len(record.line_ids.filtered('is_paid'))
             if pagadas == 0:
@@ -148,6 +191,53 @@ class HrPayrollSalary(models.Model):
                 record.state = 'partial_paid'
             else:
                 record.state = 'paid'
+
+    def action_paid_all_lines(self):
+        """Liquida de una sola vez todas las líneas pendientes."""
+        self.ensure_one()
+
+        if self.state not in ('confirmed', 'partial_paid'):
+            raise ValidationError(
+                'Solo se pueden liquidar líneas en una planilla Confirmada.'
+            )
+
+        pending = self.line_ids.filtered(lambda l: not l.is_paid)
+
+        if not pending:
+            raise ValidationError('No quedan líneas pendientes de liquidar.')
+
+        pending.write({
+            'is_paid': True,
+            'user_paid': self.env.user.id,
+            'date_paid': fields.Date.today(),
+        })
+
+        self.message_post(
+            body='Se liquidaron %s líneas en bloque.' % len(pending)
+        )
+
+        return self.action_paid()
+
+    def action_unpaid_all_lines(self):
+        """Deshace la liquidación de todas las líneas."""
+        self.ensure_one()
+
+        if self.state not in ('confirmed', 'partial_paid', 'paid'):
+            raise ValidationError(
+                'La planilla no está en un estado que permita deshacer la liquidación.'
+            )
+
+        paid = self.line_ids.filtered('is_paid')
+
+        if not paid:
+            raise ValidationError('No hay líneas liquidadas para deshacer.')
+
+        paid.write({'is_paid': False, 'user_paid': False, 'date_paid': False})
+        self.state = 'confirmed'
+
+        self.message_post(
+            body='Se deshizo la liquidación de %s líneas.' % len(paid)
+        )
             # Aquí podrías agregar lógica adicional para procesar el pago, como registrar transacciones contables o enviar notificaciones a los empleados.
 
     def action_draft(self):

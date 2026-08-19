@@ -6,7 +6,7 @@
         <field name="arch" type="xml">
             <form string="Planilla de Sueldo del Empleado">
                 <header>
-                    <field name="state" widget="statusbar" statusbar_visible="draft,confirmed,paid"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,confirmed,partial_paid,paid"/>
                     <button name="action_confirm"
                             type="object"
                             string="Confirmar"
@@ -18,11 +18,24 @@
                             string="Cancelar"
                             icon="fa-ban"
                             attrs="{'invisible': [('state', '!=', 'confirmed')]}"/>
+                    <button name="action_paid_all_lines"
+                            type="object"
+                            string="Liquidar Todo"
+                            icon="fa-money"
+                            class="btn-primary"
+                            confirm="Se van a marcar como liquidadas todas las líneas pendientes. ¿Confirmás?"
+                            attrs="{'invisible': ['|', ('state', 'not in', ('confirmed', 'partial_paid')), ('pending_line_count', '=', 0)]}"/>
                     <button name="action_paid"
                             type="object"
                             string="Confirmar Liquidación de Planilla"
                             icon="fa-check"
-                            attrs="{'invisible': [('state', '!=', 'confirmed')]}"/>
+                            attrs="{'invisible': [('state', 'not in', ('confirmed', 'partial_paid'))]}"/>
+                    <button name="action_unpaid_all_lines"
+                            type="object"
+                            string="Deshacer Liquidación"
+                            icon="fa-undo"
+                            confirm="Se va a deshacer la liquidación de todas las líneas. ¿Confirmás?"
+                            attrs="{'invisible': ['|', ('state', 'not in', ('confirmed', 'partial_paid', 'paid')), ('paid_line_count', '=', 0)]}"/>
                     <button name="action_draft"
                             type="object"
                             string="Restablecer a Borrador"
@@ -77,43 +90,92 @@
                             <field name="type_liquidacion_employee" attrs="{'readonly': [('state', '!=', 'draft')], 'invisible': [('employee_type', '!=', 'employee')]}"/>
                             <field name="total_amount" widget="monetary" options="{'currency_field': 'currency_id'}"/>
                             <field name="labor_cost_id" readonly="1" force_save="1"/>
+                            <field name="basic_factor"
+                                   attrs="{'invisible': [('employee_type', '!=', 'employee')],
+                                           'readonly': [('state', '!=', 'draft')]}"/>
+                        </group>
+                    </group>
+
+                    <!-- Tarifas de la temporada aplicada: sin esto no se ve
+                         con qué valor hora se calculó la planilla. -->
+                    <group string="Tarifas de la temporada"
+                           attrs="{'invisible': ['|', ('employee_type', '!=', 'eventual'), ('labor_cost_id', '=', False)]}">
+                        <group>
+                            <field name="hour_cost_normal"
+                                   attrs="{'invisible': [('type_liquidacion_eventual', '!=', 'eventual_day')]}"/>
+                            <field name="hour_cost_night"
+                                   attrs="{'invisible': [('type_liquidacion_eventual', '!=', 'eventual_night')]}"/>
+                        </group>
+                        <group>
+                            <field name="hour_cost_extra"/>
+                            <field name="hour_cost_holiday"/>
+                        </group>
+                    </group>
+
+                    <div class="alert alert-warning" role="alert"
+                         attrs="{'invisible': ['|', ('employee_type', '!=', 'eventual'), ('labor_cost_id', '!=', False)]}">
+                        No hay una temporada de <b>Costo Laboral</b> activa que cubra
+                        estas fechas. Las líneas se van a calcular en cero hasta que
+                        cargues y actives la temporada correspondiente.
+                    </div>
+
+                    <!-- Resumen -->
+                    <group string="Resumen" attrs="{'invisible': [('line_count', '=', 0)]}">
+                        <group>
+                            <field name="line_count"/>
+                            <field name="total_worked_hours" widget="float_time"/>
+                            <field name="total_overtime" widget="float_time"/>
+                            <field name="total_holiday_hours" widget="float_time"/>
+                        </group>
+                        <group attrs="{'invisible': [('state', 'in', ('draft', 'cancelled'))]}">
+                            <field name="paid_line_count"/>
+                            <field name="pending_line_count"/>
+                            <field name="payment_progress" widget="progressbar"/>
                         </group>
                     </group>
                     <notebook>
                         <page name="employees_lines" string="Líneas de Empleados">
                             <field name="line_ids" widget="one2many_list" attrs="{'readonly': [('state', '!=', 'draft')]}">
-                                <tree editable="bottom" decoration-danger="employee_state == 'inactive'">
+                                <tree editable="bottom"
+                                      decoration-danger="employee_state == 'inactive'"
+                                      decoration-muted="is_paid == True">
                                     <field name="employee_state" invisible="1"/>
                                     <field name="state" invisible="1"/>
                                     <field name="is_paid" attrs="{'readonly': [('state', '!=', 'draft')]}" invisible="1"/>
                                     <field name="payroll_id" invisible="1"/>
                                     <field name="currency_id" attrs="{'readonly': [('state', '!=', 'draft')]}" invisible="1"/>
                                     <field name="employee_id" domain="[('employee_type', '=', parent.employee_type)]" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                                    <field name="worked_days" optional="show" digits="[16, 0]"/>
-                                    <field name="worked_hours" optional="show" widget="float_time"/>
-                                    <field name="overtime" optional="show" digits="[16, 0]"/>
-                                    <field name="holiday_hours" optional="show" widget="float_time"/>
+                                    <field name="worked_days" optional="show" digits="[16, 0]" sum="Días"/>
+                                    <field name="worked_hours" optional="show" widget="float_time" sum="H. Trabajadas"/>
+                                    <field name="overtime" optional="show" digits="[16, 0]" sum="H. 50%"/>
+                                    <field name="holiday_hours" optional="show" widget="float_time" sum="H. 100%"/>
                                     <field name="holidays" optional="hide" widget="float_time"/>
-                                    <field name="worked_hours_amount" widget="monetary" optional="show"/>
-                                    <field name="overtime_amount" widget="monetary" optional="show"/>
-                                    <field name="holiday_hours_amount" widget="monetary" optional="show"/>
-                                    <field name="gross_amount" widget="monetary" optional="show" attrs="{'readonly': [('state', '!=', 'draft')]}" />
-                                    <field name="bonus" widget="monetary" optional="show" attrs="{'readonly': [('state', '!=', 'draft')]}" />
-                                    <field name="discount" widget="monetary" optional="show" attrs="{'readonly': [('state', '!=', 'draft')]}" />
-                                    <field name="net_amount" widget="monetary" optional="show" />
-                                    <!-- controles para liquidación -->
+                                    <field name="worked_hours_amount" widget="monetary" optional="show" sum="Monto H. Trab."/>
+                                    <field name="overtime_amount" widget="monetary" optional="show" sum="Monto 50%"/>
+                                    <field name="holiday_hours_amount" widget="monetary" optional="show" sum="Monto 100%"/>
+                                    <field name="gross_amount" widget="monetary" optional="show" sum="Bruto" attrs="{'readonly': [('state', '!=', 'draft')]}" />
+                                    <field name="bonus" widget="monetary" optional="show" sum="Bonos" attrs="{'readonly': [('state', '!=', 'draft')]}" />
+                                    <field name="discount" widget="monetary" optional="show" sum="Descuentos" attrs="{'readonly': [('state', '!=', 'draft')]}" />
+                                    <field name="net_amount" widget="monetary" optional="show" sum="Total a Cobrar"/>
+                                    <field name="date_paid" optional="hide"/>
+                                    <field name="user_paid" optional="hide"/>
+                                    <field name="note" optional="hide"/>
+                                    <!-- controles para liquidación.
+                                         Incluyen 'partial_paid': antes solo miraban 'confirmed', así que
+                                         apenas la planilla quedaba parcial los botones desaparecían y no
+                                         se podía seguir liquidando el resto. -->
                                     <button name="action_paid" type="object" string="Liquidar" class="btn-primary oe_highlight"
-                                            icon="fa-check" attrs="{'invisible': ['|', ('state', '!=', 'confirmed'), ('is_paid', '=', True)]}"/>
+                                            icon="fa-check" attrs="{'invisible': ['|', ('state', 'not in', ('confirmed', 'partial_paid')), ('is_paid', '=', True)]}"/>
                                     <button name="action_cancel_paid" type="object" string="Deshacer Liquidación" class="btn-secondary"
-                                            attrs="{'invisible': ['|', ('state', '!=', 'confirmed'), ('is_paid', '=', False)]}"/>
+                                            attrs="{'invisible': ['|', ('state', 'not in', ('confirmed', 'partial_paid', 'paid')), ('is_paid', '=', False)]}"/>
                                     <!-- Mantén el booleano oculto (por si lo necesitas) -->
                                     <field name="is_paid" invisible="1"/>
                                     <!-- Muestra texto LIQUIDADO como badge solo cuando corresponde -->
                                     <field name="paid_label"
                                         widget="badge"
-                                        decoration-success="paid_label == 'liquidado'" 
+                                        decoration-success="paid_label == 'liquidado'"
                                         decoration-danger="paid_label == 'sin_liquidar'"
-                                        attrs="{'invisible': [('state', 'not in', ('partial_paid','paid'))]}"/>
+                                        attrs="{'invisible': [('state', 'in', ('draft', 'cancelled'))]}"/>
                                 </tree>
                             </field>
                         </page>
@@ -146,7 +208,9 @@
                 <field name="pay_year"/>
                 <field name="type_liquidacion_eventual" attrs="{'invisible': [('employee_type', '!=', 'eventual')]}" widget="badge" decoration-success="type_liquidacion_eventual == 'eventual_day'" decoration-danger="type_liquidacion_eventual == 'eventual_night'"/>
                 <field name="type_liquidacion_employee" attrs="{'invisible': [('employee_type', '!=', 'employee')]}" widget="badge" decoration-success="type_liquidacion_employee == 'employee_day'" decoration-danger="type_liquidacion_employee == 'employee_night'"/>
-                <field name="total_amount" widget="monetary"/>
+                <field name="line_count" string="Empleados" optional="show"/>
+                <field name="payment_progress" widget="progressbar" string="Liquidado" optional="show"/>
+                <field name="total_amount" widget="monetary" sum="Total"/>
                 <field name="state" widget="badge"
                     decoration-info="state == 'draft'"
                     decoration-warning="state == 'confirmed'"
@@ -156,12 +220,48 @@
             </tree>
         </field>
     </record>
+
+    <record id="view_hr_payroll_salary_search" model="ir.ui.view">
+        <field name="name">hr.payroll.salary.search</field>
+        <field name="model">hr.payroll.salary</field>
+        <field name="arch" type="xml">
+            <search string="Planillas de Sueldo">
+                <field name="name"/>
+                <field name="labor_cost_id"/>
+                <field name="pay_year"/>
+                <separator/>
+                <filter name="filter_draft" string="Borrador" domain="[('state', '=', 'draft')]"/>
+                <filter name="filter_confirmed" string="Confirmadas" domain="[('state', '=', 'confirmed')]"/>
+                <filter name="filter_pending" string="Pendientes de liquidar"
+                        domain="[('state', 'in', ('confirmed', 'partial_paid'))]"
+                        help="Planillas confirmadas con líneas todavía sin liquidar."/>
+                <filter name="filter_paid" string="Pagadas" domain="[('state', '=', 'paid')]"/>
+                <separator/>
+                <filter name="filter_shift_day" string="Turno Día"
+                        domain="['|', ('type_liquidacion_eventual', '=', 'eventual_day'),
+                                      ('type_liquidacion_employee', '=', 'employee_day')]"/>
+                <filter name="filter_shift_night" string="Turno Noche"
+                        domain="['|', ('type_liquidacion_eventual', '=', 'eventual_night'),
+                                      ('type_liquidacion_employee', '=', 'employee_night')]"/>
+                <separator/>
+                <filter name="filter_this_year" string="Este año"
+                        domain="[('date_start', '&gt;=', (context_today() + relativedelta(month=1, day=1)).strftime('%Y-%m-%d'))]"/>
+                <group expand="0" string="Agrupar Por">
+                    <filter name="group_state" string="Estado" context="{'group_by': 'state'}"/>
+                    <filter name="group_type_paid" string="Tipo de Pago" context="{'group_by': 'type_paid'}"/>
+                    <filter name="group_year" string="Año" context="{'group_by': 'pay_year'}"/>
+                    <filter name="group_date_start" string="Mes de inicio" context="{'group_by': 'date_start:month'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
     <record id="action_hr_payroll_eventuales" model="ir.actions.act_window">
         <field name="name">Planillas de Sueldo Eventuales</field>
         <field name="res_model">hr.payroll.salary</field>
         <field name="view_mode">tree,form</field>
         <field name="domain">[('employee_type', '=', 'eventual')]</field>
         <field name="context">{'default_employee_type': 'eventual'}</field>
+        <field name="search_view_id" ref="view_hr_payroll_salary_search"/>
     </record>
     <record id="action_hr_payroll_employees" model="ir.actions.act_window">
         <field name="name">Planillas de Sueldo Empleados</field>
@@ -169,6 +269,7 @@
         <field name="view_mode">tree,form</field>
         <field name="domain">[('employee_type', '=', 'employee')]</field>
         <field name="context">{'default_employee_type': 'employee'}</field>
+        <field name="search_view_id" ref="view_hr_payroll_salary_search"/>
     </record>
     <record id="view_hr_payroll_salary_line_form" model="ir.ui.view">
         <field name="name">hr.payroll.salary.line.form</field>

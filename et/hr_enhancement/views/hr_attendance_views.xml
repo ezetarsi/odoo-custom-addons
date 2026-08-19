@@ -23,6 +23,7 @@
                 <field name="overtime" sum="Horas Extras" widget="float_time" optional="show"/>
                 <field name="holiday_hours" widget="float_time" sum="Horas Feriado" optional="show"/>
                 <field name="hours_late" widget="float_time" sum="Horas de Retraso" optional="show"/>
+                <field name="check_in_fortnight" optional="hide"/>
                 <field name="type_income" widget="badge" decoration-success="type_income == 'P'" decoration-warning="type_income == 'PT'" decoration-danger="type_income == 'F'" optional="show"/>
                 <field name="employee_type_shift" widget="badge" decoration-warning="employee_type_shift == 'day'" decoration-info="employee_type_shift == 'night'" optional="show"/>
             </xpath>
@@ -94,6 +95,7 @@
             </xpath>
             <xpath expr="//filter[@name='employee']" position="after">
                 <filter name="employee_type_shift" string="Turno Asignado" context="{'group_by': 'employee_type_shift'}"/>
+                <filter name="groupby_fortnight" string="Quincena" context="{'group_by': 'check_in_fortnight'}"/>
                 <separator/>
             </xpath>
         </field>
@@ -115,6 +117,7 @@
                 <field name="overtime" optional="show" digits="[16, 0]" sum="Horas al 50%"/>
                 <field name="holiday_hours" optional="show" digits="[16, 0]" sum="Horas al 100%"/>
                 <field name="hours_late" optional="hide" widget="float_time" sum="Horas de Retraso"/>
+                <field name="check_in_fortnight" optional="hide"/>
                 <field name="employee_type_shift" widget="badge" decoration-warning="employee_type_shift == 'day'" decoration-info="employee_type_shift == 'night'" optional="show"/>
                 <field name="type_income" widget="badge" decoration-success="type_income == 'P'" decoration-warning="type_income == 'PT'" decoration-danger="type_income == 'F'" optional="show"/>
             </tree>
@@ -139,6 +142,7 @@
                 <group expand="0" string="Agrupar Por">
                     <filter string="Empleado" name="employee" context="{'group_by': 'employee_id'}"/>
                     <filter name="groupby_checkin_month" string="Fecha" context="{'group_by': 'check_in:month'}"/>
+                    <filter name="groupby_fortnight_eventual" string="Quincena" context="{'group_by': 'check_in_fortnight'}"/>
                     <filter name="employee_type_shift" string="Turno Asignado" context="{'group_by': 'employee_type_shift'}"/>
                 </group>
             </search>
