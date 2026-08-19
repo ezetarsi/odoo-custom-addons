@@ -114,9 +114,9 @@ class HrPayrollSalary(models.Model):
     paid_line_count = fields.Integer(string='Liquidados', compute='_compute_line_stats')
     pending_line_count = fields.Integer(string='Pendientes', compute='_compute_line_stats')
     payment_progress = fields.Float(string='Avance', compute='_compute_line_stats')
-    total_worked_hours = fields.Float(string='Total H. Trabajadas', compute='_compute_line_stats')
-    total_overtime = fields.Float(string='Total H. 50%', compute='_compute_line_stats')
-    total_holiday_hours = fields.Float(string='Total H. 100%', compute='_compute_line_stats')
+    total_worked_hours = fields.Float(string='Total H. Trabajadas', digits=(16, 2), compute='_compute_line_stats')
+    total_overtime = fields.Float(string='Total H. 50%', digits=(16, 2), compute='_compute_line_stats')
+    total_holiday_hours = fields.Float(string='Total H. 100%', digits=(16, 2), compute='_compute_line_stats')
 
 
     @api.model
@@ -352,8 +352,15 @@ class HrPayrollSalary(models.Model):
         })
         fmt_left = wb.add_format({'align': 'left', 'valign': 'vcenter', 'border': 1})
         fmt_right = wb.add_format({'align': 'right', 'valign': 'vcenter', 'border': 1})
-        fmt_float2 = wb.add_format({'num_format': '0', 'align': 'right', 'valign': 'vcenter', 'border': 1})
-        fmt_float3 = wb.add_format({'num_format': '0', 'align': 'right', 'valign': 'vcenter', 'border': 1, 'bold': True})
+        # Los eventuales liquidan por hora entera (redondeo de 30'), los fijos
+        # con el tiempo exacto. Antes ambos se exportaban con formato '0', así
+        # que las 9,75 h de un fijo aparecían como 10 en la planilla.
+        hours_num_format = '0' if self.employee_type == 'eventual' else '0.00'
+
+        fmt_float2 = wb.add_format({'num_format': hours_num_format, 'align': 'right', 'valign': 'vcenter', 'border': 1})
+        fmt_float3 = wb.add_format({'num_format': hours_num_format, 'align': 'right', 'valign': 'vcenter', 'border': 1, 'bold': True})
+        fmt_days = wb.add_format({'num_format': '0', 'align': 'right', 'valign': 'vcenter', 'border': 1})
+        fmt_days_total = wb.add_format({'num_format': '0', 'align': 'right', 'valign': 'vcenter', 'border': 1, 'bold': True})
         fmt_money = wb.add_format({'num_format': '#,##0.00', 'align': 'right', 'valign': 'vcenter', 'border': 1,})
         fmt_money2 = wb.add_format({'num_format': '#,##0.00', 'align': 'right', 'valign': 'vcenter', 'border': 1, 'bold': True})
         fmt_title = wb.add_format({'bold': True, 'font_size': 14})
@@ -414,7 +421,7 @@ class HrPayrollSalary(models.Model):
         for line in self.line_ids:
             ws.write_number(row, 0, i, fmt_right)
             ws.write(row, 1, line.employee_id.name or '', fmt_left)
-            ws.write_number(row, 2, line.worked_days or 0.0, fmt_float2)
+            ws.write_number(row, 2, line.worked_days or 0.0, fmt_days)
             ws.write_number(row, 3, line.worked_hours or 0.0, fmt_float2)
             ws.write_number(row, 4, line.overtime or 0.0, fmt_float2)
             ws.write_number(row, 5, line.holiday_hours or 0.0, fmt_float2)
@@ -447,7 +454,7 @@ class HrPayrollSalary(models.Model):
 
         # ==== fila de totales ====
         ws.merge_range(row, 0, row, 1, "TOTALES", fmt_header)
-        ws.write_number(row, 2, tot_days_worked, fmt_float3)
+        ws.write_number(row, 2, tot_days_worked, fmt_days_total)
         ws.write_number(row, 3, tot_worked, fmt_float3)
         ws.write_number(row, 4, tot_overtime, fmt_float3)
         ws.write_number(row, 5, tot_holiday, fmt_float3)
@@ -564,10 +571,14 @@ class HrPayrollSalaryLine(models.Model):
         related='employee_id.state', string='Estado Empleado', store=False, readonly=True
     )
     job_id = fields.Many2one(related='employee_id.job_id', string="Puesto", store=True)
-    worked_days = fields.Float('Días Trabajados', compute='_compute_attendance',  readonly=True, store=True)
-    worked_hours = fields.Float('H. Trabajadas', compute='_compute_attendance', readonly=True, store=True)
-    overtime = fields.Float('H. 50%', compute='_compute_attendance', readonly=True, store=True)
-    holiday_hours = fields.Float('H. 100%', compute='_compute_attendance', readonly=True, store=True)
+    # digits explícito: en una planilla las horas se multiplican por una
+    # tarifa, así que se muestran como número decimal y no como reloj.
+    # Los eventuales redondean a hora entera, así que caen en 1400,00 y no
+    # en "1400:00", que era lo que confundía.
+    worked_days = fields.Float('Días Trabajados', digits=(16, 0), compute='_compute_attendance',  readonly=True, store=True)
+    worked_hours = fields.Float('H. Trabajadas', digits=(16, 2), compute='_compute_attendance', readonly=True, store=True)
+    overtime = fields.Float('H. 50%', digits=(16, 2), compute='_compute_attendance', readonly=True, store=True)
+    holiday_hours = fields.Float('H. 100%', digits=(16, 2), compute='_compute_attendance', readonly=True, store=True)
     salary_id = fields.Many2one('hr.employee.salary', string="Sueldo Básico", help="Sueldo básico por el período")
     basic_amount = fields.Monetary('Sueldo Básico', help="Sueldo básico")
     bonus = fields.Monetary('Bonos/Gratificación', currency_field='currency_id', default=0.0)

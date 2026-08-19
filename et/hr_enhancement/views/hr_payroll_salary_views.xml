@@ -109,15 +109,12 @@
                         <div class="o_payroll_kpi">
                             <div class="o_payroll_kpi_label">Horas del período</div>
                             <div class="o_payroll_kpi_value">
-                                <field name="total_worked_hours" widget="float_time"
-                                       readonly="1" class="oe_inline"/>
+                                <field name="total_worked_hours" digits="[16, 0]" readonly="1" class="oe_inline"/>
                             </div>
                             <div class="o_payroll_kpi_hint">
-                                <field name="total_overtime" widget="float_time"
-                                       readonly="1" class="oe_inline"/>
+                                <field name="total_overtime" digits="[16, 0]" readonly="1" class="oe_inline"/>
                                 <span> al 50% · </span>
-                                <field name="total_holiday_hours" widget="float_time"
-                                       readonly="1" class="oe_inline"/>
+                                <field name="total_holiday_hours" digits="[16, 0]" readonly="1" class="oe_inline"/>
                                 <span> al 100%</span>
                             </div>
                         </div>
@@ -210,11 +207,11 @@
                                     <field name="payroll_id" invisible="1"/>
                                     <field name="currency_id" attrs="{'readonly': [('state', '!=', 'draft')]}" invisible="1"/>
                                     <field name="employee_id" domain="[('employee_type', '=', parent.employee_type)]" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                                    <field name="worked_days" optional="show" digits="[16, 0]" sum="Días"/>
-                                    <field name="worked_hours" optional="show" widget="float_time" sum="H. Trabajadas"/>
-                                    <field name="overtime" optional="show" digits="[16, 0]" sum="H. 50%"/>
-                                    <field name="holiday_hours" optional="show" widget="float_time" sum="H. 100%"/>
-                                    <field name="holidays" optional="hide" widget="float_time"/>
+                                    <field name="worked_days" optional="show" sum="Días"/>
+                                    <field name="worked_hours" digits="[16, 0]" optional="show" sum="H. Trabajadas"/>
+                                    <field name="overtime" digits="[16, 0]" optional="show" sum="H. 50%"/>
+                                    <field name="holiday_hours" digits="[16, 0]" optional="show" sum="H. 100%"/>
+                                    <field name="holidays" optional="hide" widget="monetary" sum="Licencias"/>
                                     <field name="worked_hours_amount" widget="monetary" optional="show" sum="Monto H. Trab."/>
                                     <field name="overtime_amount" widget="monetary" optional="show" sum="Monto 50%"/>
                                     <field name="holiday_hours_amount" widget="monetary" optional="show" sum="Monto 100%"/>
@@ -344,10 +341,10 @@
                         <group name="information" string="Información Pago">
                             <field name="employee_id"/>
                             <field name="worked_days"/>
-                            <field name="worked_hours" widget="float_time"/>
+                            <field name="worked_hours" digits="[16, 0]"/>
                             <field name="overtime" digits="[16, 0]"/>
-                            <field name="holiday_hours" widget="float_time"/>
-                            <field name="holidays"/>
+                            <field name="holiday_hours" digits="[16, 0]"/>
+                            <field name="holidays" widget="monetary"/>
                         </group>
                         <group name="paid" string="Información Pagada">
                             <field name="bonus" widget="monetary"/>
