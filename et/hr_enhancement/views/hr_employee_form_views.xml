@@ -312,6 +312,13 @@
             <xpath expr="//form" position="attributes">
                 <attribute name="class" add="o_hr_employee_form" separator=" "/>
             </xpath>
+
+            <xpath expr="//field[@name='work_phone']" position="attributes">
+                <attribute name="invisible">1</attribute>
+            </xpath>
+            <xpath expr="//div[@id='o_employee_right']" position="attributes">
+                <attribute name="invisible">1</attribute>
+            </xpath>
         </field>
     </record>
 
