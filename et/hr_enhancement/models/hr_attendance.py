@@ -228,6 +228,29 @@ class HrAttendance(models.Model):
             else:
                 att.type_income = 'P'
 
+    @api.model
+    def read_group(self, domain, fields, groupby, offset=0, limit=None,
+                   orderby=False, lazy=True):
+        """Agrupa mostrando el período más reciente arriba.
+
+        Odoo ordena los grupos por el campo de agrupación de forma
+        ascendente, así que al agrupar por quincena o por fecha quedaba
+        primero el período más viejo. En asistencias interesa lo último,
+        igual que el orden de los registros (`_order = check_in desc`).
+        """
+        groupby_list = [groupby] if isinstance(groupby, str) else list(groupby or [])
+
+        if groupby_list and not orderby:
+            first_field = groupby_list[0].split(':')[0]
+
+            if first_field in ('check_in_fortnight', 'check_in'):
+                orderby = '%s desc' % groupby_list[0]
+
+        return super().read_group(
+            domain, fields, groupby,
+            offset=offset, limit=limit, orderby=orderby, lazy=lazy,
+        )
+
     @api.constrains('justification')
     def _check_justification_min_words(self):
         for rec in self:
