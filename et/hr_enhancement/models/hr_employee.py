@@ -366,6 +366,12 @@ class HrEmployee(models.Model):
             }
         }
         
+    def action_draft(self):
+        for record in self:
+            if record.state not in ['confirmed']:
+                raise ValidationError('Solo se puede restablecer a Borrador un empleado en estado Confirmado.')
+            record.state = 'draft'
+        
     def action_type_shift_night(self):
         self.ensure_one()
         self.type_shift = 'night' # Asignar turno Noche

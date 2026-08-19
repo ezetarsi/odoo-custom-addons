@@ -118,6 +118,12 @@
                         groups="hr_enhancement.group_hr_administrador"
                         string="Config. Horaria Laboral"
                         class="btn-info"/>
+                <button name="action_draft"
+                        string="Revertir a Borrador"
+                        type="object"
+                        groups="hr_enhancement.group_hr_administrador"
+                        attrs="{'invisible': [('state', '!=', 'confirmed')]}"
+                        class="btn-secondary"/>
                 
             </xpath>
             <xpath expr="//field[@name='department_id']" position="after">
@@ -296,6 +302,9 @@
             
             <!-- "Horario": el calendario de recursos y la zona horaria de
                  Odoo duplican el Horario Laboral propio del módulo -->
+            <xpath expr="//field[@name='address_id']" position="after">
+                <field name="user_id" options="{'no_create': True}" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+            </xpath>
             <xpath expr="//field[@name='resource_calendar_id']/.." position="attributes">
                 <attribute name="invisible">1</attribute>
             </xpath>
