@@ -371,4 +371,11 @@ $o-org-muted: #6c757d;
         border-color: $o-org-turquoise;
         box-shadow: 0 0 0 2px rgba(0, 160, 157, .25);
     }
+
+    // Empleado abierto desde su propia ficha
+    .o_org_chart_focus {
+        border-color: $o-org-purple;
+        background-color: rgba($o-org-purple, .06);
+        box-shadow: 0 0 0 3px rgba($o-org-purple, .25);
+    }
 }

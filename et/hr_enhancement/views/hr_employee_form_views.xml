@@ -55,6 +55,17 @@
                 </button>
                 <button
                     type="object"
+                    name="action_view_org_chart"
+                    class="oe_stat_button"
+                    icon="fa-sitemap"
+                    groups="hr_enhancement.group_hr_administrador">
+                    <div class="o_stat_info">
+                        <span class="o_stat_text">Ver en el</span>
+                        <span class="o_stat_text">Organigrama</span>
+                    </div>
+                </button>
+                <button
+                    type="object"
                     name="action_view_my_licenses"
                     class="oe_stat_button"
                     icon="fa-certificate">
@@ -301,6 +312,13 @@
             <!-- "Horario": el calendario de recursos y la zona horaria de
                  Odoo duplican el Horario Laboral propio del módulo -->
             <xpath expr="//field[@name='resource_calendar_id']/.." position="attributes">
+                <attribute name="invisible">1</attribute>
+            </xpath>
+
+            <!-- Organigrama nativo de Odoo: se arma con child_ids/parent_id,
+                 que en este módulo no se usan (los reemplazó manager_area_id).
+                 Se oculta y en su lugar va el botón al organigrama propio. -->
+            <xpath expr="//field[@name='child_ids']" position="attributes">
                 <attribute name="invisible">1</attribute>
             </xpath>
 

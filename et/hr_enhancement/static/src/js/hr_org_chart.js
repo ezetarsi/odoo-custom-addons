@@ -19,6 +19,12 @@ odoo.define('hr_enhancement.org_chart', function (require) {
         init: function (parent, action) {
             this._super.apply(this, arguments);
 
+            // Cuando se entra desde la ficha de un empleado, la acción trae
+            // su id para abrir el panel ya posicionado en esa persona.
+            this.focusEmployeeId = (
+                action && action.context && action.context.focus_employee_id
+            ) || false;
+
             this.chartData = {
                 managers: [],
                 total_employees: 0,
@@ -44,8 +50,40 @@ odoo.define('hr_enhancement.org_chart', function (require) {
             this.set('title', 'Organigrama');
 
             return this._super.apply(this, arguments).then(function () {
-                self.$('.o_org_chart_search').focus();
+                if (self.focusEmployeeId) {
+                    self._focusEmployee();
+                } else {
+                    self.$('.o_org_chart_search').focus();
+                }
             });
+        },
+
+        /**
+         * Resalta al empleado que se pidió y lo trae a la vista, abriendo
+         * la rama en la que está.
+         */
+        _focusEmployee: function () {
+            var $card = this.$(
+                '.o_org_chart_person[data-employee-id="' + this.focusEmployeeId + '"]'
+            );
+
+            if (!$card.length) {
+                this.$('.o_org_chart_not_found').removeClass('d-none');
+                return;
+            }
+
+            $card.closest('.o_org_chart_manager')
+                .removeClass('o_org_chart_collapsed');
+            $card.closest('.o_org_chart_branch')
+                .removeClass('o_org_chart_collapsed');
+
+            $card.addClass('o_org_chart_focus');
+
+            var element = $card[0];
+
+            if (element.scrollIntoView) {
+                element.scrollIntoView({block: 'center'});
+            }
         },
 
         /**

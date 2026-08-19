@@ -152,22 +152,6 @@ class HrEmployee(models.Model):
         for employee in self:
             employee.license_count = len(employee.license_ids)
 
-    @api.model
-    def action_open_my_profile(self):
-        employee = self.env['hr.employee'].search([('user_id', '=', self.env.uid)], limit=1)
-        if employee:
-            return {
-                'type': 'ir.actions.act_window',
-                'name': 'Mi Perfil',
-                'res_model': 'hr.employee',
-                'view_mode': 'form',
-                'res_id': employee.id,
-                'target': 'current',
-            }
-        else:
-            return {'type': 'ir.actions.act_window_close'}
-
-
     @api.constrains('digital_signature', 'digital_signature_filename')
     def _check_signature_is_png(self):
         for rec in self:
@@ -210,6 +194,18 @@ class HrEmployee(models.Model):
                 raise UserError('Solo se puede dar de baja a un empleado que esté en estado Activo.')
             record.state = 'inactive'
             
+    def action_view_org_chart(self):
+        """Abre el organigrama propio posicionado en este empleado."""
+        self.ensure_one()
+
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'hr_org_chart_panel',
+            'name': 'Organigrama',
+            'target': 'current',
+            'context': dict(self.env.context, focus_employee_id=self.id),
+        }
+
     @api.model
     def action_open_my_profile(self):
         """Abre la ficha del empleado vinculado al usuario que la pide.

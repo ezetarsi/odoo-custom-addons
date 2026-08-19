@@ -54,6 +54,11 @@
                 No se encontró ninguna persona con ese nombre.
             </div>
 
+            <div class="o_org_chart_not_found o_org_chart_no_results d-none">
+                Ese empleado todavía no aparece en el organigrama. Cargale el
+                Jefe de Área o el Gerente en su ficha para ubicarlo.
+            </div>
+
             <!-- ============ ORGANIGRAMA ============ -->
             <div class="o_org_chart_body">
                 <t t-if="!widget.chartData.managers.length">
