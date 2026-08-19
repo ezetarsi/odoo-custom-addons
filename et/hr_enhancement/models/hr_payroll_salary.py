@@ -7,6 +7,23 @@ from openpyxl import load_workbook
 from datetime import datetime
 
 
+# Divisor para sacar el valor hora del sueldo mensual del empleado fijo:
+# jornada de 8 horas por 25 días. Si cambia el convenio, se toca acá.
+MONTHLY_HOURS_DIVISOR = 200.0
+
+# Recargos legales sobre el valor hora
+OVERTIME_RATE = 1.5   # hora al 50%
+HOLIDAY_RATE = 2.0    # hora al 100%
+
+# Parte del sueldo mensual que se liquida según el tipo de pago
+BASIC_FACTOR_BY_PERIOD = {
+    'mensual': 1.0,
+    'quincenal': 0.5,
+    'semanal': 0.25,
+    'dia': 1.0 / 30.0,
+}
+
+
 class HrPayrollSalary(models.Model):
     _name = 'hr.payroll.salary'
     _inherit = ['mail.thread', 'mail.activity.mixin']
@@ -61,6 +78,18 @@ class HrPayrollSalary(models.Model):
         ('employee_day', 'Empleado Día'),
         ('employee_night', 'Empleado Noche')
     ], string="Tipo de Liquidación", default='employee_day', required=True, tracking=True)
+    basic_factor = fields.Float(
+        string="Proporción del básico",
+        digits=(12, 4),
+        compute='_compute_basic_factor',
+        store=True,
+        readonly=False,
+        help="Parte del sueldo mensual que se liquida en esta planilla. Se "
+             "sugiere según el Tipo de Pago (mensual 1 / quincenal 0,5 / "
+             "semanal 0,25 / día 0,0333) y se puede ajustar a mano. Solo "
+             "aplica a las planillas de empleados fijos; el valor hora para "
+             "las extras siempre sale del sueldo mensual completo."
+    )
     line_ids = fields.One2many('hr.payroll.salary.line', 'payroll_id', string="Detalles de Planilla", copy=True)
     import_file = fields.Binary('Archivo Liquidación (XLSX)')
     import_filename = fields.Char('Nombre archivo')
@@ -82,6 +111,11 @@ class HrPayrollSalary(models.Model):
                 if r.employee_type and vals['employee_type'] != r.employee_type:
                     raise ValidationError("El tipo de empleado no puede modificarse en la planilla.")
         return super().write(vals)
+
+    @api.depends('type_paid')
+    def _compute_basic_factor(self):
+        for rec in self:
+            rec.basic_factor = BASIC_FACTOR_BY_PERIOD.get(rec.type_paid, 1.0)
 
     @api.depends('line_ids.net_amount')
     def _compute_total_amount(self):
@@ -122,57 +156,6 @@ class HrPayrollSalary(models.Model):
                 raise ValidationError('Solo se puede restablecer a Borrador una planilla en estado Confirmado.')
             record.state = 'draft'
             
-    def action_load_employees(self):
-        for record in self:
-            if record.state != 'draft':
-                raise ValidationError('Solo se pueden cargar empleados en una planilla en estado Borrador.')
-            # no eliminar las lineas de la planilla sino traer los empleados que falten
-            if record.line_ids:
-                existing_employees = record.line_ids.mapped('employee_id')
-                domain = [('employee_type', '=', record.employee_type), ('id', 'not in', existing_employees.ids)]
-                if record.employee_type == 'eventual':
-                    if record.type_liquidacion_eventual == 'eventual_day':
-                        domain.append(('type_shift', '=', 'day'))
-                    else:
-                        domain.append(('type_shift', '=', 'night'))
-                elif record.employee_type == 'employee':
-                    if record.type_liquidacion_employee == 'employee_day':
-                        domain.append(('type_shift', '=', 'day'))
-                    else:
-                        domain.append(('type_shift', '=', 'night'))
-                employees = self.env['hr.employee'].search(domain)
-            else:
-                domain = [('employee_type', '=', record.employee_type)]
-                if record.employee_type == 'eventual':
-                    if record.type_liquidacion_eventual == 'eventual_day':
-                        domain.append(('type_shift', '=', 'day'))
-                    else:
-                        domain.append(('type_shift', '=', 'night'))
-                elif record.employee_type == 'employee':
-                    if record.type_liquidacion_employee == 'employee_day':
-                        domain.append(('type_shift', '=', 'day'))
-                    else:
-                        domain.append(('type_shift', '=', 'night'))
-                employees = self.env['hr.employee'].search(domain)
-            for emp in employees:
-                attendances = self.env['hr.attendance'].search([
-                    ('employee_id', '=', emp.id),
-                    ('check_in', '>=', record.date_start),
-                    ('check_in', '<=', record.date_end),
-                ])
-                if attendances:
-                    total_hours = sum(a.worked_hours for a in attendances)
-                    total_overtime = sum(a.overtime for a in attendances)
-                    total_holiday_hours = sum(a.holiday_hours for a in attendances)
-                    self.env['hr.payroll.salary.line'].create({
-                        'payroll_id': record.id,
-                        'employee_id': emp.id,
-                        'basic_amount': emp.wage,
-                        'worked_hours': total_hours,
-                        'overtime': total_overtime,
-                        'holiday_hours': total_holiday_hours,
-                    })
-                    
     def action_load_employees(self):
         for record in self:
             if record.state != 'draft':
@@ -223,18 +206,21 @@ class HrPayrollSalary(models.Model):
                     ('check_in', '<=', record.date_end),
                     ('check_out', '!=', False),
                 ])
-                if attendances:
-                    total_hours = sum(a.worked_hours for a in attendances)
-                    total_overtime = sum(a.overtime for a in attendances)
-                    total_holiday_hours = sum(a.holiday_hours for a in attendances)
-                    self.env['hr.payroll.salary.line'].create({
-                        'payroll_id': record.id,
-                        'employee_id': emp.id,
-                        'basic_amount': emp.wage,
-                        'worked_hours': total_hours,
-                        'overtime': total_overtime,
-                        'holiday_hours': total_holiday_hours,
-                    })
+
+                # Al eventual se le paga lo trabajado: sin asistencias no hay
+                # línea. El fijo cobra el básico igual (licencia, vacaciones),
+                # así que entra a la planilla aunque no tenga marcas.
+                if not attendances and record.employee_type == 'eventual':
+                    continue
+
+                self.env['hr.payroll.salary.line'].create({
+                    'payroll_id': record.id,
+                    'employee_id': emp.id,
+                    'basic_amount': emp.wage,
+                    'worked_hours': sum(attendances.mapped('worked_hours')),
+                    'overtime': sum(attendances.mapped('overtime')),
+                    'holiday_hours': sum(attendances.mapped('holiday_hours')),
+                })
 
 
     def action_clear_lines(self):
@@ -497,7 +483,11 @@ class HrPayrollSalaryLine(models.Model):
     bonus = fields.Monetary('Bonos/Gratificación', currency_field='currency_id', default=0.0)
     discount = fields.Monetary('Descuento', currency_field='currency_id', default=0.0)
     holidays = fields.Monetary('Días de Licencia', currency_field='currency_id', default=0.0)
-    worked_hours_amount = fields.Monetary('Monto H. Trabajadas', compute='_compute_amount', currency_field='currency_id', default=0.0, readonly=True)
+    worked_hours_amount = fields.Monetary(
+        'Monto H. Trabajadas', compute='_compute_amount',
+        currency_field='currency_id', default=0.0, readonly=True,
+        help="En eventuales: horas trabajadas por el valor hora de la "
+             "temporada. En fijos: el sueldo básico del período.")
     overtime_amount = fields.Monetary('Monto al 50%', compute='_compute_amount', currency_field='currency_id', default=0.0, readonly=True)
     holiday_hours_amount = fields.Monetary('Monto al 100%', compute='_compute_amount', currency_field='currency_id', default=0.0, readonly=True)
     gross_amount = fields.Monetary('Monto Neto', currency_field='currency_id', compute='_compute_amount', store=True)
@@ -525,29 +515,51 @@ class HrPayrollSalaryLine(models.Model):
         for r in self:
             r.paid_label = 'liquidado' if r.is_paid else 'sin_liquidar'
 
-    @api.depends('worked_hours', 'overtime', 'holiday_hours', 'bonus', 'discount')
+    @api.depends('worked_hours', 'overtime', 'holiday_hours', 'bonus', 'discount',
+                 'basic_amount', 'labor_cost_id', 'payroll_id.basic_factor',
+                 'payroll_id.employee_type', 'payroll_id.type_liquidacion_eventual')
     def _compute_amount(self):
         for rec in self:
-            rec.gross_amount = 0.00
-            if rec.labor_cost_id:
-                if rec.payroll_id.employee_type == 'eventual' and rec.payroll_id.type_liquidacion_eventual == 'eventual_day':
-                    amount_overtime = rec.labor_cost_id.hour_cost_extra
-                    amount_holiday = rec.labor_cost_id.hour_cost_holiday
-                    rec.gross_amount = ((rec.worked_hours * rec.labor_cost_id.hour_cost_normal) +
-                                        (rec.overtime * amount_overtime) +
-                                        (rec.holiday_hours * amount_holiday))
-                    rec.net_amount = rec.bonus + rec.gross_amount - rec.discount
-                    rec.worked_hours_amount = rec.worked_hours * rec.labor_cost_id.hour_cost_normal
-                    rec.overtime_amount = rec.overtime * amount_overtime
-                    rec.holiday_hours_amount = rec.holiday_hours * amount_holiday
-                elif rec.payroll_id.employee_type == 'eventual' and rec.payroll_id.type_liquidacion_eventual == 'eventual_night':
-                    amount_overtime = rec.labor_cost_id.hour_cost_extra
-                    amount_holiday = rec.labor_cost_id.hour_cost_holiday
-                    rec.worked_hours_amount = rec.worked_hours * rec.labor_cost_id.hour_cost_night
-                    rec.overtime_amount = rec.overtime * amount_overtime
-                    rec.holiday_hours_amount = rec.holiday_hours * amount_holiday
-                    rec.gross_amount = rec.worked_hours_amount + rec.overtime_amount + rec.holiday_hours_amount
-                    rec.net_amount = rec.bonus + rec.gross_amount - rec.discount
+            # Todos los campos se inicializan siempre. Antes solo se asignaban
+            # dentro de las ramas de eventuales, así que una planilla de fijos
+            # fallaba al calcular ("Compute method failed to assign").
+            rec.worked_hours_amount = 0.0
+            rec.overtime_amount = 0.0
+            rec.holiday_hours_amount = 0.0
+            rec.gross_amount = 0.0
+            rec.net_amount = 0.0
+
+            if rec.payroll_id.employee_type == 'eventual':
+                # El eventual se paga por hora contra la tabla de la
+                # temporada. Día y noche solo cambian la hora normal.
+                cost = rec.labor_cost_id
+
+                if cost:
+                    if rec.payroll_id.type_liquidacion_eventual == 'eventual_night':
+                        hour_cost_normal = cost.hour_cost_night
+                    else:
+                        hour_cost_normal = cost.hour_cost_normal
+
+                    rec.worked_hours_amount = rec.worked_hours * hour_cost_normal
+                    rec.overtime_amount = rec.overtime * cost.hour_cost_extra
+                    rec.holiday_hours_amount = rec.holiday_hours * cost.hour_cost_holiday
+            else:
+                # El fijo cobra el básico del período completo, sin importar
+                # las horas, y encima las extras valuadas sobre su propio
+                # sueldo: valor hora = sueldo mensual / 200.
+                basic = rec.basic_amount or 0.0
+                hour_value = basic / MONTHLY_HOURS_DIVISOR
+
+                rec.worked_hours_amount = basic * (rec.payroll_id.basic_factor or 1.0)
+                rec.overtime_amount = rec.overtime * hour_value * OVERTIME_RATE
+                rec.holiday_hours_amount = rec.holiday_hours * hour_value * HOLIDAY_RATE
+
+            rec.gross_amount = (
+                rec.worked_hours_amount
+                + rec.overtime_amount
+                + rec.holiday_hours_amount
+            )
+            rec.net_amount = rec.bonus + rec.gross_amount - rec.discount
             
     @api.depends('employee_id', 'payroll_id.date_start', 'payroll_id.date_end')
     def _compute_attendance(self):
@@ -556,30 +568,38 @@ class HrPayrollSalaryLine(models.Model):
             rec.worked_hours = 0.0
             rec.overtime = 0.0
             rec.holiday_hours = 0.0
-            season_costo = self.env['hr.season.labor.cost'].search([('state', '=', 'active'),
-                                                                    ('date_start', '<=', rec.payroll_id.date_start),
-                                                                    ('date_end', '>=', rec.payroll_id.date_end)], limit=1)
-            if not season_costo:
-                raise ValidationError('No hay una temporada activa para calcular el costo laboral. Por favor, cree y active una temporada en Costo Laboral por Temporada.')
-            rec.labor_cost_id = season_costo.id
 
-            if rec.employee_id and rec.payroll_id:
-                attendances = self.env['hr.attendance'].search([
-                    ('employee_id', '=', rec.employee_id.id),
-                    ('check_in', '>=', rec.payroll_id.date_start),
-                    ('check_in', '<=', rec.payroll_id.date_end),
-                    ('check_out', '!=', False),
-                    ('type_income', '!=', 'F'),
-                ])
-                if  attendances:
-                    # Calcular horas trabajadas, días trabajados, horas extras y horas de vacaciones
-                    for att in attendances:
-                        rec.worked_days += 1
-                        rec.worked_hours += att.worked_hours
-                        rec.overtime += att.overtime
-                        rec.holiday_hours += att.holiday_hours
-                else:
-                    raise ValidationError(f'No se encontraron registros de asistencia para el empleado {rec.employee_id.name} en el período de la planilla.')
+            if not (rec.employee_id and rec.payroll_id.date_start and rec.payroll_id.date_end):
+                continue
+
+            # Un compute no puede lanzar excepciones: rompe la lectura del
+            # registro, no solo su guardado. Si falta la temporada se deja
+            # la línea en cero y el aviso queda para la validación de la
+            # planilla al confirmarla.
+            rec.labor_cost_id = self.env['hr.season.labor.cost'].search([
+                ('state', '=', 'active'),
+                ('date_start', '<=', rec.payroll_id.date_start),
+                ('date_end', '>=', rec.payroll_id.date_end),
+            ], limit=1)
+
+            attendances = self.env['hr.attendance'].search([
+                ('employee_id', '=', rec.employee_id.id),
+                ('check_in', '>=', rec.payroll_id.date_start),
+                ('check_in', '<=', rec.payroll_id.date_end),
+                ('check_out', '!=', False),
+                ('type_income', '!=', 'F'),
+            ])
+
+            rec.worked_hours = sum(attendances.mapped('worked_hours'))
+            rec.overtime = sum(attendances.mapped('overtime'))
+            rec.holiday_hours = sum(attendances.mapped('holiday_hours'))
+
+            # Días efectivos, no cantidad de fichadas: dos entradas en el
+            # mismo día son un solo día trabajado.
+            rec.worked_days = len({
+                fields.Datetime.context_timestamp(att, att.check_in).date()
+                for att in attendances
+            })
 
     def action_paid(self):
         self.ensure_one()

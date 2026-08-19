@@ -12,15 +12,18 @@
         <field name="perm_unlink" eval="False"/>
     </record>
 
-    <!-- Supervisor: ver TODAS las asistencias -->
+    <!-- Supervisor: ver TODAS las asistencias.
+         Solo lectura: el ACL de hr.attendance no le da escritura al
+         supervisor, así que declarar write/create acá era engañoso
+         (las reglas restringen, nunca amplían lo que permite el ACL). -->
     <record id="rule_attendance_all_supervisor" model="ir.rule">
         <field name="name">Asistencias todas (Supervisor)</field>
         <field name="model_id" ref="hr_attendance.model_hr_attendance"/>
         <field name="domain_force">[(1,'=',1)]</field>
         <field name="groups" eval="[(4, ref('hr_enhancement.group_hr_supervisor'))]"/>
         <field name="perm_read" eval="True"/>
-        <field name="perm_write" eval="True"/>
-        <field name="perm_create" eval="True"/>
+        <field name="perm_write" eval="False"/>
+        <field name="perm_create" eval="False"/>
         <field name="perm_unlink" eval="False"/>
     </record>
 

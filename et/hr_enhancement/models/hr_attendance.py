@@ -1,8 +1,19 @@
-from odoo import models, fields, api, exceptions, _
+import logging
+import re
+
 from datetime import time, datetime, timedelta
-from odoo.exceptions import ValidationError, UserError
-from odoo.tools import convert, format_duration, format_time, format_datetime
-import math, re
+
+import pytz
+
+from odoo import models, fields, api, exceptions, _
+from odoo.exceptions import ValidationError
+from odoo.tools import format_datetime
+
+_logger = logging.getLogger(__name__)
+
+# Zona horaria de referencia cuando el empleado no tiene una configurada.
+DEFAULT_TZ = 'America/Argentina/Buenos_Aires'
+
 
 class HrAttendance(models.Model):
     _inherit = 'hr.attendance'
@@ -22,8 +33,9 @@ class HrAttendance(models.Model):
     hours_late = fields.Float(
         string='Horas de retraso',
         store=True,
-        compute="_compute_worked_hours",
-        help='Horas de retraso contra la hora límite de entrada configurada.'
+        compute="_compute_hours_late",
+        help='Horas de retraso contra la hora de entrada del horario laboral, '
+             'descontando la tolerancia configurada.'
     )
     employee_type = fields.Selection(related='employee_id.employee_type', string='Tipo de Empleado', store=True)
     employee_type_shift = fields.Selection(related='employee_id.type_shift', string='Turno Asignado', store=True)
@@ -49,7 +61,14 @@ class HrAttendance(models.Model):
             ('P', 'Presente'),
             ('PT', 'Presente Tarde'),
             ('F', 'Falta')],
-            string='Tipo de Ingreso', default='P', index=True)
+        string='Tipo de Ingreso',
+        default='P',
+        index=True,
+        compute='_compute_type_income',
+        store=True,
+        readonly=False,
+        help='Se marca solo según la hora de entrada. Se puede corregir a mano '
+             'y las faltas cargadas nunca se recalculan.')
     no_checkout = fields.Boolean(string='No Marcó Salida', default=False, tracking=True)
     auto_checkout = fields.Boolean(string='Salida Automática', default=False, tracking=True)
     checkin_origin = fields.Selection([
@@ -65,6 +84,65 @@ class HrAttendance(models.Model):
         ('auto', 'Automático'),
     ], string='Origen de Salida', tracking=True)
 
+    # ===================== HORARIO Y ZONA HORARIA =====================
+    def _employee_tz(self):
+        """Zona horaria con la que se interpretan los horarios laborales."""
+        self.ensure_one()
+
+        tz_name = (
+            self.employee_id.tz
+            or self.env.company.partner_id.tz
+            or self.env.user.tz
+            or DEFAULT_TZ
+        )
+
+        try:
+            return pytz.timezone(tz_name)
+        except pytz.UnknownTimeZoneError:
+            _logger.warning(
+                'Zona horaria desconocida "%s", se usa %s.', tz_name, DEFAULT_TZ
+            )
+            return pytz.timezone(DEFAULT_TZ)
+
+    def _to_local(self, dt_utc, tz):
+        """Datetime UTC de Odoo -> datetime local con zona."""
+        return pytz.utc.localize(dt_utc).astimezone(tz)
+
+    def _local_to_utc(self, local_naive, tz):
+        """Datetime local sin zona -> UTC sin zona, como lo guarda Odoo."""
+        return tz.localize(local_naive).astimezone(pytz.utc).replace(tzinfo=None)
+
+    def _schedule_dt(self, local_date, hour_float, tz):
+        """Momento en UTC de la hora local `hour_float` del día indicado.
+
+        Se calcula sumando las horas a la medianoche local en vez de
+        armar un `time`, así los valores de 24 o más (turnos que cruzan la
+        medianoche) pasan al día siguiente en lugar de recortarse.
+        """
+        base = datetime.combine(local_date, time(0, 0))
+        local_naive = base + timedelta(hours=float(hour_float or 0.0))
+
+        return self._local_to_utc(local_naive, tz)
+
+    def _get_work_schedule(self):
+        """Horario laboral que le aplica a esta asistencia.
+
+        Los fijos usan el horario cargado en su ficha; los eventuales (y
+        cualquier fijo sin horario propio) usan el horario activo del tipo.
+        """
+        self.ensure_one()
+
+        employee = self.employee_id
+
+        if employee.employee_type != 'eventual' and employee.work_schedule_id:
+            return employee.work_schedule_id
+
+        return self.env['hr.work.schedule'].search([
+            ('type', '=', employee.employee_type),
+            ('state', '=', 'active'),
+        ], limit=1)
+
+    # ===================== CÁLCULOS =====================
     @api.depends('check_in')
     def _compute_day_of_week(self):
         for rec in self:
@@ -73,6 +151,53 @@ class HrAttendance(models.Model):
                 rec.day_of_week = str(local_dt.weekday())
             else:
                 rec.day_of_week = False
+
+    @api.depends('check_in', 'employee_id')
+    def _compute_hours_late(self):
+        for att in self:
+            att.hours_late = 0.0
+
+            if not (att.check_in and att.employee_id):
+                continue
+
+            schedule = att._get_work_schedule()
+
+            if not schedule:
+                continue
+
+            tz = att._employee_tz()
+            local_date = att._to_local(att.check_in, tz).date()
+            dow = local_date.weekday()
+
+            # El domingo no tiene hora de entrada pautada
+            if dow == 6:
+                continue
+
+            if att.employee_id.type_shift == 'night':
+                hour_start = schedule.hour_start_night
+            elif dow == 5:
+                hour_start = schedule.hour_start + schedule.saturday_start_delay
+            else:
+                hour_start = schedule.hour_start
+
+            limit = att._schedule_dt(local_date, hour_start, tz) + timedelta(
+                minutes=schedule.tolerance_minutes or 0
+            )
+
+            att.hours_late = max(
+                0.0, (att.check_in - limit).total_seconds()
+            ) / 3600.0
+
+    @api.depends('hours_late')
+    def _compute_type_income(self):
+        for att in self:
+            # Las faltas se cargan a mano o por importación: no se recalculan
+            if att.type_income == 'F':
+                att.type_income = 'F'
+            elif (att.hours_late or 0.0) > 0.0:
+                att.type_income = 'PT'
+            else:
+                att.type_income = 'P'
 
     @api.constrains('justification')
     def _check_justification_min_words(self):
@@ -94,216 +219,130 @@ class HrAttendance(models.Model):
             att.worked_hours = 0.0
             att.overtime = 0.0
             att.holiday_hours = 0.0
-            att.hours_late = 0.0
-            if att.check_in and att.check_out and att.employee_id:
-                # Determinar tipo de empleado para elegir el schedule
-                schedule = self.env['hr.work.schedule'].search([
-                    ('type', '=', att.employee_id.employee_type),
-                    ('state', '=', 'active')
-                ], limit=1)
-                if not schedule:
-                    raise ValidationError("No se encontró un horario laboral activo para el empleado.")
-                if att.employee_id.employee_type == 'eventual':
-                    att.event_hours_employee_eventual(schedule)
-                elif att.employee_id.employee_type == 'employee':
-                    att.event_hours_employee()
 
-    def event_hours_employee(self):
-        for att in self:
-            if att.employee_id.work_schedule_id:
-                #-----------------------------------------------------------------------------------
-                # DIA
-                #-----------------------------------------------------------------------------------
-                if att.employee_id.type_shift == 'day':
-                    start_t = self._float_to_time(att.employee_id.work_schedule_id.hour_start + 3)
-                    end_t   = self._float_to_time(att.employee_id.work_schedule_id.hour_end + 3)
-                    day = att.check_in.date()
-                    start_dt = datetime.combine(day, start_t)
-                    end_dt   = datetime.combine(day, end_t)
-                    # REGLA SOLICITADA PARA check_in
-                    ci_floor = att.check_in.replace(minute=0, second=0, microsecond=0)
-                    eff_check_in = max(ci_floor, start_dt)
-                    eff_check_out = att.check_out
-                    #verificar si hay hr holiday custom
-                    holiday = self.env['hr.holiday.custom'].search([('date', '=', day)], limit=1)
-                    #sacar los dias
-                    dow = day.weekday()
-                    if dow == 6 or holiday:
-                        eff_check_in = att.check_in
-                        total_secs = max(0.0, (eff_check_out - eff_check_in).total_seconds())
-                        # SIN REDONDEAR
-                        holiday_hours = total_secs / 3600.0
-                        att.holiday_hours = holiday_hours
-                        att.worked_hours = 0.0
-                        att.overtime = 0.0
-                        att.hours_late = 0.0
-                        continue
+            if not (att.check_in and att.check_out and att.employee_id):
+                continue
 
-                    scheduled_overlap_secs = self._overlap_seconds(
-                        eff_check_in, eff_check_out, start_dt, end_dt
-                    )
-                    base_hours_raw = scheduled_overlap_secs / 3600.0
+            schedule = att._get_work_schedule()
 
-                    if dow == 5:  # Sábado
-                        start_t = self._float_to_time(att.employee_id.work_schedule_id.hour_start + 4) #comienzan 1 hora más tarde
-                        start_dt = datetime.combine(day, start_t)
-                        sat_end_t  = self._float_to_time(15.0) # terminan a las 12:00 BA
-                        sat_end_dt = datetime.combine(day, sat_end_t)
-                        base_secs_raw = self._overlap_seconds(
-                            eff_check_in, eff_check_out, start_dt, sat_end_dt
-                        )
-                        base_hours_raw = base_secs_raw / 3600.0
-                        holiday_base = 0.0
-                        if eff_check_out > sat_end_dt:
-                            holiday_base = max(0.0, (eff_check_out - max(eff_check_in, sat_end_dt)).total_seconds())
-                        att.holiday_hours += holiday_base / 3600.0 + base_hours_raw #ejemplo
-                        att.worked_hours = 0.00
-                        att.overtime = 0.0
-                    else:
-                        # ===== Lunes a Viernes (tu lógica original) =====
-                        base_hours = base_hours_raw
-                        over_time_base = 0.0
-                        if eff_check_out > end_dt:
-                            over_time_base = max(0.0, (eff_check_out - max(eff_check_in, end_dt)).total_seconds())
-                        #A LOS FIJOS NO SE REDONDEA
-                        overtime = over_time_base / 3600.0
-                        att.worked_hours =  base_hours
-                        att.overtime = overtime
-                        att.holiday_hours = 0.0
-                
-                #-----------------------------------------------------------------------------------
-                # NOCHE
-                #-----------------------------------------------------------------------------------
-                elif att.employee_id.type_shift == 'night':
-                    start_t = self._float_to_time(att.employee_id.work_schedule_id.hour_start_night + 3)
-                    end_t   = self._float_to_time(att.employee_id.work_schedule_id.hour_end_night + 3)
-                    day = att.check_in.date()
-                    start_dt = datetime.combine(day, start_t)
-                    end_dt   = datetime.combine(day, end_t)
-                    #sacar los dias
-                    dow = day.weekday()
-                    if end_dt <= start_dt:
-                        end_dt = end_dt + timedelta(days=1)
-                    if dow in (4, 5):  # Viernes o Sábado
-                        # ========= REGLA SOLICITADA PARA check_in =========
-                        ci_floor = att.check_in.replace(minute=0, second=0, microsecond=0)
-                        eff_check_in = max(ci_floor, start_dt)
-                        eff_check_out = att.check_out
-                        base_secs = self._overlap_seconds(eff_check_in, eff_check_out, start_dt, end_dt)
-                        base_hours_int = float(base_secs / 3600.0)
-                        overtime_secs = 0.0
-                        if eff_check_out and eff_check_out > end_dt:
-                            overtime_secs = (eff_check_out - max(eff_check_in, end_dt)).total_seconds()
-                        #overtime_int sin redondeo
-                        overtime_int = float(overtime_secs / 3600.0)
-                        att.worked_hours = 0.0
-                        att.overtime = 0.0
-                        att.holiday_hours = base_hours_int + overtime_int
-                    else:
-                        # ========= REGLA SOLICITADA PARA check_in =========
-                        ci_floor = att.check_in.replace(minute=0, second=0, microsecond=0)
-                        eff_check_in = max(ci_floor, start_dt)
-                        eff_check_out = att.check_out
-                        base_secs = self._overlap_seconds(eff_check_in, eff_check_out, start_dt, end_dt)
-                        base_hours_int = float(base_secs / 3600.0)
-                        overtime_secs = 0.0
-                        if eff_check_out and eff_check_out > end_dt:
-                            overtime_secs = (eff_check_out - max(eff_check_in, end_dt)).total_seconds()
-                        #overtime_int sin redondeo
-                        overtime_int = float(overtime_secs / 3600.0)
-                        att.worked_hours = base_hours_int
-                        att.overtime = overtime_int
-                        att.holiday_hours = 0.0
+            if not schedule:
+                # Sin horario configurado no se puede repartir la jornada.
+                # Se deja el tiempo total como horas normales y se avisa en
+                # el log: antes esto lanzaba una excepción desde el compute,
+                # lo que rompía incluso la lectura de los registros.
+                att.worked_hours = max(
+                    0.0, (att.check_out - att.check_in).total_seconds()
+                ) / 3600.0
+
+                _logger.warning(
+                    'Sin horario laboral activo para el tipo "%s" (empleado %s). '
+                    'La asistencia %s se calcula sin repartir horas extras.',
+                    att.employee_id.employee_type,
+                    att.employee_id.display_name,
+                    att.id,
+                )
+                continue
+
+            att._compute_shift_hours(
+                schedule,
+                is_eventual=att.employee_id.employee_type == 'eventual',
+            )
+
+    def _compute_shift_hours(self, schedule, is_eventual):
+        """Reparte la jornada entre horas normales, al 50% y al 100%.
+
+        La única diferencia real entre fijos y eventuales es que los
+        eventuales redondean por tramos de 30 minutos y que el sábado a la
+        mañana les cuenta como hora normal, mientras que a los fijos les
+        cuenta al 100%.
+        """
+        self.ensure_one()
+
+        att = self
+        tz = att._employee_tz()
+        day = att._to_local(att.check_in, tz).date()
+        dow = day.weekday()
+        check_out = att.check_out
+
+        # Regla del negocio: la entrada se trunca a la hora en punto y
+        # nunca se cuenta antes del inicio de la jornada.
+        ci_floor = att.check_in.replace(minute=0, second=0, microsecond=0)
+
+        # ---------------- Turno noche ----------------
+        if att.employee_id.type_shift == 'night':
+            start_dt = att._schedule_dt(day, schedule.hour_start_night, tz)
+            end_dt = att._schedule_dt(day, schedule.hour_end_night, tz)
+
+            if end_dt <= start_dt:
+                end_dt += timedelta(days=1)
+
+            eff_in = max(ci_floor, start_dt)
+            base = att._overlap_seconds(eff_in, check_out, start_dt, end_dt)
+            extra = 0.0
+
+            if check_out > end_dt:
+                extra = max(0.0, (check_out - max(eff_in, end_dt)).total_seconds())
+
+            if dow in (4, 5):
+                # Noche de viernes y de sábado: todo al 100%
+                att.holiday_hours = (
+                    att._round_hours(base, is_eventual)
+                    + att._round_hours(extra, is_eventual)
+                )
             else:
-                att.worked_hours = 0.0
-                att.overtime = 0.0
-                att.holiday_hours = 0.0
+                att.worked_hours = att._round_hours(base, is_eventual)
+                att.overtime = att._round_hours(extra, is_eventual)
+            return
 
-    def event_hours_employee_eventual(self, schedule):
-        for att in self:
-            # ======================== DÍA =========================
-            if att.employee_id.type_shift == 'day':
-                start_t = self._float_to_time(schedule.hour_start + 3)
-                end_t   = self._float_to_time(schedule.hour_end + 3)
-                day = att.check_in.date()
-                start_dt = datetime.combine(day, start_t)
-                end_dt   = datetime.combine(day, end_t)
-                # REGLA SOLICITADA PARA check_in
-                ci_floor = att.check_in.replace(minute=0, second=0, microsecond=0)
-                eff_check_in = max(ci_floor, start_dt)
-                eff_check_out = att.check_out
-                #verificar si hay hr holiday custom
-                holiday = self.env['hr.holiday.custom'].search([('date', '=', day)], limit=1)
-                #sacar los dias
-                dow = day.weekday()
-                if dow == 6 or holiday:
-                    eff_check_in = att.check_in
-                    total_secs = max(0.0, (eff_check_out - eff_check_in).total_seconds())
-                    att.holiday_hours = float(self._round_30_up_to_int_hours(total_secs))
-                    att.worked_hours = 0.0
-                    att.overtime = 0.0
-                    att.hours_late = 0.0
-                    continue
+        # ---------------- Domingo o feriado ----------------
+        holiday = self.env['hr.holiday.custom'].search([('date', '=', day)], limit=1)
 
-                if dow == 5:  # Sábado
-                    start_t = self._float_to_time(schedule.hour_start + 4) #comienzan 1 hora más tarde
-                    start_dt = datetime.combine(day, start_t)
-                    sat_end_t  = self._float_to_time(15.0) # terminan a las 12:00 BA
-                    sat_end_dt = datetime.combine(day, sat_end_t)
-                    base_secs_raw = self._overlap_seconds(eff_check_in, eff_check_out, start_dt, sat_end_dt)
-                    holiday_base = 0.0
-                    if eff_check_out > sat_end_dt:
-                        holiday_base = max(0.0, (eff_check_out - max(eff_check_in, sat_end_dt)).total_seconds())
-                    att.holiday_hours += float(self._round_30_up_to_int_hours(holiday_base))
-                    att.worked_hours += float(self._round_30_up_to_int_hours(base_secs_raw))
-                    att.overtime = 0.0
-                else:
-                    # ===== Lunes a Viernes (tu lógica original) =====
-                    scheduled_overlap_labor = self._overlap_seconds(eff_check_in, eff_check_out, start_dt, end_dt)
-                    over_time_base = 0.0
-                    if eff_check_out > end_dt:
-                        over_time_base = max(0.0, (eff_check_out - max(eff_check_in, end_dt)).total_seconds())
-                    att.overtime += float(self._round_30_up_to_int_hours(over_time_base))
-                    att.worked_hours += float(self._round_30_up_to_int_hours(scheduled_overlap_labor))
-            # ========================= NOCHE =========================
-            elif att.employee_id.type_shift == 'night':
-                start_t = self._float_to_time(schedule.hour_start_night + 3)
-                end_t   = self._float_to_time(schedule.hour_end_night + 3)
-                day = att.check_in.date()
-                start_dt = datetime.combine(day, start_t)
-                end_dt   = datetime.combine(day, end_t)
-                #sacar los dias
-                dow = day.weekday()
-                if end_dt <= start_dt:
-                    end_dt = end_dt + timedelta(days=1)
-                if dow in (4, 5):  # Viernes o Sábado
-                    # ========= REGLA SOLICITADA PARA check_in =========
-                    ci_floor = att.check_in.replace(minute=0, second=0, microsecond=0)
-                    eff_check_in = max(ci_floor, start_dt)
-                    eff_check_out = att.check_out
-                    base_secs = self._overlap_seconds(eff_check_in, eff_check_out, start_dt, end_dt)
-                    base_hours_int = float(self._round_30_up_to_int_hours(base_secs))
-                    overtime_secs = 0.0
-                    if eff_check_out and eff_check_out > end_dt:
-                        overtime_secs = (eff_check_out - max(eff_check_in, end_dt)).total_seconds()
-                    overtime_int = float(self._round_30_up_to_int_hours(overtime_secs))
-                    att.worked_hours = 0.0
-                    att.overtime = 0.0
-                    att.holiday_hours = base_hours_int + overtime_int
-                else:
-                    # ========= REGLA SOLICITADA PARA check_in =========
-                    ci_floor = att.check_in.replace(minute=0, second=0, microsecond=0)
-                    eff_check_in = max(ci_floor, start_dt)
-                    eff_check_out = att.check_out
-                    base_secs = self._overlap_seconds(eff_check_in, eff_check_out, start_dt, end_dt)
-                    base_hours_int = float(self._round_30_up_to_int_hours(base_secs))
-                    overtime_secs = 0.0
-                    if eff_check_out and eff_check_out > end_dt:
-                        overtime_secs = (eff_check_out - max(eff_check_in, end_dt)).total_seconds()
-                    overtime_int = float(self._round_30_up_to_int_hours(overtime_secs))
-                    att.worked_hours = base_hours_int
-                    att.overtime = overtime_int
-                    att.holiday_hours = 0.0
+        if dow == 6 or holiday:
+            total = max(0.0, (check_out - att.check_in).total_seconds())
+            att.holiday_hours = att._round_hours(total, is_eventual)
+            return
+
+        # ---------------- Sábado ----------------
+        if dow == 5:
+            start_dt = att._schedule_dt(
+                day, schedule.hour_start + schedule.saturday_start_delay, tz
+            )
+            sat_end_dt = att._schedule_dt(day, schedule.saturday_end_hour, tz)
+
+            eff_in = max(ci_floor, start_dt)
+            base = att._overlap_seconds(eff_in, check_out, start_dt, sat_end_dt)
+            after = 0.0
+
+            if check_out > sat_end_dt:
+                after = max(
+                    0.0, (check_out - max(eff_in, sat_end_dt)).total_seconds()
+                )
+
+            if is_eventual:
+                # Al eventual la mañana del sábado le cuenta como hora normal
+                att.worked_hours = att._round_hours(base, is_eventual)
+                att.holiday_hours = att._round_hours(after, is_eventual)
+            else:
+                # Al fijo le cuenta todo el sábado al 100%
+                att.holiday_hours = (
+                    att._round_hours(base, is_eventual)
+                    + att._round_hours(after, is_eventual)
+                )
+            return
+
+        # ---------------- Lunes a viernes ----------------
+        start_dt = att._schedule_dt(day, schedule.hour_start, tz)
+        end_dt = att._schedule_dt(day, schedule.hour_end, tz)
+
+        eff_in = max(ci_floor, start_dt)
+        base = att._overlap_seconds(eff_in, check_out, start_dt, end_dt)
+        extra = 0.0
+
+        if check_out > end_dt:
+            extra = max(0.0, (check_out - max(eff_in, end_dt)).total_seconds())
+
+        att.worked_hours = att._round_hours(base, is_eventual)
+        att.overtime = att._round_hours(extra, is_eventual)
 
     # ===================== VALIDACIONES =====================
     @api.constrains('overtime', 'holiday_hours')
@@ -313,18 +352,12 @@ class HrAttendance(models.Model):
                 raise ValidationError("Las horas extra y las horas de feriado no pueden ser negativas.")
 
     # ===================== HELPERS =====================
-    def _float_to_time(self, f):
-        """Convierte 7.5 -> 07:30, 17.0 -> 17:00 (float a time)."""
-        if f is None:
-            return time(0, 0, 0)
-        h = int(math.floor(f))
-        m = int(round((f - h) * 60))
-        if m == 60:  # por si entra 7.99999
-            h += 1
-            m = 0
-        h = max(0, min(23, h))
-        m = max(0, min(59, m))
-        return time(h, m, 0)
+    def _round_hours(self, seconds, is_eventual):
+        """Segundos -> horas. Los eventuales redondean por tramos de 30'."""
+        if is_eventual:
+            return float(self._round_30_up_to_int_hours(seconds))
+
+        return max(0.0, seconds) / 3600.0
 
     def _round_30_up_to_int_hours(self, seconds):
         """
@@ -337,13 +370,22 @@ class HrAttendance(models.Model):
         return int((minutes + 30) // 60)
 
     def _overlap_seconds(self, a_start, a_end, b_start, b_end):
-        if a_start >= b_start:
-            start = min(a_start, b_start)
-        else:
-            start = max(a_start, b_start)
+        """Segundos en que se solapan los intervalos [a_start, a_end] y
+        [b_start, b_end].
+
+        El inicio del solapamiento es el más TARDÍO de los dos comienzos.
+        La versión anterior devolvía siempre `b_start` en las dos ramas del
+        if, así que una llegada tarde se liquidaba desde el inicio de la
+        jornada como si hubiese llegado a horario.
+        """
+        if not (a_start and a_end and b_start and b_end):
+            return 0.0
+
+        start = max(a_start, b_start)
         end = min(a_end, b_end)
+
         return max(0.0, (end - start).total_seconds())
-    
+
     @api.constrains('check_in', 'check_out', 'employee_id')
     def _check_validity(self):
         for attendance in self:

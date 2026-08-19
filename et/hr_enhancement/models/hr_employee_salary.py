@@ -30,9 +30,13 @@ class HrEmployeeSalary(models.Model):
     ], string="Tipo de Ajuste", required=True, tracking=True)
     notes = fields.Text(string="Notas")
 
-    @api.depends('gross_salary', 'date', 'actual_salary')
+    @api.depends('employee_id', 'gross_salary', 'date')
     def _compute_percentage_increase(self):
         for rec in self:
+            if not (rec.employee_id and rec.date):
+                rec.percentage_increase = 0.0
+                continue
+
             # Buscar el salario anterior (menor fecha)
             employee_salary = self.env['hr.employee.salary'].search([
                 ('employee_id', '=', rec.employee_id.id),

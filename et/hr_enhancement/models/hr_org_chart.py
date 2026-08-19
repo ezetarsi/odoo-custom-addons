@@ -11,6 +11,7 @@ Ojo con dos particularidades del modelo de datos de este módulo:
 """
 
 from odoo import models, api
+from odoo.exceptions import AccessError
 
 
 class HrEmployeeOrgChart(models.AbstractModel):
@@ -65,6 +66,14 @@ class HrEmployeeOrgChart(models.AbstractModel):
         Cada empleado aparece una sola vez: quien es jefe de alguien
         encabeza su propia rama y no se repite como integrante.
         """
+        # El menú ya está restringido, pero la acción se puede invocar por
+        # RPC: el organigrama expone la jerarquía completa de la empresa,
+        # así que se valida el grupo también acá.
+        if not self.env.user.has_group('hr_enhancement.group_hr_administrador'):
+            raise AccessError(
+                'Solo el Administrador de RRHH puede ver el organigrama.'
+            )
+
         employees = self._get_org_chart_employees()
 
         # ---------------------------------------------------------

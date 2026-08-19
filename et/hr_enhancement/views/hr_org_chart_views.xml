@@ -12,6 +12,6 @@
         parent="hr.menu_hr_root"
         action="hr_enhancement.action_hr_org_chart"
         sequence="12"
-        groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
+        groups="hr_enhancement.group_hr_administrador"/>
 
 </odoo>

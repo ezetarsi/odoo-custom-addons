@@ -111,12 +111,18 @@ class HrEmployee(models.Model):
         ('unique_account', 'UNIQUE(nro_account)', 'El Número de Cuenta debe ser único por empleado.'),
     ]
     
-    @api.depends('salary_ids.real_salary', 'salary_ids.date')
+    @api.depends('salary_ids.real_salary', 'salary_ids.date', 'salary_ids.state')
     def _compute_wage(self):
         for rec in self:
-            # último salario por fecha
-            if rec.salary_ids:
-                rec.wage = max(rec.salary_ids, key=lambda s: s.date).real_salary
+            # Último salario CONFIRMADO por fecha. Antes tomaba el último sin
+            # mirar el estado, así que un borrador o un ajuste cancelado
+            # pisaba el sueldo vigente.
+            confirmed = rec.salary_ids.filtered(
+                lambda s: s.state == 'confirmed' and s.date
+            )
+
+            if confirmed:
+                rec.wage = max(confirmed, key=lambda s: s.date).real_salary
             else:
                 rec.wage = 0.0
 

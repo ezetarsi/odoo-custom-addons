@@ -474,14 +474,20 @@ class HrEnhancementApi(models.AbstractModel):
         return {'success': True, 'message': message, 'received': data}
         
     def action_create_asistencia(self, hr_attendance, employee, check_utc, checkin_origin, type_income=False):
-        open_att = hr_attendance.create({
+        vals = {
             'employee_id': employee.id,
             'check_in': check_utc,
             'create_lector': True,
             'checkin_origin': checkin_origin,
-            'type_income': type_income if type_income else 'P',
-        })
-        return open_att
+        }
+
+        # 'P' es el valor por defecto que mandan todos los llamadores. Se
+        # omite a propósito para que el cálculo de retraso marque solo
+        # "Presente Tarde" cuando la marca llega fuera de tolerancia.
+        if type_income and type_income != 'P':
+            vals['type_income'] = type_income
+
+        return hr_attendance.create(vals)
     
     def _create_temp_attendance_record(self, employee_id, check_date, notes):
         self.env['hr.temp.attendance'].sudo().create({

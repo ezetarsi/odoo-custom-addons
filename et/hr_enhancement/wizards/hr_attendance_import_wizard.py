@@ -226,9 +226,8 @@ class HrAttendanceImportWizard(models.TransientModel):
             'check_in': checkin_dt,
             'check_out': checkout_dt,
             'type_income': 'P',
-            # Si usás estos campos:
-            # 'employee_type': 'eventual',
-            # 'employee_type_shift': 'day',
+            # Obligatoria: sin esto el constraint de justificación rechaza el alta
+            'justification': 'Presencia cargada desde importación de planilla',
         })
 
     def _upsert_attendance_late(self, employee, day_date):
@@ -322,6 +321,8 @@ class HrAttendanceImportWizard(models.TransientModel):
             'check_in': checkin_dt,
             'check_out': checkout_dt,
             'type_income': 'PT',
+            # Obligatoria: sin esto el constraint de justificación rechaza el alta
+            'justification': 'Llegada tarde cargada desde importación de planilla',
         })
 
     def _upsert_attendance_absence(self, employee, day_date):

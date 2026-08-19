@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_hr_salary_increase_wizard_form" model="ir.ui.view">
+        <field name="name">hr.salary.increase.wizard.form</field>
+        <field name="model">hr.salary.increase.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Aumento salarial">
+                <div class="alert alert-info" role="alert">
+                    Los ajustes se generan en <b>Borrador</b>: revisá los importes
+                    y confirmalos después uno por uno o desde la lista.
+                    El aumento se aplica sobre el último sueldo confirmado de
+                    cada empleado, a los tres importes (bruto, real y por banco).
+                </div>
+
+                <group>
+                    <group string="A quiénes">
+                        <field name="employee_type"/>
+                        <field name="work_site_id" options="{'no_create': True}"/>
+                        <field name="work_area_id" options="{'no_create': True}"/>
+                        <button name="action_load_employees"
+                                type="object"
+                                string="Cargar empleados"
+                                icon="fa-refresh"
+                                class="btn-secondary"/>
+                    </group>
+                    <group string="Qué ajuste">
+                        <field name="tipo_ajuste"/>
+                        <field name="employee_count" readonly="1"/>
+                    </group>
+                </group>
+
+                <field name="employee_ids" widget="many2many_tags"
+                       options="{'no_create': True}"/>
+
+                <separator string="Tramos del aumento"/>
+                <div class="text-muted mb-2">
+                    Cada tramo genera un ajuste con su propia fecha. Se encadenan:
+                    el segundo tramo se calcula sobre el resultado del primero.
+                </div>
+                <field name="line_ids">
+                    <tree editable="bottom">
+                        <field name="name"/>
+                        <field name="date"/>
+                        <field name="percentage"/>
+                        <field name="fixed_amount"/>
+                    </tree>
+                </field>
+
+                <group>
+                    <field name="notes" placeholder="Ej: Paritaria CCT 130/75 - acuerdo agosto 2026"/>
+                </group>
+
+                <footer>
+                    <button name="action_apply"
+                            type="object"
+                            string="Generar ajustes"
+                            class="btn-primary"/>
+                    <button string="Cancelar" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_hr_salary_increase_wizard" model="ir.actions.act_window">
+        <field name="name">Aumento por Paritaria</field>
+        <field name="res_model">hr.salary.increase.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
+    <menuitem id="hr_enhancement.menu_hr_salary_increase_wizard"
+        name="Aumento por Paritaria"
+        parent="hr_enhancement.menu_hr_payroll_salary"
+        action="hr_enhancement.action_hr_salary_increase_wizard"
+        sequence="10"
+        groups="hr_enhancement.group_hr_administrador"/>
+
+</odoo>

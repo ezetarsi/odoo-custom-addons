@@ -22,6 +22,8 @@
             <xpath expr="//field[@name='worked_hours']" position="after">
                 <field name="overtime" sum="Horas Extras" widget="float_time" optional="show"/>
                 <field name="holiday_hours" widget="float_time" sum="Horas Feriado" optional="show"/>
+                <field name="hours_late" widget="float_time" sum="Horas de Retraso" optional="show"/>
+                <field name="type_income" widget="badge" decoration-success="type_income == 'P'" decoration-warning="type_income == 'PT'" decoration-danger="type_income == 'F'" optional="show"/>
                 <field name="employee_type_shift" widget="badge" decoration-warning="employee_type_shift == 'day'" decoration-info="employee_type_shift == 'night'" optional="show"/>
             </xpath>
         </field>
@@ -72,6 +74,9 @@
                 <filter name="type_shift_day" string="Turno Día" domain="[('employee_id.type_shift', '=', 'day')]"/>
                 <filter name="type_shift_night" string="Turno Noche" domain="[('employee_id.type_shift', '=', 'night')]"/>
                 <separator/>
+                <filter name="filter_late" string="Llegadas tarde" domain="[('hours_late', '>', 0)]"/>
+                <filter name="filter_open" string="Sin marcar salida" domain="[('check_out', '=', False)]"/>
+                <separator/>
                 <!--
                     Período de liquidación: del 21 de un mes al 20 del siguiente.
                     Se ubica el período restando 20 días a hoy: el mes resultante
@@ -109,6 +114,7 @@
                 <field name="worked_hours" optional="show" digits="[16, 0]" sum="Horas Trabajadas"/>
                 <field name="overtime" optional="show" digits="[16, 0]" sum="Horas al 50%"/>
                 <field name="holiday_hours" optional="show" digits="[16, 0]" sum="Horas al 100%"/>
+                <field name="hours_late" optional="hide" widget="float_time" sum="Horas de Retraso"/>
                 <field name="employee_type_shift" widget="badge" decoration-warning="employee_type_shift == 'day'" decoration-info="employee_type_shift == 'night'" optional="show"/>
                 <field name="type_income" widget="badge" decoration-success="type_income == 'P'" decoration-warning="type_income == 'PT'" decoration-danger="type_income == 'F'" optional="show"/>
             </tree>
@@ -125,6 +131,7 @@
                 <field name="employee_id" domain="[('employee_type', '=', 'eventual')]"/>
                 <separator/>
                 <filter name="check_out_false" string="No tiene registro de salida" domain="[('check_out', '=', False)]"/>
+                <filter name="filter_late_eventual" string="Llegadas tarde" domain="[('hours_late', '>', 0)]"/>
                 <filter string="Fecha" name="check_in_filter" date="check_in"/>
                 <separator/>
                 <filter string="Últimos 3 meses" name="last_three_months"
