@@ -1,0 +1,112 @@
+// Panel lateral de filtros (search panel).
+//
+// En Odoo 15 el search panel ya es un componente OWL: no hay que reescribirlo,
+// lo que le falta es diseño. Esto reestiliza el componente nativo.
+//
+// OJO: el selector .o_search_panel es global del backend, así que el estilo
+// se ve también en los paneles de otras apps. Se mantiene sobrio a propósito.
+$o-sp-purple: #714B67;
+$o-sp-purple-dark: #5a3c52;
+$o-sp-border: #dee2e6;
+$o-sp-muted: #6c757d;
+
+.o_search_panel {
+    padding: 12px 10px;
+    background-color: #fbfbfa;
+    border-right: 1px solid $o-sp-border;
+
+    // ---------------- Cabecera de cada sección ----------------
+    .o_search_panel_section_header {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-bottom: 6px;
+        padding: 0 6px;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: .06em;
+        color: $o-sp-purple;
+
+        > .fa {
+            color: $o-sp-purple;
+            opacity: .85;
+        }
+    }
+
+    .o_search_panel_section {
+        margin-bottom: 18px;
+        padding-bottom: 14px;
+        border-bottom: 1px solid rgba(0, 0, 0, .06);
+
+        &:last-child {
+            border-bottom: 0;
+        }
+    }
+
+    // ---------------- Ítems ----------------
+    .o_search_panel_category_value,
+    .o_search_panel_filter_value {
+        > header,
+        > div {
+            border-radius: 8px;
+            padding: 5px 10px;
+            margin-bottom: 2px;
+            transition: background-color .12s ease, color .12s ease;
+        }
+
+        > header:hover {
+            background-color: rgba($o-sp-purple, .08);
+            cursor: pointer;
+        }
+
+        .o_search_panel_label_title {
+            font-size: 13px;
+            color: #3c3c3c;
+        }
+
+        // Seleccionado
+        > header.active,
+        > header.o_with_counters.active {
+            background-color: $o-sp-purple;
+
+            .o_search_panel_label_title,
+            .o_search_panel_counter,
+            .fa {
+                color: #fff;
+            }
+
+            .o_search_panel_counter {
+                background-color: rgba(255, 255, 255, .22);
+            }
+        }
+    }
+
+    // ---------------- Contadores ----------------
+    .o_search_panel_counter {
+        min-width: 22px;
+        padding: 1px 7px;
+        border-radius: 11px;
+        background-color: rgba(0, 0, 0, .07);
+        color: $o-sp-muted;
+        font-size: 11px;
+        font-weight: 600;
+        text-align: center;
+        line-height: 1.5;
+    }
+
+    // ---------------- Barra de scroll discreta ----------------
+    .o_search_panel_field {
+        max-height: 60vh;
+        overflow-y: auto;
+
+        &::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        &::-webkit-scrollbar-thumb {
+            background-color: rgba(0, 0, 0, .16);
+            border-radius: 3px;
+        }
+    }
+}
