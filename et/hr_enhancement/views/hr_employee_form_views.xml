@@ -107,17 +107,23 @@
                         attrs="{'invisible': [('state', '!=', 'confirmed')]}"
                         groups="hr_enhancement.group_hr_administrador"
                         class="btn-info"/>
+                <!-- Mira `state`, no `active`: la baja no archiva al empleado,
+                     así que con `active` el botón seguía visible después de
+                     dar de baja y se podía repetir la baja N veces. -->
                 <button type="action"
                         name="%(action_hr_employee_offboard_wizard)d"
                         groups="hr_enhancement.group_hr_administrador"
                         string="Dar de Baja"
                         class="btn-danger"
-                        attrs="{'invisible': [('active', '=', False)]}"/>
+                        attrs="{'invisible': [('state', 'not in', ('confirmed', 'active'))]}"/>
                 <button type="action"
                         name="%(action_hr_employee_config_hours_laboral_wizard)d"
                         groups="hr_enhancement.group_hr_administrador"
                         string="Config. Horaria Laboral"
                         class="btn-info"/>
+                <!-- Era el único botón del encabezado sin attrs: estaba
+                     visible en cualquier estado, incluso sobre un empleado
+                     dado de baja. -->
                 <button name="action_draft"
                         string="Revertir a Borrador"
                         type="object"

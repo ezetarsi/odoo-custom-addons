@@ -178,21 +178,55 @@ class HrEmployee(models.Model):
             else:
                 raise ValidationError("Ya existe una solicitud pendiente. Por favor, espera a que sea procesada antes de enviar otra solicitud.")
 
+    # ==================================================================
+    # Circuito de estados: Borrador -> Confirmado -> Activo -> Baja
+    #
+    # Las validaciones van en los métodos y no solo en los attrs de los
+    # botones: los attrs son la interfaz, cualquiera con acceso puede
+    # llamar al método por RPC y saltearse el circuito.
+    # ==================================================================
     def action_confirm(self, *args, **kwargs):
         for record in self:
+            if record.state != 'draft':
+                raise UserError(
+                    'Solo se puede confirmar un empleado en estado Borrador. '
+                    '%s está en estado "%s".'
+                    % (record.name, record._state_label())
+                )
             record.state = 'confirmed'
-    
+
     def action_set_active(self, *args, **kwargs):
         for record in self:
             if record.state != 'confirmed':
                 raise UserError('Solo se puede activar un empleado que esté en estado Confirmado.')
             record.state = 'active'
-    
-    def action_set_inactive(self, *args, **kwargs):
+
+    def action_set_inactive(self, departure_date=None):
+        """Da de baja al empleado. Lo usa el asistente de baja."""
         for record in self:
-            if record.state != 'active':
-                raise UserError('Solo se puede dar de baja a un empleado que esté en estado Activo.')
-            record.state = 'inactive'
+            if record.state == 'inactive':
+                raise UserError(
+                    '%s ya está dado de baja.' % record.name)
+
+            if record.state not in ('confirmed', 'active'):
+                raise UserError(
+                    'Solo se puede dar de baja a un empleado Confirmado o '
+                    'Activo. %s está en estado "%s".'
+                    % (record.name, record._state_label())
+                )
+
+            vals = {'state': 'inactive'}
+
+            # La fecha de salida quedaba solo en el histórico de bajas
+            if departure_date and not record.salida_date:
+                vals['salida_date'] = departure_date
+
+            record.write(vals)
+
+    def _state_label(self):
+        self.ensure_one()
+
+        return dict(self._fields['state'].selection).get(self.state, self.state)
             
     def action_view_org_chart(self):
         """Abre el organigrama propio posicionado en este empleado."""
@@ -367,6 +401,13 @@ class HrEmployee(models.Model):
         }
         
     def action_draft(self):
+        """Revierte una confirmación.
+
+        Solo desde Confirmado: volver a Borrador reabre para edición el
+        nombre, el DNI, el CUIL y los datos bancarios, que los attrs del
+        formulario bloquean fuera de ese estado. Hacerlo sobre un empleado
+        activo o dado de baja es abrir la ficha entera sin dejar rastro.
+        """
         for record in self:
             record.state = 'draft'
         

@@ -22,7 +22,17 @@ class HrEmployeeOffboardWizard(models.TransientModel):
         self.ensure_one()
         emp = self.employee_id
 
-        # 1) crear el registro histórico
+        # 1) dar de baja PRIMERO.
+        #
+        # El orden importa: antes se creaba el histórico y después se
+        # cambiaba el estado dentro de un try/except que, si el write
+        # fallaba, dejaba al empleado en 'active'. Resultado: una baja
+        # registrada y el empleado figurando activo. Ahora si la baja no
+        # se puede aplicar, la excepción corta acá y no queda histórico
+        # huérfano. La validación del circuito vive en el modelo.
+        emp.action_set_inactive(departure_date=self.date)
+
+        # 2) recién ahí, el registro histórico
         self.env['hr.employee.offboard'].create({
             'employee_id': emp.id,
             'date': self.date,
@@ -30,15 +40,6 @@ class HrEmployeeOffboardWizard(models.TransientModel):
             'description': self.description,
             'user_id': self.env.user.id,
         })
-
-        # 2) cambiar estado del empleado a inactivo
-        if 'state' in emp._fields:
-            try:
-                emp.write({'state': 'inactive'})
-            except Exception:
-                emp.write({'state': 'active'})
-        else:
-            emp.write({'state': 'inactive'})
 
         # 3) log en chatter del empleado
         emp.message_post(
