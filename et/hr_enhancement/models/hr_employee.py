@@ -29,13 +29,25 @@ class HrEmployee(models.Model):
     cbu = fields.Char(string='CBU', tracking=True)
     alias = fields.Char(string='Alias', tracking=True)
 
-    #que monto de sueldo sea una relación de uno a muchos
-    salary_ids = fields.One2many('hr.employee.salary', 'employee_id', string='Sueldos')
-    wage = fields.Float(string="Sueldo Actual", compute="_compute_wage", store=True, tracking=True)
+    # ------------------------------------------------------------------
+    # Información salarial.
+    #
+    # El `groups=` va en la definición del campo, no solo en la vista: así
+    # el bloqueo lo aplica el ORM y el sueldo tampoco se puede leer por
+    # RPC, exportar a Excel ni ver desde un filtro. Con restringirlo solo
+    # en la vista, cualquiera con acceso a empleados podía exportarlo.
+    # ------------------------------------------------------------------
+    salary_ids = fields.One2many(
+        'hr.employee.salary', 'employee_id', string='Sueldos',
+        groups='hr_enhancement.group_hr_salary')
+    wage = fields.Float(
+        string="Sueldo Actual", compute="_compute_wage", store=True, tracking=True,
+        groups='hr_enhancement.group_hr_salary')
     total_percentage_increase = fields.Float(
         string="Porcentaje Total de Incremento",
         compute='_compute_total_percentage_increase',
-        store=True, tracking=True
+        store=True, tracking=True,
+        groups='hr_enhancement.group_hr_salary'
     )
     alta_afip = fields.Date('Fecha de Alta AFIP', tracking=True)
     #firma del empleado digital
@@ -198,6 +210,32 @@ class HrEmployee(models.Model):
                 raise UserError('Solo se puede dar de baja a un empleado que esté en estado Activo.')
             record.state = 'inactive'
             
+    @api.model
+    def action_open_my_profile(self):
+        """Abre la ficha del empleado vinculado al usuario que la pide.
+
+        Sirve al menú "Mi Ficha": una acción de ventana con view_mode form
+        y sin res_id abriría un formulario en blanco.
+        """
+        employee = self.search([('user_id', '=', self.env.uid)], limit=1)
+
+        action = self.env['ir.actions.act_window']._for_xml_id(
+            'hr_enhancement.action_hr_employee_self')
+
+        if not employee:
+            raise UserError(
+                'Tu usuario todavía no está vinculado a un legajo de '
+                'empleado. Pedile a RRHH que haga la vinculación.'
+            )
+
+        action['res_id'] = employee.id
+        action['views'] = [(
+            self.env.ref('hr_enhancement.view_hr_employee_form_self').id,
+            'form',
+        )]
+
+        return action
+
     def action_view_my_licenses(self):
         # Obtén las licencias asociadas a este empleado
         action = self.env.ref('hr_enhancement.action_my_licenses')  # Ajusta el ID de la acción si es necesario

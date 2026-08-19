@@ -74,6 +74,6 @@
         parent="hr_enhancement.menu_hr_payroll_salary"
         action="hr_enhancement.action_hr_salary_increase_wizard"
         sequence="10"
-        groups="hr_enhancement.group_hr_administrador"/>
+        groups="hr_enhancement.group_hr_salary"/>
 
 </odoo>

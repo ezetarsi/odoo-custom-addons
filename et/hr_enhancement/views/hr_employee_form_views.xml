@@ -45,7 +45,7 @@
                     name="action_view_my_salary_adjustments"
                     class="oe_stat_button"
                     icon="fa-money"
-                    groups="hr_enhancement.group_hr_administrador">
+                    groups="hr_enhancement.group_hr_salary">
                     <div class="o_stat_info">
                         <span class="o_stat_text">Salario Actual</span>
                         <span class="o_stat_value">
@@ -216,7 +216,7 @@
                             <field name="emergency_contact" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                             <field name="emergency_phone" class="o_force_ltr" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                         </group>
-                        <group string="Datos Bancarios" name="bank_details">
+                        <group string="Datos Bancarios" name="bank_details" groups="hr_enhancement.group_hr_salary">
                             <field name="bank" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                             <field name="nro_account" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                             <field name="cbu" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
@@ -240,7 +240,7 @@
                         </group>
                     </group>
                 </page>
-                <page string="Historial Salarial" groups="hr_enhancement.group_hr_administrador" name="salary_history">
+                <page string="Historial Salarial" groups="hr_enhancement.group_hr_salary" name="salary_history">
                     <field name="salary_ids">
                         <tree create="false" delete="false" edit="false">
                             <field name="date"/>
@@ -260,9 +260,9 @@
                 <page name="information_internal" string="Informacion Interna" groups="hr_enhancement.group_hr_administrador">
                     <group>
                         <group>
-                            <field name="wage" readonly="1"/>
-                            <field name="total_percentage_increase" readonly="1" widget="percentage"/>
-                            <field name="work_schedule_id" options="{'no_create': True}" 
+                            <field name="wage" readonly="1" groups="hr_enhancement.group_hr_salary"/>
+                            <field name="total_percentage_increase" readonly="1" widget="percentage" groups="hr_enhancement.group_hr_salary"/>
+                            <field name="work_schedule_id" options="{'no_create': True}"
                                 attrs="{'invisible': [('employee_type', '=', 'eventual')]}"
                                 domain="[('type', '!=', 'eventual')]"/>
                         </group>

@@ -122,7 +122,7 @@
         name="Planilla de Sueldos"
         parent="hr.menu_hr_root"
         sequence="30"
-        groups="hr_enhancement.group_hr_administrador"/>
+        groups="hr_enhancement.group_hr_salary"/>
 
     <menuitem 
         id="hr_enhancement.menu_payroll_eventuales"
@@ -130,7 +130,7 @@
         parent="hr_enhancement.menu_hr_payroll_salary"
         action="hr_enhancement.action_hr_payroll_eventuales"
         sequence="1"
-        groups="hr_enhancement.group_hr_administrador"/>
+        groups="hr_enhancement.group_hr_salary"/>
 
     <menuitem 
         id="hr_enhancement.menu_payroll_employees"
@@ -138,7 +138,7 @@
         parent="hr_enhancement.menu_hr_payroll_salary"
         action="hr_enhancement.action_hr_payroll_employees"
         sequence="2"
-        groups="hr_enhancement.group_hr_administrador"/>
+        groups="hr_enhancement.group_hr_salary"/>
 
     <!-- ===== Informes ===== -->
     <menuitem 

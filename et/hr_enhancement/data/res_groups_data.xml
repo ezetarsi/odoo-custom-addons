@@ -50,4 +50,22 @@
         <field name="category_id" ref="hr_enhancement.module_category_hr_license_notifications"/>
         <field name="comment">Reciben las solicitudes de licencia de los empleados del establecimiento Depósito.</field>
     </record>
+
+    <!-- ==================================================================
+         Acceso a información salarial.
+
+         Va en su propia categoría y SIN heredarse de ningún otro grupo a
+         propósito: ser Administrador de RRHH no alcanza para ver sueldos.
+         Hay que marcar esta casilla explícitamente, persona por persona.
+         ================================================================== -->
+    <record id="module_category_hr_confidential" model="ir.module.category">
+        <field name="name">Confidencialidad RRHH</field>
+        <field name="sequence">31</field>
+    </record>
+
+    <record id="group_hr_salary" model="res.groups">
+        <field name="name">Salarios (confidencial)</field>
+        <field name="category_id" ref="hr_enhancement.module_category_hr_confidential"/>
+        <field name="comment">Único grupo que ve sueldos, historial salarial, planillas de liquidación, costos laborales y datos bancarios. No se hereda de Administrador de RRHH.</field>
+    </record>
 </odoo>

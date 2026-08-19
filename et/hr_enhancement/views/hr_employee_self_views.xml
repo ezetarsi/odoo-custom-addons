@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- ==========================================================
+         MI FICHA — vista propia del empleado.
+
+         Es una vista independiente, no una herencia del formulario de
+         administración: así el empleado ve una ficha limpia y de solo
+         lectura, sin las pestañas internas ni los botones de gestión.
+         Nada salarial aparece acá.
+         ========================================================== -->
+    <record id="view_hr_employee_form_self" model="ir.ui.view">
+        <field name="name">hr.employee.form.self</field>
+        <field name="model">hr.employee</field>
+        <field name="priority">32</field>
+        <field name="arch" type="xml">
+            <form string="Mi Ficha" create="false" delete="false" edit="false"
+                  class="o_employee_self">
+                <sheet>
+                    <widget name="web_ribbon" title="Eventual" bg_color="bg-warning"
+                            attrs="{'invisible': [('employee_type', '!=', 'eventual')]}"/>
+                    <widget name="web_ribbon" title="Fijo" bg_color="bg-success"
+                            attrs="{'invisible': [('employee_type', '!=', 'employee')]}"/>
+
+                    <div class="oe_button_box" name="button_box">
+                        <button type="object"
+                                name="action_view_my_licenses"
+                                class="oe_stat_button"
+                                icon="fa-certificate">
+                            <div class="o_stat_info">
+                                <span class="o_stat_value">
+                                    <field name="license_count"/>
+                                </span>
+                                <span class="o_stat_text">Mis Licencias</span>
+                            </div>
+                        </button>
+                    </div>
+
+                    <field name="image_1920" widget="image" class="oe_avatar"
+                           options="{'preview_image': 'image_128'}" readonly="1"/>
+
+                    <div class="oe_title">
+                        <h1><field name="name" readonly="1"/></h1>
+                        <h3 class="text-muted">
+                            <field name="job_title" readonly="1" class="oe_inline"
+                                   placeholder="Puesto"/>
+                        </h3>
+                    </div>
+
+                    <group>
+                        <group string="Mi puesto">
+                            <field name="work_area_id" readonly="1"/>
+                            <field name="work_site_id" readonly="1"/>
+                            <field name="manager_area_id" string="Jefe de Área" readonly="1"/>
+                            <field name="hr_manager_id" string="Gerente" readonly="1"/>
+                            <field name="type_shift" readonly="1"/>
+                        </group>
+                        <group string="Contacto laboral">
+                            <field name="work_email" widget="email" readonly="1"/>
+                            <field name="work_phone" widget="phone" readonly="1"/>
+                            <field name="mobile_phone" widget="phone" readonly="1"/>
+                        </group>
+                    </group>
+
+                    <notebook>
+                        <page name="self_personal" string="Datos personales">
+                            <group>
+                                <group string="Identificación">
+                                    <field name="dni" readonly="1"/>
+                                    <field name="cuil" readonly="1"/>
+                                    <field name="birthday" readonly="1"/>
+                                    <field name="gender" readonly="1"/>
+                                    <field name="marital" readonly="1"/>
+                                </group>
+                                <group string="Emergencia">
+                                    <field name="emergency_contact" readonly="1"/>
+                                    <field name="emergency_phone" class="o_force_ltr" readonly="1"/>
+                                </group>
+                            </group>
+                            <div class="alert alert-info" role="alert">
+                                <i class="fa fa-info-circle mr-1"/>
+                                Si algún dato no es correcto, usá
+                                <b>Solicitudes &#8250; Solicitar edición de mi ficha</b>
+                                para pedirle el cambio a RRHH.
+                            </div>
+                        </page>
+
+                        <page name="self_bank" string="Mis datos bancarios">
+                            <group>
+                                <group>
+                                    <field name="bank" readonly="1"/>
+                                    <field name="nro_account" readonly="1"/>
+                                </group>
+                                <group>
+                                    <field name="cbu" readonly="1"/>
+                                    <field name="alias" readonly="1"/>
+                                </group>
+                            </group>
+                        </page>
+
+                        <page name="self_children" string="Mis dependientes"
+                              attrs="{'invisible': [('is_children', '=', False)]}">
+                            <field name="children_ids" readonly="1"/>
+                        </page>
+                    </notebook>
+
+                    <!-- Necesarios para los attrs, nunca se muestran -->
+                    <field name="employee_type" invisible="1"/>
+                    <field name="is_children" invisible="1"/>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_hr_employee_self" model="ir.actions.act_window">
+        <field name="name">Mi Ficha</field>
+        <field name="res_model">hr.employee</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_hr_employee_form_self"/>
+        <field name="domain">[('user_id', '=', uid)]</field>
+        <field name="target">current</field>
+    </record>
+
+    <!--
+        El menú apunta a una acción de servidor y no directo a la ventana:
+        una acción con view_mode="form" y sin res_id abre un formulario
+        vacío. El método resuelve el legajo del usuario y lo abre.
+    -->
+    <record id="action_hr_employee_self_open" model="ir.actions.server">
+        <field name="name">Mi Ficha</field>
+        <field name="model_id" ref="hr.model_hr_employee"/>
+        <field name="binding_model_id" eval="False"/>
+        <field name="state">code</field>
+        <field name="code">action = model.action_open_my_profile()</field>
+    </record>
+
+    <menuitem id="hr_enhancement.menu_hr_employee_self"
+        name="Mi Ficha"
+        parent="hr.menu_hr_root"
+        action="hr_enhancement.action_hr_employee_self_open"
+        sequence="1"
+        groups="hr_enhancement.group_hr_self_service"/>
+
+</odoo>
