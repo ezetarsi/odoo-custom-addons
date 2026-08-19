@@ -282,6 +282,33 @@
                     </group>
                 </page>
             </xpath>
+
+            <!-- ==========================================================
+                 Secciones nativas que no aplican a este circuito.
+
+                 Se apunta al padre de un campo conocido en vez de al nombre
+                 del grupo: los nombres de los grupos de Odoo cambian entre
+                 versiones y un xpath que no matchea impide cargar el módulo.
+                 Estos dos campos ya se referencian más arriba, así que se
+                 sabe que existen.
+                 ========================================================== -->
+
+            <!-- "Aprobadores": acá viven Jefe de Área y Gerente -->
+            <xpath expr="//field[@name='manager_area_id']/.." position="attributes">
+                <attribute name="invisible">1</attribute>
+            </xpath>
+
+            <!-- "Horario": el calendario de recursos y la zona horaria de
+                 Odoo duplican el Horario Laboral propio del módulo -->
+            <xpath expr="//field[@name='resource_calendar_id']/.." position="attributes">
+                <attribute name="invisible">1</attribute>
+            </xpath>
+
+            <!-- Clase propia para el estilo. Se usa add= para sumarla a la
+                 que ya trae la vista base en vez de pisarla. -->
+            <xpath expr="//form" position="attributes">
+                <attribute name="class" add="o_hr_employee_form" separator=" "/>
+            </xpath>
         </field>
     </record>
 

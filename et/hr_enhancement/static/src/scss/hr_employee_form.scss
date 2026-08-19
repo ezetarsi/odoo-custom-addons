@@ -1,0 +1,148 @@
+// Ficha de empleado: formulario de administración y "Mi Ficha"
+$o-emp-purple: #714B67;
+$o-emp-purple-dark: #5a3c52;
+$o-emp-turquoise: #00A09D;
+$o-emp-border: #dee2e6;
+$o-emp-muted: #6c757d;
+
+.o_hr_employee_form,
+.o_employee_self {
+
+    // ---------------- Barra de botones superior ----------------
+    .o_form_statusbar {
+        padding: 6px 16px;
+
+        .o_statusbar_buttons > .btn {
+            border-radius: 6px;
+            font-weight: 500;
+            padding: .35rem .9rem;
+            margin-right: 6px;
+            transition: transform .1s ease, box-shadow .15s ease;
+
+            &:hover:not(:disabled) {
+                transform: translateY(-1px);
+                box-shadow: 0 2px 6px rgba(0, 0, 0, .12);
+            }
+
+            > .fa {
+                margin-right: .35rem;
+            }
+        }
+    }
+
+    // ---------------- Botones de estadística ----------------
+    .oe_button_box {
+        .oe_stat_button {
+            border: 1px solid $o-emp-border;
+            border-radius: 10px;
+            margin: 0 6px 6px 0;
+            padding: 6px 12px;
+            background-color: #fff;
+            transition: border-color .15s ease, box-shadow .15s ease,
+                        transform .1s ease;
+
+            &:hover {
+                border-color: $o-emp-purple;
+                box-shadow: 0 2px 8px rgba(113, 75, 103, .18);
+                transform: translateY(-1px);
+            }
+
+            > .fa,
+            > .o_button_icon {
+                color: $o-emp-purple;
+                font-size: 1.6rem;
+            }
+
+            .o_stat_value {
+                color: $o-emp-purple;
+                font-weight: 600;
+            }
+
+            .o_stat_text {
+                color: $o-emp-muted;
+                font-size: 11px;
+                text-transform: uppercase;
+                letter-spacing: .03em;
+                font-weight: 600;
+            }
+        }
+    }
+
+    // ---------------- Título ----------------
+    .oe_title {
+        h1 input,
+        h1 > .o_field_widget {
+            font-size: 26px;
+            font-weight: 600;
+            color: #212529;
+        }
+
+        h3 {
+            font-size: 15px;
+            font-weight: 400;
+            margin-top: 2px;
+
+            .o_field_widget {
+                color: $o-emp-muted;
+            }
+        }
+    }
+
+    .oe_avatar > img {
+        border-radius: 12px;
+        border: 1px solid $o-emp-border;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, .08);
+        object-fit: cover;
+    }
+
+    // ---------------- Grupos y pestañas ----------------
+    .o_group > .o_horizontal_separator,
+    .o_group .o_horizontal_separator {
+        color: $o-emp-purple;
+        font-size: 12px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: .05em;
+        border-bottom: 1px solid rgba($o-emp-purple, .2);
+        padding-bottom: 3px;
+        margin-bottom: 8px;
+    }
+
+    .o_notebook > .o_notebook_headers .nav-link {
+        font-weight: 500;
+        color: $o-emp-muted;
+        border: 0;
+        border-bottom: 2px solid transparent;
+
+        &.active {
+            color: $o-emp-purple;
+            border-bottom-color: $o-emp-purple;
+            background-color: transparent;
+        }
+
+        &:hover:not(.active) {
+            color: $o-emp-purple-dark;
+            border-bottom-color: rgba($o-emp-purple, .3);
+        }
+    }
+}
+
+// ---------------- Mi Ficha: un poco más de aire ----------------
+.o_employee_self {
+
+    .o_form_sheet {
+        max-width: 1000px;
+    }
+
+    // Es de solo lectura: los campos no deben parecer editables
+    .o_field_widget {
+        color: #212529;
+    }
+
+    .alert-info {
+        border-left: 3px solid $o-emp-turquoise;
+        background-color: rgba($o-emp-turquoise, .07);
+        border-color: rgba($o-emp-turquoise, .25);
+        color: #10555a;
+    }
+}
