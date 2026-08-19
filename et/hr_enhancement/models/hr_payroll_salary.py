@@ -25,6 +25,18 @@ BASIC_FACTOR_BY_PERIOD = {
 
 
 class HrPayrollSalary(models.Model):
+    """Planilla de liquidación por hora: EVENTUALES.
+
+    Los empleados fijos se liquidan con `hr.salary.slip` (Recibo de Sueldo),
+    que trabaja por conceptos y no por horas.
+
+    El código de fijos que quedó en `_compute_amount` se mantiene a
+    propósito: hay planillas de fijos ya cargadas y como `gross_amount` y
+    `net_amount` son campos calculados almacenados, borrarlo las pondría
+    en cero al actualizar el módulo. No se pueden crear planillas nuevas de
+    fijos porque se quitó el menú y la acción.
+    """
+
     _name = 'hr.payroll.salary'
     _inherit = ['mail.thread', 'mail.activity.mixin']
     _description = 'Planilla de Sueldo de Empleados'
