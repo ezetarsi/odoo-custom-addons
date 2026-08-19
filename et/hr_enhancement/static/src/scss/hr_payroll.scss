@@ -1,0 +1,134 @@
+// Formulario de Planilla de Sueldos
+$o-pay-purple: #714B67;
+$o-pay-turquoise: #00A09D;
+$o-pay-orange: #E07600;
+$o-pay-border: #dee2e6;
+$o-pay-muted: #6c757d;
+
+// ---------------- Panel de indicadores ----------------
+.o_payroll_kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 12px;
+    margin: 8px 0 20px;
+
+    .o_payroll_kpi {
+        border: 1px solid $o-pay-border;
+        border-radius: 10px;
+        padding: 10px 16px 12px;
+        background-color: #fff;
+    }
+
+    .o_payroll_kpi_total {
+        border-color: rgba($o-pay-purple, .35);
+        background-color: rgba($o-pay-purple, .04);
+    }
+
+    .o_payroll_kpi_label {
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: .04em;
+        color: $o-pay-muted;
+    }
+
+    .o_payroll_kpi_value {
+        margin-top: 2px;
+        font-size: 22px;
+        font-weight: 600;
+        line-height: 1.2;
+        color: $o-pay-purple;
+
+        // Los campos de Odoo traen sus propios márgenes
+        .o_field_widget,
+        span {
+            font-size: inherit;
+            font-weight: inherit;
+            color: inherit;
+        }
+    }
+
+    .o_payroll_kpi_hint {
+        margin-top: 4px;
+        font-size: 12px;
+        color: $o-pay-muted;
+
+        .o_field_widget {
+            font-weight: 600;
+            color: #495057;
+        }
+    }
+
+    .o_payroll_kpi_progress {
+        margin-top: 6px;
+
+        .o_progressbar {
+            width: 100%;
+        }
+    }
+}
+
+// ---------------- Tarifas de la temporada ----------------
+.o_payroll_section_title {
+    font-size: 13px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: $o-pay-muted;
+    border-bottom: 1px solid $o-pay-border;
+    padding-bottom: 4px;
+    margin-bottom: 10px;
+
+    .o_payroll_season {
+        text-transform: none;
+        letter-spacing: 0;
+        font-weight: 400;
+        color: $o-pay-turquoise;
+        margin-left: 6px;
+    }
+}
+
+.o_payroll_rates {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 20px;
+
+    .o_payroll_rate {
+        flex: 0 1 auto;
+        min-width: 165px;
+        padding: 8px 14px;
+        background-color: #fff;
+        border: 1px solid $o-pay-border;
+        border-left: 3px solid $o-pay-turquoise;
+        border-radius: 8px;
+    }
+
+    .o_payroll_rate_extra {
+        border-left-color: $o-pay-orange;
+    }
+
+    .o_payroll_rate_holiday {
+        border-left-color: #C74D8E;
+    }
+
+    .o_payroll_rate_label {
+        font-size: 11px;
+        color: $o-pay-muted;
+        text-transform: uppercase;
+        letter-spacing: .03em;
+    }
+
+    .o_payroll_rate_value {
+        font-size: 16px;
+        font-weight: 600;
+        color: #212529;
+        line-height: 1.3;
+    }
+}
+
+// El subtítulo de período debajo del nombre de la planilla
+.o_form_view .oe_title h4.text-muted {
+    font-size: 14px;
+    font-weight: 400;
+}
