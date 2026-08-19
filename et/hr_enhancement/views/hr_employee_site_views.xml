@@ -99,7 +99,7 @@
     <record id="action_hr_employee_lavalle" model="ir.actions.act_window">
         <field name="name">Personal de Lavalle</field>
         <field name="res_model">hr.employee</field>
-        <field name="view_mode">tree,kanban,form</field>
+        <field name="view_mode">kanban,tree,form</field>
         <field name="domain">[('work_site_id.code', '=ilike', 'LV'), ('state', '!=', 'inactive')]</field>
         <field name="search_view_id" ref="view_hr_employee_search_by_site"/>
         <field name="help" type="html">
@@ -117,7 +117,7 @@
     <record id="action_hr_employee_deposito" model="ir.actions.act_window">
         <field name="name">Personal de Depósito</field>
         <field name="res_model">hr.employee</field>
-        <field name="view_mode">tree,kanban,form</field>
+        <field name="view_mode">kanban,tree,form</field>
         <field name="domain">[('work_site_id.code', '=ilike', 'DEP'), ('state', '!=', 'inactive')]</field>
         <field name="search_view_id" ref="view_hr_employee_search_by_site"/>
         <field name="help" type="html">
@@ -135,7 +135,7 @@
     <record id="action_hr_employee_by_site_all" model="ir.actions.act_window">
         <field name="name">Todo el Personal</field>
         <field name="res_model">hr.employee</field>
-        <field name="view_mode">tree,kanban,form</field>
+        <field name="view_mode">kanban,tree,form</field>
         <field name="domain">[('state', '!=', 'inactive')]</field>
         <field name="context">{'search_default_group_site': 1}</field>
         <field name="search_view_id" ref="view_hr_employee_search_by_site"/>
