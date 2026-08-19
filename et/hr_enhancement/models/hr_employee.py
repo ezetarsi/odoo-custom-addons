@@ -101,6 +101,14 @@ class HrEmployee(models.Model):
         string='Establecimientos Asignados'
     )
 
+    work_site_code = fields.Char(
+        related='work_site_id.code',
+        string='Código Establecimiento',
+        store=True,
+        help='Código del establecimiento (LV, DEP). Se usa para separar y '
+             'colorear los listados de personal por sede.'
+    )
+
     work_area_id = fields.Many2one('hr.work.area', string='Área habitual', tracking=True, ondelete='set null')
     manager_area_id = fields.Many2one('hr.employee', string='Jefe de Área', tracking=True, ondelete='set null')
     hr_manager_id = fields.Many2one('hr.manager', string='Gerente', tracking=True, ondelete='set null')

@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- ==========================================================
+         Listado de personal por establecimiento.
+
+         Una sola vista tree compartida por las dos sedes: si mañana
+         se agrega un tercer establecimiento, alcanza con duplicar la
+         acción y el menú, sin tocar la vista.
+         ========================================================== -->
+    <record id="view_hr_employee_tree_by_site" model="ir.ui.view">
+        <field name="name">hr.employee.tree.by.site</field>
+        <field name="model">hr.employee</field>
+        <field name="arch" type="xml">
+            <tree string="Personal por Establecimiento"
+                  create="false"
+                  decoration-muted="state == 'inactive'"
+                  decoration-info="state == 'draft'"
+                  sample="1">
+                <field name="name"/>
+                <field name="dni" optional="show"/>
+                <field name="cuil" optional="hide"/>
+                <field name="work_site_id" string="Establecimiento" optional="show"/>
+                <field name="work_site_code" string="Cód." optional="hide"/>
+                <field name="work_area_id" string="Área" optional="show"/>
+                <field name="job_title" string="Puesto" optional="show"/>
+                <field name="manager_area_id" string="Jefe de Área" optional="show"/>
+                <field name="type_shift" widget="badge"
+                       decoration-warning="type_shift == 'day'"
+                       decoration-info="type_shift == 'night'"
+                       optional="show"/>
+                <field name="employee_type" widget="badge"
+                       decoration-success="employee_type == 'employee'"
+                       decoration-warning="employee_type == 'eventual'"
+                       optional="show"/>
+                <field name="ingreso_date" string="Ingreso" optional="hide"/>
+                <field name="state" widget="badge"
+                       decoration-info="state == 'draft'"
+                       decoration-warning="state == 'confirmed'"
+                       decoration-success="state == 'active'"
+                       decoration-danger="state == 'inactive'"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_hr_employee_search_by_site" model="ir.ui.view">
+        <field name="name">hr.employee.search.by.site</field>
+        <field name="model">hr.employee</field>
+        <field name="arch" type="xml">
+            <search string="Personal">
+                <field name="name"/>
+                <field name="dni"/>
+                <field name="work_area_id"/>
+                <field name="manager_area_id"/>
+                <separator/>
+                <!-- Se compara con =ilike para que un código cargado en
+                     minúscula ("lv") no deje el listado vacío. -->
+                <filter name="site_lavalle" string="Lavalle"
+                        domain="[('work_site_id.code', '=ilike', 'LV')]"/>
+                <filter name="site_deposito" string="Depósito"
+                        domain="[('work_site_id.code', '=ilike', 'DEP')]"/>
+                <filter name="site_none" string="Sin establecimiento"
+                        domain="[('work_site_id', '=', False)]"
+                        help="Personal al que todavía no se le asignó sede."/>
+                <separator/>
+                <filter name="only_fijos" string="Fijos"
+                        domain="[('employee_type', '=', 'employee')]"/>
+                <filter name="only_eventuales" string="Eventuales"
+                        domain="[('employee_type', '=', 'eventual')]"/>
+                <separator/>
+                <filter name="shift_day" string="Turno Día"
+                        domain="[('type_shift', '=', 'day')]"/>
+                <filter name="shift_night" string="Turno Noche"
+                        domain="[('type_shift', '=', 'night')]"/>
+                <separator/>
+                <filter name="state_active" string="Activos"
+                        domain="[('state', '=', 'active')]"/>
+                <filter name="state_inactive" string="Dados de baja"
+                        domain="[('state', '=', 'inactive')]"/>
+                <group expand="0" string="Agrupar Por">
+                    <filter name="group_site" string="Establecimiento"
+                            context="{'group_by': 'work_site_id'}"/>
+                    <filter name="group_area" string="Área"
+                            context="{'group_by': 'work_area_id'}"/>
+                    <filter name="group_manager" string="Jefe de Área"
+                            context="{'group_by': 'manager_area_id'}"/>
+                    <filter name="group_type" string="Tipo de Empleado"
+                            context="{'group_by': 'employee_type'}"/>
+                    <filter name="group_shift" string="Turno"
+                            context="{'group_by': 'type_shift'}"/>
+                    <filter name="group_state" string="Estado"
+                            context="{'group_by': 'state'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <!-- ==================== ACCIONES ==================== -->
+    <record id="action_hr_employee_lavalle" model="ir.actions.act_window">
+        <field name="name">Personal de Lavalle</field>
+        <field name="res_model">hr.employee</field>
+        <field name="view_mode">tree,kanban,form</field>
+        <field name="domain">[('work_site_id.code', '=ilike', 'LV')]</field>
+        <field name="context">{'search_default_state_active': 1}</field>
+        <field name="search_view_id" ref="view_hr_employee_search_by_site"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                No hay personal asignado al establecimiento Lavalle.
+            </p>
+            <p>
+                Revisá que la sede tenga cargado el código <b>LV</b> en
+                Configuración &#8250; Ubicaciones Laborales &#8250; Sedes,
+                y que los empleados la tengan asignada en su ficha.
+            </p>
+        </field>
+    </record>
+
+    <record id="action_hr_employee_deposito" model="ir.actions.act_window">
+        <field name="name">Personal de Depósito</field>
+        <field name="res_model">hr.employee</field>
+        <field name="view_mode">tree,kanban,form</field>
+        <field name="domain">[('work_site_id.code', '=ilike', 'DEP')]</field>
+        <field name="context">{'search_default_state_active': 1}</field>
+        <field name="search_view_id" ref="view_hr_employee_search_by_site"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                No hay personal asignado al establecimiento Depósito.
+            </p>
+            <p>
+                Revisá que la sede tenga cargado el código <b>DEP</b> en
+                Configuración &#8250; Ubicaciones Laborales &#8250; Sedes,
+                y que los empleados la tengan asignada en su ficha.
+            </p>
+        </field>
+    </record>
+
+    <record id="action_hr_employee_by_site_all" model="ir.actions.act_window">
+        <field name="name">Todo el Personal</field>
+        <field name="res_model">hr.employee</field>
+        <field name="view_mode">tree,kanban,form</field>
+        <field name="context">{'search_default_group_site': 1}</field>
+        <field name="search_view_id" ref="view_hr_employee_search_by_site"/>
+    </record>
+
+    <!-- ==================== MENÚS ==================== -->
+    <menuitem id="hr_enhancement.menu_hr_employee_by_site"
+        name="Personal por Establecimiento"
+        parent="hr.menu_hr_root"
+        sequence="5"
+        groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
+
+    <menuitem id="hr_enhancement.menu_hr_employee_lavalle"
+        name="Lavalle"
+        parent="hr_enhancement.menu_hr_employee_by_site"
+        action="hr_enhancement.action_hr_employee_lavalle"
+        sequence="1"
+        groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
+
+    <menuitem id="hr_enhancement.menu_hr_employee_deposito"
+        name="Depósito"
+        parent="hr_enhancement.menu_hr_employee_by_site"
+        action="hr_enhancement.action_hr_employee_deposito"
+        sequence="2"
+        groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
+
+    <menuitem id="hr_enhancement.menu_hr_employee_by_site_all"
+        name="Todos (agrupado)"
+        parent="hr_enhancement.menu_hr_employee_by_site"
+        action="hr_enhancement.action_hr_employee_by_site_all"
+        sequence="3"
+        groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
+
+</odoo>
