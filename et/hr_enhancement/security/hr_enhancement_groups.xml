@@ -21,4 +21,26 @@
         <field name="category_id" ref="base.module_category_human_resources"/>
         <field name="implied_ids" eval="[(4, ref('hr_enhancement.group_hr_supervisor'))]"/>
     </record>
+
+    <!-- ==================================================================
+         Acceso a información salarial.
+
+         Va acá y no en data/res_groups_data.xml porque el
+         ir.model.access.csv lo referencia, y ese archivo se carga antes
+         que la carpeta data/.
+
+         En su propia categoría y SIN heredarse de ningún otro grupo a
+         propósito: ser Administrador de RR.HH. no alcanza para ver
+         sueldos. Hay que marcar esta casilla persona por persona.
+         ================================================================== -->
+    <record id="module_category_hr_confidential" model="ir.module.category">
+        <field name="name">Confidencialidad RRHH</field>
+        <field name="sequence">31</field>
+    </record>
+
+    <record id="group_hr_salary" model="res.groups">
+        <field name="name">Salarios (confidencial)</field>
+        <field name="category_id" ref="hr_enhancement.module_category_hr_confidential"/>
+        <field name="comment">Único grupo que ve sueldos, historial salarial, planillas de liquidación, costos laborales y datos bancarios. No se hereda de Administrador de RR.HH.</field>
+    </record>
 </odoo>
