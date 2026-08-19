@@ -122,7 +122,6 @@
                         string="Revertir a Borrador"
                         type="object"
                         groups="hr_enhancement.group_hr_administrador"
-                        attrs="{'invisible': [('state', '!=', 'confirmed')]}"
                         class="btn-secondary"/>
                 
             </xpath>
