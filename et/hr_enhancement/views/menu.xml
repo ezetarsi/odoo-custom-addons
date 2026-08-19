@@ -60,6 +60,34 @@
         groups="hr_enhancement.group_hr_administrador"
         sequence="5"/>
 
+    <!-- ==================== MENÚS ==================== -->
+    <menuitem id="hr_enhancement.menu_hr_employee_by_site"
+        name="Empleados"
+        parent="hr.menu_hr_root"
+        sequence="5"
+        groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
+
+    <menuitem id="hr_enhancement.menu_hr_employee_lavalle"
+        name="Lavalle"
+        parent="hr_enhancement.menu_hr_employee_by_site"
+        action="hr_enhancement.action_hr_employee_lavalle"
+        sequence="1"
+        groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
+
+    <menuitem id="hr_enhancement.menu_hr_employee_deposito"
+        name="Depósito"
+        parent="hr_enhancement.menu_hr_employee_by_site"
+        action="hr_enhancement.action_hr_employee_deposito"
+        sequence="2"
+        groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
+
+    <menuitem id="hr_enhancement.menu_hr_employee_by_site_all"
+        name="Todos"
+        parent="hr_enhancement.menu_hr_employee_by_site"
+        action="hr_enhancement.action_hr_employee_by_site_all"
+        sequence="3"
+        groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
+
     <!-- ===== Solicitudes ===== -->
     <menuitem 
         id="hr_enhancement.menu_hr_requests"

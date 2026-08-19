@@ -100,8 +100,7 @@
         <field name="name">Personal de Lavalle</field>
         <field name="res_model">hr.employee</field>
         <field name="view_mode">tree,kanban,form</field>
-        <field name="domain">[('work_site_id.code', '=ilike', 'LV')]</field>
-        <field name="context">{'search_default_state_active': 1}</field>
+        <field name="domain">[('work_site_id.code', '=ilike', 'LV'), ('state', '!=', 'inactive')]</field>
         <field name="search_view_id" ref="view_hr_employee_search_by_site"/>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
@@ -119,8 +118,7 @@
         <field name="name">Personal de Depósito</field>
         <field name="res_model">hr.employee</field>
         <field name="view_mode">tree,kanban,form</field>
-        <field name="domain">[('work_site_id.code', '=ilike', 'DEP')]</field>
-        <field name="context">{'search_default_state_active': 1}</field>
+        <field name="domain">[('work_site_id.code', '=ilike', 'DEP'), ('state', '!=', 'inactive')]</field>
         <field name="search_view_id" ref="view_hr_employee_search_by_site"/>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
@@ -138,36 +136,8 @@
         <field name="name">Todo el Personal</field>
         <field name="res_model">hr.employee</field>
         <field name="view_mode">tree,kanban,form</field>
+        <field name="domain">[('state', '!=', 'inactive')]</field>
         <field name="context">{'search_default_group_site': 1}</field>
         <field name="search_view_id" ref="view_hr_employee_search_by_site"/>
     </record>
-
-    <!-- ==================== MENÚS ==================== -->
-    <menuitem id="hr_enhancement.menu_hr_employee_by_site"
-        name="Personal por Establecimiento"
-        parent="hr.menu_hr_root"
-        sequence="5"
-        groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
-
-    <menuitem id="hr_enhancement.menu_hr_employee_lavalle"
-        name="Lavalle"
-        parent="hr_enhancement.menu_hr_employee_by_site"
-        action="hr_enhancement.action_hr_employee_lavalle"
-        sequence="1"
-        groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
-
-    <menuitem id="hr_enhancement.menu_hr_employee_deposito"
-        name="Depósito"
-        parent="hr_enhancement.menu_hr_employee_by_site"
-        action="hr_enhancement.action_hr_employee_deposito"
-        sequence="2"
-        groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
-
-    <menuitem id="hr_enhancement.menu_hr_employee_by_site_all"
-        name="Todos (agrupado)"
-        parent="hr_enhancement.menu_hr_employee_by_site"
-        action="hr_enhancement.action_hr_employee_by_site_all"
-        sequence="3"
-        groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
-
 </odoo>
