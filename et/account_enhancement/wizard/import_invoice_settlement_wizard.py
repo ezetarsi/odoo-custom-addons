@@ -749,6 +749,13 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         dejar un nombre con huecos.
         """
         self.ensure_one()
+        company_name = ' '
+        if self.company_id.id == 2:
+            company_name = 'SBG'
+        elif self.company_id.id == 3:
+            company_name = 'BCH'
+        elif self.company_id.id == 4:
+            company_name = 'FT'
 
         config = LIQUIDATION_PROVIDERS.get(provider_code) or {}
         bank = config.get('short_label') or _('LIQUIDACION')
@@ -758,9 +765,9 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         digits = re.sub(r'\D', '', ref or '')
 
         if digits:
-            parts[0] = '%s-%s' % (bank, digits[-4:])
+            parts[0] = '%s-%s %s' % (bank, digits[-4:], company_name)
         elif ref:
-            parts[0] = '%s-%s' % (bank, ref)
+            parts[0] = '%s-%s %s' % (bank, ref, company_name)
 
         if invoice_date:
             parts.append(invoice_date.strftime('%d.%m.%y'))
