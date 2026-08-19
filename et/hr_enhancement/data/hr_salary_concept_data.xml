@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!--
+        Catálogo base de conceptos de liquidación.
+
+        noupdate="1" a propósito: son datos editables. Si RRHH cambia un
+        nombre o desactiva un concepto, una actualización del módulo no
+        debe pisarlo.
+    -->
+    <data noupdate="1">
+
+        <!-- ============ REMUNERATIVOS ============ -->
+        <record id="concept_basico" model="hr.salary.concept">
+            <field name="name">Sueldo Básico</field>
+            <field name="code">BASICO</field>
+            <field name="concept_type">remunerative</field>
+            <field name="sequence">10</field>
+        </record>
+
+        <record id="concept_antiguedad" model="hr.salary.concept">
+            <field name="name">Antigüedad</field>
+            <field name="code">ANTIG</field>
+            <field name="concept_type">remunerative</field>
+            <field name="sequence">20</field>
+            <field name="note">Adicional por años de servicio, según el porcentaje que fije el convenio.</field>
+        </record>
+
+        <record id="concept_presentismo" model="hr.salary.concept">
+            <field name="name">Presentismo</field>
+            <field name="code">PRESENT</field>
+            <field name="concept_type">remunerative</field>
+            <field name="sequence">30</field>
+            <field name="note">Premio por asistencia. Se pierde total o parcialmente con inasistencias.</field>
+        </record>
+
+        <record id="concept_horas_50" model="hr.salary.concept">
+            <field name="name">Horas Extra al 50%</field>
+            <field name="code">HE50</field>
+            <field name="concept_type">remunerative</field>
+            <field name="sequence">40</field>
+        </record>
+
+        <record id="concept_horas_100" model="hr.salary.concept">
+            <field name="name">Horas Extra al 100%</field>
+            <field name="code">HE100</field>
+            <field name="concept_type">remunerative</field>
+            <field name="sequence">50</field>
+        </record>
+
+        <record id="concept_sac" model="hr.salary.concept">
+            <field name="name">SAC (Aguinaldo)</field>
+            <field name="code">SAC</field>
+            <field name="concept_type">remunerative</field>
+            <field name="sequence">60</field>
+            <field name="note">Medio aguinaldo de junio y diciembre: 50% de la mejor remuneración del semestre (art. 121 a 123 LCT).</field>
+        </record>
+
+        <record id="concept_vacaciones" model="hr.salary.concept">
+            <field name="name">Vacaciones</field>
+            <field name="code">VAC</field>
+            <field name="concept_type">remunerative</field>
+            <field name="sequence">70</field>
+        </record>
+
+        <!-- ============ NO REMUNERATIVOS ============ -->
+        <record id="concept_suma_no_rem" model="hr.salary.concept">
+            <field name="name">Suma Fija No Remunerativa</field>
+            <field name="code">SUMANR</field>
+            <field name="concept_type">non_remunerative</field>
+            <field name="sequence">10</field>
+            <field name="note">Montos de acuerdos paritarios que no tributan aportes ni contribuciones.</field>
+        </record>
+
+        <!-- ============ DESCUENTOS ============ -->
+        <record id="concept_jubilacion" model="hr.salary.concept">
+            <field name="name">Jubilación</field>
+            <field name="code">JUB</field>
+            <field name="concept_type">deduction</field>
+            <field name="sequence">10</field>
+            <field name="note">Aporte personal jubilatorio (SIPA).</field>
+        </record>
+
+        <record id="concept_ley_19032" model="hr.salary.concept">
+            <field name="name">Ley 19.032 (INSSJP)</field>
+            <field name="code">L19032</field>
+            <field name="concept_type">deduction</field>
+            <field name="sequence">20</field>
+        </record>
+
+        <record id="concept_obra_social" model="hr.salary.concept">
+            <field name="name">Obra Social</field>
+            <field name="code">OS</field>
+            <field name="concept_type">deduction</field>
+            <field name="sequence">30</field>
+        </record>
+
+        <record id="concept_cuota_sindical" model="hr.salary.concept">
+            <field name="name">Cuota Sindical</field>
+            <field name="code">SIND</field>
+            <field name="concept_type">deduction</field>
+            <field name="sequence">40</field>
+        </record>
+
+        <record id="concept_ganancias" model="hr.salary.concept">
+            <field name="name">Impuesto a las Ganancias</field>
+            <field name="code">GAN</field>
+            <field name="concept_type">deduction</field>
+            <field name="sequence">50</field>
+            <field name="note">Retención de 4ta categoría, si corresponde.</field>
+        </record>
+
+        <record id="concept_adelanto" model="hr.salary.concept">
+            <field name="name">Adelanto de Sueldo</field>
+            <field name="code">ADEL</field>
+            <field name="concept_type">deduction</field>
+            <field name="sequence">60</field>
+        </record>
+
+    </data>
+</odoo>

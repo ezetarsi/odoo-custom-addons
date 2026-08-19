@@ -32,6 +32,7 @@
         'data/res_groups_data.xml',
         #Ingreso de datos por defecto
         'data/hr_license_type_data.xml',
+        'data/hr_salary_concept_data.xml',
         'data/action_hr_payroll_salary.xml',
         #Vistas
         'views/hr_gerente_views.xml',
@@ -52,6 +53,7 @@
         'views/hr_license_type_views.xml',
         'views/hr_employee_salary_views.xml',
         'views/hr_payroll_salary_views.xml',
+        'views/hr_salary_slip_views.xml',
         'views/hr_work_schedule_views.xml',
         'views/hr_attendance_views.xml',
         'views/hr_holiday_custom_views.xml',
@@ -64,7 +66,6 @@
         'views/hr_overtime_request_views.xml',
         'views/res_config_views.xml',
         'views/menu.xml',
-        'views/views.xml',
     ],
     # only loaded in demonstration mode
     'demo': [
