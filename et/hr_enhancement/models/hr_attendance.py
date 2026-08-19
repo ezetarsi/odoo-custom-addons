@@ -72,11 +72,9 @@ class HrAttendance(models.Model):
         string='Tipo de Ingreso',
         default='P',
         index=True,
-        compute='_compute_type_income',
-        store=True,
-        readonly=False,
-        help='Se marca solo según la hora de entrada. Se puede corregir a mano '
-             'y las faltas cargadas nunca se recalculan.')
+        help='Se marca solo como "Presente Tarde" al registrar la entrada '
+             'cuando supera la tolerancia del horario laboral. Se puede '
+             'corregir a mano y las faltas cargadas nunca se pisan.')
     no_checkout = fields.Boolean(string='No Marcó Salida', default=False, tracking=True)
     auto_checkout = fields.Boolean(string='Salida Automática', default=False, tracking=True)
     checkin_origin = fields.Selection([
@@ -198,35 +196,63 @@ class HrAttendance(models.Model):
             local_date = att._to_local(att.check_in, tz).date()
             dow = local_date.weekday()
 
-            # El domingo no tiene hora de entrada pautada
-            if dow == 6:
-                continue
-
             if att.employee_id.type_shift == 'night':
-                hour_start = schedule.hour_start_night
-            elif dow == 5:
-                hour_start = schedule.hour_start + schedule.saturday_start_delay
+                # La jornada nocturna puede haber arrancado el día anterior.
+                # Se toma el inicio de turno más cercano a la marca: así una
+                # entrada de madrugada se compara contra el turno que empezó
+                # la noche previa, y una entrada unos minutos antes del turno
+                # no se cuenta como un día entero de retraso.
+                start_dt = min(
+                    (
+                        att._schedule_dt(local_date, schedule.hour_start_night, tz),
+                        att._schedule_dt(
+                            local_date - timedelta(days=1),
+                            schedule.hour_start_night,
+                            tz,
+                        ),
+                    ),
+                    key=lambda dt: abs((att.check_in - dt).total_seconds()),
+                )
             else:
+                # El domingo no tiene hora de entrada pautada
+                if dow == 6:
+                    continue
+
                 hour_start = schedule.hour_start
 
-            limit = att._schedule_dt(local_date, hour_start, tz) + timedelta(
-                minutes=schedule.tolerance_minutes or 0
-            )
+                if dow == 5:
+                    hour_start += schedule.saturday_start_delay
+
+                start_dt = att._schedule_dt(local_date, hour_start, tz)
+
+            limit = start_dt + timedelta(minutes=schedule.tolerance_minutes or 0)
 
             att.hours_late = max(
                 0.0, (att.check_in - limit).total_seconds()
             ) / 3600.0
 
-    @api.depends('hours_late')
-    def _compute_type_income(self):
-        for att in self:
-            # Las faltas se cargan a mano o por importación: no se recalculan
-            if att.type_income == 'F':
-                att.type_income = 'F'
-            elif (att.hours_late or 0.0) > 0.0:
-                att.type_income = 'PT'
-            else:
-                att.type_income = 'P'
+    @api.model_create_multi
+    def create(self, vals_list):
+        """Marca "Presente Tarde" al registrar la entrada.
+
+        Se hace acá y no con un campo calculado a propósito: `type_income`
+        tiene un valor por defecto, y en Odoo un campo calculado editable
+        que recibe un valor en el create no ejecuta su cálculo, así que el
+        default 'P' lo dejaba siempre en Presente.
+
+        Solo se toca cuando nadie lo mandó explícitamente, para no pisar las
+        faltas ni lo que carga el asistente de importación.
+        """
+        attendances = super().create(vals_list)
+
+        for attendance, vals in zip(attendances, vals_list):
+            if vals.get('type_income'):
+                continue
+
+            if (attendance.hours_late or 0.0) > 0.0:
+                attendance.type_income = 'PT'
+
+        return attendances
 
     @api.model
     def read_group(self, domain, fields, groupby, offset=0, limit=None,

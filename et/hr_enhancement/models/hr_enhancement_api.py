@@ -1,77 +1,546 @@
-from odoo import http, api, SUPERUSER_ID, models, re
-from odoo.http import request
-from odoo.exceptions import ValidationError
+# -*- coding: utf-8 -*-
+"""Registro de asistencias desde el lector biométrico.
+
+Se invoca por RPC sobre el modelo `hr.enhancement.api`, método
+`attendance_webhook`, así que la autenticación la resuelve el login de Odoo.
+
+El circuito está partido en dos por tipo de empleado, para que las reglas de
+uno no arrastren al otro:
+
+    attendance_webhook
+        ├── _register_eventual_attendance   huella  -> employee_type='eventual'
+        └── _register_employee_attendance   rostro  -> employee_type='employee'
+
+Las dos comparten la mecánica de abrir y cerrar la asistencia
+(`_process_day_shift` / `_process_night_shift`), pero cada una entra con sus
+propios parámetros: mínimo entre entrada y salida, plazo de salida y si puede
+dar de alta al empleado. Para cambiar una regla de eventuales sin tocar la de
+fijos, alcanza con editar las constantes de su bloque.
+"""
+
+import logging
+
 from datetime import datetime, timedelta, time
-import pytz, math, odoo, logging
+
+from odoo import api, models
+from odoo.exceptions import ValidationError
+
 _logger = logging.getLogger(__name__)
 
-def _parse_shift_from_dni(dni: str):
+
+def _parse_shift_from_dni(dni):
+    """Separa el turno del identificador del lector.
+
+    'N12345678' -> ('12345678', 'night')
+    '12345678'  -> ('12345678', 'day')
+    """
     s = (dni or '').strip()
+
     if not s:
         return '', 'day'
+
     if s[0] in ('N', 'n'):
-        core = s[1:].strip()
-        return core, 'night'
+        return s[1:].strip(), 'night'
+
     return s, 'day'
+
 
 class HrEnhancementApi(models.AbstractModel):
     _name = 'hr.enhancement.api'
-    _description = 'API hr_enhancement sin http.route'
+    _description = 'Registro de asistencias desde el lector'
 
-
-
-    #------------------------------------------------------------------------------
-    #HELPERS
-    #------------------------------------------------------------------------------
+    # Argentina no usa horario de verano, así que el desfase es fijo.
     ARG_UTC_OFFSET = timedelta(hours=3)
 
+    # ==================================================================
+    # PARÁMETROS POR TIPO DE EMPLEADO
+    # ==================================================================
+    # --- EVENTUALES (huella) ---
+    EVENTUAL_MIN_MINUTES = 60
+    EVENTUAL_DAY_CHECKOUT_LIMIT = time(23, 59, 59)
+    EVENTUAL_NIGHT_CHECKOUT_LIMIT = time(9, 0, 0)
+    EVENTUAL_AUTOCREATE = True
+
+    # --- FIJOS (rostro) ---
+    EMPLOYEE_MIN_MINUTES = 60
+    EMPLOYEE_DAY_CHECKOUT_LIMIT = time(23, 59, 59)
+    EMPLOYEE_NIGHT_CHECKOUT_LIMIT = time(9, 0, 0)
+    EMPLOYEE_AUTOCREATE = True
+
+    # ==================================================================
+    # HELPERS DE ZONA HORARIA
+    # ==================================================================
     def _utc_to_ar_local(self, dt_utc):
-        """
-        Odoo guarda UTC naive.
-        Convierte UTC naive a hora local Argentina naive.
-        """
+        """Odoo guarda UTC naive -> hora local argentina naive."""
         return dt_utc - self.ARG_UTC_OFFSET
 
     def _ar_local_to_utc(self, dt_local):
-        """
-        Convierte hora Argentina naive a UTC naive para guardar en Odoo.
-        """
+        """Hora local argentina naive -> UTC naive para guardar."""
         return dt_local + self.ARG_UTC_OFFSET
 
-    def _day_checkout_deadline_utc(self, check_in_utc):
-        """
-        Turno día: salida máxima 23:59:59 hora Argentina
-        del mismo día local de la entrada.
-        """
-        check_in_ar = self._utc_to_ar_local(check_in_utc)
-        local_day = check_in_ar.date()
+    def _fmt(self, dt_utc):
+        """Formatea en hora local, que es la que entiende quien lee el log."""
+        return self._utc_to_ar_local(dt_utc).strftime('%Y-%m-%d %H:%M:%S')
 
-        deadline_ar = datetime.combine(local_day, time(23, 59, 59))
-        return self._ar_local_to_utc(deadline_ar)
+    def _day_checkout_deadline_utc(self, check_in_utc, limit_time):
+        """Plazo de salida del turno día: `limit_time` del mismo día local."""
+        local_day = self._utc_to_ar_local(check_in_utc).date()
 
-    def _night_checkout_deadline_utc(self, check_in_utc):
-        """
-        Turno noche: salida máxima 09:00 hora Argentina
-        del día siguiente local a la entrada.
-        """
-        check_in_ar = self._utc_to_ar_local(check_in_utc)
-        local_entry_day = check_in_ar.date()
+        return self._ar_local_to_utc(datetime.combine(local_day, limit_time))
 
-        deadline_ar = datetime.combine(
-            local_entry_day + timedelta(days=1),
-            time(9, 0, 0)
+    def _night_checkout_deadline_utc(self, check_in_utc, limit_time):
+        """Plazo de salida del turno noche: `limit_time` del día siguiente."""
+        local_day = self._utc_to_ar_local(check_in_utc).date()
+
+        return self._ar_local_to_utc(
+            datetime.combine(local_day + timedelta(days=1), limit_time)
         )
-        return self._ar_local_to_utc(deadline_ar)
+
+    # ==================================================================
+    # RESPUESTAS
+    # ==================================================================
+    def _ok(self, data, message):
+        return {'success': True, 'message': message, 'received': data}
+
+    def _error(self, data, message, status_code=400, error_class=None):
+        result = {'success': False, 'error': message, 'received': data,
+                  'status_code': status_code}
+
+        if error_class:
+            result['error_class'] = error_class
+
+        return result
+
+    # ==================================================================
+    # PUNTO DE ENTRADA
+    # ==================================================================
+    @api.model
+    def attendance_webhook(self, data):
+        _logger.info('Marca recibida del lector: %s', data)
+
+        try:
+            parsed = self._parse_webhook_payload(data)
+
+            if parsed['open_method'] == 'FINGERPRINT':
+                return self._register_eventual_attendance(parsed, data)
+
+            if parsed['open_method'] == 'FACE_RECOGNITION':
+                return self._register_employee_attendance(parsed, data)
+
+            return self._error(
+                data, 'openMethod no soportado: %s' % parsed['open_method'])
+
+        except ValueError as error:
+            return self._error(data, str(error))
+        except ValidationError as error:
+            return self._error(data, str(error),
+                               error_class=error.__class__.__name__)
+        except Exception as error:
+            # El rollback evita dejar la transacción a medio camino
+            self.env.cr.rollback()
+            _logger.exception('Error registrando la marca del lector.')
+            return self._error(data, str(error), status_code=500)
+
+    def _parse_webhook_payload(self, data):
+        """Valida y normaliza lo que manda el lector."""
+        reader_id = (data.get('dni') or '').strip()
+        name = (data.get('name') or '').strip()
+        check_time = data.get('check_time')
+
+        if not (reader_id and name and check_time):
+            raise ValueError("Faltan 'dni', 'name' o 'check_time'.")
+
+        # El lector manda hora local, con o sin milisegundos
+        fmt = '%Y-%m-%d %H:%M:%S.%f' if '.' in check_time else '%Y-%m-%d %H:%M:%S'
+
+        try:
+            check_local = datetime.strptime(check_time, fmt)
+        except (TypeError, ValueError) as error:
+            raise ValueError("Formato de 'check_time' inválido: %s" % error)
+
+        dni, type_shift = _parse_shift_from_dni(reader_id)
+
+        return {
+            'reader_id': reader_id,
+            'dni': dni,
+            'name': name,
+            'type_shift': type_shift,
+            'open_method': data.get('openMethod'),
+            'check_utc': self._ar_local_to_utc(check_local),
+        }
+
+    # ==================================================================
+    # RESOLUCIÓN DEL EMPLEADO
+    # ==================================================================
+    def _resolve_employee(self, parsed, employee_type, autocreate, extra_vals=None):
+        """Busca el empleado del lector y, si corresponde, lo da de alta.
+
+        Devuelve (empleado, recien_creado, error).
+
+        La búsqueda incluye inactivos y archivados a propósito: si se los
+        ignora, el reingreso de alguien que estuvo de baja intenta crear un
+        empleado con un DNI que ya existe y choca contra la restricción de
+        unicidad, devolviendo un error 500 en vez de un mensaje claro.
+        """
+        Employee = self.env['hr.employee'].sudo().with_context(active_test=False)
+
+        employee = Employee.search(
+            [('id_lector', '=', parsed['reader_id'])], limit=1)
+
+        if employee:
+            if employee.state == 'inactive' or not employee.active:
+                return employee, False, (
+                    'El empleado %s figura dado de baja. RRHH tiene que '
+                    'reactivarlo antes de que pueda volver a fichar.'
+                    % employee.name
+                )
+
+            return employee, False, None
+
+        if not autocreate:
+            return Employee.browse(), False, (
+                'No hay ningún empleado con el identificador %s.'
+                % parsed['reader_id']
+            )
+
+        vals = {
+            'id_lector': parsed['reader_id'],
+            'dni': parsed['dni'],
+            'name': parsed['name'],
+            'employee_type': employee_type,
+            'type_shift': parsed['type_shift'],
+            'state': 'active',
+        }
+        vals.update(extra_vals or {})
+
+        return Employee.create(vals), True, None
+
+    # ==================================================================
+    # EVENTUALES  (huella)
+    # ==================================================================
+    def _register_eventual_attendance(self, parsed, data):
+        """Registro de eventuales.
+
+        El turno sale del prefijo del identificador: N12345678 es noche,
+        12345678 es día. Los eventuales rotan mucho, así que la primera
+        marca de un desconocido da de alta al empleado y queda anotada en
+        la bitácora para que RRHH complete su ficha.
+        """
+        employee, created, error = self._resolve_employee(
+            parsed,
+            employee_type='eventual',
+            autocreate=self.EVENTUAL_AUTOCREATE,
+        )
+
+        if error:
+            if employee:
+                self._create_temp_attendance_record(
+                    employee.id, parsed['check_utc'], error)
+
+            return self._error(data, error)
+
+        if created:
+            self._create_temp_attendance_record(
+                employee.id,
+                parsed['check_utc'],
+                'Primera marcación de empleado eventual. Turno: %s'
+                % parsed['type_shift'],
+            )
+
+        return self._dispatch_by_shift(
+            employee, parsed['check_utc'], data,
+            origin='reader_finger',
+            min_minutes=self.EVENTUAL_MIN_MINUTES,
+            day_limit=self.EVENTUAL_DAY_CHECKOUT_LIMIT,
+            night_limit=self.EVENTUAL_NIGHT_CHECKOUT_LIMIT,
+        )
+
+    # ==================================================================
+    # FIJOS  (rostro)
+    # ==================================================================
+    def _register_employee_attendance(self, parsed, data):
+        """Registro de empleados fijos.
+
+        A diferencia del eventual, el fijo se da de alta con el horario
+        laboral activo de su tipo, que es el que después usa el cálculo de
+        horas y de llegadas tarde.
+        """
+        schedule = self.env['hr.work.schedule'].sudo().search([
+            ('type', '=', 'employee'),
+            ('state', '=', 'active'),
+        ], limit=1)
+
+        employee, created, error = self._resolve_employee(
+            parsed,
+            employee_type='employee',
+            autocreate=self.EMPLOYEE_AUTOCREATE,
+            extra_vals={'work_schedule_id': schedule.id},
+        )
+
+        if error:
+            if employee:
+                self._create_temp_attendance_record(
+                    employee.id, parsed['check_utc'], error)
+
+            return self._error(data, error)
+
+        if created:
+            self._create_temp_attendance_record(
+                employee.id,
+                parsed['check_utc'],
+                'Alta automática de empleado fijo desde el lector facial. '
+                'Turno: %s. Falta completar la ficha.' % parsed['type_shift'],
+            )
+
+        return self._dispatch_by_shift(
+            employee, parsed['check_utc'], data,
+            origin='reader_face',
+            min_minutes=self.EMPLOYEE_MIN_MINUTES,
+            day_limit=self.EMPLOYEE_DAY_CHECKOUT_LIMIT,
+            night_limit=self.EMPLOYEE_NIGHT_CHECKOUT_LIMIT,
+        )
+
+    # ==================================================================
+    # MECÁNICA COMPARTIDA
+    # ==================================================================
+    def _dispatch_by_shift(self, employee, check_utc, data, origin,
+                           min_minutes, day_limit, night_limit):
+        if employee.type_shift == 'night':
+            return self._process_night_shift(
+                employee, check_utc, data, origin, min_minutes,
+                day_limit, night_limit)
+
+        if employee.type_shift == 'day':
+            return self._process_day_shift(
+                employee, check_utc, data, origin, min_minutes,
+                day_limit, night_limit)
+
+        return self._error(
+            data,
+            'El empleado %s no tiene un turno válido (%s).'
+            % (employee.name, employee.type_shift),
+        )
+
+    def _close_expired_attendances(self, employee, check_utc, day_limit, night_limit):
+        """Cierra las entradas sin salida cuyo plazo ya venció.
+
+        Sin esto una entrada vieja se comía la marca siguiente: la marca se
+        usaba para cerrar aquella y la entrada del día no quedaba registrada.
+        """
+        open_atts = self.env['hr.attendance'].sudo().search([
+            ('employee_id', '=', employee.id),
+            ('check_out', '=', False),
+            ('blocked', '=', False),
+        ], order='check_in asc')
+
+        for attendance in open_atts:
+            if employee.type_shift == 'night':
+                deadline = self._night_checkout_deadline_utc(
+                    attendance.check_in, night_limit)
+            else:
+                deadline = self._day_checkout_deadline_utc(
+                    attendance.check_in, day_limit)
+
+            if check_utc > deadline:
+                self._auto_close_attendance(
+                    attendance,
+                    deadline,
+                    'Cierre automático: se recibió una marca posterior al '
+                    'plazo de salida.',
+                )
+
+    def _process_day_shift(self, employee, check_utc, data, origin,
+                           min_minutes, day_limit, night_limit):
+        Attendance = self.env['hr.attendance'].sudo()
+        message = 'marca %s -- ' % self._fmt(check_utc)
+
+        self._close_expired_attendances(employee, check_utc, day_limit, night_limit)
+
+        local_day = self._utc_to_ar_local(check_utc).date()
+        day_start = self._ar_local_to_utc(datetime.combine(local_day, time.min))
+        day_end = self._ar_local_to_utc(
+            datetime.combine(local_day, time(23, 59, 59)))
+
+        attendance = Attendance.search([
+            ('employee_id', '=', employee.id),
+            ('check_in', '>=', day_start),
+            ('check_in', '<=', day_end),
+            ('blocked', '=', False),
+        ], limit=1, order='check_in desc')
+
+        if not attendance:
+            new_att = self.action_create_asistencia(
+                hr_attendance=Attendance,
+                employee=employee,
+                check_utc=check_utc,
+                checkin_origin=origin,
+            )
+
+            return self._ok(data, message + 'entrada diurna registrada (%s, %s)'
+                            % (new_att.id, employee.name))
+
+        deadline = self._day_checkout_deadline_utc(attendance.check_in, day_limit)
+        exceeded = check_utc > deadline
+        checkout_value = deadline if exceeded else check_utc
+
+        if attendance.check_out:
+            # Reingreso: se extiende la salida en vez de abrir otra jornada
+            if checkout_value <= attendance.check_out:
+                return self._ok(data, message + (
+                    'marca ignorada, la salida registrada ya es posterior (%s)'
+                    % self._fmt(attendance.check_out)))
+        else:
+            delta_minutes = (
+                checkout_value - attendance.check_in).total_seconds() / 60.0
+
+            if delta_minutes < min_minutes:
+                reason = (
+                    'Intento de salida antes de %d minutos de la entrada (%s).'
+                    % (min_minutes, self._fmt(attendance.check_in))
+                )
+                self._create_temp_attendance_record(
+                    employee.id, check_utc, reason)
+
+                return self._error(data, message + reason)
+
+        self._write_checkout(attendance, checkout_value, origin, exceeded, 'diurna')
+
+        return self._ok(data, message + 'salida diurna registrada (%s, %s)'
+                        % (attendance.id, self._fmt(checkout_value)))
+
+    def _process_night_shift(self, employee, check_utc, data, origin,
+                             min_minutes, day_limit, night_limit):
+        Attendance = self.env['hr.attendance'].sudo()
+        message = 'marca %s -- ' % self._fmt(check_utc)
+
+        self._close_expired_attendances(employee, check_utc, day_limit, night_limit)
+
+        check_ar = self._utc_to_ar_local(check_utc)
+
+        # Lo que quede abierto después de la limpieza está dentro de plazo
+        open_att = Attendance.search([
+            ('employee_id', '=', employee.id),
+            ('check_out', '=', False),
+            ('blocked', '=', False),
+        ], limit=1, order='check_in desc')
+
+        if open_att:
+            deadline = self._night_checkout_deadline_utc(
+                open_att.check_in, night_limit)
+            exceeded = check_utc > deadline
+            checkout_value = deadline if exceeded else check_utc
+
+            delta_minutes = (
+                checkout_value - open_att.check_in).total_seconds() / 60.0
+
+            if delta_minutes < min_minutes:
+                reason = (
+                    'Intento de salida antes de %d minutos de la entrada (%s).'
+                    % (min_minutes, self._fmt(open_att.check_in))
+                )
+                self._create_temp_attendance_record(
+                    employee.id, check_utc, reason)
+
+                return self._error(data, message + reason)
+
+            self._write_checkout(
+                open_att, checkout_value, origin, exceeded, 'nocturna')
+
+            return self._ok(data, message + 'salida nocturna registrada (%s, %s)'
+                            % (open_att.id, self._fmt(checkout_value)))
+
+        # Sin nada abierto: la jornada nocturna arranca el día anterior si la
+        # marca llega de madrugada.
+        if check_ar.time() <= night_limit:
+            entry_day = check_ar.date() - timedelta(days=1)
+        else:
+            entry_day = check_ar.date()
+
+        night_start = self._ar_local_to_utc(datetime.combine(entry_day, time.min))
+        night_end = self._ar_local_to_utc(
+            datetime.combine(entry_day, time(23, 59, 59)))
+
+        attendance = Attendance.search([
+            ('employee_id', '=', employee.id),
+            ('check_in', '>=', night_start),
+            ('check_in', '<=', night_end),
+            ('check_out', '!=', False),
+            ('blocked', '=', False),
+        ], limit=1, order='check_in desc')
+
+        if attendance:
+            deadline = self._night_checkout_deadline_utc(
+                attendance.check_in, night_limit)
+            exceeded = check_utc > deadline
+            checkout_value = deadline if exceeded else check_utc
+
+            if checkout_value <= attendance.check_out:
+                return self._ok(data, message + (
+                    'marca ignorada, la salida registrada ya es posterior (%s)'
+                    % self._fmt(attendance.check_out)))
+
+            self._write_checkout(
+                attendance, checkout_value, origin, exceeded, 'nocturna')
+
+            return self._ok(data, message + 'salida nocturna actualizada (%s, %s)'
+                            % (attendance.id, self._fmt(checkout_value)))
+
+        # Madrugada sin nada abierto: es una entrada tarde. Antes se
+        # rechazaba y la jornada quedaba sin registrar; la entrada se
+        # registra siempre y queda anotada para que RRHH la revise.
+        if check_ar.time() <= night_limit:
+            self._create_temp_attendance_record(
+                employee.id,
+                check_utc,
+                'Entrada nocturna fuera de horario (%s) sin asistencia previa '
+                'para cerrar. Se registró igual como entrada tarde.'
+                % self._fmt(check_utc),
+            )
+
+        new_att = self.action_create_asistencia(
+            hr_attendance=Attendance,
+            employee=employee,
+            check_utc=check_utc,
+            checkin_origin=origin,
+        )
+
+        return self._ok(data, message + 'entrada nocturna registrada (%s, %s)'
+                        % (new_att.id, employee.name))
+
+    # ==================================================================
+    # ESCRITURA
+    # ==================================================================
+    def _append_justification(self, attendance, reason):
+        previous = attendance.justification
+
+        return ('%s | %s' % (previous, reason)) if previous else reason
+
+    def _write_checkout(self, attendance, checkout_utc, origin, exceeded, label):
+        """Cierra o extiende la salida de una asistencia."""
+        vals = {
+            'check_out': checkout_utc,
+            'checkout_origin': origin,
+            'auto_checkout': False,
+        }
+
+        if exceeded:
+            vals.update({
+                'checkout_origin': 'auto',
+                'auto_checkout': True,
+                'blocked': True,
+                'no_checkout': True,
+                'justification': self._append_justification(
+                    attendance,
+                    'Cierre automático: la salida %s excedió el plazo '
+                    'permitido.' % label),
+            })
+
+        attendance.write(vals)
 
     def _auto_close_attendance(self, attendance, checkout_utc, reason):
-        """
-        Cierra automáticamente una asistencia abierta en el límite permitido.
-        """
+        """Cierra una asistencia abierta en el límite permitido."""
         if checkout_utc < attendance.check_in:
             checkout_utc = attendance.check_in
-
-        justification_text = attendance.justification + ' | ' if attendance.justification else ''
-        justification_text += reason
 
         attendance.write({
             'check_out': checkout_utc,
@@ -79,401 +548,11 @@ class HrEnhancementApi(models.AbstractModel):
             'auto_checkout': True,
             'blocked': True,
             'no_checkout': True,
-            'justification': justification_text,
+            'justification': self._append_justification(attendance, reason),
         })
 
-
-    @api.model
-    def attendance_webhook(self, data):
-        # Para ver lo que llega siempre
-        _logger.info("Received attendance webhook data: %s", data)
-        reg = odoo.registry('one')
-        env = self.env
-        with reg.cursor() as cr:
-            try:
-                employee_dni = data.get('dni')
-                employee_name = data.get('name')
-                check_time = data.get('check_time')
-                open_method = data.get('openMethod')
-
-                if not (employee_dni and employee_name and check_time):
-                    return {'success': False, 'error': "Faltan 'dni', 'name' o 'check_time'.", 'received': data}
-
-                # Soporta con o sin milisegundos
-                fmt = "%Y-%m-%d %H:%M:%S.%f" if '.' in check_time else "%Y-%m-%d %H:%M:%S"
-                try:
-                    check_local = datetime.strptime(check_time, fmt)   # datetime naive
-                except Exception as pe:
-                    return {'success': False, 'error': f"Formato de 'check_time' inválido: {pe}", 'received': data}
-
-                check_utc = check_local + timedelta(hours=3)  # Convertir a UTC
-                hr_employee = env['hr.employee'].sudo()
-                employee = hr_employee.search([('id_lector', '=', employee_dni), ('state', '!=', 'inactive')], limit=1)
-                message = f'ingreso: {check_utc.strftime("%Y-%m-%d %H:%M:%S")}--'
-                dni, type_shift = _parse_shift_from_dni(employee_dni)
-                content = {'success': True, 'message': message, 'received': data}
-                type_income = 'P'  # Por defecto, marcado normal
-                if open_method == 'FACE_RECOGNITION':
-                    # Empleado fijo / rostro: lo tratamos como turno día.
-                    # Entrada libre, salida máxima hasta 23:59 hora Argentina.
-                    if not employee:
-                        employee = hr_employee.create({
-                            'id_lector': employee_dni,
-                            'dni': employee_dni,
-                            'name': employee_name,
-                            'employee_type': 'employee',
-                            'state': 'active',
-                            'work_schedule_id': env['hr.work.schedule'].search([
-                                ('type', '=', 'employee'),
-                                ('state', '=', 'active')
-                            ], limit=1).id,
-                        })
-                    # IMPORTANTE:
-                    # Después de crear o encontrar el empleado, procesamos igual por tipo de turno.
-                    # No abrimos asistencia directo acá, porque el turno noche debe validar si es entrada o salida.
-                    if employee.type_shift == 'day':
-                        content = self._process_day_shift_attendance(
-                            employee=employee,
-                            check_utc=check_utc,
-                            data=data,
-                            type_income=type_income,
-                            origin='reader_face',
-                        )
-
-                    elif employee.type_shift == 'night':
-                        content = self._process_night_shift_attendance(
-                            employee=employee,
-                            check_utc=check_utc,
-                            data=data,
-                            type_income=type_income,
-                            origin='reader_face',
-                        )
-
-                    else:
-                        content = {
-                            'success': False,
-                            'error': f"Empleado sin tipo de turno válido: {employee.name} ({employee.type_shift})",
-                            'received': data,
-                        }
-
-
-                elif open_method == 'FINGERPRINT':
-                    # Huella: eventual.
-                    # N12345678 => turno noche
-                    # 12345678  => turno día
-                    if not employee:
-                        employee = hr_employee.create({
-                            'id_lector': employee_dni,
-                            'dni': dni,
-                            'name': employee_name,
-                            'employee_type': 'eventual',
-                            'type_shift': type_shift,
-                            'state': 'active',
-                        })
-
-                        self._create_temp_attendance_record(
-                            employee.id,
-                            check_utc,
-                            'Primera marcación de empleado eventual. Turno: %s' % type_shift
-                        )
-
-                    # IMPORTANTE:
-                    # Después de crear o encontrar el empleado, procesamos igual por tipo de turno.
-                    # No abrimos asistencia directo acá, porque el turno noche debe validar si es entrada o salida.
-                    if employee.type_shift == 'day':
-                        content = self._process_day_shift_attendance(
-                            employee=employee,
-                            check_utc=check_utc,
-                            data=data,
-                            type_income=type_income
-                        )
-
-                    elif employee.type_shift == 'night':
-                        content = self._process_night_shift_attendance(
-                            employee=employee,
-                            check_utc=check_utc,
-                            data=data,
-                            type_income=type_income
-                        )
-
-                    else:
-                        content = {
-                            'success': False,
-                            'error': f"Empleado sin tipo de turno válido: {employee.name} ({employee.type_shift})",
-                            'received': data,
-                        }
-
-                else:
-                    content = {
-                        'success': False,
-                        'error': f"openMethod no soportado: {open_method}",
-                        'received': data,
-                    }
-
-                return content
-            except ValidationError as ve:
-                return {'success': False, 'error': str(ve), 'error_class': ve.__class__.__name__, 'received': data, 'status_code': 400}
-            except Exception as e:
-                # rollback explícito por si quedó algo a medio camino
-                env.cr.rollback()
-                return {'success': False, 'error': str(e), 'received': data, 'status_code': 500}
-            
-
-
-    def _process_day_shift_attendance(self, employee, check_utc, data, type_income, origin='reader_finger'):
-        hr_attendance = self.env['hr.attendance'].sudo()
-        message = f'ingreso: {check_utc.strftime("%Y-%m-%d %H:%M:%S")}--'
-
-        check_ar = self._utc_to_ar_local(check_utc)
-        local_day = check_ar.date()
-
-        day_start_utc = self._ar_local_to_utc(datetime.combine(local_day, time.min))
-        day_end_utc = self._ar_local_to_utc(datetime.combine(local_day, time(23, 59, 59)))
-
-        attendance = hr_attendance.search([
-            ('employee_id', '=', employee.id),
-            ('check_in', '>=', day_start_utc),
-            ('check_in', '<=', day_end_utc),
-            ('blocked', '=', False),
-        ], limit=1, order='check_in desc')
-
-        if attendance:
-            checkout_deadline = self._day_checkout_deadline_utc(attendance.check_in)
-            checkout_value = check_utc
-            exceeded_limit = False
-
-            if check_utc > checkout_deadline:
-                checkout_value = checkout_deadline
-                exceeded_limit = True
-
-            min_minutes = 60
-            delta_minutes = (checkout_value - attendance.check_in).total_seconds() / 60.0
-
-            if not attendance.check_out and delta_minutes < min_minutes:
-                self._create_temp_attendance_record(
-                    employee.id,
-                    check_utc,
-                    'Intento marcar la salida antes de %d minutos de la entrada (%s)' % (
-                        min_minutes,
-                        attendance.check_in.strftime("%Y-%m-%d %H:%M")
-                    )
-                )
-                message += '--la salida debe ser al menos %d minutos después de la entrada (%s)' % (
-                    min_minutes,
-                    attendance.check_in.strftime("%Y-%m-%d %H:%M")
-                )
-                return {'success': False, 'error': message, 'received': data}
-
-            if attendance.check_out:
-                if checkout_value <= attendance.check_out:
-                    message += (
-                        f'marcación ignorada. La salida actual ya es mayor o igual: '
-                        f'{attendance.check_out.strftime("%Y-%m-%d %H:%M:%S")}'
-                    )
-                    return {'success': True, 'message': message, 'received': data}
-
-                vals = {
-                    'check_out': checkout_value,
-                    'checkout_origin': origin,
-                    'auto_checkout': False,
-                }
-
-                if exceeded_limit:
-                    vals.update({
-                        'checkout_origin': 'auto',
-                        'auto_checkout': True,
-                        'blocked': True,
-                        'no_checkout': True,
-                        'justification': (
-                            (attendance.justification + ' | ') if attendance.justification else ''
-                        ) + 'Cierre automático: salida diurna excedió el límite de 23:59 hora Argentina.',
-                    })
-
-                attendance.write(vals)
-
-                message += (
-                    f'salida diurna actualizada: {attendance.id}, '
-                    f'salida={checkout_value.strftime("%Y-%m-%d %H:%M:%S")}'
-                )
-                return {'success': True, 'message': message, 'received': data}
-
-            vals = {
-                'check_out': checkout_value,
-                'checkout_origin': origin,
-                'auto_checkout': False,
-            }
-
-            if exceeded_limit:
-                vals.update({
-                    'checkout_origin': 'auto',
-                    'auto_checkout': True,
-                    'blocked': True,
-                    'no_checkout': True,
-                    'justification': (
-                        (attendance.justification + ' | ') if attendance.justification else ''
-                    ) + 'Cierre automático: salida diurna excedió el límite de 23:59 hora Argentina.',
-                })
-
-            attendance.write(vals)
-
-            message += (
-                f'asistencia diurna cerrada: {attendance.id}, '
-                f'salida={checkout_value.strftime("%Y-%m-%d %H:%M:%S")}'
-            )
-            return {'success': True, 'message': message, 'received': data}
-
-        new_att = self.action_create_asistencia(
-            hr_attendance=hr_attendance,
-            employee=employee,
-            check_utc=check_utc,
-            checkin_origin=origin,
-            type_income=type_income or 'P',
-        )
-
-        message += f'asistencia diurna abierta: {new_att.id}, {employee.name}'
-        return {'success': True, 'message': message, 'received': data}
-
-    def _process_night_shift_attendance(self, employee, check_utc, data, type_income, origin='reader_finger'):
-        hr_attendance = self.env['hr.attendance'].sudo()
-        message = f'ingreso: {check_utc.strftime("%Y-%m-%d %H:%M:%S")}--'
-
-        check_ar = self._utc_to_ar_local(check_utc)
-        open_att = hr_attendance.search([
-            ('employee_id', '=', employee.id),
-            ('check_out', '=', False),
-            ('blocked', '=', False),
-        ], limit=1, order='check_in desc')
-
-        if open_att:
-            checkout_deadline = self._night_checkout_deadline_utc(open_att.check_in)
-            checkout_value = check_utc
-            exceeded_limit = False
-
-            if check_utc > checkout_deadline:
-                checkout_value = checkout_deadline
-                exceeded_limit = True
-
-            min_minutes = 60
-            delta_minutes = (checkout_value - open_att.check_in).total_seconds() / 60.0
-
-            if delta_minutes < min_minutes:
-                self._create_temp_attendance_record(
-                    employee.id,
-                    check_utc,
-                    'Intento marcar la salida antes de %d minutos de la entrada (%s)' % (
-                        min_minutes,
-                        open_att.check_in.strftime("%Y-%m-%d %H:%M")
-                    )
-                )
-                message += 'la salida debe ser al menos %d minutos después de la entrada (%s)' % (
-                    min_minutes,
-                    open_att.check_in.strftime("%Y-%m-%d %H:%M")
-                )
-                return {'success': False, 'error': message, 'received': data}
-
-            vals = {
-                'check_out': checkout_value,
-                'checkout_origin': origin,
-                'auto_checkout': False,
-            }
-
-            if exceeded_limit:
-                vals.update({
-                    'checkout_origin': 'auto',
-                    'auto_checkout': True,
-                    'blocked': True,
-                    'no_checkout': True,
-                    'justification': (
-                        (open_att.justification + ' | ') if open_att.justification else ''
-                    ) + 'Cierre automático: salida nocturna excedió el límite de 09:00 hora Argentina.',
-                })
-
-            open_att.write(vals)
-
-            message += (
-                f'asistencia nocturna cerrada: {open_att.id}, '
-                f'salida={checkout_value.strftime("%Y-%m-%d %H:%M:%S")}'
-            )
-            return {'success': True, 'message': message, 'received': data}
-
-        if check_ar.time() <= time(9, 0, 0):
-            night_entry_day = check_ar.date() - timedelta(days=1)
-        else:
-            night_entry_day = check_ar.date()
-
-        night_start_utc = self._ar_local_to_utc(datetime.combine(night_entry_day, time.min))
-        night_end_utc = self._ar_local_to_utc(datetime.combine(night_entry_day, time(23, 59, 59)))
-
-        attendance = hr_attendance.search([
-            ('employee_id', '=', employee.id),
-            ('check_in', '>=', night_start_utc),
-            ('check_in', '<=', night_end_utc),
-            ('check_out', '!=', False),
-            ('blocked', '=', False),
-        ], limit=1, order='check_in desc')
-
-        if attendance:
-            checkout_deadline = self._night_checkout_deadline_utc(attendance.check_in)
-            checkout_value = check_utc
-            exceeded_limit = False
-
-            if check_utc > checkout_deadline:
-                checkout_value = checkout_deadline
-                exceeded_limit = True
-
-            if checkout_value <= attendance.check_out:
-                message += (
-                    f'marcación ignorada. La salida actual ya es mayor o igual: '
-                    f'{attendance.check_out.strftime("%Y-%m-%d %H:%M:%S")}'
-                )
-                return {'success': True, 'message': message, 'received': data}
-
-            vals = {
-                'check_out': checkout_value,
-                'checkout_origin': origin,
-                'auto_checkout': False,
-            }
-
-            if exceeded_limit:
-                vals.update({
-                    'checkout_origin': 'auto',
-                    'auto_checkout': True,
-                    'blocked': True,
-                    'no_checkout': True,
-                    'justification': (
-                        (attendance.justification + ' | ') if attendance.justification else ''
-                    ) + 'Cierre automático: salida nocturna excedió el límite de 09:00 hora Argentina.',
-                })
-
-            attendance.write(vals)
-
-            message += (
-                f'salida nocturna actualizada: {attendance.id}, '
-                f'salida={checkout_value.strftime("%Y-%m-%d %H:%M:%S")}'
-            )
-            return {'success': True, 'message': message, 'received': data}
-
-        if check_ar.time() <= time(9, 0, 0):
-            self._create_temp_attendance_record(
-                employee.id,
-                check_utc,
-                'Marca nocturna antes de las 09:00 sin asistencia abierta o cerrada para actualizar.'
-            )
-            message += 'no existe asistencia nocturna para cerrar o actualizar'
-            return {'success': False, 'error': message, 'received': data}
-
-        new_att = self.action_create_asistencia(
-            hr_attendance=hr_attendance,
-            employee=employee,
-            check_utc=check_utc,
-            checkin_origin=origin,
-            type_income=type_income or 'P',
-        )
-
-        message += f'asistencia nocturna abierta: {new_att.id}, {employee.name}, tipo={type_income or "P"}'
-        return {'success': True, 'message': message, 'received': data}
-        
-    def action_create_asistencia(self, hr_attendance, employee, check_utc, checkin_origin, type_income=False):
+    def action_create_asistencia(self, hr_attendance, employee, check_utc,
+                                 checkin_origin, type_income=False):
         vals = {
             'employee_id': employee.id,
             'check_in': check_utc,
@@ -481,62 +560,18 @@ class HrEnhancementApi(models.AbstractModel):
             'checkin_origin': checkin_origin,
         }
 
-        # 'P' es el valor por defecto que mandan todos los llamadores. Se
-        # omite a propósito para que el cálculo de retraso marque solo
-        # "Presente Tarde" cuando la marca llega fuera de tolerancia.
+        # 'P' es el valor por defecto: se omite a propósito para que el
+        # cálculo de retraso marque solo "Presente Tarde" cuando la marca
+        # llega fuera de la tolerancia del horario laboral.
         if type_income and type_income != 'P':
             vals['type_income'] = type_income
 
         return hr_attendance.create(vals)
-    
+
     def _create_temp_attendance_record(self, employee_id, check_date, notes):
+        """Bitácora de marcas que no se pudieron aplicar."""
         self.env['hr.temp.attendance'].sudo().create({
             'employee_id': employee_id,
             'check_date': check_date,
             'notes': notes,
         })
-        
-    def _block_previous_open_attendances(self, employee, check_utc, end_limit_day_time, end_limit_night_time, reason=None):
-        hr_attendance = self.env['hr.attendance'].sudo()
-        today_start = datetime.combine(check_utc.date(), time.min)
-
-        open_atts = hr_attendance.search([
-            ('employee_id', '=', employee.id),
-            ('check_out', '=', False),
-            ('blocked', '=', False),
-            ('check_in', '<', today_start),
-        ], order='check_in asc')
-
-        if not open_atts:
-            return hr_attendance.browse()
-
-        reason = reason or 'Bloqueo automático por nueva marcación con asistencia anterior sin salida.'
-
-        for att in open_atts:
-            if employee.type_shift == 'night':
-                default_checkout = datetime.combine(
-                    att.check_in.date() + timedelta(days=1),
-                    end_limit_night_time
-                )
-            else:
-                default_checkout = datetime.combine(
-                    att.check_in.date(),
-                    end_limit_day_time
-                )
-                if default_checkout <= att.check_in:
-                    default_checkout = att.check_in
-
-            justification_text = att.justification + ' | ' if att.justification else ''
-            justification_text += (
-                f'{reason} '
-            )
-
-            att.write({
-                'check_out': default_checkout,
-                'checkout_origin': 'auto',
-                'auto_checkout': True,
-                'blocked': True,
-                'no_checkout': True,
-                'justification': justification_text,
-            })
-        return open_atts
