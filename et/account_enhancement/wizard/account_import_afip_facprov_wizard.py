@@ -138,6 +138,18 @@ class AccountImportAfipFacprovWizard(models.TransientModel):
     def _col(self, col_map, name):
         return col_map.get(name.strip().upper())
 
+    def _find_currency(self, moneda):
+        """AFIP informa la moneda con su código ISO ('USD', 'EUR'...) o con '$' para pesos.
+        Buscamos por nombre y por código AFIP antes de caer al símbolo, porque en Odoo el
+        símbolo '$' lo comparten el peso y el dólar y por lo tanto no identifica la moneda."""
+        name = str(moneda or '').strip().upper()
+        if not name:
+            return self.env['res.currency']
+        Currency = self.env['res.currency']
+        return (Currency.search([('name', '=', name)], limit=1) or
+                Currency.search([('l10n_ar_afip_code', '=', name)], limit=1) or
+                Currency.search([('symbol', '=', moneda)], limit=1))
+
     def _get_purchase_vat_tax(self, rate, company_id):
         tax = self.env['account.tax'].search([
             ('type_tax_use', '=', 'purchase'),
@@ -227,7 +239,8 @@ class AccountImportAfipFacprovWizard(models.TransientModel):
             numero_factura = f"{int(p_venta):04d}-{int(num_fac):08d}"
             # VALIDACIONES
             if not tipo_comprobante:
-                raise ValidationError(_("Fila %s: tipo de comprobante inválido o no soportado: '%s'.") % (r, str(tipo)))
+                fila_no_registrada += f"\n , Fila: {r} - Tipo de comprobante inválido o no soportado: '{tipo}'."
+                continue
             #INFORMACION DE LA FACTURA
             move_type = 'in_invoice'
             if tipo_comprobante.internal_type == 'credit_note':
@@ -262,7 +275,8 @@ class AccountImportAfipFacprovWizard(models.TransientModel):
                 diario_name = 'FACTURAS PROVEEDORES DEPOSITO'
             journal_id = self.env['account.journal'].search([('name', '=', diario_name), ('company_id', '=', company_id.id)], limit=1)
             if not journal_id:
-                raise ValidationError(_("No se encontró el diario para Facturas de Proveedores."))
+                fila_no_registrada += f"\n , Fila: {r} - No se encontró el diario '{diario_name}' de la compañía {company_id.name}."
+                continue
             
             account_id = partner.cuenta_prov_afip_import_id
             account_id = self.env['account.account'].search([('code', '=', account_id.code), ('company_id', '=', company_id.id)], limit=1)
@@ -271,12 +285,13 @@ class AccountImportAfipFacprovWizard(models.TransientModel):
                 continue
 
             # Moneda
-            if tipo_cambio == 1:
+            if not tipo_cambio or tipo_cambio == 1:
                 currency = self.company_id.currency_id
             else:
-                currency = self.env['res.currency'].search([('symbol', '=', moneda_symbol)], limit=1)
+                currency = self._find_currency(moneda_symbol)
                 if not currency:
-                    raise ValidationError(_("Fila %s: no se encontró la moneda con símbolo '%s'.") % (r, ws.cell(r, c_moneda).value or ''))
+                    fila_no_registrada += f"\n , Fila: {r} - No se encontró una moneda activa '{moneda_symbol}' (tipo de cambio {tipo_cambio})."
+                    continue
                 
             # tipo comprobante B no registra factura
             if tipo_comprobante.l10n_ar_letter == 'B':
@@ -286,6 +301,7 @@ class AccountImportAfipFacprovWizard(models.TransientModel):
             # Como separar el tip                
             # Construcción de líneas
             lines = []
+            alicuota_sin_impuesto = False
             # Bases por alícuota
             for rate, neto_col_name, iva_col_name in iva_rates:
                 c_neto = self._col(col_map, neto_col_name)
@@ -305,23 +321,30 @@ class AccountImportAfipFacprovWizard(models.TransientModel):
                 if rate and iva_col_name:
                     tax = self._get_purchase_vat_tax(rate, company_id)
                     if not tax:
+                        # antes se creaba la línea sin IVA y la factura quedaba mal; mejor saltear la fila
                         missing_taxes.add(rate)
-                    else:
-                        line['tax_ids'] = [(6, 0, [tax.id])]
+                        alicuota_sin_impuesto = rate
+                        break
+                    line['tax_ids'] = [(6, 0, [tax.id])]
 
                 lines.append((0, 0, line))
 
+            if alicuota_sin_impuesto is not False:
+                fila_no_registrada += f"\n , Fila: {r} - No hay un impuesto de compra activo con alícuota {alicuota_sin_impuesto}% en la compañía {company_id.name}."
+                continue
+
             # Neto no gravado
             if c_ng:
-                tax = self.env['account.tax'].search([
-                    ('type_tax_use', '=', 'purchase'),
-                    ('company_id', '=', company_id.id),
-                    ('name', 'ilike', 'IVA No Gravado'),
-                    ('active', '=', True)], limit=1)
-                if not tax:
-                    raise ValidationError(_("No se encontró el impuesto para 'IVA No Gravado'."))
                 ng = self._to_float(ws.cell(r, c_ng).value)
                 if ng > 0:
+                    tax = self.env['account.tax'].search([
+                        ('type_tax_use', '=', 'purchase'),
+                        ('company_id', '=', company_id.id),
+                        ('name', 'ilike', 'IVA No Gravado'),
+                        ('active', '=', True)], limit=1)
+                    if not tax:
+                        fila_no_registrada += f"\n , Fila: {r} - No se encontró el impuesto 'IVA No Gravado' en la compañía {company_id.name}."
+                        continue
                     lines.append((0, 0, {
                         'name': ' ',
                         'account_id': account_id.id,
@@ -332,15 +355,16 @@ class AccountImportAfipFacprovWizard(models.TransientModel):
 
             # Exentas
             if c_ex:
-                tax = self.env['account.tax'].search([
-                    ('type_tax_use', '=', 'purchase'),
-                    ('company_id', '=', company_id.id),
-                    ('name', 'ilike', 'IVA Exento'),
-                    ('active', '=', True)], limit=1)
-                if not tax:
-                    raise ValidationError(_("No se encontró el impuesto para 'IVA Exento'."))
                 ex = self._to_float(ws.cell(r, c_ex).value)
                 if ex > 0:
+                    tax = self.env['account.tax'].search([
+                        ('type_tax_use', '=', 'purchase'),
+                        ('company_id', '=', company_id.id),
+                        ('name', 'ilike', 'IVA Exento'),
+                        ('active', '=', True)], limit=1)
+                    if not tax:
+                        fila_no_registrada += f"\n , Fila: {r} - No se encontró el impuesto 'IVA Exento' en la compañía {company_id.name}."
+                        continue
                     lines.append((0, 0, {
                         'name': ' ',
                         'account_id': account_id.id,
@@ -357,7 +381,8 @@ class AccountImportAfipFacprovWizard(models.TransientModel):
                     ('name', 'ilike', 'IVA No Corresponde'),
                     ('active', '=', True)], limit=1)
                 if not tax:
-                    raise ValidationError(_("No se encontró el impuesto para 'IVA Exento'."))
+                    fila_no_registrada += f"\n , Fila: {r} - No se encontró el impuesto 'IVA No Corresponde' en la compañía {company_id.name}."
+                    continue
                 import_total = self._to_float(ws.cell(r, c_total).value) if c_total else 0.0
                 lines.append((0, 0, {
                     'name': ' ',
@@ -377,11 +402,20 @@ class AccountImportAfipFacprovWizard(models.TransientModel):
                 'date': fecha,
                 'currency_id': currency.id,
                 'invoice_line_ids': lines,
-                'computed_currency_rate': tipo_cambio,
-                'l10n_ar_currency_rate': tipo_cambio,
                 'l10n_latam_document_number': numero_factura,
             }
-            move = Move.create(vals)
+            move_env = Move
+            if currency != self.company_id.currency_id:
+                # 'l10n_ar_currency_rate' deja fijada la cotización de AFIP en el comprobante
+                # (l10n_ar_ux la vuelve a aplicar al confirmar). 'force_rate' en el contexto es
+                # lo que hace que TODAS las líneas -neto, IVA y contrapartida- se conviertan con
+                # esa misma cotización durante el create; sin él Odoo usa la cotización del día
+                # y el asiento puede quedar descuadrado.
+                # 'computed_currency_rate' no se escribe: es un campo calculado no almacenado
+                # (l10n_ar_ux/models/account_move.py) y el valor se descarta.
+                vals['l10n_ar_currency_rate'] = tipo_cambio
+                move_env = Move.with_context(force_rate=tipo_cambio)
+            move = move_env.create(vals)
             created_move_ids.append(move.id)
 
 
