@@ -285,6 +285,12 @@ class AccountImportAfipFacprovWizard(models.TransientModel):
             if not partner.cuenta_prov_afip_import_id:
                 fila_no_registrada += f"\n , Fila: {r} - El proveedor {partner.name} no tiene configurada la cuenta para Facturas AFIP Import."
                 continue
+            # Sin una cuenta a pagar del tipo correcto Odoo no puede generar la
+            # contrapartida y el comprobante sale descuadrado.
+            cuenta_pagar = partner.with_company(self.company_id).property_account_payable_id
+            if cuenta_pagar.user_type_id.type != 'payable':
+                fila_no_registrada += f"\n , Fila: {r} - La 'Cuenta a pagar' del proveedor {partner.name} es {cuenta_pagar.code or 'SIN DEFINIR'} ({cuenta_pagar.user_type_id.name or '-'}); tiene que ser una cuenta de tipo 'A pagar'."
+                continue
             fac_proveedor = self.env['account.move'].search([('name', 'ilike', numero_factura), ('partner_id', '=', partner.id), ('company_id', '=', company_id.id), ('move_type', '=', move_type)], limit=1)                     
             if fac_proveedor:
                 continue
