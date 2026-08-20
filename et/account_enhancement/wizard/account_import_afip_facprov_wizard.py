@@ -158,6 +158,11 @@ class AccountImportAfipFacprovWizard(models.TransientModel):
             ('active', '=', True)], limit=1)
         return tax
 
+    def _neto_col(self, ws, col_map, row, name):
+        # Lee el importe de una columna de base por su nombre; 0.0 si la columna no existe.
+        c = self._col(col_map, name)
+        return self._to_float(ws.cell(row, c).value) if c else 0.0
+
     def _get_purchase_tax_by_name(self, name, company_id):
         # Busca el impuesto de compra por nombre. Hace falta para 'IVA 0%', que comparte
         # amount = 0 con 'IVA Exento', 'IVA No Gravado' e 'IVA No Corresponde', asi que
@@ -315,8 +320,23 @@ class AccountImportAfipFacprovWizard(models.TransientModel):
             # Construcción de líneas
             lines = []
             alicuota_sin_impuesto = None
+
+            # Comprobante sin IVA: AFIP manda toda la base en 'Neto Grav. IVA 0%' y no hay
+            # ninguna otra base. En ese caso se registra una sola línea con la cuenta
+            # configurada del proveedor por el Imp. Total, igual que en los letra C.
+            solo_iva_0 = (
+                self._neto_col(ws, col_map, r, 'Neto Grav. IVA 0%') > 0 and
+                not any(self._neto_col(ws, col_map, r, nombre) > 0
+                        for tasa, nombre, _iva_col in iva_rates if tasa) and
+                self._neto_col(ws, col_map, r, 'Neto No Gravado') <= 0 and
+                self._neto_col(ws, col_map, r, 'Op. Exentas') <= 0
+            )
+
             # Bases por alícuota
             for rate, neto_col_name, iva_col_name in iva_rates:
+                if not rate and solo_iva_0:
+                    # la base al 0% se agrega más abajo, tomando el Imp. Total
+                    continue
                 c_neto = self._col(col_map, neto_col_name)
                 if not c_neto:
                     continue
@@ -347,6 +367,20 @@ class AccountImportAfipFacprovWizard(models.TransientModel):
             if alicuota_sin_impuesto is not None:
                 fila_no_registrada += f"\n , Fila: {r} - No hay un impuesto de compra activo con alícuota {alicuota_sin_impuesto}% en la compañía {company_id.name}."
                 continue
+
+            if solo_iva_0:
+                tax = self._get_purchase_tax_by_name('IVA 0%', company_id)
+                if not tax:
+                    fila_no_registrada += f"\n , Fila: {r} - No se encontró el impuesto 'IVA 0%' en la compañía {company_id.name}."
+                    continue
+                import_total = self._to_float(ws.cell(r, c_total).value) if c_total else 0.0
+                lines.append((0, 0, {
+                    'name': ' ',
+                    'account_id': account_id.id,
+                    'quantity': 1.0,
+                    'price_unit': import_total,
+                    'tax_ids': [(6, 0, [tax.id])],
+                }))
 
             # Neto no gravado
             if c_ng:
