@@ -259,6 +259,10 @@ class AccountImportAfipFacprovWizard(models.TransientModel):
             if not tipo_comprobante:
                 fila_no_registrada += f"\n , Fila: {r} - Tipo de comprobante inválido o no soportado: '{tipo}'."
                 continue
+            # tipo comprobante B no registra factura
+            if tipo_comprobante.l10n_ar_letter == 'B':
+                fila_no_registrada += f"\n , Fila: {r} - El tipo de comprobante B no se registra en el sistema."
+                continue
             #INFORMACION DE LA FACTURA
             move_type = 'in_invoice'
             if tipo_comprobante.internal_type == 'credit_note':
@@ -311,10 +315,6 @@ class AccountImportAfipFacprovWizard(models.TransientModel):
                     fila_no_registrada += f"\n , Fila: {r} - No se encontró una moneda activa '{moneda_symbol}' (tipo de cambio {tipo_cambio})."
                     continue
                 
-            # tipo comprobante B no registra factura
-            if tipo_comprobante.l10n_ar_letter == 'B':
-                fila_no_registrada += f"\n , Fila: {r} - El tipo de comprobante B no se registra en el sistema."
-                continue
             #LINEAS 
             # Como separar el tip                
             # Construcción de líneas
@@ -474,7 +474,17 @@ class AccountImportAfipFacprovWizard(models.TransientModel):
             except Exception as e:
                 self.env.cache.invalidate()
                 _logger.exception('Error importando fila %s (%s)', r, numero_factura)
-                fila_no_registrada += f"\n , Fila: {r} - No se pudo crear {numero_factura} de {partner.name}: {e}"
+                # Datos de configuracion del proveedor: son los que determinan si Odoo
+                # puede armar la contrapartida del comprobante.
+                p = partner.with_company(self.company_id)
+                diag = (
+                    f"[cuenta linea: {account_id.code} ({account_id.user_type_id.name})"
+                    f" | cuenta a pagar: {p.property_account_payable_id.code or 'SIN DEFINIR'}"
+                    f" ({p.property_account_payable_id.user_type_id.name or '-'})"
+                    f" | plazo de pago: {p.property_supplier_payment_term_id.name or 'inmediato'}"
+                    f" | lineas: {len(lines)}]"
+                )
+                fila_no_registrada += f"\n , Fila: {r} - No se pudo crear {numero_factura} de {partner.name}: {e} {diag}"
                 continue
             created_move_ids.append(move.id)
 
