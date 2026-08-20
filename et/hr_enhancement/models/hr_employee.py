@@ -237,15 +237,32 @@ class HrEmployee(models.Model):
         return dict(self._fields['state'].selection).get(self.state, self.state)
             
     def action_view_org_chart(self):
-        """Abre el organigrama propio posicionado en este empleado."""
+        """Abre el organigrama posicionado en este empleado.
+
+        Se acota al establecimiento del empleado para que abra el mismo
+        organigrama que se ve desde el menú. Si no tiene sede cargada, se
+        abre sin filtro para poder ubicarlo igual.
+        """
         self.ensure_one()
+
+        if self.employee_type == 'eventual':
+            raise UserError(
+                'Los eventuales no se dibujan en el organigrama: rotan y no '
+                'ocupan una posición fija en la estructura. En el panel se '
+                'muestra el total de eventuales activos.'
+            )
+
+        context = dict(self.env.context, focus_employee_id=self.id)
+
+        if self.work_site_id.code:
+            context['org_chart_site_code'] = self.work_site_id.code
 
         return {
             'type': 'ir.actions.client',
             'tag': 'hr_org_chart_panel',
             'name': 'Organigrama',
             'target': 'current',
-            'context': dict(self.env.context, focus_employee_id=self.id),
+            'context': context,
         }
 
     @api.model

@@ -22,12 +22,46 @@ class HrEmployeeOrgChart(models.AbstractModel):
     # Helpers
     # -----------------------------------------------------------------
     @api.model
-    def _get_org_chart_employees(self):
-        """Empleados que entran en el organigrama."""
-        return self.env['hr.employee'].search(
-            [('state', '!=', 'inactive')],
-            order='name asc',
-        )
+    def _site_domain(self, site_code):
+        """Filtro por establecimiento.
+
+        Se compara con =ilike para no depender de si el código quedó
+        cargado en mayúscula o minúscula.
+        """
+        if not site_code:
+            return []
+
+        return [('work_site_id.code', '=ilike', site_code)]
+
+    @api.model
+    def _get_org_chart_employees(self, site_code=None):
+        """Empleados que se dibujan en el organigrama.
+
+        Solo FIJOS: los eventuales no tienen una posición estable en la
+        estructura, rotan, y al ser decenas convertían el organigrama en
+        una lista interminable. De ellos se muestra únicamente el total.
+        """
+        domain = [
+            ('state', '!=', 'inactive'),
+            ('employee_type', '=', 'employee'),
+        ] + self._site_domain(site_code)
+
+        return self.env['hr.employee'].search(domain, order='name asc')
+
+    @api.model
+    def _count_eventuales(self, site_code=None):
+        """Cantidad de eventuales activos del alcance del organigrama."""
+        Employee = self.env['hr.employee']
+
+        base = [('state', '!=', 'inactive'), ('employee_type', '=', 'eventual')]
+
+        return {
+            'total': Employee.search_count(base + self._site_domain(site_code)),
+            # Los eventuales suelen no tener sede cargada: si el total del
+            # establecimiento da cero, este número explica por qué.
+            'unassigned': Employee.search_count(
+                base + [('work_site_id', '=', False)]),
+        }
 
     @api.model
     def _resolve_leader(self, employee):
@@ -60,7 +94,7 @@ class HrEmployeeOrgChart(models.AbstractModel):
     # API para el panel
     # -----------------------------------------------------------------
     @api.model
-    def get_org_chart_data(self):
+    def get_org_chart_data(self, site_code=None):
         """Devuelve el organigrama listo para renderizar.
 
         Cada empleado aparece una sola vez: quien es jefe de alguien
@@ -74,7 +108,7 @@ class HrEmployeeOrgChart(models.AbstractModel):
                 'Solo el Administrador de RRHH puede ver el organigrama.'
             )
 
-        employees = self._get_org_chart_employees()
+        employees = self._get_org_chart_employees(site_code)
 
         # ---------------------------------------------------------
         # Quién es jefe de quién
@@ -197,9 +231,18 @@ class HrEmployeeOrgChart(models.AbstractModel):
             key=lambda manager: (manager['is_unassigned'], manager['name']),
         )
 
+        site = self.env['hr.work.site']
+
+        if site_code:
+            site = site.sudo().search(
+                [('code', '=ilike', site_code)], limit=1)
+
         return {
             'managers': manager_list,
             'total_employees': len(employees),
             'total_managers': len([m for m in manager_list if not m['is_unassigned']]),
             'total_leaders': len(leader_ids),
+            'eventuales': self._count_eventuales(site_code),
+            'site_name': site.name if site else '',
+            'site_code': site_code or '',
         }

@@ -25,11 +25,19 @@ odoo.define('hr_enhancement.org_chart', function (require) {
                 action && action.context && action.context.focus_employee_id
             ) || false;
 
+            // Código del establecimiento: acota el organigrama a una sede
+            this.siteCode = (
+                action && action.context && action.context.org_chart_site_code
+            ) || false;
+
             this.chartData = {
                 managers: [],
                 total_employees: 0,
                 total_managers: 0,
                 total_leaders: 0,
+                eventuales: {total: 0, unassigned: 0},
+                site_name: '',
+                site_code: '',
             };
         },
 
@@ -93,7 +101,7 @@ odoo.define('hr_enhancement.org_chart', function (require) {
             return this._rpc({
                 model: 'hr.org.chart',
                 method: 'get_org_chart_data',
-                args: [],
+                args: [this.siteCode || null],
             });
         },
 

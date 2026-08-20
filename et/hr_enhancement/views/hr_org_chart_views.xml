@@ -1,7 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
 
-    <!-- Panel de organigrama: Gerente -> Jefe de Área -> Empleados -->
+    <!-- ==========================================================
+         Organigrama: Gerente -> Jefe de Área -> Empleados fijos.
+
+         Uno por establecimiento. El código de sede viaja en el contexto
+         de la acción, así que agregar una tercera sede es duplicar la
+         acción y el menú, sin tocar el panel.
+         ========================================================== -->
+    <record id="action_hr_org_chart_lavalle" model="ir.actions.client">
+        <field name="name">Organigrama Lavalle</field>
+        <field name="tag">hr_org_chart_panel</field>
+        <field name="context">{'org_chart_site_code': 'LV'}</field>
+    </record>
+
+    <record id="action_hr_org_chart_deposito" model="ir.actions.client">
+        <field name="name">Organigrama Depósito</field>
+        <field name="tag">hr_org_chart_panel</field>
+        <field name="context">{'org_chart_site_code': 'DEP'}</field>
+    </record>
+
+    <!-- Sin código de sede: se usa desde el botón de la ficha del
+         empleado, que necesita poder ubicar a cualquiera. -->
     <record id="action_hr_org_chart" model="ir.actions.client">
         <field name="name">Organigrama</field>
         <field name="tag">hr_org_chart_panel</field>
@@ -10,8 +30,21 @@
     <menuitem id="hr_enhancement.menu_hr_org_chart"
         name="Organigrama"
         parent="hr.menu_hr_root"
-        action="hr_enhancement.action_hr_org_chart"
         sequence="12"
+        groups="hr_enhancement.group_hr_administrador"/>
+
+    <menuitem id="hr_enhancement.menu_hr_org_chart_lavalle"
+        name="Organigrama Lavalle"
+        parent="hr_enhancement.menu_hr_org_chart"
+        action="hr_enhancement.action_hr_org_chart_lavalle"
+        sequence="1"
+        groups="hr_enhancement.group_hr_administrador"/>
+
+    <menuitem id="hr_enhancement.menu_hr_org_chart_deposito"
+        name="Organigrama Depósito"
+        parent="hr_enhancement.menu_hr_org_chart"
+        action="hr_enhancement.action_hr_org_chart_deposito"
+        sequence="2"
         groups="hr_enhancement.group_hr_administrador"/>
 
 </odoo>

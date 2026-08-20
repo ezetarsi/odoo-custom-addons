@@ -1,5 +1,6 @@
 // Panel de organigrama de RRHH
 $o-org-purple: #714B67;
+$o-org-orange: #E07600;
 $o-org-purple-dark: #5a3c52;
 $o-org-turquoise: #00A09D;
 $o-org-border: #dee2e6;
@@ -34,6 +35,37 @@ $o-org-muted: #6c757d;
         color: $o-org-muted;
         text-transform: uppercase;
         letter-spacing: .04em;
+    }
+
+    // Nombre del establecimiento al lado del título
+    .o_org_chart_site {
+        margin-left: 8px;
+        padding: 2px 10px;
+        border-radius: 12px;
+        background-color: rgba($o-org-purple, .1);
+        color: $o-org-purple;
+        font-size: 14px;
+        font-weight: 600;
+        vertical-align: middle;
+    }
+
+    // Los eventuales son un total, no una rama del árbol
+    .o_org_chart_stat_eventual {
+        border-style: dashed;
+
+        .o_org_chart_stat_value {
+            color: $o-org-orange;
+        }
+    }
+
+    .o_org_chart_hint {
+        margin-bottom: 16px;
+        padding: 10px 14px;
+        border-radius: 8px;
+        border: 1px solid #f0d9bb;
+        background-color: #fdf3e7;
+        color: #7a5320;
+        font-size: 13px;
     }
 
     .o_org_chart_arrow {

@@ -7,13 +7,20 @@
             <!-- ============ ENCABEZADO ============ -->
             <div class="o_org_chart_toolbar">
                 <div class="o_org_chart_title">
-                    <h2>Organigrama</h2>
+                    <h2>
+                        Organigrama
+                        <t t-if="widget.chartData.site_name">
+                            <span class="o_org_chart_site">
+                                <t t-esc="widget.chartData.site_name"/>
+                            </span>
+                        </t>
+                    </h2>
                     <p class="o_org_chart_subtitle">
                         Gerente
                         <span class="o_org_chart_arrow">›</span>
                         Jefe de Área
                         <span class="o_org_chart_arrow">›</span>
-                        Empleados
+                        Empleados fijos
                     </p>
                 </div>
 
@@ -36,6 +43,15 @@
                         </span>
                         <span class="o_org_chart_stat_label">Jefes de área</span>
                     </div>
+                    <!-- Los eventuales no se dibujan en el árbol: rotan y no
+                         ocupan una posición estable en la estructura. -->
+                    <div class="o_org_chart_stat o_org_chart_stat_eventual"
+                         t-att-title="widget.chartData.eventuales.unassigned ? widget.chartData.eventuales.unassigned + ' eventuales activos no tienen establecimiento asignado' : ''">
+                        <span class="o_org_chart_stat_value">
+                            <t t-esc="widget.chartData.eventuales.total"/>
+                        </span>
+                        <span class="o_org_chart_stat_label">Eventuales</span>
+                    </div>
                 </div>
             </div>
 
@@ -55,9 +71,19 @@
             </div>
 
             <div class="o_org_chart_not_found o_org_chart_no_results d-none">
-                Ese empleado todavía no aparece en el organigrama. Cargale el
-                Jefe de Área o el Gerente en su ficha para ubicarlo.
+                Ese empleado no aparece en este organigrama. Puede ser que sea
+                eventual, que pertenezca a otro establecimiento, o que le falte
+                cargar el Jefe de Área o el Gerente en su ficha.
             </div>
+
+            <t t-if="widget.chartData.site_code and widget.chartData.eventuales.unassigned">
+                <div class="o_org_chart_hint">
+                    <i class="fa fa-info-circle mr-1"/>
+                    Hay <b><t t-esc="widget.chartData.eventuales.unassigned"/></b>
+                    eventuales activos sin establecimiento asignado, así que no
+                    se cuentan en el total de esta sede.
+                </div>
+            </t>
 
             <!-- ============ ORGANIGRAMA ============ -->
             <div class="o_org_chart_body">
