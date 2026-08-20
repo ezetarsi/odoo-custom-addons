@@ -342,9 +342,9 @@ class HrEnhancementApi(models.AbstractModel):
                     attendance.check_in, day_limit)
 
             if check_utc > deadline:
-                self._auto_close_attendance(
+                self._auto_close_or_flag(
+                    employee,
                     attendance,
-                    deadline,
                     'Cierre automático: se recibió una marca posterior al '
                     'plazo de salida.',
                 )
@@ -380,8 +380,21 @@ class HrEnhancementApi(models.AbstractModel):
                             % (new_att.id, employee.name))
 
         deadline = self._day_checkout_deadline_utc(attendance.check_in, day_limit)
-        exceeded = check_utc > deadline
-        checkout_value = deadline if exceeded else check_utc
+
+        # Marca posterior al plazo: no se toma como salida real. Se resuelve
+        # como cierre automático, que para el eventual usa la salida pautada
+        # y para el fijo deja la salida vacía.
+        if check_utc > deadline:
+            self._auto_close_or_flag(
+                employee, attendance,
+                'Marca de salida recibida fuera del plazo permitido (%s).'
+                % self._fmt(check_utc))
+
+            return self._ok(data, message + (
+                'marca fuera de plazo: la asistencia %s se resolvió como '
+                'cierre automático' % attendance.id))
+
+        checkout_value = check_utc
 
         if attendance.check_out:
             # Reingreso: se extiende la salida en vez de abrir otra jornada
@@ -403,7 +416,7 @@ class HrEnhancementApi(models.AbstractModel):
 
                 return self._error(data, message + reason)
 
-        self._write_checkout(attendance, checkout_value, origin, exceeded, 'diurna')
+        self._write_checkout(attendance, checkout_value, origin)
 
         return self._ok(data, message + 'salida diurna registrada (%s, %s)'
                         % (attendance.id, self._fmt(checkout_value)))
@@ -427,8 +440,18 @@ class HrEnhancementApi(models.AbstractModel):
         if open_att:
             deadline = self._night_checkout_deadline_utc(
                 open_att.check_in, night_limit)
-            exceeded = check_utc > deadline
-            checkout_value = deadline if exceeded else check_utc
+
+            if check_utc > deadline:
+                self._auto_close_or_flag(
+                    employee, open_att,
+                    'Marca de salida nocturna recibida fuera del plazo '
+                    'permitido (%s).' % self._fmt(check_utc))
+
+                return self._ok(data, message + (
+                    'marca fuera de plazo: la asistencia %s se resolvió como '
+                    'cierre automático' % open_att.id))
+
+            checkout_value = check_utc
 
             delta_minutes = (
                 checkout_value - open_att.check_in).total_seconds() / 60.0
@@ -443,8 +466,7 @@ class HrEnhancementApi(models.AbstractModel):
 
                 return self._error(data, message + reason)
 
-            self._write_checkout(
-                open_att, checkout_value, origin, exceeded, 'nocturna')
+            self._write_checkout(open_att, checkout_value, origin)
 
             return self._ok(data, message + 'salida nocturna registrada (%s, %s)'
                             % (open_att.id, self._fmt(checkout_value)))
@@ -471,16 +493,21 @@ class HrEnhancementApi(models.AbstractModel):
         if attendance:
             deadline = self._night_checkout_deadline_utc(
                 attendance.check_in, night_limit)
-            exceeded = check_utc > deadline
-            checkout_value = deadline if exceeded else check_utc
+
+            # Ya tiene salida: una marca fuera de plazo no la extiende
+            if check_utc > deadline:
+                return self._ok(data, message + (
+                    'marca fuera de plazo: no se modifica la salida de la '
+                    'asistencia %s' % attendance.id))
+
+            checkout_value = check_utc
 
             if checkout_value <= attendance.check_out:
                 return self._ok(data, message + (
                     'marca ignorada, la salida registrada ya es posterior (%s)'
                     % self._fmt(attendance.check_out)))
 
-            self._write_checkout(
-                attendance, checkout_value, origin, exceeded, 'nocturna')
+            self._write_checkout(attendance, checkout_value, origin)
 
             return self._ok(data, message + 'salida nocturna actualizada (%s, %s)'
                             % (attendance.id, self._fmt(checkout_value)))
@@ -515,27 +542,90 @@ class HrEnhancementApi(models.AbstractModel):
 
         return ('%s | %s' % (previous, reason)) if previous else reason
 
-    def _write_checkout(self, attendance, checkout_utc, origin, exceeded, label):
-        """Cierra o extiende la salida de una asistencia."""
-        vals = {
+    def _write_checkout(self, attendance, checkout_utc, origin):
+        """Registra la salida real que marcó la persona.
+
+        Las marcas fuera de plazo ya no llegan acá: se resuelven antes con
+        `_auto_close_or_flag`, que aplica la regla propia de cada tipo de
+        empleado.
+        """
+        attendance.write({
             'check_out': checkout_utc,
             'checkout_origin': origin,
             'auto_checkout': False,
-        }
+        })
 
-        if exceeded:
-            vals.update({
-                'checkout_origin': 'auto',
-                'auto_checkout': True,
-                'blocked': True,
-                'no_checkout': True,
-                'justification': self._append_justification(
-                    attendance,
-                    'Cierre automático: la salida %s excedió el plazo '
-                    'permitido.' % label),
-            })
+    def _get_employee_schedule(self, employee):
+        """Horario laboral que le aplica al empleado."""
+        if employee.employee_type != 'eventual' and employee.work_schedule_id:
+            return employee.work_schedule_id
 
-        attendance.write(vals)
+        return self.env['hr.work.schedule'].sudo().search([
+            ('type', '=', employee.employee_type),
+            ('state', '=', 'active'),
+        ], limit=1)
+
+    def _scheduled_checkout_utc(self, employee, check_in_utc):
+        """Hora de salida pautada para la jornada de esa entrada.
+
+        Sale del horario laboral, no de un número fijo: si mañana cambian
+        la hora de salida, el cierre automático la sigue sola.
+        """
+        schedule = self._get_employee_schedule(employee)
+
+        if not schedule:
+            return False
+
+        local_date = self._utc_to_ar_local(check_in_utc).date()
+
+        if employee.type_shift == 'night':
+            # La salida del turno noche cae al día siguiente
+            base_date = local_date + timedelta(days=1)
+            hour_end = schedule.hour_end_night
+        else:
+            base_date = local_date
+
+            if local_date.weekday() == 5:
+                hour_end = schedule.saturday_end_hour
+            else:
+                hour_end = schedule.hour_end
+
+        local_naive = (
+            datetime.combine(base_date, time.min)
+            + timedelta(hours=float(hour_end or 0.0))
+        )
+
+        return self._ar_local_to_utc(local_naive)
+
+    def _auto_close_or_flag(self, employee, attendance, reason):
+        """Resuelve una asistencia que quedó sin salida real.
+
+        - EVENTUAL: se cierra con la hora de salida pautada del horario
+          laboral. Antes se cerraba en el tope de marcación (23:59), que
+          le inventaba seis horas extras a alguien que se fue a las 17.
+        - FIJO: la salida queda VACÍA. Se marca "No marcó salida" y se
+          bloquea para que RRHH cargue la hora real; el sistema no le
+          inventa un horario a un mensualizado.
+        """
+        if employee.employee_type == 'eventual':
+            checkout = self._scheduled_checkout_utc(employee, attendance.check_in)
+
+            if not checkout or checkout < attendance.check_in:
+                checkout = attendance.check_in
+
+            self._auto_close_attendance(attendance, checkout, reason)
+            return True
+
+        attendance.write({
+            'no_checkout': True,
+            'blocked': True,
+            'justification': self._append_justification(
+                attendance,
+                '%s La salida queda sin completar para que RRHH cargue la '
+                'hora real.' % reason),
+        })
+
+        return False
 
     def _auto_close_attendance(self, attendance, checkout_utc, reason):
         """Cierra una asistencia abierta en el límite permitido."""
