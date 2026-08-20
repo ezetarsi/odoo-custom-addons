@@ -101,6 +101,48 @@
         </field>
     </record>
 
+    <!-- ==========================================================
+         ASISTENCIAS DE FIJOS, SEPARADAS POR ESTABLECIMIENTO.
+
+         Usan las vistas por defecto de hr.attendance, que ya vienen con
+         las columnas y los filtros que agrega este módulo por herencia.
+         Se compara el código con =ilike para no depender de si está
+         cargado en mayúscula o minúscula.
+         ========================================================== -->
+    <record id="action_attendance_lavalle" model="ir.actions.act_window">
+        <field name="name">Asistencia Lavalle</field>
+        <field name="res_model">hr.attendance</field>
+        <field name="view_mode">tree,form</field>
+        <field name="domain">[('employee_id.employee_type', '=', 'employee'), ('employee_id.work_site_id.code', '=ilike', 'LV')]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                No hay asistencias de personal fijo de Lavalle.
+            </p>
+            <p>
+                Revisá que la sede tenga cargado el código <b>LV</b> y que los
+                empleados la tengan asignada en su ficha: el listado filtra
+                por el establecimiento del empleado.
+            </p>
+        </field>
+    </record>
+
+    <record id="action_attendance_deposito" model="ir.actions.act_window">
+        <field name="name">Asistencia Depósito</field>
+        <field name="res_model">hr.attendance</field>
+        <field name="view_mode">tree,form</field>
+        <field name="domain">[('employee_id.employee_type', '=', 'employee'), ('employee_id.work_site_id.code', '=ilike', 'DEP')]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                No hay asistencias de personal fijo de Depósito.
+            </p>
+            <p>
+                Revisá que la sede tenga cargado el código <b>DEP</b> y que los
+                empleados la tengan asignada en su ficha: el listado filtra
+                por el establecimiento del empleado.
+            </p>
+        </field>
+    </record>
+
     <!-- ====== VISTAS DE ASISTENCIAS EVENTUALES ====== -->
     <record id="view_hr_attendance_tree_eventual" model="ir.ui.view">
         <field name="name">hr.attendance.tree.eventual</field>

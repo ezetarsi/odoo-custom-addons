@@ -29,12 +29,39 @@
         sequence="1"
         groups="hr_enhancement.group_hr_self_service,hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
 
+    <!-- Empleados Fijos: agrupa la asistencia por establecimiento -->
     <menuitem
         id="hr_enhancement.menu_hr_attendance_enhancements_employees"
-        name="Asistencias de Fijos"
+        name="Empleados Fijos"
         parent="hr_enhancement.menu_hr_attendance"
-        action="hr_attendance.hr_attendance_action"
         sequence="2"
+        groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
+
+    <menuitem
+        id="hr_enhancement.menu_hr_attendance_lavalle"
+        name="Asistencia Lavalle"
+        parent="hr_enhancement.menu_hr_attendance_enhancements_employees"
+        action="hr_enhancement.action_attendance_lavalle"
+        sequence="1"
+        groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
+
+    <menuitem
+        id="hr_enhancement.menu_hr_attendance_deposito"
+        name="Asistencia Depósito"
+        parent="hr_enhancement.menu_hr_attendance_enhancements_employees"
+        action="hr_enhancement.action_attendance_deposito"
+        sequence="2"
+        groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
+
+    <!-- Todos los fijos juntos: sigue haciendo falta para revisar un
+         período completo antes de liquidar, y para encontrar a los que
+         no tienen establecimiento asignado. -->
+    <menuitem
+        id="hr_enhancement.menu_hr_attendance_fijos_all"
+        name="Todos los Fijos"
+        parent="hr_enhancement.menu_hr_attendance_enhancements_employees"
+        action="hr_attendance.hr_attendance_action"
+        sequence="3"
         groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
 
     <menuitem
