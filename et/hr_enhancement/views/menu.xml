@@ -72,7 +72,7 @@
         parent="hr_enhancement.menu_hr_employee_by_site"
         action="hr_enhancement.action_hr_employee_lavalle"
         sequence="1"
-        groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
+        groups="hr_enhancement.group_hr_administrador"/>
 
     <menuitem id="hr_enhancement.menu_hr_employee_deposito"
         name="Depósito"
@@ -81,12 +81,19 @@
         sequence="2"
         groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
 
+    <menuitem id="hr_enhancement.menu_hr_employee_eventuales"
+        name="Eventuales"
+        parent="hr_enhancement.menu_hr_employee_by_site"
+        action="hr_enhancement.action_hr_employee_eventuales"
+        sequence="3"
+        groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
+
     <menuitem id="hr_enhancement.menu_hr_employee_by_site_all"
         name="Todos"
         parent="hr_enhancement.menu_hr_employee_by_site"
         action="hr_enhancement.action_hr_employee_by_site_all"
-        sequence="3"
-        groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
+        sequence="4"
+        groups="hr_enhancement.group_hr_administrador"/>
 
     <!-- ===== Solicitudes ===== -->
     <menuitem 
@@ -154,7 +161,7 @@
 
     <menuitem 
         id="hr_enhancement.menu_payroll_eventuales"
-        name="Planilla de Eventuales (por hora)"
+        name="Planilla de Eventuales"
         parent="hr_enhancement.menu_hr_payroll_salary"
         action="hr_enhancement.action_hr_payroll_eventuales"
         sequence="1"

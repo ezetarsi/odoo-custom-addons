@@ -126,12 +126,76 @@
         </field>
     </record>
 
+    <!-- ==========================================================
+         EVENTUALES.
+
+         Vista y buscador propios, sin panel lateral ni nada de sedes ni
+         áreas: los eventuales no se organizan por establecimiento, se
+         identifican por el lector y rotan. Lo que importa acá es el
+         turno, el identificador del lector y desde cuándo están.
+         ========================================================== -->
+    <record id="view_hr_employee_tree_eventual" model="ir.ui.view">
+        <field name="name">hr.employee.tree.eventual</field>
+        <field name="model">hr.employee</field>
+        <field name="arch" type="xml">
+            <tree string="Eventuales"
+                  create="false"
+                  decoration-muted="state == 'inactive'"
+                  decoration-info="state == 'draft'"
+                  sample="1">
+                <field name="name"/>
+                <field name="dni" optional="show"/>
+                <field name="id_lector" string="ID Lector" optional="show"/>
+                <field name="type_shift" widget="badge"
+                       decoration-warning="type_shift == 'day'"
+                       decoration-info="type_shift == 'night'"/>
+                <field name="ingreso_date" string="Ingreso" optional="show"/>
+                <field name="state" widget="badge"
+                       decoration-info="state == 'draft'"
+                       decoration-warning="state == 'confirmed'"
+                       decoration-success="state == 'active'"
+                       decoration-danger="state == 'inactive'"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_hr_employee_search_eventual" model="ir.ui.view">
+        <field name="name">hr.employee.search.eventual</field>
+        <field name="model">hr.employee</field>
+        <field name="arch" type="xml">
+            <search string="Eventuales">
+                <field name="name"/>
+                <field name="dni"/>
+                <field name="id_lector" string="ID Lector"/>
+                <separator/>
+                <filter name="ev_shift_day" string="Turno Día"
+                        domain="[('type_shift', '=', 'day')]"/>
+                <filter name="ev_shift_night" string="Turno Noche"
+                        domain="[('type_shift', '=', 'night')]"/>
+                <separator/>
+                <filter name="ev_active" string="Activos"
+                        domain="[('state', '=', 'active')]"/>
+                <filter name="ev_draft" string="Sin completar la ficha"
+                        domain="[('state', '=', 'draft')]"
+                        help="Eventuales que dio de alta el lector y todavía no revisó RRHH."/>
+                <filter name="ev_inactive" string="Dados de baja"
+                        domain="[('state', '=', 'inactive')]"/>
+                <group expand="0" string="Agrupar Por">
+                    <filter name="ev_group_shift" string="Turno"
+                            context="{'group_by': 'type_shift'}"/>
+                    <filter name="ev_group_state" string="Estado"
+                            context="{'group_by': 'state'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
     <!-- ==================== ACCIONES ==================== -->
     <record id="action_hr_employee_lavalle" model="ir.actions.act_window">
         <field name="name">Personal de Lavalle</field>
         <field name="res_model">hr.employee</field>
         <field name="view_mode">kanban,tree,form</field>
-        <field name="domain">[('work_site_id.code', '=ilike', 'LV'), ('state', '!=', 'inactive')]</field>
+        <field name="domain">[('work_site_id.code', '=ilike', 'LV'), ('employee_type', '=', 'employee'), ('state', '!=', 'inactive')]</field>
         <field name="search_view_id" ref="view_hr_employee_search_one_site"/>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
@@ -149,7 +213,7 @@
         <field name="name">Personal de Depósito</field>
         <field name="res_model">hr.employee</field>
         <field name="view_mode">kanban,tree,form</field>
-        <field name="domain">[('work_site_id.code', '=ilike', 'DEP'), ('state', '!=', 'inactive')]</field>
+        <field name="domain">[('work_site_id.code', '=ilike', 'DEP'), ('employee_type', '=', 'employee'), ('state', '!=', 'inactive')]</field>
         <field name="search_view_id" ref="view_hr_employee_search_one_site"/>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
@@ -159,6 +223,29 @@
                 Revisá que la sede tenga cargado el código <b>DEP</b> en
                 Configuración &#8250; Ubicaciones Laborales &#8250; Sedes,
                 y que los empleados la tengan asignada en su ficha.
+            </p>
+        </field>
+    </record>
+
+    <record id="action_hr_employee_eventuales" model="ir.actions.act_window">
+        <field name="name">Eventuales</field>
+        <field name="res_model">hr.employee</field>
+        <field name="view_mode">tree,kanban,form</field>
+        <field name="domain">[('employee_type', '=', 'eventual'), ('state', '!=', 'inactive')]</field>
+        <field name="search_view_id" ref="view_hr_employee_search_eventual"/>
+        <field name="views" eval="[
+            (ref('view_hr_employee_tree_eventual'), 'tree'),
+            (False, 'kanban'),
+            (False, 'form'),
+        ]"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Todavía no hay eventuales cargados.
+            </p>
+            <p>
+                Los eventuales se dan de alta solos en la primera marcación
+                del lector de huella. Si esperabas ver a alguien acá,
+                revisá la Bitácora de Asistencias.
             </p>
         </field>
     </record>
