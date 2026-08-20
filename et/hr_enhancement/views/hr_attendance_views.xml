@@ -3,6 +3,7 @@
     <!-- ====== MODIFICACIÓN DE LA VISTA DE ASISTENCIAS EMPLEADOS ====== -->
     <record id="hr_attendance.hr_attendance_action" model="ir.actions.act_window">
         <field name="domain">[('employee_id.employee_type', '=', 'employee')]</field>
+        <field name="context">{'search_default_filter_employee_active': 1}</field>
     </record>
 
     <record id="view_attendance_tree_inherit_overtime" model="ir.ui.view">
@@ -78,6 +79,13 @@
                 <filter name="filter_late" string="Llegadas tarde" domain="[('hours_late', '>', 0)]"/>
                 <filter name="filter_open" string="Sin marcar salida" domain="[('check_out', '=', False)]"/>
                 <separator/>
+                <!-- Viene activo por defecto desde la acción. Se puede
+                     desactivar para liquidar el período final de alguien
+                     que se fue a mitad de quincena. -->
+                <filter name="filter_employee_active" string="activos"
+                        domain="[('employee_id.state', '!=', 'inactive')]"
+                        help="Oculta las asistencias de empleados dados de baja."/>
+                <separator/>
                 <!--
                     Período de liquidación: del 21 de un mes al 20 del siguiente.
                     Se ubica el período restando 20 días a hoy: el mes resultante
@@ -114,6 +122,7 @@
         <field name="res_model">hr.attendance</field>
         <field name="view_mode">tree,form</field>
         <field name="domain">[('employee_id.employee_type', '=', 'employee'), ('employee_id.work_site_id.code', '=ilike', 'LV')]</field>
+        <field name="context">{'search_default_filter_employee_active': 1}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
                 No hay asistencias de personal fijo de Lavalle.
@@ -131,6 +140,7 @@
         <field name="res_model">hr.attendance</field>
         <field name="view_mode">tree,form</field>
         <field name="domain">[('employee_id.employee_type', '=', 'employee'), ('employee_id.work_site_id.code', '=ilike', 'DEP')]</field>
+        <field name="context">{'search_default_filter_employee_active': 1}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
                 No hay asistencias de personal fijo de Depósito.
@@ -177,6 +187,12 @@
                 <separator/>
                 <filter name="check_out_false" string="No tiene registro de salida" domain="[('check_out', '=', False)]"/>
                 <filter name="filter_late_eventual" string="Llegadas tarde" domain="[('hours_late', '>', 0)]"/>
+                <separator/>
+                <!-- Activo por defecto desde la acción; se puede sacar para
+                     liquidar el período final de alguien dado de baja. -->
+                <filter name="filter_employee_active" string="Solo personal en actividad"
+                        domain="[('employee_id.state', '!=', 'inactive')]"
+                        help="Oculta las asistencias de empleados dados de baja."/>
                 <filter string="Fecha" name="check_in_filter" date="check_in"/>
                 <separator/>
                 <filter string="Últimos 3 meses" name="last_three_months"
@@ -198,7 +214,7 @@
         <field name="view_mode">tree</field>
         <field name="view_id" ref="hr_enhancement.view_hr_attendance_tree_eventual"/>
         <field name="domain">[('employee_id.employee_type', '=', 'eventual')] </field>
-        <field name="context">{'search_default_today': 1}</field>
+        <field name="context">{'search_default_today': 1, 'search_default_filter_employee_active': 1}</field>
         <field name="views">
             [(ref('hr_enhancement.view_hr_attendance_tree_eventual'), 'tree'),
             (ref('hr.hr_attendance_view_form'), 'form')]
