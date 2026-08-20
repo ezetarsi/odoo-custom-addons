@@ -158,6 +158,19 @@ class AccountImportAfipFacprovWizard(models.TransientModel):
             ('active', '=', True)], limit=1)
         return tax
 
+    def _get_purchase_tax_by_name(self, name, company_id):
+        # Busca el impuesto de compra por nombre. Hace falta para 'IVA 0%', que comparte
+        # amount = 0 con 'IVA Exento', 'IVA No Gravado' e 'IVA No Corresponde', asi que
+        # buscarlo por importe devolveria cualquiera de ellos.
+        domain = [
+            ('type_tax_use', '=', 'purchase'),
+            ('company_id', '=', company_id.id),
+            ('active', '=', True),
+        ]
+        Tax = self.env['account.tax']
+        return (Tax.search(domain + [('name', '=', name)], limit=1) or
+                Tax.search(domain + [('name', 'ilike', name)], limit=1))
+
     # ---------------- IMPORT PRINCIPAL ----------------
     def import_data(self):
         self.ensure_one()
@@ -199,7 +212,7 @@ class AccountImportAfipFacprovWizard(models.TransientModel):
 
         # IVA bases + IVA
         iva_rates = [
-            (0.0,  'Neto Grav. IVA 0%',   None),
+            (0.0,  'Neto Grav. IVA 0%',   'IVA 0%'),
             (2.5,  'Neto Grav. IVA 2,5%', 'IVA 2,5%'),
             (5.0,  'Neto Grav. IVA 5%',   'IVA 5%'),
             (10.5, 'Neto Grav. IVA 10,5%','IVA 10,5%'),
@@ -301,7 +314,7 @@ class AccountImportAfipFacprovWizard(models.TransientModel):
             # Como separar el tip                
             # Construcción de líneas
             lines = []
-            alicuota_sin_impuesto = False
+            alicuota_sin_impuesto = None
             # Bases por alícuota
             for rate, neto_col_name, iva_col_name in iva_rates:
                 c_neto = self._col(col_map, neto_col_name)
@@ -318,10 +331,12 @@ class AccountImportAfipFacprovWizard(models.TransientModel):
                     'price_unit': neto,
                 }
 
-                if rate and iva_col_name:
-                    tax = self._get_purchase_vat_tax(rate, company_id)
+                if iva_col_name:
+                    # el 0% no se puede resolver por importe: se busca por nombre
+                    tax = (self._get_purchase_vat_tax(rate, company_id) if rate
+                           else self._get_purchase_tax_by_name(iva_col_name, company_id))
                     if not tax:
-                        # antes se creaba la línea sin IVA y la factura quedaba mal; mejor saltear la fila
+                        # antes se creaba la línea sin ningún impuesto y el asiento quedaba descuadrado
                         missing_taxes.add(rate)
                         alicuota_sin_impuesto = rate
                         break
@@ -329,7 +344,7 @@ class AccountImportAfipFacprovWizard(models.TransientModel):
 
                 lines.append((0, 0, line))
 
-            if alicuota_sin_impuesto is not False:
+            if alicuota_sin_impuesto is not None:
                 fila_no_registrada += f"\n , Fila: {r} - No hay un impuesto de compra activo con alícuota {alicuota_sin_impuesto}% en la compañía {company_id.name}."
                 continue
 
@@ -415,7 +430,18 @@ class AccountImportAfipFacprovWizard(models.TransientModel):
                 # (l10n_ar_ux/models/account_move.py) y el valor se descarta.
                 vals['l10n_ar_currency_rate'] = tipo_cambio
                 move_env = Move.with_context(force_rate=tipo_cambio)
-            move = move_env.create(vals)
+
+            # Cada comprobante se crea dentro de su propio savepoint: si Odoo rechaza uno
+            # (asiento descuadrado, cuenta mal configurada, etc.) se descarta esa fila sola
+            # y se informa, en vez de abortar la transaccion y perder toda la importacion.
+            try:
+                with self.env.cr.savepoint():
+                    move = move_env.create(vals)
+            except Exception as e:
+                self.env.cache.invalidate()
+                _logger.exception('Error importando fila %s (%s)', r, numero_factura)
+                fila_no_registrada += f"\n , Fila: {r} - No se pudo crear {numero_factura} de {partner.name}: {e}"
+                continue
             created_move_ids.append(move.id)
 
 
