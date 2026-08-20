@@ -190,7 +190,7 @@
                 <separator/>
                 <!-- Activo por defecto desde la acción; se puede sacar para
                      liquidar el período final de alguien dado de baja. -->
-                <filter name="filter_employee_active" string="Solo personal en actividad"
+                <filter name="filter_employee_active" string="Activos"
                         domain="[('employee_id.state', '!=', 'inactive')]"
                         help="Oculta las asistencias de empleados dados de baja."/>
                 <filter string="Fecha" name="check_in_filter" date="check_in"/>
