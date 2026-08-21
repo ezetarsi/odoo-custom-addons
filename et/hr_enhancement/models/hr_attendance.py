@@ -14,6 +14,9 @@ _logger = logging.getLogger(__name__)
 # Zona horaria de referencia cuando el empleado no tiene una configurada.
 DEFAULT_TZ = 'America/Argentina/Buenos_Aires'
 
+# Etiquetas cortas para las tarjetas del kanban
+DAY_LABELS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
+
 
 class HrAttendance(models.Model):
     _inherit = 'hr.attendance'
@@ -56,6 +59,13 @@ class HrAttendance(models.Model):
         store=True,
         compute='_compute_day_of_week'
     )
+    # Solo para mostrar en el kanban: no se guardan
+    check_in_time = fields.Char(
+        string='Hora de entrada', compute='_compute_display_times')
+    check_out_time = fields.Char(
+        string='Hora de salida', compute='_compute_display_times')
+    check_in_day = fields.Char(
+        string='Día', compute='_compute_display_times')
     check_in_fortnight = fields.Char(
         string='Quincena',
         store=True,
@@ -157,6 +167,34 @@ class HrAttendance(models.Model):
                 rec.day_of_week = str(local_dt.weekday())
             else:
                 rec.day_of_week = False
+
+    @api.depends('check_in', 'check_out', 'employee_id')
+    def _compute_display_times(self):
+        """Textos cortos para el kanban.
+
+        Se calculan acá y no en la plantilla porque el widget de fecha y
+        hora de Odoo 15 no acepta un formato propio: mostraría la fecha
+        completa en las dos puntas y la tarjeta quedaría ilegible.
+        """
+        for rec in self:
+            tz = rec._employee_tz()
+
+            if rec.check_in:
+                local_in = rec._to_local(rec.check_in, tz)
+                rec.check_in_time = local_in.strftime('%H:%M')
+                rec.check_in_day = '%s %s' % (
+                    DAY_LABELS[local_in.weekday()],
+                    local_in.strftime('%d/%m'),
+                )
+            else:
+                rec.check_in_time = ''
+                rec.check_in_day = ''
+
+            if rec.check_out:
+                rec.check_out_time = rec._to_local(
+                    rec.check_out, tz).strftime('%H:%M')
+            else:
+                rec.check_out_time = ''
 
     @api.depends('check_in', 'employee_id')
     def _compute_check_in_fortnight(self):

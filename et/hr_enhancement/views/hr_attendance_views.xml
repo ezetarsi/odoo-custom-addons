@@ -5,6 +5,11 @@
         <field name="domain">[('employee_id.employee_type', '=', 'employee')]</field>
         <field name="context">{'search_default_filter_employee_active': 1}</field>
         <field name="view_mode">tree,kanban,form</field>
+        <field name="views" eval="[
+            (False, 'tree'),
+            (ref('hr_enhancement.view_hr_attendance_kanban'), 'kanban'),
+            (False, 'form'),
+        ]"/>
     </record>
 
     <record id="view_attendance_tree_inherit_overtime" model="ir.ui.view">
@@ -134,6 +139,9 @@
                 <field name="employee_id"/>
                 <field name="check_in"/>
                 <field name="check_out"/>
+                <field name="check_in_time"/>
+                <field name="check_out_time"/>
+                <field name="check_in_day"/>
                 <field name="worked_hours"/>
                 <field name="overtime"/>
                 <field name="holiday_hours"/>
@@ -156,9 +164,7 @@
                                 <div class="o_hr_att_who">
                                     <strong><field name="employee_id"/></strong>
                                     <span class="o_hr_att_day">
-                                        <field name="day_of_week"/>
-                                        <span class="mx-1">·</span>
-                                        <field name="check_in" widget="date"/>
+                                        <field name="check_in_day"/>
                                     </span>
                                 </div>
                                 <span t-if="!record.check_out.raw_value"
@@ -175,7 +181,7 @@
                                 <div class="o_hr_att_time">
                                     <span class="o_hr_att_time_label">Entrada</span>
                                     <span class="o_hr_att_time_value">
-                                        <field name="check_in" widget="datetime" options="{'format': 'HH:mm'}"/>
+                                        <field name="check_in_time"/>
                                     </span>
                                 </div>
                                 <span class="o_hr_att_dash">→</span>
@@ -183,7 +189,7 @@
                                     <span class="o_hr_att_time_label">Salida</span>
                                     <span class="o_hr_att_time_value">
                                         <t t-if="record.check_out.raw_value">
-                                            <field name="check_out" widget="datetime" options="{'format': 'HH:mm'}"/>
+                                            <field name="check_out_time"/>
                                         </t>
                                         <t t-else="">
                                             <span class="o_hr_att_missing">— — —</span>
@@ -242,6 +248,11 @@
         <field name="res_model">hr.attendance</field>
         <field name="view_mode">tree,kanban,form</field>
         <field name="domain">[('employee_id.employee_type', '=', 'employee'), ('employee_id.work_site_id.code', '=ilike', 'LV')]</field>
+        <field name="views" eval="[
+            (False, 'tree'),
+            (ref('hr_enhancement.view_hr_attendance_kanban'), 'kanban'),
+            (False, 'form'),
+        ]"/>
         <field name="context">{'search_default_filter_employee_active': 1}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
@@ -260,6 +271,11 @@
         <field name="res_model">hr.attendance</field>
         <field name="view_mode">tree,kanban,form</field>
         <field name="domain">[('employee_id.employee_type', '=', 'employee'), ('employee_id.work_site_id.code', '=ilike', 'DEP')]</field>
+        <field name="views" eval="[
+            (False, 'tree'),
+            (ref('hr_enhancement.view_hr_attendance_kanban'), 'kanban'),
+            (False, 'form'),
+        ]"/>
         <field name="context">{'search_default_filter_employee_active': 1}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
