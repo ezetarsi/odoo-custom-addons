@@ -1,0 +1,165 @@
+// Kanban de asistencias
+$o-att-purple: #714B67;
+$o-att-turquoise: #00A09D;
+$o-att-orange: #E07600;
+$o-att-red: #C0392B;
+$o-att-border: #dee2e6;
+$o-att-muted: #6c757d;
+
+.o_hr_attendance_kanban {
+
+    .o_hr_att_card {
+        padding: 12px 14px;
+        border-left: 3px solid $o-att-turquoise;
+    }
+
+    // Sin salida marcada: es lo que el supervisor tiene que resolver
+    .o_hr_att_open {
+        border-left-color: $o-att-orange;
+        background-color: rgba($o-att-orange, .04);
+    }
+
+    // Llegó tarde
+    .o_hr_att_late {
+        border-left-color: $o-att-red;
+    }
+
+    // ---------------- Encabezado ----------------
+    .o_hr_att_head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 10px;
+    }
+
+    .o_hr_att_avatar {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        object-fit: cover;
+        flex: none;
+        background-color: #e9ecef;
+    }
+
+    .o_hr_att_who {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        flex: 1 1 auto;
+
+        > strong {
+            font-size: 14px;
+            color: #212529;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+    }
+
+    .o_hr_att_day {
+        font-size: 11px;
+        color: $o-att-muted;
+        text-transform: capitalize;
+    }
+
+    // ---------------- Etiqueta de estado ----------------
+    .o_hr_att_pill {
+        flex: none;
+        padding: 2px 9px;
+        border-radius: 11px;
+        font-size: 10px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: .04em;
+    }
+
+    .o_hr_att_pill_ok     { background: rgba($o-att-turquoise, .14); color: #0b6b69; }
+    .o_hr_att_pill_open   { background: rgba($o-att-orange, .16);    color: #8a4b00; }
+    .o_hr_att_pill_late   { background: rgba($o-att-red, .13);       color: #8f2b20; }
+    .o_hr_att_pill_absent { background: rgba(0, 0, 0, .1);           color: #444; }
+
+    // ---------------- Entrada -> salida ----------------
+    .o_hr_att_times {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 10px;
+        margin-bottom: 8px;
+        background: #f8f8f9;
+        border-radius: 8px;
+    }
+
+    .o_hr_att_time {
+        display: flex;
+        flex-direction: column;
+        flex: 1 1 0;
+    }
+
+    .o_hr_att_time_label {
+        font-size: 9px;
+        font-weight: 700;
+        letter-spacing: .06em;
+        text-transform: uppercase;
+        color: $o-att-muted;
+    }
+
+    .o_hr_att_time_value {
+        font-size: 17px;
+        font-weight: 600;
+        color: #212529;
+        line-height: 1.2;
+    }
+
+    .o_hr_att_dash {
+        flex: none;
+        color: $o-att-muted;
+        font-size: 15px;
+    }
+
+    .o_hr_att_missing {
+        color: $o-att-orange;
+        letter-spacing: 2px;
+    }
+
+    // ---------------- Horas ----------------
+    .o_hr_att_hours {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+        margin-bottom: 8px;
+    }
+
+    .o_hr_att_chip {
+        padding: 2px 8px;
+        border-radius: 10px;
+        background: rgba(0, 0, 0, .06);
+        color: #495057;
+        font-size: 11px;
+        font-weight: 600;
+    }
+
+    .o_hr_att_chip_50   { background: rgba($o-att-orange, .15);    color: #8a4b00; }
+    .o_hr_att_chip_100  { background: rgba(#C74D8E, .15);          color: #8d2f60; }
+    .o_hr_att_chip_late { background: rgba($o-att-red, .12);       color: #8f2b20; }
+
+    // ---------------- Pie ----------------
+    .o_hr_att_foot {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+        padding-top: 8px;
+        border-top: 1px solid rgba(0, 0, 0, .06);
+        font-size: 11px;
+        color: $o-att-muted;
+    }
+
+    .o_hr_att_flag {
+        color: $o-att-purple;
+    }
+
+    .o_hr_att_flag_warn {
+        color: $o-att-orange;
+        font-weight: 600;
+    }
+}

@@ -575,6 +575,17 @@ class SebigusPortal(http.Controller):
         self._apply_chosen_team(ticket, post)
         self._attach_portal_file(ticket)
 
+        # El correo de aviso se suma como seguidor: así recibe los mismos
+        # avisos que cualquier seguidor cuando IT toma el ticket o cambia
+        # de estado, sin necesidad de mandar mails a mano.
+        notify_email = (post.get('notify_email') or '').strip()
+
+        if notify_email:
+            ticket.with_user(SUPERUSER_ID).write(
+                {'requester_email': notify_email})
+            ticket.with_user(SUPERUSER_ID).subscribe_notify_email(
+                notify_email, employee.name)
+
         # Recién ahora: con el grupo ya definido, el aviso llega a quien
         # corresponde y no al que había elegido el ruteo automático.
         ticket.with_context(

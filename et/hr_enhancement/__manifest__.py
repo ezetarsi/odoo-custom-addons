@@ -78,6 +78,7 @@
             'hr_enhancement/static/src/scss/hr_payroll.scss',
             'hr_enhancement/static/src/scss/hr_employee_form.scss',
             'hr_enhancement/static/src/scss/hr_search_panel.scss',
+            'hr_enhancement/static/src/scss/hr_attendance_kanban.scss',
             'hr_enhancement/static/src/js/attendance_list_button.js',
             'hr_enhancement/static/src/js/hr_org_chart.js',
         ],

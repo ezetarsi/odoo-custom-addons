@@ -4,6 +4,7 @@
     <record id="hr_attendance.hr_attendance_action" model="ir.actions.act_window">
         <field name="domain">[('employee_id.employee_type', '=', 'employee')]</field>
         <field name="context">{'search_default_filter_employee_active': 1}</field>
+        <field name="view_mode">tree,kanban,form</field>
     </record>
 
     <record id="view_attendance_tree_inherit_overtime" model="ir.ui.view">
@@ -11,6 +12,12 @@
         <field name="model">hr.attendance</field>
         <field name="inherit_id" ref="hr_attendance.view_attendance_tree"/>
         <field name="arch" type="xml">
+            <!-- El Crear nativo abre una fila al final de la lista. Con este
+                 js_class abre el asistente en un modal, igual que en la lista
+                 de eventuales. -->
+            <xpath expr="//tree" position="attributes">
+                <attribute name="js_class">o_hr_attendance_eventual_tree</attribute>
+            </xpath>
             <!-- Insertamos después de la columna worked_hours -->
             <xpath expr="//field[@name='worked_hours']" position="attributes">
                 <attribute name="sum">Horas Laborales</attribute>
@@ -110,6 +117,119 @@
     </record>
 
     <!-- ==========================================================
+         KANBAN DE ASISTENCIAS.
+
+         Una sola vista para los tres listados. Pensada para que el
+         supervisor vea de un vistazo quién está adentro, quién llegó
+         tarde y a quién le falta marcar la salida, sin leer columnas.
+         ========================================================== -->
+    <record id="view_hr_attendance_kanban" model="ir.ui.view">
+        <field name="name">hr.attendance.kanban</field>
+        <field name="model">hr.attendance</field>
+        <field name="arch" type="xml">
+            <kanban class="o_hr_attendance_kanban"
+                    default_order="check_in desc"
+                    sample="1"
+                    create="false">
+                <field name="employee_id"/>
+                <field name="check_in"/>
+                <field name="check_out"/>
+                <field name="worked_hours"/>
+                <field name="overtime"/>
+                <field name="holiday_hours"/>
+                <field name="hours_late"/>
+                <field name="type_income"/>
+                <field name="employee_type_shift"/>
+                <field name="day_of_week"/>
+                <field name="no_checkout"/>
+                <field name="auto_checkout"/>
+                <field name="justification"/>
+                <templates>
+                    <t t-name="kanban-box">
+                        <div t-attf-class="oe_kanban_global_click o_hr_att_card
+                                           #{!record.check_out.raw_value ? 'o_hr_att_open' : ''}
+                                           #{record.type_income.raw_value == 'PT' ? 'o_hr_att_late' : ''}">
+
+                            <div class="o_hr_att_head">
+                                <img t-att-src="kanban_image('hr.employee', 'avatar_128', record.employee_id.raw_value)"
+                                     class="o_hr_att_avatar" alt=""/>
+                                <div class="o_hr_att_who">
+                                    <strong><field name="employee_id"/></strong>
+                                    <span class="o_hr_att_day">
+                                        <field name="day_of_week"/>
+                                        <span class="mx-1">·</span>
+                                        <field name="check_in" widget="date"/>
+                                    </span>
+                                </div>
+                                <span t-if="!record.check_out.raw_value"
+                                      class="o_hr_att_pill o_hr_att_pill_open">Sin salida</span>
+                                <span t-elif="record.type_income.raw_value == 'PT'"
+                                      class="o_hr_att_pill o_hr_att_pill_late">Tarde</span>
+                                <span t-elif="record.type_income.raw_value == 'F'"
+                                      class="o_hr_att_pill o_hr_att_pill_absent">Falta</span>
+                                <span t-else=""
+                                      class="o_hr_att_pill o_hr_att_pill_ok">Presente</span>
+                            </div>
+
+                            <div class="o_hr_att_times">
+                                <div class="o_hr_att_time">
+                                    <span class="o_hr_att_time_label">Entrada</span>
+                                    <span class="o_hr_att_time_value">
+                                        <field name="check_in" widget="datetime" options="{'format': 'HH:mm'}"/>
+                                    </span>
+                                </div>
+                                <span class="o_hr_att_dash">→</span>
+                                <div class="o_hr_att_time">
+                                    <span class="o_hr_att_time_label">Salida</span>
+                                    <span class="o_hr_att_time_value">
+                                        <t t-if="record.check_out.raw_value">
+                                            <field name="check_out" widget="datetime" options="{'format': 'HH:mm'}"/>
+                                        </t>
+                                        <t t-else="">
+                                            <span class="o_hr_att_missing">— — —</span>
+                                        </t>
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div class="o_hr_att_hours" t-if="record.check_out.raw_value">
+                                <span class="o_hr_att_chip">
+                                    <field name="worked_hours"/> h normales
+                                </span>
+                                <span t-if="record.overtime.raw_value" class="o_hr_att_chip o_hr_att_chip_50">
+                                    <field name="overtime"/> h al 50%
+                                </span>
+                                <span t-if="record.holiday_hours.raw_value" class="o_hr_att_chip o_hr_att_chip_100">
+                                    <field name="holiday_hours"/> h al 100%
+                                </span>
+                                <span t-if="record.hours_late.raw_value" class="o_hr_att_chip o_hr_att_chip_late">
+                                    <field name="hours_late" widget="float_time"/> de retraso
+                                </span>
+                            </div>
+
+                            <div class="o_hr_att_foot">
+                                <span class="o_hr_att_shift">
+                                    <i class="fa fa-clock-o mr-1"/>
+                                    <field name="employee_type_shift"/>
+                                </span>
+                                <span t-if="record.auto_checkout.raw_value"
+                                      class="o_hr_att_flag" title="La salida la puso el sistema, no el lector">
+                                    <i class="fa fa-magic mr-1"/>Cierre automático
+                                </span>
+                                <span t-if="record.no_checkout.raw_value and !record.check_out.raw_value"
+                                      class="o_hr_att_flag o_hr_att_flag_warn"
+                                      title="Falta cargar la hora real de salida">
+                                    <i class="fa fa-exclamation-triangle mr-1"/>A revisar
+                                </span>
+                            </div>
+                        </div>
+                    </t>
+                </templates>
+            </kanban>
+        </field>
+    </record>
+
+    <!-- ==========================================================
          ASISTENCIAS DE FIJOS, SEPARADAS POR ESTABLECIMIENTO.
 
          Usan las vistas por defecto de hr.attendance, que ya vienen con
@@ -120,7 +240,7 @@
     <record id="action_attendance_lavalle" model="ir.actions.act_window">
         <field name="name">Asistencia Lavalle</field>
         <field name="res_model">hr.attendance</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">tree,kanban,form</field>
         <field name="domain">[('employee_id.employee_type', '=', 'employee'), ('employee_id.work_site_id.code', '=ilike', 'LV')]</field>
         <field name="context">{'search_default_filter_employee_active': 1}</field>
         <field name="help" type="html">
@@ -138,7 +258,7 @@
     <record id="action_attendance_deposito" model="ir.actions.act_window">
         <field name="name">Asistencia Depósito</field>
         <field name="res_model">hr.attendance</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">tree,kanban,form</field>
         <field name="domain">[('employee_id.employee_type', '=', 'employee'), ('employee_id.work_site_id.code', '=ilike', 'DEP')]</field>
         <field name="context">{'search_default_filter_employee_active': 1}</field>
         <field name="help" type="html">
@@ -211,8 +331,11 @@
     <record id="action_attendance_eventual" model="ir.actions.act_window">
         <field name="name">Asistencias Eventuales</field>
         <field name="res_model">hr.attendance</field>
-        <field name="view_mode">tree</field>
-        <field name="view_id" ref="hr_enhancement.view_hr_attendance_tree_eventual"/>
+        <field name="view_mode">tree,kanban</field>
+        <field name="views" eval="[
+            (ref('hr_enhancement.view_hr_attendance_tree_eventual'), 'tree'),
+            (ref('hr_enhancement.view_hr_attendance_kanban'), 'kanban'),
+        ]"/>
         <field name="domain">[('employee_id.employee_type', '=', 'eventual')] </field>
         <field name="context">{'search_default_today': 1, 'search_default_filter_employee_active': 1}</field>
         <field name="views">
