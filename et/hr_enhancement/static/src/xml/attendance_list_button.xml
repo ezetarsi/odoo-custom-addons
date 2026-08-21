@@ -1,16 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <templates id="template" xml:space="preserve">
-    <!-- Extiende los botones del ListView -->
-    <t t-extend="ListView.buttons">
-        <!-- Insertar nuestro botón luego de "Crear" y que solo se vea en hr.attendance -->
-        <t t-jquery="button.o_list_button_add" t-operation="after">
-            <!-- Mostramos el botón SOLO en hr.attendance (y opcionalmente si viene el flag de contexto) -->
-            <t t-if="widget.modelName === 'hr.attendance'">
-                <button type="button" class="btn btn-primary open_wizard_button">
-                    <i class="fa fa-plus mr-1"/>
-                    Registrar Asistencia
-                </button>
-            </t>
-        </t>
-    </t>
+    <!--
+        Acá vivía un botón "Registrar Asistencia" que abría el asistente.
+        Quedó de más: el botón Crear de la lista y el del kanban ya abren
+        ese mismo asistente, así que eran dos botones para lo mismo.
+    -->
 </templates>

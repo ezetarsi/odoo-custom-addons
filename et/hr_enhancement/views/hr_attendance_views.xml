@@ -135,9 +135,9 @@
         <field name="arch" type="xml">
             <kanban class="o_hr_attendance_kanban"
                     banner_route="/hr_enhancement/attendance_banner"
+                    on_create="hr_enhancement.action_hr_attendance_create_wizard"
                     default_order="check_in desc"
-                    sample="1"
-                    create="false">
+                    sample="1">
                 <field name="employee_id"/>
                 <field name="check_in"/>
                 <field name="check_out"/>

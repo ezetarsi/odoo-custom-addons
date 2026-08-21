@@ -6,18 +6,17 @@ odoo.define('hr_enhancement.tree_button', function (require) {
     var viewRegistry = require('web.view_registry');
 
     /**
-     * Alta de asistencias desde un modal.
+     * Alta de asistencias desde un modal, en la vista lista.
      *
      * La lista es `editable="bottom"`, así que el botón Crear de Odoo
      * agregaba una fila vacía al final: en una lista larga el supervisor
-     * tenía que bajar hasta el fondo para cargar, y encima la fila nueva
-     * queda entre registros de otra fecha. Acá el Crear abre el mismo
-     * asistente que el botón propio, que ya es una ventana modal.
+     * tenía que bajar hasta el fondo para cargar, y la fila nueva quedaba
+     * entre registros de otra fecha. Acá el Crear abre el asistente.
+     *
+     * El kanban no necesita este parche: resuelve lo mismo con el atributo
+     * `on_create` de la vista, que es nativo de Odoo.
      */
     var AttendanceListController = ListController.extend({
-        events: _.extend({}, ListController.prototype.events, {
-            'click .open_wizard_button': '_onOpenWizardButton',
-        }),
 
         /**
          * @override
@@ -36,14 +35,6 @@ odoo.define('hr_enhancement.tree_button', function (require) {
             return this._super.apply(this, arguments);
         },
 
-        _onOpenWizardButton: function (ev) {
-            ev.preventDefault();
-
-            if (this._isAttendanceList()) {
-                this._openAttendanceWizard();
-            }
-        },
-
         _isAttendanceList: function () {
             var state = (
                 this.model && this.model.get
@@ -56,7 +47,7 @@ odoo.define('hr_enhancement.tree_button', function (require) {
 
         /**
          * Abre el asistente y recarga la lista al cerrarlo, para que el
-         * registro recién cargado se vea sin tener que refrescar a mano.
+         * registro recién cargado se vea sin refrescar a mano.
          */
         _openAttendanceWizard: function () {
             var self = this;
