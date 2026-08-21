@@ -528,3 +528,107 @@ class HrAttendance(models.Model):
                     raise exceptions.ValidationError(_("Cannot create new attendance record for %(empl_name)s, the employee was already checked in on %(datetime)s",
                                                        empl_name=attendance.employee_id.name,
                                                        datetime=format_datetime(self.env, last_attendance_before_check_out.check_in, dt_format=False)))
+
+    # ==================================================================
+    # REGISTRO AUTOMÁTICO DE FALTAS
+    # ==================================================================
+    @api.model
+    def _absence_is_working_day(self, local_date):
+        """El día era laborable para la empresa.
+
+        Mismo criterio que usa el cálculo de horas: el domingo y los días
+        cargados en Días No Laborales no cuentan. El sábado sí, porque el
+        horario laboral tiene su propia hora de entrada y salida.
+        """
+        if local_date.weekday() == 6:
+            return False
+
+        return not self.env['hr.holiday.custom'].sudo().search_count(
+            [('date', '=', local_date)])
+
+    @api.model
+    def _absence_employees_on_leave(self, employees, local_date):
+        """Quiénes tienen una licencia aprobada que cubre ese día."""
+        return self.env['hr.license'].sudo().search([
+            ('employee_id', 'in', employees.ids),
+            ('state', '=', 'approved'),
+            ('start_date', '<=', local_date),
+            ('end_date', '>=', local_date),
+        ]).mapped('employee_id')
+
+    @api.model
+    def _cron_register_absences(self, days_ago=1, employee_types=None):
+        """Marca como falta a quien no registró ninguna marca.
+
+        Se procesa el día ANTERIOR y no el de hoy: el turno noche entra a
+        las 22:00 y sale a la mañana siguiente, así que recién al día
+        siguiente se sabe con certeza quién no vino.
+
+        Por defecto alcanza solo a los fijos. Un eventual no tiene jornada
+        comprometida —se lo convoca cuando hace falta—, así que marcarle
+        falta por no venir generaría cientos de registros falsos.
+        """
+        Employee = self.env['hr.employee'].sudo()
+
+        local_date = fields.Date.subtract(
+            fields.Date.context_today(self.env.user), days=days_ago)
+
+        if not self._absence_is_working_day(local_date):
+            _logger.info(
+                'Faltas automáticas: %s no es día laborable, no se hace nada.',
+                local_date)
+            return 0
+
+        domain = [('state', '=', 'active')]
+        domain.append(('employee_type', 'in', employee_types or ['employee']))
+
+        employees = Employee.search(domain)
+
+        if not employees:
+            return 0
+
+        # Franja del día en UTC, con la zona de la empresa
+        tz = pytz.timezone(
+            self.env.company.partner_id.tz or self.env.user.tz or DEFAULT_TZ)
+        start = tz.localize(
+            datetime.combine(local_date, time.min)
+        ).astimezone(pytz.utc).replace(tzinfo=None)
+        end = tz.localize(
+            datetime.combine(local_date, time.max)
+        ).astimezone(pytz.utc).replace(tzinfo=None)
+
+        con_marca = self.sudo().search([
+            ('employee_id', 'in', employees.ids),
+            ('check_in', '>=', start),
+            ('check_in', '<=', end),
+        ]).mapped('employee_id')
+
+        con_licencia = self._absence_employees_on_leave(employees, local_date)
+
+        ausentes = employees - con_marca - con_licencia
+
+        if not ausentes:
+            _logger.info(
+                'Faltas automáticas del %s: no hubo ausentes.', local_date)
+            return 0
+
+        moment = start
+        justificacion = (
+            'Falta registrada automáticamente: no hubo ninguna marca el %s.'
+            % local_date.strftime('%d/%m/%Y'))
+
+        for employee in ausentes:
+            self.sudo().create({
+                'employee_id': employee.id,
+                'check_in': moment,
+                'check_out': moment,
+                'type_income': 'F',
+                'justification': justificacion,
+            })
+
+        _logger.info(
+            'Faltas automáticas del %s: se registraron %s (%s con licencia '
+            'quedaron afuera).',
+            local_date, len(ausentes), len(con_licencia))
+
+        return len(ausentes)

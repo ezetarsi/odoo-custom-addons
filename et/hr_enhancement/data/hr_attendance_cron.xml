@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!--
+        noupdate="1": si RRHH cambia la hora, el alcance o lo desactiva,
+        una actualización del módulo no debe pisar esa decisión.
+    -->
+    <data noupdate="1">
+
+        <record id="ir_cron_register_absences" model="ir.cron">
+            <field name="name">RRHH: registrar faltas del día anterior</field>
+            <field name="model_id" ref="hr_attendance.model_hr_attendance"/>
+            <field name="state">code</field>
+            <field name="code">model._cron_register_absences()</field>
+            <field name="interval_number">1</field>
+            <field name="interval_type">days</field>
+            <field name="numbercall">-1</field>
+            <field name="active" eval="True"/>
+            <!-- 10:00 UTC = 07:00 en Argentina. Se corre a la mañana y se
+                 procesa el día anterior, así el turno noche —que entra
+                 22:00 y sale 06:00— ya tuvo su oportunidad de marcar. -->
+            <field name="nextcall" eval="(DateTime.now().replace(hour=10, minute=0, second=0) + timedelta(days=1)).strftime('%Y-%m-%d %H:%M:%S')"/>
+            <field name="doall" eval="False"/>
+        </record>
+
+    </data>
+</odoo>

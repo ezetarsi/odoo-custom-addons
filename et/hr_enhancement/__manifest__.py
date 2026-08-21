@@ -33,6 +33,7 @@
         #Ingreso de datos por defecto
         'data/hr_license_type_data.xml',
         'data/hr_salary_concept_data.xml',
+        'data/hr_attendance_cron.xml',
         'data/action_hr_payroll_salary.xml',
         #Vistas
         'views/hr_gerente_views.xml',
