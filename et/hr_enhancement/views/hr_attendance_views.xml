@@ -424,11 +424,15 @@
         <field name="domain">[('employee_id.employee_type', '=', 'eventual')] </field>
         <field name="context">{'search_default_today': 1, 'search_default_filter_employee_active': 1}</field>
         <!-- Había dos veces el campo `views` en este mismo registro: el
-             segundo pisaba al primero y dejaba la acción sin kanban. -->
+             segundo pisaba al primero y dejaba la acción sin kanban.
+             Ese bloque viejo además no tenía `eval`, así que Odoo lo
+             guardaba como texto y nunca resolvía sus ref(): entre ellos
+             uno a 'hr.hr_attendance_view_form', que no existe.
+             El formulario se deja en False para que use el nativo. -->
         <field name="views" eval="[
             (ref('hr_enhancement.view_hr_attendance_kanban_eventual'), 'kanban'),
             (ref('hr_enhancement.view_hr_attendance_tree_eventual'), 'tree'),
-            (ref('hr.hr_attendance_view_form'), 'form'),
+            (False, 'form'),
         ]"/>
         <field name="search_view_id" ref="hr_attendance_view_filter_eventual"/>
         <field name="help" type="html">
