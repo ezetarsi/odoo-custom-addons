@@ -19,6 +19,9 @@ class ItAsset(models.Model):
     _name = 'it.asset'
     _description = 'Equipo IT'
     _inherit = ['mail.thread', 'mail.activity.mixin']
+    # Habilita _check_recursion() sobre parent_asset_id: sin esto se podría
+    # montar un disco dentro de sí mismo.
+    _parent_name = 'parent_asset_id'
     _order = 'name'
 
     name = fields.Char(
@@ -100,12 +103,14 @@ class ItAsset(models.Model):
         ('draft', 'Sin preparar'),
         ('available', 'Disponible'),
         ('assigned', 'Entregado'),
+        ('installed', 'Montado en otro equipo'),
+        ('internal', 'En uso interno'),
         ('maintenance', 'En mantenimiento'),
         ('lost', 'Perdido'),
         ('retired', 'Dado de baja'),
     ], string='Situación', compute='_compute_current_assignment', store=True,
         help='Resumen para listados: cruza el estado del equipo con si lo '
-             'tiene alguien.')
+             'tiene alguien, si está montado en otro o si es de uso interno.')
 
     assignment_ids = fields.One2many(
         'it.assignment',
@@ -113,8 +118,39 @@ class ItAsset(models.Model):
         string='Historial de asignaciones'
     )
 
+    # --- Componentes montados adentro -----------------------------------
+    parent_asset_id = fields.Many2one(
+        'it.asset',
+        string='Instalado en',
+        index=True,
+        ondelete='set null',
+        tracking=True,
+        help='Dejalo vacío si es un equipo suelto. Si es un componente —un '
+             'disco, una memoria—, elegí el equipo donde está montado: pasa '
+             'a acompañarlo y lo tiene quien tenga ese equipo.'
+    )
+
+    component_ids = fields.One2many(
+        'it.asset',
+        'parent_asset_id',
+        string='Componentes'
+    )
+
+    component_count = fields.Integer(
+        string='Componentes',
+        compute='_compute_component_count'
+    )
+
+    usage = fields.Selection(
+        related='catalog_id.usage',
+        string='Para quién es',
+        store=True
+    )
+
     location = fields.Char(
-        string='Ubicación'
+        string='Ubicación',
+        help='Dónde está físicamente. Para lo de uso interno —un switch, una '
+             'patchera— es el dato principal, ya que no se le entrega a nadie.'
     )
 
     purchase_date = fields.Date(
@@ -207,20 +243,85 @@ class ItAsset(models.Model):
                     '%(other)s.'
                 ) % {'name': asset.name, 'other': duplicate.display_name})
 
-    @api.depends('state', 'assignment_ids.state')
+    @api.constrains('parent_asset_id')
+    def _check_component_recursion(self):
+        for asset in self:
+            if asset.parent_asset_id == asset:
+                raise ValidationError(
+                    _('Un equipo no se puede montar dentro de sí mismo.')
+                )
+
+        if not self._check_recursion():
+            raise ValidationError(_(
+                'Los componentes no pueden formar un círculo: revisá en qué '
+                'equipo montaste cada uno.'
+            ))
+
+    @api.constrains('parent_asset_id', 'assignment_ids')
+    def _check_component_not_assigned(self):
+        """Un componente no se entrega por su cuenta: va con su equipo."""
+        for asset in self:
+            if not asset.parent_asset_id:
+                continue
+
+            propias = asset.assignment_ids.filtered(
+                lambda a: a.state in LIVE_ASSIGNMENT_STATES
+            )
+
+            if propias:
+                raise ValidationError(_(
+                    'El equipo %(asset)s está entregado por su cuenta, así que '
+                    'no se puede montar dentro de %(parent)s. Registrá primero '
+                    'la devolución.'
+                ) % {
+                    'asset': asset.display_name,
+                    'parent': asset.parent_asset_id.display_name,
+                })
+
+    @api.depends('component_ids')
+    def _compute_component_count(self):
+        for asset in self:
+            asset.component_count = len(asset.component_ids)
+
+    @api.depends('state', 'assignment_ids.state', 'catalog_id.usage',
+                 'parent_asset_id', 'parent_asset_id.current_assignment_id')
     def _compute_current_assignment(self):
         for asset in self:
+            # Un componente lo tiene quien tenga el equipo donde está montado:
+            # el disco de la notebook de Juan lo tiene Juan, sin que nadie
+            # registre una entrega aparte.
+            if asset.parent_asset_id:
+                asset.current_assignment_id = (
+                    asset.parent_asset_id.current_assignment_id
+                )
+                asset.is_available = False
+                asset.availability_status = (
+                    asset.state
+                    if asset.state in ('lost', 'retired')
+                    else 'installed'
+                )
+                continue
+
             live = asset.assignment_ids.filtered(
                 lambda a: a.state in LIVE_ASSIGNMENT_STATES
             )[:1]
 
             asset.current_assignment_id = live
-            asset.is_available = asset.state == 'available' and not live
+
+            # Lo de uso interno nunca cuenta como disponible para entregar:
+            # si contara, el stock de lo que sí se entrega quedaría inflado.
+            es_interno = asset.catalog_id.usage == 'internal'
+
+            asset.is_available = (
+                asset.state == 'available' and not live and not es_interno
+            )
 
             if asset.state in ('draft', 'lost', 'retired'):
                 asset.availability_status = asset.state
             elif live:
                 asset.availability_status = 'assigned'
+            elif es_interno and asset.state == 'available':
+                asset.availability_status = 'internal'
             else:
                 asset.availability_status = asset.state
 

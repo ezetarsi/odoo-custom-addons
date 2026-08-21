@@ -1,10 +1,19 @@
 # -*- coding: utf-8 -*-
 
+import logging
+
 from odoo import _, api, fields, models
-from odoo.exceptions import ValidationError
+from odoo.exceptions import UserError, ValidationError
 from odoo.osv import expression
 
-from .constants import CATALOG_TYPES, TYPES_REQUIRING_ASSET
+_logger = logging.getLogger(__name__)
+
+from .constants import (
+    ASSET_TRACKING,
+    CATALOG_TYPES,
+    CATALOG_USAGE,
+    DEFAULT_TRACKING_BY_TYPE,
+)
 
 
 class ItCatalog(models.Model):
@@ -64,16 +73,67 @@ class ItCatalog(models.Model):
         string='Modelo del fabricante'
     )
 
+    # --- Los tres ejes del inventario ----------------------------------
+    tracking = fields.Selection(
+        ASSET_TRACKING,
+        string='Cómo se rastrea',
+        required=True,
+        default='serial',
+        tracking=True,
+        help='Uno por uno: cada unidad tiene su ficha, su etiqueta y su '
+             'garantía (una notebook, un monitor, un disco).\n'
+             'Solo cantidad: el catálogo lleva cuántos quedan y no hay ficha '
+             'por unidad (cables, cargadores, adaptadores).\n'
+             'No es algo físico: se controla por puestos (licencias, accesos, '
+             'servicios).'
+    )
+
+    usage = fields.Selection(
+        CATALOG_USAGE,
+        string='Para quién es',
+        required=True,
+        default='user',
+        tracking=True,
+        help='De uso interno: infraestructura que no se le entrega a nadie y '
+             'vive en una ubicación (switches, patcheras, cable de red por '
+             'metro). No aparece en el portal ni se puede asignar a un '
+             'empleado.'
+    )
+
+    is_consumable = fields.Boolean(
+        string='Se consume al entregar',
+        tracking=True,
+        help='Lo que se entrega y no vuelve: un cable, un cargador. Descuenta '
+             'del stock y no ofrece devolución. Lo que sí vuelve —un monitor, '
+             'unos auriculares— dejalo desmarcado.'
+    )
+
+    # Derivado de `tracking`: lo conserva todo el código que ya lo usaba
+    # (el dominio de los equipos, la validación de asignaciones, el portal).
     requires_asset = fields.Boolean(
-        string='Se entrega un equipo físico',
+        string='Se entrega un equipo con ficha propia',
         compute='_compute_requires_asset',
-        store=True,
-        readonly=False,
-        help='Activo: cada entrega consume un equipo concreto del depósito, '
-             'con su etiqueta y su número de serie (una notebook, un '
-             'monitor).\n'
-             'Inactivo: no hay nada físico que entregar y el control es por '
-             'cantidad de puestos (una licencia, un acceso, un servicio).'
+        store=True
+    )
+
+    # --- Stock de lo que va a granel ------------------------------------
+    stock_qty = fields.Integer(
+        string='Stock actual',
+        tracking=True,
+        help='Cuántos quedan. Se descuenta solo al entregar y se repone '
+             'editando este número. Cada cambio queda registrado abajo.'
+    )
+
+    stock_min = fields.Integer(
+        string='Stock mínimo',
+        help='Cuando el stock llega a este número, el artículo aparece '
+             'marcado como «por reponer». Cero desactiva el aviso.'
+    )
+
+    stock_low = fields.Boolean(
+        string='Por reponer',
+        compute='_compute_stock_low',
+        store=True
     )
 
     seats = fields.Integer(
@@ -155,10 +215,96 @@ class ItCatalog(models.Model):
         ),
     ]
 
-    @api.depends('type')
+    def init(self):
+        """Los artículos que ya existen conservan su comportamiento.
+
+        `tracking` es una columna nueva: sin esto, todos tomarían el valor
+        por defecto y una licencia pasaría de golpe a exigir ficha por unidad.
+        Se siembra desde lo que cada uno tenía configurado.
+        """
+        self._cr.execute(
+            """
+            UPDATE it_catalog
+               SET tracking = CASE WHEN requires_asset THEN 'serial'
+                                   ELSE 'none' END
+             WHERE tracking IS NULL
+            """
+        )
+
+        if self._cr.rowcount:
+            _logger.info(
+                'it.catalog: %s artículos tomaron su rastreo desde la '
+                'configuración anterior.', self._cr.rowcount,
+            )
+
+    @api.depends('tracking')
     def _compute_requires_asset(self):
         for record in self:
-            record.requires_asset = record.type in TYPES_REQUIRING_ASSET
+            record.requires_asset = record.tracking == 'serial'
+
+    @api.depends('tracking', 'stock_qty', 'stock_min')
+    def _compute_stock_low(self):
+        for record in self:
+            record.stock_low = (
+                record.tracking == 'quantity'
+                and record.stock_min > 0
+                and record.stock_qty <= record.stock_min
+            )
+
+    @api.onchange('type')
+    def _onchange_type_tracking(self):
+        """Sugiere el rastreo según el tipo, sin imponerlo."""
+        sugerido = DEFAULT_TRACKING_BY_TYPE.get(self.type)
+
+        if sugerido:
+            self.tracking = sugerido
+
+    @api.constrains('tracking', 'usage', 'stock_qty', 'stock_min')
+    def _check_stock(self):
+        for record in self:
+            if record.stock_qty < 0:
+                raise ValidationError(
+                    _('El stock de «%s» no puede ser negativo.')
+                    % record.display_name
+                )
+
+            if record.stock_min < 0:
+                raise ValidationError(
+                    _('El stock mínimo de «%s» no puede ser negativo.')
+                    % record.display_name
+                )
+
+    def consume_stock(self, quantity=1):
+        """Descuenta del stock al entregar algo que va a granel."""
+        for record in self:
+            if record.tracking != 'quantity':
+                continue
+
+            if record.stock_qty < quantity:
+                raise UserError(_(
+                    'No hay stock suficiente de «%(articulo)s»: quedan '
+                    '%(hay)s y hacen falta %(faltan)s.'
+                ) % {
+                    'articulo': record.display_name,
+                    'hay': record.stock_qty,
+                    'faltan': quantity,
+                })
+
+            record.sudo().stock_qty -= quantity
+
+    def restore_stock(self, quantity=1, force=False):
+        """Repone el stock.
+
+        `force` es para lo que se apartó pero nunca llegó a entregarse: ahí
+        vuelve al stock aunque sea un consumible, porque no se consumió nada.
+        Sin `force` solo vuelve lo que se presta y efectivamente volvió.
+        """
+        for record in self:
+            if record.tracking != 'quantity':
+                continue
+
+            if force or not record.is_consumable:
+                record.sudo().stock_qty += quantity
 
     @api.depends('asset_ids.is_available', 'asset_ids.current_assignment_id',
                  'assignment_ids.state', 'seats')
@@ -272,9 +418,10 @@ class ItCatalog(models.Model):
             if not records:
                 continue
 
-            physical = records.filtered('requires_asset')
+            per_unit = records.filtered(lambda r: r.tracking == 'serial')
+            bulk = records.filtered(lambda r: r.tracking == 'quantity')
             seated = records.filtered(
-                lambda r: not r.requires_asset and r.seats
+                lambda r: r.tracking == 'none' and r.seats
             )
 
             buckets.append({
@@ -282,10 +429,19 @@ class ItCatalog(models.Model):
                 'label': label,
                 'icon': self.TYPE_ICONS.get(code, 'fa-cube'),
                 'articles': len(records),
-                'has_stock': bool(physical),
-                'units': sum(physical.mapped('asset_count')),
-                'available': sum(physical.mapped('available_count')),
-                'assigned': sum(physical.mapped('assigned_count')),
+                'internal': len(records.filtered(
+                    lambda r: r.usage == 'internal')),
+                # Con ficha por unidad
+                'has_stock': bool(per_unit),
+                'units': sum(per_unit.mapped('asset_count')),
+                'available': sum(per_unit.mapped('available_count')),
+                'assigned': sum(per_unit.mapped('assigned_count')),
+                # A granel
+                'has_bulk': bool(bulk),
+                'bulk_articles': len(bulk),
+                'bulk_qty': sum(bulk.mapped('stock_qty')),
+                'bulk_low': len(bulk.filtered('stock_low')),
+                # Por puestos
                 'has_seats': bool(seated),
                 'seats': sum(seated.mapped('seats')),
                 'seats_free': sum(seated.mapped('seats_free')),
@@ -293,9 +449,10 @@ class ItCatalog(models.Model):
             })
 
         shortages = self.search([
-            '|',
-            '&', ('requires_asset', '=', True), ('available_count', '=', 0),
-            '&', '&', ('requires_asset', '=', False),
+            '|', '|',
+            '&', ('tracking', '=', 'serial'), ('available_count', '=', 0),
+            ('stock_low', '=', True),
+            '&', '&', ('tracking', '=', 'none'),
             ('seats', '!=', 0), ('seats_free', '=', 0),
         ], limit=12)
 
@@ -306,14 +463,21 @@ class ItCatalog(models.Model):
                     'id': record.id,
                     'name': record.display_name,
                     'type_label': dict(CATALOG_TYPES).get(record.type, ''),
-                    'reason': (
-                        'sin equipos libres' if record.requires_asset
-                        else 'sin puestos libres'
-                    ),
+                    'reason': self._shortage_reason(record),
                 }
                 for record in shortages
             ],
         }
+
+    @api.model
+    def _shortage_reason(self, record):
+        if record.tracking == 'serial':
+            return 'sin equipos libres'
+
+        if record.tracking == 'quantity':
+            return 'quedan %s, mínimo %s' % (record.stock_qty, record.stock_min)
+
+        return 'sin puestos libres'
 
     def action_open_batch_create(self):
         """Alta masiva desde el propio artículo del catálogo.

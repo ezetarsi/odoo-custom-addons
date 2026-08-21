@@ -73,6 +73,32 @@
                     </div>
                 </div>
 
+                <!-- Los componentes montados adentro van en el acta: si la
+                     notebook lleva un disco de 1 TB, tiene que constar. -->
+                <div t-if="doc.asset_id.component_ids" class="mt16">
+                    <strong>Componentes que incluye</strong>
+                    <table class="table table-sm mt4">
+                        <thead>
+                            <tr>
+                                <th>Componente</th>
+                                <th>Etiqueta</th>
+                                <th>Número de serie</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr t-foreach="doc.asset_id.component_ids" t-as="component">
+                                <td t-field="component.catalog_id"/>
+                                <td t-field="component.name"/>
+                                <td>
+                                    <span t-if="component.serial_number"
+                                          t-field="component.serial_number"/>
+                                    <span t-else="">—</span>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
                 <div t-if="doc.notes" class="mt16">
                     <strong>Observaciones</strong>
                     <div t-field="doc.notes"/>

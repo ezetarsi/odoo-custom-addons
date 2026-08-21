@@ -67,3 +67,32 @@ CATALOG_TYPES = [
 
 # Tipos de catálogo que por defecto se entregan como equipo físico.
 TYPES_REQUIRING_ASSET = ('product',)
+
+# Cómo se rastrea cada cosa del inventario.
+#
+# Antes había un solo eje —«requiere unidad física» sí o no— y eso dejaba
+# afuera todo lo que va a granel: una notebook merece su ficha, cincuenta
+# cables de red no. Con el rastreo por cantidad el catálogo lleva el stock y
+# no hace falta inventar cincuenta etiquetas.
+ASSET_TRACKING = [
+    ('serial', 'Uno por uno, con etiqueta y número de serie'),
+    ('quantity', 'Solo cantidad en stock'),
+    ('none', 'No es algo físico'),
+]
+
+# El rastreo sugerido según el tipo. Es una sugerencia: se puede cambiar.
+DEFAULT_TRACKING_BY_TYPE = {
+    'product': 'serial',
+    'service': 'none',
+    'license': 'none',
+    'access': 'none',
+    'other': 'quantity',
+}
+
+# Para quién es. Lo interno nunca se le entrega a una persona: vive en un
+# lugar —un rack, un depósito— y por eso no puede ensuciar el stock de lo
+# que sí está disponible para entregar.
+CATALOG_USAGE = [
+    ('user', 'Se entrega a personas'),
+    ('internal', 'Uso interno de IT'),
+]

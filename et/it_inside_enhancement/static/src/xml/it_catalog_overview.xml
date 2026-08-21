@@ -57,6 +57,30 @@
                             </div>
                             <div class="o_it_type_foot">sin límite de cupo</div>
                         </t>
+
+                        <!--
+                            El granel va aparte y no en el t-if de arriba: un
+                            mismo tipo puede tener notebooks con ficha y cables
+                            por cantidad, y las dos cifras importan.
+                        -->
+                        <div class="o_it_bulk" t-if="bucket.has_bulk">
+                            <span t-attf-class="o_it_bulk_qty #{bucket.bulk_low ? 'o_it_bulk_alert' : ''}">
+                                <t t-esc="bucket.bulk_qty"/>
+                            </span>
+                            <span class="o_it_bulk_label">
+                                a granel en <t t-esc="bucket.bulk_articles"/>
+                                <t t-if="bucket.bulk_articles == 1"> artículo</t>
+                                <t t-else=""> artículos</t>
+                                <t t-if="bucket.bulk_low">
+                                    · <b><t t-esc="bucket.bulk_low"/> por reponer</b>
+                                </t>
+                            </span>
+                        </div>
+
+                        <div class="o_it_internal_note" t-if="bucket.internal">
+                            <i class="fa fa-lock"/>
+                            <t t-esc="bucket.internal"/> de uso interno
+                        </div>
                     </div>
                 </t>
 

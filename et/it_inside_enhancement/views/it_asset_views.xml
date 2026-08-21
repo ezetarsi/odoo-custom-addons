@@ -14,7 +14,9 @@
                 <field name="catalog_id"/>
                 <field name="serial_number"/>
                 <field name="employee_id"/>
-                <field name="location" optional="hide"/>
+                <field name="parent_asset_id" optional="show"/>
+                <field name="location" optional="show"/>
+                <field name="usage" optional="hide"/>
                 <field name="purchase_date" optional="hide"/>
                 <field name="warranty_end" optional="hide"/>
                 <field name="state" optional="hide"/>
@@ -69,11 +71,25 @@
                         <h1><field name="name" placeholder="Ej: DESKTOP-LAVALLE-01"/></h1>
                     </div>
 
+                    <div class="alert alert-secondary" role="alert"
+                         attrs="{'invisible': [('parent_asset_id', '=', False)]}">
+                        Es un componente montado en
+                        <field name="parent_asset_id" readonly="1" class="oe_inline"/>.
+                        No se entrega por su cuenta: acompaña a ese equipo y lo tiene
+                        quien lo tenga a él.
+                    </div>
+
                     <div class="alert alert-info" role="alert"
-                         attrs="{'invisible': [('current_assignment_id', '=', False)]}">
+                         attrs="{'invisible': ['|', ('current_assignment_id', '=', False), ('parent_asset_id', '!=', False)]}">
                         Lo tiene <field name="employee_id" readonly="1" class="oe_inline"/>
                         desde la entrega <field name="current_assignment_id" readonly="1" class="oe_inline"/>.
                         Para recuperarlo, registrá la devolución desde esa entrega.
+                    </div>
+
+                    <div class="alert alert-warning" role="alert"
+                         attrs="{'invisible': ['|', ('usage', '!=', 'internal'), ('parent_asset_id', '!=', False)]}">
+                        <strong>De uso interno.</strong> No se le entrega a nadie: lo que
+                        importa es dónde está, en <strong>Ubicación</strong>.
                     </div>
 
                     <div class="alert alert-success" role="alert"
@@ -86,6 +102,7 @@
                             <field name="catalog_id"/>
                             <field name="serial_number" placeholder="4XR8891"/>
                             <field name="location" placeholder="Depósito central"/>
+                            <field name="usage" invisible="1"/>
                         </group>
 
                         <group string="Compra y garantía">
@@ -95,7 +112,31 @@
                         </group>
                     </group>
 
+                    <group string="¿Es un componente de otro equipo?">
+                        <field name="parent_asset_id"
+                               domain="[('id', '!=', id), ('parent_asset_id', '=', False)]"
+                               options="{'no_create': True}"
+                               placeholder="Dejalo vacío si es un equipo suelto"/>
+                    </group>
+
                     <notebook>
+                        <page string="Componentes" name="components">
+                            <p class="text-muted">
+                                Discos, memorias y todo lo que esté montado adentro.
+                                Acompañan al equipo cuando se entrega.
+                            </p>
+                            <field name="component_ids"
+                                   context="{'default_parent_asset_id': active_id}">
+                                <tree>
+                                    <field name="name"/>
+                                    <field name="catalog_id"/>
+                                    <field name="serial_number"/>
+                                    <field name="warranty_end"/>
+                                    <field name="state"/>
+                                </tree>
+                            </field>
+                        </page>
+
                         <page string="Notas" name="notes">
                             <field name="notes"/>
                         </page>
@@ -173,6 +214,10 @@
                         domain="[('is_available', '=', True)]"/>
                 <filter string="En manos de alguien" name="assigned_assets"
                         domain="[('current_assignment_id', '!=', False)]"/>
+                <filter string="Montados en otro equipo" name="components"
+                        domain="[('parent_asset_id', '!=', False)]"/>
+                <filter string="De uso interno" name="internal_assets"
+                        domain="[('usage', '=', 'internal')]"/>
                 <filter string="En mantenimiento" name="maintenance_assets"
                         domain="[('state', '=', 'maintenance')]"/>
                 <filter string="Sin preparar" name="draft_assets"
@@ -192,6 +237,8 @@
                 <group expand="0" string="Agrupar por">
                     <filter string="Situación" name="group_status" context="{'group_by': 'availability_status'}"/>
                     <filter string="Catálogo" name="group_catalog" context="{'group_by': 'catalog_id'}"/>
+                    <filter string="Montado en" name="group_parent" context="{'group_by': 'parent_asset_id'}"/>
+                    <filter string="Para quién es" name="group_usage" context="{'group_by': 'usage'}"/>
                     <filter string="Quién lo tiene" name="group_employee" context="{'group_by': 'employee_id'}"/>
                     <filter string="Ubicación" name="group_location" context="{'group_by': 'location'}"/>
                 </group>

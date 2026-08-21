@@ -242,16 +242,19 @@ class SebigusPortal(http.Controller):
         larga a un formulario sin opciones.
         """
         catalog = request.env['it.catalog'].sudo()
-        curated = catalog.search_count([
-            ('available_in_portal', '=', True),
-            ('requires_asset', '=', False),
-        ])
+
+        # Lo de uso interno nunca se ofrece: no se le entrega a nadie.
+        no_fisico = [('tracking', '=', 'none'), ('usage', '=', 'user')]
+
+        curated = catalog.search_count(
+            no_fisico + [('available_in_portal', '=', True)]
+        )
         base = [('available_in_portal', '=', True)] if curated else []
 
         return {
             'it_equipment_groups': IT_EQUIPMENT_GROUPS,
             'it_software': catalog.search(
-                base + [('requires_asset', '=', False)], order='name asc'),
+                base + no_fisico, order='name asc'),
             'it_teams': request.env['it.team'].sudo().search(
                 [], order='sequence asc, name asc'),
         }
@@ -734,10 +737,11 @@ class SebigusPortal(http.Controller):
         if not catalog_id:
             raise ValueError('Elegí qué necesitás de la lista.')
 
-        catalog = request.env['it.catalog'].sudo().search(
-            [('id', '=', catalog_id), ('requires_asset', '=', False)],
-            limit=1,
-        )
+        catalog = request.env['it.catalog'].sudo().search([
+            ('id', '=', catalog_id),
+            ('tracking', '=', 'none'),
+            ('usage', '=', 'user'),
+        ], limit=1)
 
         if not catalog:
             raise ValueError(

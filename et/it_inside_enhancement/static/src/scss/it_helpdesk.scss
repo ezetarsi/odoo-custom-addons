@@ -474,6 +474,39 @@ $o-it-accent:  #0d9488;
         opacity: .55;
     }
 
+    // Stock a granel: convive con la cifra de arriba, no la reemplaza.
+    .o_it_bulk {
+        display: flex;
+        align-items: baseline;
+        gap: 5px;
+        margin-top: 8px;
+        padding-top: 8px;
+        border-top: 1px dashed rgba(128, 128, 128, .3);
+    }
+
+    .o_it_bulk_qty {
+        font-size: 1.05rem;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        color: $o-it-teal;
+
+        &.o_it_bulk_alert { color: $o-it-crit; }
+    }
+
+    .o_it_bulk_label {
+        font-size: 10.5px;
+        opacity: .7;
+        line-height: 1.25;
+    }
+
+    .o_it_internal_note {
+        margin-top: 6px;
+        font-size: 10px;
+        opacity: .5;
+
+        i { margin-right: 4px; }
+    }
+
     .o_it_shortages {
         margin-top: 10px;
         border: 1px solid rgba($o-it-crit, .4);

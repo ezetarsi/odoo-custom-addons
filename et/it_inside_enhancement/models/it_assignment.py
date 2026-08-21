@@ -69,7 +69,18 @@ class ItAssignment(models.Model):
 
     requires_asset = fields.Boolean(
         related='catalog_id.requires_asset',
-        string='Se entrega un equipo físico'
+        string='Se entrega un equipo con ficha propia'
+    )
+
+    tracking = fields.Selection(
+        related='catalog_id.tracking',
+        string='Cómo se rastrea'
+    )
+
+    is_consumable = fields.Boolean(
+        related='catalog_id.is_consumable',
+        string='Se consume al entregar',
+        store=True
     )
 
     asset_id = fields.Many2one(
@@ -232,6 +243,29 @@ class ItAssignment(models.Model):
                         asset._fields['state'].selection
                     ).get(asset.state, asset.state),
                 })
+
+            if asset and asset.parent_asset_id:
+                raise ValidationError(_(
+                    'El equipo %(asset)s es un componente montado en '
+                    '%(parent)s: se entrega junto con él, no por separado.'
+                ) % {
+                    'asset': asset.display_name,
+                    'parent': asset.parent_asset_id.display_name,
+                })
+
+    @api.constrains('catalog_id', 'state')
+    def _check_not_internal(self):
+        """Lo de uso interno vive en una ubicación, no se le da a nadie."""
+        for assignment in self:
+            if assignment.state not in LIVE_STATES:
+                continue
+
+            if assignment.catalog_id.usage == 'internal':
+                raise ValidationError(_(
+                    '«%s» es de uso interno de IT: no se entrega a personas. '
+                    'Si esto cambió, sacale la marca de uso interno en el '
+                    'catálogo.'
+                ) % assignment.catalog_id.display_name)
 
     @api.constrains('date_reserved', 'date_assign', 'date_return')
     def _check_date_order(self):
@@ -413,6 +447,12 @@ class ItAssignment(models.Model):
 
         self._ensure_asset_takeable()
 
+        # Reservar aparta del stock igual que reservar una unidad la bloquea:
+        # si no, dos reservas seguidas prometerían el mismo cable.
+        for assignment in self:
+            if assignment.catalog_id.tracking == 'quantity':
+                assignment.catalog_id.consume_stock()
+
         now = fields.Datetime.now()
         for assignment in self:
             assignment.write({
@@ -430,6 +470,13 @@ class ItAssignment(models.Model):
 
         self.filtered(lambda a: a.state == 'draft')._ensure_asset_takeable()
 
+        # Solo lo que va directo de borrador a entregado descuenta acá: lo
+        # reservado ya había apartado su stock al reservarse.
+        for assignment in self:
+            if (assignment.state == 'draft'
+                    and assignment.catalog_id.tracking == 'quantity'):
+                assignment.catalog_id.consume_stock()
+
         now = fields.Datetime.now()
         for assignment in self:
             # Se respeta lo que ya esté cargado: es la vía para registrar una
@@ -446,6 +493,11 @@ class ItAssignment(models.Model):
 
         if self.state != 'active':
             raise UserError(_('Solo se pueden devolver asignaciones entregadas.'))
+
+        if self.is_consumable:
+            raise UserError(_(
+                '«%s» se consume al entregarse: no hay nada que devolver.'
+            ) % self.catalog_id.display_name)
 
         return {
             'type': 'ir.actions.act_window',
@@ -481,6 +533,11 @@ class ItAssignment(models.Model):
                     ),
                 })
 
+            # Lo que va a granel y se prestaba vuelve al stock, salvo que
+            # haya vuelto roto o no haya vuelto.
+            if condition == 'ok':
+                assignment.catalog_id.restore_stock()
+
     def action_return(self):
         """Devolución rápida, sin wizard: asume que el equipo vuelve bien."""
         self._apply_return(condition='ok')
@@ -500,6 +557,12 @@ class ItAssignment(models.Model):
                     'en lugar de cancelarla, así queda asentado en qué '
                     'condición volvió el equipo.'
                 ) % assignment.name)
+
+        # Una reserva cancelada devuelve al stock lo que había apartado, sea
+        # consumible o no: nunca llegó a entregarse.
+        for assignment in self:
+            if assignment.state == 'reserved':
+                assignment.catalog_id.restore_stock(force=True)
 
         self.write({
             'state': 'cancelled',

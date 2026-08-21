@@ -8,20 +8,26 @@
             <!-- Lo primero que pregunta un técnico es «¿tengo uno para dar?»,
                  así que Libres va antes que el resto de los contadores. -->
             <tree string="Catálogo" decoration-muted="active == False"
-                  decoration-warning="requires_asset and available_count == 0">
+                  decoration-warning="stock_low or (requires_asset and available_count == 0)">
                 <field name="code"/>
                 <field name="name"/>
-                <field name="type"/>
+                <field name="tracking"/>
+                <field name="usage" optional="show"/>
                 <field name="category_id"/>
+                <field name="stock_qty" string="Stock" optional="show"/>
                 <field name="available_count" string="Libres"/>
                 <field name="asset_count" string="Total"/>
                 <field name="seats_free" string="Puestos libres" optional="show"/>
+                <field name="type" optional="hide"/>
                 <field name="brand" optional="hide"/>
                 <field name="model_name" optional="hide"/>
-                <field name="requires_asset" optional="hide"/>
+                <field name="is_consumable" optional="hide"/>
+                <field name="stock_min" optional="hide"/>
                 <field name="assigned_count" optional="hide"/>
                 <field name="seats" optional="hide"/>
                 <field name="seats_used" optional="hide"/>
+                <field name="requires_asset" invisible="1"/>
+                <field name="stock_low" invisible="1"/>
                 <field name="active" invisible="1"/>
             </tree>
         </field>
@@ -64,37 +70,35 @@
                         </h1>
                     </div>
 
-                    <!-- La decisión más importante de la ficha, planteada en
-                         castellano y no como un checkbox de jerga. -->
-                    <group string="¿Cómo se entrega?">
-                        <label for="requires_asset" string="Modo de entrega"/>
-                        <div>
-                            <field name="requires_asset" class="oe_inline"/>
-                            <span class="ml4">Se entrega un equipo físico con número de serie</span>
-                            <p class="text-muted mb0 mt4"
-                               attrs="{'invisible': [('requires_asset', '=', False)]}">
-                                Cada entrega consume una máquina concreta del depósito.
-                                Los equipos se cargan aparte, con el botón
-                                <b>Dar de alta equipos</b>.
-                            </p>
-                            <p class="text-muted mb0 mt4"
-                               attrs="{'invisible': [('requires_asset', '=', True)]}">
-                                No hay nada físico que entregar. El control es por cantidad
-                                de puestos: típico de licencias, accesos y servicios.
-                            </p>
-                        </div>
-                    </group>
-
+                    <!-- Los tres ejes que definen cómo se comporta el artículo.
+                         Antes era un solo checkbox y por eso no entraba nada
+                         que fuera a granel ni de uso interno. -->
                     <group>
+                        <group string="¿Qué clase de cosa es?">
+                            <field name="tracking" widget="radio"/>
+                            <field name="usage" widget="radio"/>
+                            <field name="is_consumable"
+                                   attrs="{'invisible': [('tracking', '=', 'none')]}"/>
+                        </group>
+
                         <group string="Identificación">
                             <field name="code" placeholder="NB-T14"/>
                             <field name="type"/>
                             <field name="category_id"/>
                             <field name="cost"/>
                         </group>
+                    </group>
+
+                    <group>
+                        <group string="Stock"
+                               attrs="{'invisible': [('tracking', '!=', 'quantity')]}">
+                            <field name="stock_qty"/>
+                            <field name="stock_min"/>
+                            <field name="stock_low" readonly="1"/>
+                        </group>
 
                         <group string="Puestos"
-                               attrs="{'invisible': [('requires_asset', '=', True)]}">
+                               attrs="{'invisible': [('tracking', '!=', 'none')]}">
                             <field name="seats"/>
                             <field name="seats_used" readonly="1"
                                    attrs="{'invisible': [('seats', '=', 0)]}"/>
@@ -103,18 +107,41 @@
                         </group>
 
                         <group string="Marca y modelo"
-                               attrs="{'invisible': [('requires_asset', '=', False)]}">
+                               attrs="{'invisible': [('tracking', '=', 'none')]}">
                             <field name="brand"/>
                             <field name="model_name"/>
                             <field name="warranty_months"/>
                         </group>
                     </group>
 
+                    <field name="requires_asset" invisible="1"/>
+
+                    <div class="alert alert-info" role="alert"
+                         attrs="{'invisible': [('tracking', '!=', 'serial')]}">
+                        Cada unidad va a tener su ficha con etiqueta, número de serie y
+                        garantía propia. Se cargan con el botón
+                        <strong>Dar de alta equipos</strong> de arriba.
+                    </div>
+
+                    <div class="alert alert-info" role="alert"
+                         attrs="{'invisible': [('tracking', '!=', 'quantity')]}">
+                        No hay ficha por unidad: el control es el número de
+                        <strong>Stock actual</strong>, que se descuenta solo al entregar.
+                        Para reponer, editá ese número — cada cambio queda registrado abajo.
+                    </div>
+
                     <div class="alert alert-warning" role="alert"
-                         attrs="{'invisible': ['|', ('requires_asset', '=', True), ('seats', '!=', 0)]}">
+                         attrs="{'invisible': ['|', ('tracking', '!=', 'none'), ('seats', '!=', 0)]}">
                         Con cero puestos esto se puede entregar sin límite. Si la licencia
                         tiene cupo, cargá el número en <strong>Puestos contratados</strong>
                         y el sistema va a frenar la entrega que lo pase.
+                    </div>
+
+                    <div class="alert alert-warning" role="alert"
+                         attrs="{'invisible': [('usage', '!=', 'internal')]}">
+                        <strong>De uso interno.</strong> No se le entrega a nadie ni aparece
+                        en el portal: vive en una ubicación. Si intentás asignarlo a un
+                        empleado, el sistema lo va a frenar.
                     </div>
 
                     <notebook>
@@ -223,12 +250,23 @@
                 <field name="brand"/>
                 <field name="model_name"/>
 
-                <filter string="Se entrega un equipo" name="with_asset"
-                        domain="[('requires_asset', '=', True)]"/>
+                <filter string="Por reponer" name="stock_low"
+                        domain="[('stock_low', '=', True)]"/>
                 <filter string="Sin equipos libres" name="no_stock"
                         domain="[('requires_asset', '=', True), ('available_count', '=', 0)]"/>
                 <filter string="Sin puestos libres" name="no_seats"
-                        domain="[('requires_asset', '=', False), ('seats', '!=', 0), ('seats_free', '=', 0)]"/>
+                        domain="[('tracking', '=', 'none'), ('seats', '!=', 0), ('seats_free', '=', 0)]"/>
+
+                <separator/>
+
+                <filter string="Con ficha por unidad" name="tracking_serial"
+                        domain="[('tracking', '=', 'serial')]"/>
+                <filter string="A granel" name="tracking_quantity"
+                        domain="[('tracking', '=', 'quantity')]"/>
+                <filter string="Se entrega a personas" name="usage_user"
+                        domain="[('usage', '=', 'user')]"/>
+                <filter string="De uso interno" name="usage_internal"
+                        domain="[('usage', '=', 'internal')]"/>
                 <filter string="Archivados" name="inactive_catalog"
                         domain="[('active', '=', False)]"/>
 
@@ -240,6 +278,8 @@
                 <filter string="Accesos" name="type_access" domain="[('type', '=', 'access')]"/>
 
                 <group expand="0" string="Agrupar por">
+                    <filter string="Cómo se rastrea" name="group_tracking" context="{'group_by': 'tracking'}"/>
+                    <filter string="Para quién es" name="group_usage" context="{'group_by': 'usage'}"/>
                     <filter string="Tipo" name="group_type" context="{'group_by': 'type'}"/>
                     <filter string="Categoría" name="group_category" context="{'group_by': 'category_id'}"/>
                     <filter string="Marca" name="group_brand" context="{'group_by': 'brand'}"/>
