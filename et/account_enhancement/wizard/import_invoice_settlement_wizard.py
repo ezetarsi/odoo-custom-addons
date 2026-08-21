@@ -125,12 +125,14 @@ DEFAULT_VAT_TAX_NAME = 'IVA 10.5%'
 # combinaciones crece de forma exponencial.
 MAX_PAYMENT_GROUPS_FOR_FULL_SEARCH = 10
 
+# Cuántas facturas se combinan buscando el total de una O.P. Es el caso
+# inverso: varias liquidaciones que se pagaron con una sola orden.
+MAX_MOVES_FOR_GROUPED_MATCH = 8
 
-class SettlementDiscarded(Exception):
-    """
-    Interna: descarta la factura del archivo en curso sin cortar la
-    importación de los demás. Se usa para revertir el savepoint.
-    """
+# Diferencia máxima que se acepta entre las facturas y la O.P. Por
+# debajo de un peso se considera un redondeo del banco: se importa
+# igual y se avisa. Cualquier diferencia mayor descarta la factura.
+PAYMENT_MATCH_CENTS_TOLERANCE = 0.99
 
 
 class ImportInvoiceSettlementWizard(models.TransientModel):
@@ -260,7 +262,25 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
 
         notifications.append(message)
 
-    def _find_matching_payment_groups(self, amount, used_ids=None, payment_groups=None):
+    def _amounts_match(self, left, right, tolerance=0.0):
+        """
+        Compara dos importes.
+
+        Sin tolerancia usa el redondeo de la moneda. Con tolerancia
+        acepta además una diferencia de centavos, para los redondeos
+        que hace el banco al agrupar liquidaciones en un solo pago.
+        """
+        self.ensure_one()
+
+        currency = self.company_id.currency_id
+
+        if currency.compare_amounts(left, right) == 0:
+            return True
+
+        return bool(tolerance) and abs(left - right) <= tolerance
+
+    def _find_matching_payment_groups(self, amount, used_ids=None,
+                                      payment_groups=None, tolerance=0.0):
         """
         Busca la combinación de O.P. cuya suma dé el importe indicado.
 
@@ -286,8 +306,6 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         if not payment_groups:
             return empty
 
-        currency = self.company_id.currency_id
-
         # Se leen los importes una sola vez: dentro del bucle de
         # combinaciones cada acceso al ORM se pagaría miles de veces.
         candidates = [
@@ -306,7 +324,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
             for combination in itertools.combinations(candidates, size):
                 total = sum(amount_ for _id, amount_ in combination)
 
-                if currency.compare_amounts(total, amount) == 0:
+                if self._amounts_match(total, amount, tolerance):
                     return payment_groups.browse(
                         [id_ for id_, _amount in combination]
                     )
@@ -1922,66 +1940,230 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         return self._parser_not_implemented('SUPERVIELLE DESCUENTO')
 
 
-    def _validate_move_against_payment_groups(self, move, attachment, used_ids=None):
+    def _register_payment_group_match(self, entries, payment_groups):
         """
-        Controla que el total de la factura coincida con alguna de las
-        O.P. seleccionadas.
-
-        - Sin O.P. seleccionadas no se valida nada y la factura se
-          importa igual.
-        - Si ninguna coincide se lanza SettlementDiscarded para que el
-          savepoint revierta la factura y la importación siga con los
-          archivos restantes.
+        Deja constancia del cruce en el chatter de cada factura y
+        devuelve la advertencia si hubo diferencia de centavos.
         """
         self.ensure_one()
 
-        empty_payment_group = self.env['account.payment.group']
-
-        if not self.account_payment_group_ids:
-            return empty_payment_group
-
-        if 'x_payments_amount' not in empty_payment_group._fields:
-            _logger.warning(
-                'account.payment.group no tiene el campo '
-                'x_payments_amount. No se valida el total de %s.',
-                attachment.name,
-            )
-            return empty_payment_group
-
-        payment_groups = self._find_matching_payment_groups(
-            move.amount_total,
-            used_ids,
+        invoiced_total = round(
+            sum(entry['move'].amount_total for entry in entries), 2
         )
 
-        if not payment_groups:
-            available = ', '.join(
-                '%s: %.2f' % (
-                    candidate.display_name,
-                    candidate.x_payments_amount or 0.0,
-                )
-                for candidate in self.account_payment_group_ids
-                if candidate.id not in (used_ids or set())
-            ) or _('ninguna disponible')
+        payment_total = round(
+            sum(
+                payment_group.x_payments_amount or 0.0
+                for payment_group in payment_groups
+            ), 2
+        )
 
-            raise SettlementDiscarded(_(
-                'No se importó "%s": el total de la liquidación es %.2f '
-                'y no coincide con ninguna Orden de Pago ni con la suma '
-                'de las seleccionadas (%s).'
-            ) % (
-                attachment.name,
-                move.amount_total,
-                available,
-            ))
+        difference = round(invoiced_total - payment_total, 2)
 
-        move.message_post(body=_(
-            'Liquidación validada por %.2f contra %s Orden(es) de Pago: %s.'
+        body = _(
+            'Liquidación validada por %.2f contra %s Orden(es) de Pago: '
+            '%s (%.2f).'
         ) % (
-            move.amount_total,
+            invoiced_total,
             len(payment_groups),
             ', '.join(payment_groups.mapped('display_name')),
-        ))
+            payment_total,
+        )
 
-        return payment_groups
+        if difference:
+            body += _(
+                ' Quedó una diferencia de %.2f, dentro de la tolerancia '
+                'de centavos.'
+            ) % difference
+
+        for entry in entries:
+            entry['move'].message_post(body=body)
+
+        if not difference:
+            return False
+
+        return _(
+            'Diferencia de %.2f entre %s factura(s) por %.2f y la(s) '
+            'Orden(es) de Pago %s por %.2f. Se importó igual por ser una '
+            'diferencia de centavos.'
+        ) % (
+            difference,
+            len(entries),
+            invoiced_total,
+            ', '.join(payment_groups.mapped('display_name')),
+            payment_total,
+        )
+
+    def _describe_unmatched_entry(self, entry, unmatched):
+        """Motivo por el que una factura no se importó."""
+        self.ensure_one()
+
+        available = ', '.join(
+            '%s: %.2f' % (
+                payment_group.display_name,
+                payment_group.x_payments_amount or 0.0,
+            )
+            for payment_group in self.account_payment_group_ids
+        ) or _('ninguna')
+
+        message = _(
+            'No se importó "%s": la liquidación es de %.2f y no coincide '
+            'con ninguna Orden de Pago ni con la suma de varias. Órdenes '
+            'seleccionadas: %s.'
+        ) % (
+            entry['attachment'].name,
+            entry['move'].amount_total,
+            available,
+        )
+
+        # Cuando quedaron varias afuera, el dato útil es cuánto suman
+        # entre todas: suele ser el número que el usuario esperaba ver.
+        if len(unmatched) > 1:
+            message += _(' Las %s liquidaciones no importadas suman %.2f.') % (
+                len(unmatched),
+                round(
+                    sum(item['move'].amount_total for item in unmatched), 2
+                ),
+            )
+
+        return message
+
+    def _match_entries_with_payment_groups(self, entries):
+        """
+        Cruza las facturas creadas con las O.P. seleccionadas.
+
+        Funciona en los dos sentidos:
+
+        - varias O.P. que sumadas cubren una factura;
+        - varias facturas que sumadas cubren una O.P.
+
+        Se busca primero la coincidencia exacta de todo el lote y recién
+        después se admite la diferencia de centavos, para no gastar la
+        tolerancia en un cruce que podía cerrar exacto.
+
+        Devuelve (matched, unmatched, notifications).
+        """
+        self.ensure_one()
+
+        if not self.account_payment_group_ids:
+            # Sin O.P. seleccionadas no se valida nada.
+            return list(entries), [], []
+
+        if 'x_payments_amount' not in self.env['account.payment.group']._fields:
+            _logger.warning(
+                'account.payment.group no tiene el campo '
+                'x_payments_amount. No se valida el total de las '
+                'liquidaciones importadas.'
+            )
+            return list(entries), [], []
+
+        used_ids = set()
+        matched = []
+        pending = list(entries)
+        notifications = []
+
+        for tolerance in (0.0, PAYMENT_MATCH_CENTS_TOLERANCE):
+            # 1) Una factura contra una o varias O.P.
+            still_pending = []
+
+            for entry in pending:
+                payment_groups = self._find_matching_payment_groups(
+                    entry['move'].amount_total,
+                    used_ids,
+                    tolerance=tolerance,
+                )
+
+                if not payment_groups:
+                    still_pending.append(entry)
+                    continue
+
+                used_ids.update(payment_groups.ids)
+                matched.append(entry)
+
+                warning = self._register_payment_group_match(
+                    [entry], payment_groups
+                )
+
+                if warning:
+                    notifications.append(warning)
+
+            pending = still_pending
+
+            # 2) Varias facturas contra una o varias O.P.
+            grouped, pending, grouped_notifications = (
+                self._match_grouped_entries(pending, used_ids, tolerance)
+            )
+
+            matched.extend(grouped)
+            notifications.extend(grouped_notifications)
+
+            if not pending:
+                break
+
+        return matched, pending, notifications
+
+    def _match_grouped_entries(self, pending, used_ids, tolerance=0.0):
+        """
+        Busca conjuntos de facturas cuya suma coincida con una o varias
+        O.P. libres.
+
+        Empieza por el conjunto más grande, que es el caso habitual:
+        todas las liquidaciones del lote pagadas con una sola orden.
+        """
+        self.ensure_one()
+
+        matched = []
+        notifications = []
+        remaining = list(pending)
+
+        while len(remaining) >= 2:
+            found = False
+
+            max_size = min(len(remaining), MAX_MOVES_FOR_GROUPED_MATCH)
+
+            for size in range(max_size, 1, -1):
+                for combination in itertools.combinations(remaining, size):
+                    total = round(
+                        sum(
+                            entry['move'].amount_total
+                            for entry in combination
+                        ), 2
+                    )
+
+                    payment_groups = self._find_matching_payment_groups(
+                        total,
+                        used_ids,
+                        tolerance=tolerance,
+                    )
+
+                    if not payment_groups:
+                        continue
+
+                    used_ids.update(payment_groups.ids)
+
+                    warning = self._register_payment_group_match(
+                        list(combination), payment_groups
+                    )
+
+                    if warning:
+                        notifications.append(warning)
+
+                    for entry in combination:
+                        matched.append(entry)
+                        remaining.remove(entry)
+
+                    found = True
+                    break
+
+                if found:
+                    break
+
+            # Cada vuelta saca al menos dos facturas, así que el bucle
+            # termina siempre.
+            if not found:
+                break
+
+        return matched, remaining, notifications
 
     def validation_payment_settlement(self, move):
         """
@@ -3266,44 +3448,62 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
                     'No existe el método parser "%s".'
                 ) % parser_method_name)
 
-            # Una O.P. se usa para una sola factura.
-            used_payment_group_ids = set()
+            # Primero se crean todas las facturas y recién después se
+            # cruzan con las O.P. El cruce no puede hacerse archivo por
+            # archivo: varias liquidaciones pueden haberse pagado con
+            # una sola orden, y eso solo se ve con el lote completo.
+            entries = []
 
             for attachment in wizard.attachment_ids:
-                # Marcas para descartar las advertencias y el PDF del
-                # archivo si la factura termina revirtiéndose.
                 notifications_mark = len(notifications)
                 downloads_mark = len(download_ids)
 
-                try:
-                    # El savepoint permite deshacer la factura cuando el
-                    # total no coincide con la O.P., sin perder lo que ya
-                    # se importó de los archivos anteriores.
-                    with self.env.cr.savepoint():
-                        move = parser_method(attachment)
+                move = parser_method(attachment)
 
-                        if not move:
-                            continue
+                # Las advertencias y el PDF de este archivo se guardan
+                # aparte: si la factura termina descartada no tienen que
+                # aparecer en el resumen final.
+                entry_notifications = notifications[notifications_mark:]
+                entry_downloads = download_ids[downloads_mark:]
 
-                        payment_groups = wizard._validate_move_against_payment_groups(
-                            move,
-                            attachment,
-                            used_payment_group_ids,
-                        )
+                del notifications[notifications_mark:]
+                del download_ids[downloads_mark:]
 
-                        used_payment_group_ids.update(payment_groups.ids)
-
-                        created_moves |= move
-
-                except SettlementDiscarded as discarded:
-                    # Se descartan las advertencias que el parser dejó
-                    # para este archivo, porque la factura no llegó a
-                    # existir, y queda solo el motivo del descarte. El
-                    # PDF renombrado se fue con el rollback.
-                    del notifications[notifications_mark:]
-                    del download_ids[downloads_mark:]
-                    notifications.append(str(discarded))
+                if not move:
                     continue
+
+                entries.append({
+                    'move': move,
+                    'attachment': attachment,
+                    'notifications': entry_notifications,
+                    'downloads': entry_downloads,
+                })
+
+            matched, unmatched, match_notifications = (
+                wizard._match_entries_with_payment_groups(entries)
+            )
+
+            # Las facturas que no cruzan con ninguna O.P. no se importan.
+            for entry in unmatched:
+                notifications.append(
+                    wizard._describe_unmatched_entry(entry, unmatched)
+                )
+
+            if unmatched:
+                discarded_moves = self.env['account.move']
+
+                for entry in unmatched:
+                    discarded_moves |= entry['move']
+
+                # unlink borra también los adjuntos del asiento.
+                discarded_moves.unlink()
+
+            for entry in matched:
+                created_moves |= entry['move']
+                notifications.extend(entry['notifications'])
+                download_ids.extend(entry['downloads'])
+
+            notifications.extend(match_notifications)
 
         # 'views' explícito: el webclient hace un spread sobre
         # action.views y con una acción armada a mano, que solo trae
