@@ -123,7 +123,7 @@
         <field name="model">hr.attendance</field>
         <field name="arch" type="xml">
             <kanban class="o_hr_attendance_kanban"
-                    banner_route="/hr_enhancement/attendance_banner"
+                    banner_route="/hr_enhancement/attendance_banner?scope=FIJOS"
                     on_create="hr_enhancement.action_hr_attendance_create_wizard"
                     default_order="check_in desc"
                     sample="1">
@@ -226,6 +226,74 @@
         </field>
     </record>
 
+    <!-- ==========================================================
+         Variantes por alcance.
+
+         Lo único que cambia es la ruta del resumen: `banner_route` se lee
+         del arch de la vista, no del contexto de la acción, así que una
+         vista compartida daría el mismo resumen en los cuatro listados.
+         ========================================================== -->
+
+    <record id="view_hr_attendance_kanban_lavalle" model="ir.ui.view">
+        <field name="name">hr.attendance.kanban.lavalle</field>
+        <field name="model">hr.attendance</field>
+        <field name="inherit_id" ref="view_hr_attendance_kanban"/>
+        <field name="mode">primary</field>
+        <field name="arch" type="xml">
+            <xpath expr="//kanban" position="attributes">
+                <attribute name="banner_route">/hr_enhancement/attendance_banner?scope=LV</attribute>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_hr_attendance_kanban_deposito" model="ir.ui.view">
+        <field name="name">hr.attendance.kanban.deposito</field>
+        <field name="model">hr.attendance</field>
+        <field name="inherit_id" ref="view_hr_attendance_kanban"/>
+        <field name="mode">primary</field>
+        <field name="arch" type="xml">
+            <xpath expr="//kanban" position="attributes">
+                <attribute name="banner_route">/hr_enhancement/attendance_banner?scope=DEP</attribute>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_hr_attendance_kanban_eventual" model="ir.ui.view">
+        <field name="name">hr.attendance.kanban.eventual</field>
+        <field name="model">hr.attendance</field>
+        <field name="inherit_id" ref="view_hr_attendance_kanban"/>
+        <field name="mode">primary</field>
+        <field name="arch" type="xml">
+            <xpath expr="//kanban" position="attributes">
+                <attribute name="banner_route">/hr_enhancement/attendance_banner?scope=EVENTUAL</attribute>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_hr_attendance_tree_lavalle" model="ir.ui.view">
+        <field name="name">hr.attendance.tree.lavalle</field>
+        <field name="model">hr.attendance</field>
+        <field name="inherit_id" ref="hr_attendance.view_attendance_tree"/>
+        <field name="mode">primary</field>
+        <field name="arch" type="xml">
+            <xpath expr="//tree" position="attributes">
+                <attribute name="banner_route">/hr_enhancement/attendance_banner?scope=LV</attribute>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_hr_attendance_tree_deposito" model="ir.ui.view">
+        <field name="name">hr.attendance.tree.deposito</field>
+        <field name="model">hr.attendance</field>
+        <field name="inherit_id" ref="hr_attendance.view_attendance_tree"/>
+        <field name="mode">primary</field>
+        <field name="arch" type="xml">
+            <xpath expr="//tree" position="attributes">
+                <attribute name="banner_route">/hr_enhancement/attendance_banner?scope=DEP</attribute>
+            </xpath>
+        </field>
+    </record>
+
     <!-- ====== ACCIÓN NATIVA DE ASISTENCIAS: "Todos los Fijos" ======
          Va DESPUÉS del kanban porque lo referencia: Odoo procesa el
          archivo de arriba hacia abajo y el ref tiene que existir. -->
@@ -254,8 +322,8 @@
         <field name="view_mode">kanban,tree,form</field>
         <field name="domain">[('employee_id.employee_type', '=', 'employee'), ('employee_id.work_site_id.code', '=ilike', 'LV')]</field>
         <field name="views" eval="[
-            (ref('hr_enhancement.view_hr_attendance_kanban'), 'kanban'),
-            (False, 'tree'),
+            (ref('hr_enhancement.view_hr_attendance_kanban_lavalle'), 'kanban'),
+            (ref('hr_enhancement.view_hr_attendance_tree_lavalle'), 'tree'),
             (False, 'form'),
         ]"/>
         <field name="context">{'search_default_filter_employee_active': 1}</field>
@@ -277,8 +345,8 @@
         <field name="view_mode">kanban,tree,form</field>
         <field name="domain">[('employee_id.employee_type', '=', 'employee'), ('employee_id.work_site_id.code', '=ilike', 'DEP')]</field>
         <field name="views" eval="[
-            (ref('hr_enhancement.view_hr_attendance_kanban'), 'kanban'),
-            (False, 'tree'),
+            (ref('hr_enhancement.view_hr_attendance_kanban_deposito'), 'kanban'),
+            (ref('hr_enhancement.view_hr_attendance_tree_deposito'), 'tree'),
             (False, 'form'),
         ]"/>
         <field name="context">{'search_default_filter_employee_active': 1}</field>
@@ -299,7 +367,7 @@
         <field name="name">hr.attendance.tree.eventual</field>
         <field name="model">hr.attendance</field>
         <field name="arch" type="xml">
-            <tree string="Asistencias Eventuales" js_class="o_hr_attendance_eventual_tree" banner_route="/hr_enhancement/attendance_banner" sample="1" editable="bottom">
+            <tree string="Asistencias Eventuales" js_class="o_hr_attendance_eventual_tree" banner_route="/hr_enhancement/attendance_banner?scope=EVENTUAL" sample="1" editable="bottom">
                 <field name="employee_id" optional="show" domain="[('employee_type', '=', 'eventual')]"/>
                 <field name="check_in" optional="show"/>
                 <field name="check_out" optional="show"/>
@@ -353,16 +421,15 @@
         <field name="name">Asistencias Eventuales</field>
         <field name="res_model">hr.attendance</field>
         <field name="view_mode">kanban,tree</field>
-        <field name="views" eval="[
-            (ref('hr_enhancement.view_hr_attendance_kanban'), 'kanban'),
-            (ref('hr_enhancement.view_hr_attendance_tree_eventual'), 'tree'),
-        ]"/>
         <field name="domain">[('employee_id.employee_type', '=', 'eventual')] </field>
         <field name="context">{'search_default_today': 1, 'search_default_filter_employee_active': 1}</field>
-        <field name="views">
-            [(ref('hr_enhancement.view_hr_attendance_tree_eventual'), 'tree'),
-            (ref('hr.hr_attendance_view_form'), 'form')]
-        </field>
+        <!-- Había dos veces el campo `views` en este mismo registro: el
+             segundo pisaba al primero y dejaba la acción sin kanban. -->
+        <field name="views" eval="[
+            (ref('hr_enhancement.view_hr_attendance_kanban_eventual'), 'kanban'),
+            (ref('hr_enhancement.view_hr_attendance_tree_eventual'), 'tree'),
+            (ref('hr.hr_attendance_view_form'), 'form'),
+        ]"/>
         <field name="search_view_id" ref="hr_attendance_view_filter_eventual"/>
         <field name="help" type="html">
             <p class="o_view_nocontent_empty_folder">

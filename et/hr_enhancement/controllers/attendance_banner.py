@@ -3,8 +3,11 @@
 
 Usa `banner_route`, el mecanismo nativo de Odoo: la vista declara una ruta
 y el cliente inserta el HTML que devuelve encima de la lista o el kanban.
-Sale más barato y más estable que un componente propio, y funciona igual
-en las dos vistas sin duplicar nada.
+
+El alcance viaja en la URL de esa ruta (`?scope=LV`) porque `banner_route`
+no recibe el dominio de la acción ni su contexto. Por eso cada listado
+tiene su propia vista con su ruta: si todas compartieran una, el resumen
+mezclaría Lavalle, Depósito y eventuales en un solo número.
 """
 
 from datetime import datetime, time
@@ -15,6 +18,28 @@ from odoo import http, fields
 from odoo.http import request
 
 DEFAULT_TZ = 'America/Argentina/Buenos_Aires'
+
+# Alcance -> (etiqueta, filtro sobre hr.employee)
+SCOPES = {
+    'FIJOS': (
+        'Personal fijo',
+        [('employee_type', '=', 'employee')],
+    ),
+    'LV': (
+        'Lavalle',
+        [('employee_type', '=', 'employee'),
+         ('work_site_id.code', '=ilike', 'LV')],
+    ),
+    'DEP': (
+        'Depósito',
+        [('employee_type', '=', 'employee'),
+         ('work_site_id.code', '=ilike', 'DEP')],
+    ),
+    'EVENTUAL': (
+        'Eventuales',
+        [('employee_type', '=', 'eventual')],
+    ),
+}
 
 
 class AttendanceBanner(http.Controller):
@@ -46,54 +71,40 @@ class AttendanceBanner(http.Controller):
 
     @http.route('/hr_enhancement/attendance_banner', type='json', auth='user')
     def attendance_banner(self, **kwargs):
-        Attendance = request.env['hr.attendance']
-        Employee = request.env['hr.employee']
+        # En una ruta JSON los parámetros de la URL no entran en `params`,
+        # hay que leerlos del request de werkzeug.
+        scope = (request.httprequest.args.get('scope') or 'FIJOS').upper()
+        label, employee_domain = SCOPES.get(scope, SCOPES['FIJOS'])
 
         start, end, today = self._today_bounds_utc()
 
-        marcas = Attendance.search([
+        # El mismo filtro, aplicado a las asistencias del día
+        attendance_domain = [
             ('check_in', '>=', start),
             ('check_in', '<=', end),
-        ])
+        ] + [('employee_id.%s' % campo, op, val)
+             for campo, op, val in employee_domain]
+
+        marcas = request.env['hr.attendance'].search(attendance_domain)
 
         presentes = marcas.filtered(lambda a: a.type_income != 'F')
         tarde = marcas.filtered(lambda a: a.type_income == 'PT')
         faltas = marcas.filtered(lambda a: a.type_income == 'F')
         sin_salida = presentes.filtered(lambda a: not a.check_out)
 
-        # Quién todavía no apareció: activos sin ninguna marca del día.
-        activos = Employee.search([('state', '=', 'active')])
-        con_marca = marcas.mapped('employee_id')
-        sin_marcar = activos - con_marca
-
-        por_sede = []
-        for site in request.env['hr.work.site'].search([('active', '=', True)]):
-            cantidad = len(presentes.filtered(
-                lambda a, s=site: a.employee_id.work_site_id == s))
-
-            if cantidad:
-                por_sede.append((site.name, cantidad))
-
-        eventuales = len(presentes.filtered(
-            lambda a: a.employee_id.employee_type == 'eventual'))
+        # Quién todavía no apareció, dentro del mismo alcance
+        activos = request.env['hr.employee'].search(
+            employee_domain + [('state', '=', 'active')])
+        sin_marcar = activos - marcas.mapped('employee_id')
 
         return {'html': self._render(
-            today, len(presentes), len(tarde), len(faltas),
-            len(sin_salida), len(sin_marcar), por_sede, eventuales)}
+            today, label, len(activos), len(presentes), len(tarde),
+            len(faltas), len(sin_salida), len(sin_marcar))}
 
-    def _render(self, today, presentes, tarde, faltas, sin_salida,
-                sin_marcar, por_sede, eventuales):
+    def _render(self, today, label, plantel, presentes, tarde, faltas,
+                sin_salida, sin_marcar):
         dias = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes',
                 'sábado', 'domingo']
-
-        chips = ''.join(
-            '<span class="o_att_banner_chip">%s <b>%s</b></span>' % (nombre, cant)
-            for nombre, cant in por_sede
-        )
-
-        if eventuales:
-            chips += ('<span class="o_att_banner_chip">Eventuales <b>%s</b></span>'
-                      % eventuales)
 
         def bloque(valor, etiqueta, clase=''):
             return (
@@ -108,7 +119,8 @@ class AttendanceBanner(http.Controller):
   <div class="o_att_banner_head">
     <span class="o_att_banner_today">Hoy</span>
     <span class="o_att_banner_date">%(dia)s %(fecha)s</span>
-    %(chips)s
+    <span class="o_att_banner_scope">%(alcance)s</span>
+    <span class="o_att_banner_chip">Plantel activo <b>%(plantel)s</b></span>
   </div>
   <div class="o_att_banner_stats">
     %(presentes)s
@@ -121,7 +133,8 @@ class AttendanceBanner(http.Controller):
         """ % {
             'dia': dias[today.weekday()],
             'fecha': today.strftime('%d/%m/%Y'),
-            'chips': chips,
+            'alcance': label,
+            'plantel': plantel,
             'presentes': bloque(presentes, 'Asistieron', 'o_att_ok'),
             'tarde': bloque(tarde, 'Llegaron tarde', 'o_att_late'),
             'faltas': bloque(faltas, 'Faltas', 'o_att_absent'),
