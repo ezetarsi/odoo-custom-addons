@@ -4,10 +4,10 @@
     <record id="hr_attendance.hr_attendance_action" model="ir.actions.act_window">
         <field name="domain">[('employee_id.employee_type', '=', 'employee')]</field>
         <field name="context">{'search_default_filter_employee_active': 1}</field>
-        <field name="view_mode">tree,kanban,form</field>
+        <field name="view_mode">kanban,tree,form</field>
         <field name="views" eval="[
-            (False, 'tree'),
             (ref('hr_enhancement.view_hr_attendance_kanban'), 'kanban'),
+            (False, 'tree'),
             (False, 'form'),
         ]"/>
     </record>
@@ -22,6 +22,7 @@
                  de eventuales. -->
             <xpath expr="//tree" position="attributes">
                 <attribute name="js_class">o_hr_attendance_eventual_tree</attribute>
+                <attribute name="banner_route">/hr_enhancement/attendance_banner</attribute>
             </xpath>
             <!-- Insertamos después de la columna worked_hours -->
             <xpath expr="//field[@name='worked_hours']" position="attributes">
@@ -133,6 +134,7 @@
         <field name="model">hr.attendance</field>
         <field name="arch" type="xml">
             <kanban class="o_hr_attendance_kanban"
+                    banner_route="/hr_enhancement/attendance_banner"
                     default_order="check_in desc"
                     sample="1"
                     create="false">
@@ -246,11 +248,11 @@
     <record id="action_attendance_lavalle" model="ir.actions.act_window">
         <field name="name">Asistencia Lavalle</field>
         <field name="res_model">hr.attendance</field>
-        <field name="view_mode">tree,kanban,form</field>
+        <field name="view_mode">kanban,tree,form</field>
         <field name="domain">[('employee_id.employee_type', '=', 'employee'), ('employee_id.work_site_id.code', '=ilike', 'LV')]</field>
         <field name="views" eval="[
-            (False, 'tree'),
             (ref('hr_enhancement.view_hr_attendance_kanban'), 'kanban'),
+            (False, 'tree'),
             (False, 'form'),
         ]"/>
         <field name="context">{'search_default_filter_employee_active': 1}</field>
@@ -269,11 +271,11 @@
     <record id="action_attendance_deposito" model="ir.actions.act_window">
         <field name="name">Asistencia Depósito</field>
         <field name="res_model">hr.attendance</field>
-        <field name="view_mode">tree,kanban,form</field>
+        <field name="view_mode">kanban,tree,form</field>
         <field name="domain">[('employee_id.employee_type', '=', 'employee'), ('employee_id.work_site_id.code', '=ilike', 'DEP')]</field>
         <field name="views" eval="[
-            (False, 'tree'),
             (ref('hr_enhancement.view_hr_attendance_kanban'), 'kanban'),
+            (False, 'tree'),
             (False, 'form'),
         ]"/>
         <field name="context">{'search_default_filter_employee_active': 1}</field>
@@ -294,7 +296,7 @@
         <field name="name">hr.attendance.tree.eventual</field>
         <field name="model">hr.attendance</field>
         <field name="arch" type="xml">
-            <tree string="Asistencias Eventuales" js_class="o_hr_attendance_eventual_tree" sample="1" editable="bottom">
+            <tree string="Asistencias Eventuales" js_class="o_hr_attendance_eventual_tree" banner_route="/hr_enhancement/attendance_banner" sample="1" editable="bottom">
                 <field name="employee_id" optional="show" domain="[('employee_type', '=', 'eventual')]"/>
                 <field name="check_in" optional="show"/>
                 <field name="check_out" optional="show"/>
@@ -347,10 +349,10 @@
     <record id="action_attendance_eventual" model="ir.actions.act_window">
         <field name="name">Asistencias Eventuales</field>
         <field name="res_model">hr.attendance</field>
-        <field name="view_mode">tree,kanban</field>
+        <field name="view_mode">kanban,tree</field>
         <field name="views" eval="[
-            (ref('hr_enhancement.view_hr_attendance_tree_eventual'), 'tree'),
             (ref('hr_enhancement.view_hr_attendance_kanban'), 'kanban'),
+            (ref('hr_enhancement.view_hr_attendance_tree_eventual'), 'tree'),
         ]"/>
         <field name="domain">[('employee_id.employee_type', '=', 'eventual')] </field>
         <field name="context">{'search_default_today': 1, 'search_default_filter_employee_active': 1}</field>

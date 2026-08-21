@@ -60,6 +60,7 @@
         'views/hr_temp_attendance_views.xml',
         'views/hr_report_attendance_wizard_views.xml',
         'views/hr_attendance_create_wizard_views.xml',
+        'views/hr_attendance_absence_wizard_views.xml',
         'views/hr_attendance_import_wizard_views.xml',
         'views/hr_employee_offboard_masive_wizard_views.xml',
         'views/hr_salary_increase_wizard_views.xml',

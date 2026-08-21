@@ -163,3 +163,86 @@ $o-att-muted: #6c757d;
         font-weight: 600;
     }
 }
+
+// ---------------- Resumen del día (banner_route) ----------------
+.o_att_banner {
+    margin: 12px 16px 4px;
+    padding: 14px 18px;
+    background: #fff;
+    border: 1px solid $o-att-border;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .04);
+
+    .o_att_banner_head {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 12px;
+    }
+
+    .o_att_banner_today {
+        padding: 2px 10px;
+        border-radius: 11px;
+        background: $o-att-purple;
+        color: #fff;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: .05em;
+    }
+
+    .o_att_banner_date {
+        color: $o-att-muted;
+        font-size: 13px;
+        text-transform: capitalize;
+        margin-right: 6px;
+    }
+
+    .o_att_banner_chip {
+        padding: 2px 10px;
+        border-radius: 11px;
+        background: rgba(0, 0, 0, .05);
+        color: #495057;
+        font-size: 12px;
+
+        b { color: $o-att-purple; }
+    }
+
+    .o_att_banner_stats {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+        gap: 10px;
+    }
+
+    .o_att_banner_stat {
+        display: flex;
+        flex-direction: column;
+        padding: 8px 12px;
+        border-radius: 9px;
+        border: 1px solid $o-att-border;
+        border-left-width: 3px;
+        background: #fcfcfd;
+    }
+
+    .o_att_banner_value {
+        font-size: 22px;
+        font-weight: 700;
+        line-height: 1.1;
+        color: #212529;
+    }
+
+    .o_att_banner_label {
+        font-size: 11px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: .03em;
+        color: $o-att-muted;
+    }
+
+    .o_att_ok     { border-left-color: $o-att-turquoise; .o_att_banner_value { color: #0b6b69; } }
+    .o_att_late   { border-left-color: $o-att-red;       .o_att_banner_value { color: #8f2b20; } }
+    .o_att_absent { border-left-color: #6c757d;          .o_att_banner_value { color: #444; } }
+    .o_att_open   { border-left-color: $o-att-orange;    .o_att_banner_value { color: #8a4b00; } }
+    .o_att_none   { border-left-color: #adb5bd; }
+}

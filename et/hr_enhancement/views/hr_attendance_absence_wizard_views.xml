@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_hr_attendance_absence_wizard_form" model="ir.ui.view">
+        <field name="name">hr.attendance.absence.wizard.form</field>
+        <field name="model">hr.attendance.absence.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Registrar Falta">
+                <div class="alert alert-info" role="alert">
+                    <i class="fa fa-info-circle mr-1"/>
+                    La falta se guarda como una asistencia sin horas, así queda
+                    en el historial del empleado y la liquidación no la cuenta.
+                </div>
+
+                <group>
+                    <group string="Qué día">
+                        <field name="date"/>
+                    </group>
+                    <group string="A quiénes buscar">
+                        <field name="employee_type"/>
+                        <field name="work_site_id" options="{'no_create': True}"/>
+                    </group>
+                </group>
+
+                <div class="text-center mb-3">
+                    <button name="action_load_absent"
+                            type="object"
+                            string="Buscar quién no marcó"
+                            icon="fa-search"
+                            class="btn-secondary"/>
+                </div>
+
+                <separator string="Empleados ausentes"/>
+                <field name="employee_ids" widget="many2many_tags"
+                       options="{'no_create': True}"
+                       placeholder="Elegilos a mano o usá el botón de arriba..."/>
+                <div class="text-muted mb-3">
+                    <field name="absent_count" class="oe_inline"/>
+                    <span> seleccionados. Podés sacar de la lista a quien no corresponda.</span>
+                </div>
+
+                <group>
+                    <field name="reason" placeholder="Ej: Ausente sin aviso."/>
+                </group>
+
+                <footer>
+                    <button name="action_confirm"
+                            type="object"
+                            string="Registrar Faltas"
+                            class="btn-primary"
+                            confirm="Se van a crear registros de falta para los empleados seleccionados. ¿Confirmás?"/>
+                    <button string="Cancelar" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_hr_attendance_absence_wizard" model="ir.actions.act_window">
+        <field name="name">Registrar Falta</field>
+        <field name="res_model">hr.attendance.absence.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_hr_attendance_absence_wizard_form"/>
+        <field name="target">new</field>
+    </record>
+
+    <menuitem id="hr_enhancement.menu_hr_attendance_absence_wizard"
+        name="Registrar Falta"
+        parent="hr_enhancement.menu_hr_attendance"
+        action="hr_enhancement.action_hr_attendance_absence_wizard"
+        sequence="6"
+        groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
+
+</odoo>
