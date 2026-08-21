@@ -1169,16 +1169,34 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         # IMPUESTOS IDENTIFICADOS POR ETIQUETA
         # ==========================================================
 
-        iva_105_raw = self._regex_value(text, [
-            rf'IVA\s+Base\s*:\s*({amount_pattern})',
-            # Antes exigía 10,500 %: ahora acepta cualquier alícuota.
-            rf'Base\s+Imponible\s+[\d.,]+\s*%\s*({amount_pattern})',
-        ])
+        # El PDF puede traer varias bases imponibles, una por alícuota,
+        # y las que no aplican vienen en cero:
+        #
+        #   Base Imponible 10.500%   157,090.18
+        #   Base Imponible 21.000%   0.00
+        #
+        # Nos quedamos con la primera que tenga importe, que es la que
+        # define el IVA de la operación.
+        base_matches = re.findall(
+            rf'Base\s+Imponible\s+([\d.,]+)\s*%\s*({amount_pattern})',
+            text,
+            re.IGNORECASE,
+        )
 
-        # Alícuota declarada, cuando el PDF la imprime.
-        iva_rate_raw = self._regex_value(text, [
-            rf'Base\s+Imponible\s+([\d.,]+)\s*%\s*{amount_pattern}',
-        ])
+        iva_rate_raw = False
+        iva_105_raw = False
+
+        for rate_candidate, amount_candidate in base_matches:
+            if self._parse_amount_mixed(amount_candidate) > 0:
+                iva_rate_raw = rate_candidate
+                iva_105_raw = amount_candidate
+                break
+
+        # Respaldo para los formatos que solo traen la etiqueta.
+        if not iva_105_raw:
+            iva_105_raw = self._regex_value(text, [
+                rf'IVA\s+Base\s*:\s*({amount_pattern})',
+            ])
 
         percepcion_iibb_raw = self._regex_value(text, [
             rf'Percepci[oó]n\s+de\s+IIBB\s+de\s+la\s+Ciudad\s+'
@@ -1352,12 +1370,6 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         otros_impuestos_pdf = 0.0
         neto_liquidado = 0.0
 
-        # El neto liquidado normalmente es el importe más alto
-        # del resumen.
-        if summary_values:
-            neto_liquidado = max(summary_values)
-            summary_values.remove(neto_liquidado)
-
         # Otros impuestos normalmente es:
         # percepción IIBB + sellos.
         expected_otros_impuestos = round(
@@ -1390,36 +1402,49 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
         if not otros_impuestos_pdf:
             otros_impuestos_pdf = expected_otros_impuestos
 
-        # Cualquier importe restante menor al neto corresponde,
-        # normalmente, a la percepción de IVA.
-        if summary_values:
-            positive_values = [
-                value
-                for value in summary_values
-                if value > 0
-            ]
+        # De lo que queda en el resumen, la percepción de IVA es un
+        # importe chico. Los importes grandes son el neto liquidado o
+        # el neto sin impuestos: tomar el mayor como neto rompía el
+        # cálculo cuando el resumen no lo incluía, así que se separan
+        # por tamaño contra el liquidado antes de impuestos.
+        neto_candidates = []
+        percepcion_candidates = []
 
-            if positive_values:
-                iva_percepcion_pdf = min(positive_values)
+        if summary_values:
+            big_value_limit = (liquidado_antes_impuestos or 0.0) * 0.5
+
+            for value in summary_values:
+                if value <= 0:
+                    continue
+
+                if big_value_limit and value >= big_value_limit:
+                    neto_candidates.append(value)
+                else:
+                    percepcion_candidates.append(value)
+
+        if percepcion_candidates:
+            iva_percepcion_pdf = min(percepcion_candidates)
 
         # ==========================================================
         # RESPALDO MATEMÁTICO PARA PERCEPCIÓN IVA
         #
+        # Si el resumen trae el neto pero no la percepción, se despeja:
+        #
         # Liquidado antes de impuestos
         # - Neto liquidado
-        # - IVA 10,5%
+        # - IVA
         # - Otros impuestos
         # = Percepción IVA
         # ==========================================================
 
         if (
             not iva_percepcion_pdf
+            and neto_candidates
             and liquidado_antes_impuestos
-            and neto_liquidado
         ):
             residual_iva_percepcion = round(
                 liquidado_antes_impuestos
-                - neto_liquidado
+                - max(neto_candidates)
                 - iva_105_pdf
                 - otros_impuestos_pdf,
                 2
@@ -1429,10 +1454,21 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
                 iva_percepcion_pdf = residual_iva_percepcion
 
         # ==========================================================
-        # RESPALDO PARA NETO LIQUIDADO
+        # NETO LIQUIDADO
+        #
+        # Se calcula en lugar de leerlo del resumen: el orden de los
+        # importes cambia según el formato de Macro y hay PDF que ni
+        # siquiera lo incluyen en ese bloque (lo imprimen al final,
+        # como "Neto Liquidado:").
+        #
+        # Liquidado antes de impuestos
+        # - IVA
+        # - Percepción IVA
+        # - Otros impuestos
+        # = Neto liquidado
         # ==========================================================
 
-        if not neto_liquidado and liquidado_antes_impuestos:
+        if liquidado_antes_impuestos:
             neto_liquidado = round(
                 liquidado_antes_impuestos
                 - iva_105_pdf
@@ -1441,7 +1477,7 @@ class ImportInvoiceSettlementWizard(models.TransientModel):
                 2
             )
 
-        # Segundo respaldo usando el total de la factura.
+        # Respaldo usando el total de la operación.
         if not neto_liquidado and total_factura_pdf:
             neto_liquidado = round(
                 total_factura_pdf
