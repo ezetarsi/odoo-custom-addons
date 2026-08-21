@@ -288,6 +288,10 @@ $o-it-accent:  #0d9488;
     }
 
     // ---------------- tarjetas de grupo ----------------
+    // Reserva el espacio del cartel de «no hay nada»: sin esto la última
+    // fila queda pegada al borde inferior del área desplazable.
+    &:last-child .o_it_team_cards { margin-bottom: 16px; }
+
     .o_it_team_cards {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
@@ -545,6 +549,26 @@ $o-it-accent:  #0d9488;
         small { font-size: 10px; opacity: .7; }
 
         &:hover { border-color: $o-it-crit; }
+    }
+}
+
+// -------------------------------------------- panel + cartel de «no hay nada»
+// El panel y el panorama se insertan como hermanos previos de la vista kanban.
+// El cartel de «no hay nada» de Odoo va posicionado en absoluto, y si su
+// ancestro posicionado más cercano es el contenedor de la vista entera,
+// termina flotando encima de los recuadros en vez de debajo.
+//
+// Haciendo que el kanban sea su propio contexto de posicionamiento, el cartel
+// queda contenido en el área que le corresponde.
+.o_it_dashboard + .o_kanban_view,
+.o_it_overview + .o_kanban_view {
+    position: relative;
+    min-height: 220px;
+
+    > .o_view_nocontent,
+    .o_nocontent_help {
+        position: relative;
+        z-index: 0;
     }
 }
 

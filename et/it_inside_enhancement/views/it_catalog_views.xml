@@ -9,7 +9,6 @@
                  así que Libres va antes que el resto de los contadores. -->
             <tree string="Catálogo" decoration-muted="active == False"
                   decoration-warning="stock_low or (requires_asset and available_count == 0)">
-                <field name="code"/>
                 <field name="name"/>
                 <field name="tracking"/>
                 <field name="usage" optional="show"/>
@@ -82,7 +81,6 @@
                         </group>
 
                         <group string="Identificación">
-                            <field name="code" placeholder="NB-T14"/>
                             <field name="type"/>
                             <field name="category_id"/>
                             <field name="cost"/>
@@ -111,6 +109,8 @@
                             <field name="brand"/>
                             <field name="model_name"/>
                             <field name="warranty_months"/>
+                            <field name="tracks_hostname"
+                                   attrs="{'invisible': [('tracking', '!=', 'serial')]}"/>
                         </group>
                     </group>
 
@@ -194,11 +194,13 @@
             <kanban default_group_by="type" class="o_kanban_small_column"
                     js_class="it_catalog_overview" sample="1">
                 <field name="name"/>
-                <field name="code"/>
                 <field name="category_id"/>
                 <field name="requires_asset"/>
+                <field name="tracking"/>
                 <field name="asset_count"/>
                 <field name="available_count"/>
+                <field name="stock_qty"/>
+                <field name="stock_low"/>
                 <field name="seats"/>
                 <field name="seats_free"/>
                 <field name="image_128"/>
@@ -212,9 +214,6 @@
                             </div>
                             <div class="oe_kanban_details">
                                 <strong><field name="name"/></strong>
-                                <div class="text-muted" t-if="record.code.raw_value">
-                                    <field name="code"/>
-                                </div>
                                 <div class="text-muted"><field name="category_id"/></div>
 
                                 <div class="mt4" t-if="record.requires_asset.raw_value">
@@ -226,7 +225,16 @@
                                     </span>
                                 </div>
 
-                                <div class="mt4" t-if="!record.requires_asset.raw_value and record.seats.raw_value">
+                                <div class="mt4" t-if="record.tracking.raw_value == 'quantity'">
+                                    <span t-attf-class="badge #{record.stock_low.raw_value ? 'badge-danger' : 'badge-info'}">
+                                        <field name="stock_qty"/> en stock
+                                    </span>
+                                    <span class="text-muted ml4" t-if="record.stock_low.raw_value">
+                                        por reponer
+                                    </span>
+                                </div>
+
+                                <div class="mt4" t-if="record.tracking.raw_value == 'none' and record.seats.raw_value">
                                     <span class="badge badge-info">
                                         <field name="seats_free"/> de <field name="seats"/> puestos
                                     </span>
@@ -244,8 +252,7 @@
         <field name="model">it.catalog</field>
         <field name="arch" type="xml">
             <search string="Buscar en el catálogo">
-                <field name="name" string="Nombre o código"
-                       filter_domain="['|', ('code', 'ilike', self), ('name', 'ilike', self)]"/>
+                <field name="name" string="Nombre"/>
                 <field name="category_id"/>
                 <field name="brand"/>
                 <field name="model_name"/>

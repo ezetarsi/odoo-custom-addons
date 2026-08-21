@@ -34,13 +34,6 @@ class ItCatalog(models.Model):
         tracking=True
     )
 
-    code = fields.Char(
-        string='Código interno',
-        tracking=True,
-        index=True,
-        help='Se muestra delante del nombre en todos los desplegables.'
-    )
-
     image_128 = fields.Image(
         string='Imagen',
         max_width=128,
@@ -106,6 +99,14 @@ class ItCatalog(models.Model):
         help='Lo que se entrega y no vuelve: un cable, un cargador. Descuenta '
              'del stock y no ofrece devolución. Lo que sí vuelve —un monitor, '
              'unos auriculares— dejalo desmarcado.'
+    )
+
+    tracks_hostname = fields.Boolean(
+        string='Tiene nombre de red (hostname)',
+        tracking=True,
+        help='Marcalo en portátiles, PC de escritorio y servidores: en la '
+             'ficha de cada equipo aparece el campo para cargar su hostname. '
+             'Un mouse o un cable no lo necesitan.'
     )
 
     # Derivado de `tracking`: lo conserva todo el código que ya lo usaba
@@ -206,14 +207,6 @@ class ItCatalog(models.Model):
         compute='_compute_counts',
         store=True
     )
-
-    _sql_constraints = [
-        (
-            'code_unique',
-            'unique(code)',
-            'Ya existe otro producto o servicio con ese código interno.'
-        ),
-    ]
 
     def init(self):
         """Los artículos que ya existen conservan su comportamiento.
@@ -357,28 +350,6 @@ class ItCatalog(models.Model):
                 raise ValidationError(
                     _('La cantidad de puestos no puede ser negativa.')
                 )
-
-    def name_get(self):
-        result = []
-        for record in self:
-            name = record.name
-            if record.code:
-                name = '[%s] %s' % (record.code, name)
-            result.append((record.id, name))
-        return result
-
-    @api.model
-    def _name_search(self, name, args=None, operator='ilike', limit=100,
-                     name_get_uid=None):
-        args = list(args or [])
-        if name and operator in ('ilike', '=ilike', 'like', '=like', '='):
-            domain = ['|', ('code', operator, name), ('name', operator, name)]
-            args = expression.AND([domain, args])
-            name = ''
-        return super()._name_search(
-            name, args, operator=operator, limit=limit,
-            name_get_uid=name_get_uid
-        )
 
     def action_open_assets(self):
         self.ensure_one()

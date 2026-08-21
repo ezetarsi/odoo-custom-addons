@@ -11,6 +11,7 @@
                   decoration-warning="availability_status == 'maintenance'"
                   decoration-danger="availability_status in ('lost', 'retired')">
                 <field name="name"/>
+                <field name="hostname" optional="show"/>
                 <field name="catalog_id"/>
                 <field name="serial_number"/>
                 <field name="employee_id"/>
@@ -100,9 +101,13 @@
                     <group>
                         <group string="Qué es">
                             <field name="catalog_id"/>
+                            <field name="hostname"
+                                   placeholder="Ej: DESKTOP-LAVALLE-01"
+                                   attrs="{'invisible': [('tracks_hostname', '=', False)]}"/>
                             <field name="serial_number" placeholder="4XR8891"/>
                             <field name="location" placeholder="Depósito central"/>
                             <field name="usage" invisible="1"/>
+                            <field name="tracks_hostname" invisible="1"/>
                         </group>
 
                         <group string="Compra y garantía">
@@ -202,8 +207,9 @@
         <field name="model">it.asset</field>
         <field name="arch" type="xml">
             <search string="Buscar equipos">
-                <field name="name" string="Etiqueta, serie o modelo"
-                       filter_domain="['|', '|', ('name', 'ilike', self),
+                <field name="name" string="Etiqueta, hostname, serie o modelo"
+                       filter_domain="['|', '|', '|', ('name', 'ilike', self),
+                                       ('hostname', 'ilike', self),
                                        ('serial_number', 'ilike', self),
                                        ('catalog_id', 'ilike', self)]"/>
                 <field name="catalog_id"/>

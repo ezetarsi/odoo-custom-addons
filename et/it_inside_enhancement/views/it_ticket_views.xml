@@ -94,6 +94,11 @@
         <field name="arch" type="xml">
             <kanban position="attributes">
                 <attribute name="js_class">it_dashboard</attribute>
+                <!-- Sin datos de muestra: con el panel arriba, Odoo dibuja el
+                     cartel de «no hay nada» flotando sobre tarjetas fantasma y
+                     termina tapando los recuadros. Acá las cifras reales ya
+                     están, así que el relleno solo estorba. -->
+                <attribute name="sample">0</attribute>
             </kanban>
         </field>
     </record>

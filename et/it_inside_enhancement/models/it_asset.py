@@ -13,6 +13,7 @@ LIVE_ASSIGNMENT_STATES = ('reserved', 'active')
 _logger = logging.getLogger(__name__)
 
 NAME_UNIQUE_INDEX = 'it_asset_name_unique_ci'
+HOSTNAME_UNIQUE_INDEX = 'it_asset_hostname_unique_ci'
 
 
 class ItAsset(models.Model):
@@ -49,6 +50,20 @@ class ItAsset(models.Model):
         copy=False,
         tracking=True,
         index=True
+    )
+
+    hostname = fields.Char(
+        string='Hostname',
+        copy=False,
+        tracking=True,
+        index=True,
+        help='El nombre con el que la máquina se ve en la red. Tiene que ser '
+             'único: dos equipos con el mismo hostname se pisan.'
+    )
+
+    tracks_hostname = fields.Boolean(
+        related='catalog_id.tracks_hostname',
+        string='Tiene nombre de red'
     )
 
     # --- Ciclo de vida propio del equipo -------------------------------
@@ -188,40 +203,56 @@ class ItAsset(models.Model):
     ]
 
     def init(self):
-        """Etiqueta única sin distinguir mayúsculas.
+        """Etiqueta y hostname únicos sin distinguir mayúsculas.
 
-        unique(name) de Postgres sí distingue mayúsculas, y acá dos técnicos
-        escribiendo el mismo hostname con distinta capitalización tienen que
-        chocar igual. Por eso va como índice de expresión y no en
-        _sql_constraints.
+        unique() de Postgres sí distingue mayúsculas, y acá «PC-01» y «pc-01»
+        tienen que chocar igual. Por eso van como índices de expresión y no
+        en _sql_constraints.
+        """
+        self._create_ci_index(NAME_UNIQUE_INDEX, 'name', 'etiquetas')
+        self._create_ci_index(
+            HOSTNAME_UNIQUE_INDEX, 'hostname', 'hostnames', skip_empty=True
+        )
+
+    def _create_ci_index(self, index_name, column, label, skip_empty=False):
+        """Índice único sobre lower(columna), si los datos lo permiten.
+
+        `skip_empty` deja fuera los vacíos: no todos los equipos tienen
+        hostname y varios NULL no pueden chocar entre sí.
         """
         self._cr.execute(
-            "SELECT 1 FROM pg_indexes WHERE indexname = %s", (NAME_UNIQUE_INDEX,)
+            "SELECT 1 FROM pg_indexes WHERE indexname = %s", (index_name,)
         )
         if self._cr.fetchone():
             return
 
+        where = "WHERE %s IS NOT NULL AND %s != ''" % (column, column)
+
         self._cr.execute(
             """
-            SELECT lower(name), count(*)
+            SELECT lower({col}), count(*)
               FROM it_asset
-          GROUP BY lower(name)
+              {where}
+          GROUP BY lower({col})
             HAVING count(*) > 1
-            """
+            """.format(col=column, where=where if skip_empty else '')
         )
         duplicates = self._cr.fetchall()
 
         if duplicates:
             _logger.error(
-                'it.asset: no se pudo crear el índice único de etiquetas '
-                'porque hay equipos con el mismo nombre (sin importar '
-                'mayúsculas): %s. Renombralos y volvé a actualizar el módulo.',
-                ', '.join(name for name, _count in duplicates),
+                'it.asset: no se pudo crear el índice único de %s porque hay '
+                'equipos repetidos (sin importar mayúsculas): %s. Corregilos y '
+                'volvé a actualizar el módulo.',
+                label,
+                ', '.join(str(value) for value, _count in duplicates),
             )
             return
 
         self._cr.execute(
-            'CREATE UNIQUE INDEX %s ON it_asset (lower(name))' % NAME_UNIQUE_INDEX
+            'CREATE UNIQUE INDEX {name} ON it_asset (lower({col})) {where}'.format(
+                name=index_name, col=column, where=where if skip_empty else ''
+            )
         )
 
     @api.constrains('name')
@@ -242,6 +273,27 @@ class ItAsset(models.Model):
                     'Ya existe otro equipo con la etiqueta «%(name)s»: '
                     '%(other)s.'
                 ) % {'name': asset.name, 'other': duplicate.display_name})
+
+    @api.constrains('hostname')
+    def _check_hostname_unique(self):
+        for asset in self:
+            if not asset.hostname:
+                continue
+
+            duplicate = self.search([
+                ('id', '!=', asset.id),
+                ('hostname', '=ilike', asset.hostname),
+            ], limit=1)
+
+            if duplicate:
+                raise ValidationError(_(
+                    'Ya hay otro equipo con el hostname «%(hostname)s»: '
+                    '%(other)s. Dos máquinas con el mismo nombre se pisan '
+                    'en la red.'
+                ) % {
+                    'hostname': asset.hostname,
+                    'other': duplicate.display_name,
+                })
 
     @api.constrains('parent_asset_id')
     def _check_component_recursion(self):
@@ -350,6 +402,10 @@ class ItAsset(models.Model):
         for asset in self:
             parts = [asset.name]
 
+            # El hostname es lo que el técnico tiene en la cabeza cuando
+            # busca una máquina, así que va antes que el modelo.
+            if asset.hostname and asset.hostname != asset.name:
+                parts.append(asset.hostname)
             if asset.catalog_id:
                 parts.append(asset.catalog_id.name)
             if asset.serial_number:
@@ -366,8 +422,9 @@ class ItAsset(models.Model):
 
         if name and operator in ('ilike', '=ilike', 'like', '=like', '='):
             domain = [
-                '|', '|',
+                '|', '|', '|',
                 ('name', operator, name),
+                ('hostname', operator, name),
                 ('serial_number', operator, name),
                 ('catalog_id.name', operator, name),
             ]
