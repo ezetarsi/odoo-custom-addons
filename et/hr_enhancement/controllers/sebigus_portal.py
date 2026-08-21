@@ -21,6 +21,21 @@ PORTAL_SECTIONS = ('inicio', 'it', 'rrhh')
 # Duración de la sesión del portal (5 horas)
 PORTAL_SESSION_SECONDS = 5 * 60 * 60
 
+# Quiénes pueden usar el portal interno.
+#
+# Solo empleados FIJOS en actividad. Los eventuales no cargan licencias por
+# acá: rotan, muchos ni siquiera tienen la ficha completa (el lector los da
+# de alta con nombre y DNI nada más) y sus ausencias se manejan de otra forma.
+#
+# Va como constante y no repetido en cada búsqueda para que las tres
+# validaciones —el autocompletado y los dos controles del alta— no se
+# desincronicen: si una sola queda floja, alcanza para saltear el filtro
+# mandando el id por POST.
+PORTAL_EMPLOYEE_DOMAIN = [
+    ('state', '!=', 'inactive'),
+    ('employee_type', '=', 'employee'),
+]
+
 # Adjunto de la solicitud de licencia: solo PDF o Word, hasta 10 MB.
 # Se valida la firma del archivo además de la extensión porque el nombre
 # lo elige quien sube y se puede renombrar cualquier cosa a .pdf.
@@ -426,7 +441,9 @@ class SebigusPortal(http.Controller):
                 ],
             )
 
-        employees = request.env['hr.employee'].sudo().search([('state', '!=', 'inactive'), ('name', 'ilike', term)], limit=10, order='name asc')
+        employees = request.env['hr.employee'].sudo().search(
+            PORTAL_EMPLOYEE_DOMAIN + [('name', 'ilike', term)],
+            limit=10, order='name asc')
         items = []
 
         for employee in employees:
@@ -615,12 +632,13 @@ class SebigusPortal(http.Controller):
             )
 
         employee = request.env['hr.employee'].sudo().search(
-            [('id', '=', employee_id), ('state', '!=', 'inactive')], limit=1
+            PORTAL_EMPLOYEE_DOMAIN + [('id', '=', employee_id)], limit=1
         )
 
         if not employee:
             raise ValueError(
-                'El empleado seleccionado no existe o está dado de baja.'
+                'El empleado seleccionado no está habilitado para usar el '
+                'portal. Comunicate con RRHH.'
             )
 
         return employee
@@ -841,10 +859,7 @@ class SebigusPortal(http.Controller):
 
                 if employee_id:
                     employee = request.env['hr.employee'].sudo().search(
-                        [
-                            ('id', '=', employee_id),
-                            ('state', '!=', 'inactive'),
-                        ],
+                        PORTAL_EMPLOYEE_DOMAIN + [('id', '=', employee_id)],
                         limit=1,
                     )
 
