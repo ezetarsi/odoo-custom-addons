@@ -101,14 +101,6 @@ class ItCatalog(models.Model):
              'unos auriculares— dejalo desmarcado.'
     )
 
-    tracks_hostname = fields.Boolean(
-        string='Tiene nombre de red (hostname)',
-        tracking=True,
-        help='Marcalo en portátiles, PC de escritorio y servidores: en la '
-             'ficha de cada equipo aparece el campo para cargar su hostname. '
-             'Un mouse o un cable no lo necesitan.'
-    )
-
     # Derivado de `tracking`: lo conserva todo el código que ya lo usaba
     # (el dominio de los equipos, la validación de asignaciones, el portal).
     requires_asset = fields.Boolean(

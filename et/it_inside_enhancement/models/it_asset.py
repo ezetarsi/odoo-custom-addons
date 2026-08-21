@@ -57,13 +57,9 @@ class ItAsset(models.Model):
         copy=False,
         tracking=True,
         index=True,
-        help='El nombre con el que la máquina se ve en la red. Tiene que ser '
-             'único: dos equipos con el mismo hostname se pisan.'
-    )
-
-    tracks_hostname = fields.Boolean(
-        related='catalog_id.tracks_hostname',
-        string='Tiene nombre de red'
+        help='El nombre con el que la máquina se ve en la red. Opcional: un '
+             'monitor o un cable no tienen. Si lo cargás tiene que ser único, '
+             'porque dos equipos con el mismo hostname se pisan.'
     )
 
     # --- Ciclo de vida propio del equipo -------------------------------

@@ -102,12 +102,10 @@
                         <group string="Qué es">
                             <field name="catalog_id"/>
                             <field name="hostname"
-                                   placeholder="Ej: DESKTOP-LAVALLE-01"
-                                   attrs="{'invisible': [('tracks_hostname', '=', False)]}"/>
+                                   placeholder="Ej: DESKTOP-LAVALLE-01"/>
                             <field name="serial_number" placeholder="4XR8891"/>
                             <field name="location" placeholder="Depósito central"/>
                             <field name="usage" invisible="1"/>
-                            <field name="tracks_hostname" invisible="1"/>
                         </group>
 
                         <group string="Compra y garantía">
