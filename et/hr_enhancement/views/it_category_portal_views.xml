@@ -51,7 +51,9 @@
         <field name="model">it.catalog</field>
         <field name="inherit_id" ref="it_inside_enhancement.view_it_catalog_search"/>
         <field name="arch" type="xml">
-            <filter name="with_asset" position="before">
+            <!-- Se ancla en usage_user, que es el filtro de «para quién es»:
+                 lo del portal es de la misma familia y así queda al lado. -->
+            <filter name="usage_user" position="after">
                 <filter string="Se pide desde el portal" name="in_portal"
                         domain="[('available_in_portal', '=', True)]"/>
             </filter>
