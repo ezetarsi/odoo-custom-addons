@@ -1,16 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <odoo>
-    <!-- ====== MODIFICACIÓN DE LA VISTA DE ASISTENCIAS EMPLEADOS ====== -->
-    <record id="hr_attendance.hr_attendance_action" model="ir.actions.act_window">
-        <field name="domain">[('employee_id.employee_type', '=', 'employee')]</field>
-        <field name="context">{'search_default_filter_employee_active': 1}</field>
-        <field name="view_mode">kanban,tree,form</field>
-        <field name="views" eval="[
-            (ref('hr_enhancement.view_hr_attendance_kanban'), 'kanban'),
-            (False, 'tree'),
-            (False, 'form'),
-        ]"/>
-    </record>
 
     <record id="view_attendance_tree_inherit_overtime" model="ir.ui.view">
         <field name="name">hr.attendance.tree.inherit.overtime</field>
@@ -235,6 +224,20 @@
                 </templates>
             </kanban>
         </field>
+    </record>
+
+    <!-- ====== ACCIÓN NATIVA DE ASISTENCIAS: "Todos los Fijos" ======
+         Va DESPUÉS del kanban porque lo referencia: Odoo procesa el
+         archivo de arriba hacia abajo y el ref tiene que existir. -->
+    <record id="hr_attendance.hr_attendance_action" model="ir.actions.act_window">
+        <field name="domain">[('employee_id.employee_type', '=', 'employee')]</field>
+        <field name="context">{'search_default_filter_employee_active': 1}</field>
+        <field name="view_mode">kanban,tree,form</field>
+        <field name="views" eval="[
+            (ref('hr_enhancement.view_hr_attendance_kanban'), 'kanban'),
+            (False, 'tree'),
+            (False, 'form'),
+        ]"/>
     </record>
 
     <!-- ==========================================================
