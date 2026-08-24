@@ -51,16 +51,16 @@
                     -->
                     <div id="sebigus-toast"
                          style="top: 1rem;"
-                         t-attf-class="sebigus-toast #{'ok' if success_message else 'err'}"
+                         t-attf-class="sebigus-toast #{'seb-ok' if success_message else 'seb-err'}"
                          role="status">
                         <t t-if="success_message">
                             <svg viewBox="0 0 20 20">
                                 <path fill-rule="evenodd" clip-rule="evenodd"
                                       d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.7-9.3a1 1 0 00-1.4-1.4L9 10.6 7.7 9.3a1 1 0 00-1.4 1.4l2 2a1 1 0 001.4 0l4-4z"/>
                             </svg>
-                            <div class="toast-body">
-                                <p class="toast-title">Solicitud enviada</p>
-                                <p class="toast-text">
+                            <div class="seb-toast-body">
+                                <p class="seb-toast-title">Solicitud enviada</p>
+                                <p class="seb-toast-text">
                                     <t t-esc="success_message"/>
                                 </p>
                             </div>
@@ -70,9 +70,9 @@
                                 <path fill-rule="evenodd" clip-rule="evenodd"
                                       d="M10 18a8 8 0 100-16 8 8 0 000 16zM9 5a1 1 0 012 0v5a1 1 0 01-2 0V5zm1 10a1.25 1.25 0 100-2.5 1.25 1.25 0 000 2.5z"/>
                             </svg>
-                            <div class="toast-body">
-                                <p class="toast-title">No se pudo enviar</p>
-                                <p class="toast-text">
+                            <div class="seb-toast-body">
+                                <p class="seb-toast-title">No se pudo enviar</p>
+                                <p class="seb-toast-text">
                                     <t t-esc="error_message"/>
                                 </p>
                             </div>
@@ -80,7 +80,7 @@
                         <button type="button"
                                 id="sebigus-toast-close"
                                 title="Cerrar"
-                                class="toast-close">
+                                class="seb-toast-close">
                             &#215;
                         </button>
                     </div>
@@ -88,12 +88,12 @@
 
                 <!-- ==================== INICIO ==================== -->
                 <t t-if="section == 'inicio'">
-                    <div id="p-menu" class="pantalla">
+                    <div id="p-menu" class="seb-pantalla">
 
-                        <header id="portal-header" class="topbar">
-                            <div class="topbar-left">
+                        <header id="portal-header" class="seb-topbar">
+                            <div class="seb-topbar-left">
                                 <a href="/sebigus-internal/inicio" title="Ir al inicio">
-                                    <svg class="app-tile" viewBox="0 0 96 96" aria-hidden="true">
+                                    <svg class="seb-app-tile" viewBox="0 0 96 96" aria-hidden="true">
                                         <rect x="2" y="2" width="92" height="92" rx="26" fill="#6b3e66"/>
                                         <rect x="22" y="22" width="22" height="22" rx="6" fill="#e178d5"/>
                                         <rect x="52" y="22" width="22" height="22" rx="6" fill="#cbacff"/>
@@ -101,22 +101,22 @@
                                         <rect x="52" y="52" width="22" height="22" rx="6" fill="#e178d5"/>
                                     </svg>
                                 </a>
-                                <span class="app-name">Portal</span>
-                                <div class="breadcrumb"><strong>Inicio</strong></div>
+                                <span class="seb-app-name">Portal</span>
+                                <div class="seb-breadcrumb"><strong>Inicio</strong></div>
                             </div>
                         </header>
 
-                        <div class="page-head">
+                        <div class="seb-page-head">
                             <h1>Portal de Solicitudes</h1>
                             <p>Elegí la aplicación con la que querés trabajar.</p>
-                            <div class="accent-line"></div>
+                            <div class="seb-accent-line"></div>
                         </div>
 
-                        <main class="apps-grid">
+                        <main class="seb-apps-grid">
 
-                            <a class="app-card it" href="/sebigus-internal/it">
-                                <div class="card-top">
-                                    <svg class="app-icon" viewBox="0 0 96 96" role="img" aria-label="Soporte IT">
+                            <a class="seb-app-card seb-mod-it" href="/sebigus-internal/it">
+                                <div class="seb-card-top">
+                                    <svg class="seb-app-icon" viewBox="0 0 96 96" role="img" aria-label="Soporte IT">
                                         <rect x="2" y="2" width="92" height="92" rx="24" fill="#140d13"/>
                                         <g transform="translate(-6.6, 3.6)">
                                             <rect x="24" y="30" width="15" height="46" rx="7.5" fill="#f5941f"/>
@@ -131,15 +131,15 @@
                                         </g>
                                     </svg>
                                     <h2>Servicio de Asistencia IT</h2>
-                                    <span class="card-tag">Módulo de ayuda</span>
+                                    <span class="seb-card-tag">Módulo de ayuda</span>
                                 </div>
-                                <div class="card-desc">Reportá incidencias de hardware, caídas de sistemas o fallos de conectividad, y gestioná accesos y software.</div>
-                                <div class="card-foot"><span class="btn-open">Abrir aplicación</span></div>
+                                <div class="seb-card-desc">Reportá incidencias de hardware, caídas de sistemas o fallos de conectividad, y gestioná accesos y software.</div>
+                                <div class="seb-card-foot"><span class="seb-btn-open">Abrir aplicación</span></div>
                             </a>
 
-                            <a class="app-card rrhh" href="/sebigus-internal/rrhh">
-                                <div class="card-top">
-                                    <svg class="app-icon" viewBox="0 0 96 96" role="img" aria-label="Ausencias y Licencias">
+                            <a class="seb-app-card seb-mod-rrhh" href="/sebigus-internal/rrhh">
+                                <div class="seb-card-top">
+                                    <svg class="seb-app-icon" viewBox="0 0 96 96" role="img" aria-label="Ausencias y Licencias">
                                         <rect x="2" y="2" width="92" height="92" rx="24" fill="#140d13"/>
                                         <g transform="translate(0, -6.4)">
                                             <circle cx="24" cy="47" r="9" fill="#fbb945"/>
@@ -151,10 +151,10 @@
                                         </g>
                                     </svg>
                                     <h2>Ausencias y Licencias</h2>
-                                    <span class="card-tag">RRHH</span>
+                                    <span class="seb-card-tag">RRHH</span>
                                 </div>
-                                <div class="card-desc">Solicitá permisos o licencias especiales por estudio, mudanza, casamiento o nacimiento, y planificá tu período vacacional.</div>
-                                <div class="card-foot"><span class="btn-open">Abrir aplicación</span></div>
+                                <div class="seb-card-desc">Solicitá permisos o licencias especiales por estudio, mudanza, casamiento o nacimiento, y planificá tu período vacacional.</div>
+                                <div class="seb-card-foot"><span class="seb-btn-open">Abrir aplicación</span></div>
                             </a>
 
                         </main>
@@ -168,31 +168,31 @@
 
                 <!-- ==================== IT ==================== -->
                 <t t-if="section == 'it'">
-                    <div id="p-it" class="pantalla">
+                    <div id="p-it" class="seb-pantalla">
 
-                        <header id="portal-header" class="topbar">
-                            <div class="topbar-left">
+                        <header id="portal-header" class="seb-topbar">
+                            <div class="seb-topbar-left">
                                 <a href="/sebigus-internal/inicio" title="Ir al inicio">
-                                    <svg class="app-tile" viewBox="0 0 96 96" aria-hidden="true">
+                                    <svg class="seb-app-tile" viewBox="0 0 96 96" aria-hidden="true">
                                         <rect x="2" y="2" width="92" height="92" rx="26" fill="#6b3e66"/>
                                         <g fill="none" stroke="#e178d5" stroke-width="7" stroke-linecap="round"><path d="M28 56v-8a20 20 0 0 1 40 0v8"/></g>
                                         <rect x="20" y="52" width="14" height="22" rx="7" fill="#e178d5"/>
                                         <rect x="62" y="52" width="14" height="22" rx="7" fill="#e178d5"/>
                                     </svg>
                                 </a>
-                                <span class="app-name">Soporte Técnico IT</span>
-                                <div class="breadcrumb">
-                                    <a class="link" href="/sebigus-internal/inicio">Inicio</a> / <strong><t t-esc="section_label"/></strong>
+                                <span class="seb-app-name">Soporte Técnico IT</span>
+                                <div class="seb-breadcrumb">
+                                    <a class="seb-link" href="/sebigus-internal/inicio">Inicio</a> / <strong><t t-esc="section_label"/></strong>
                                 </div>
                             </div>
-                            <a class="link" href="/sebigus-internal/inicio">Salir</a>
+                            <a class="seb-link" href="/sebigus-internal/inicio">Salir</a>
                         </header>
 
-                        <div class="form-wrap">
-                            <div class="ticket-card">
-                                <div class="card-head">
-                                    <div class="card-head-left">
-                                        <svg class="head-icon" viewBox="0 0 96 96" aria-hidden="true">
+                        <div class="seb-form-wrap">
+                            <div class="seb-ticket-card">
+                                <div class="seb-card-head">
+                                    <div class="seb-card-head-left">
+                                        <svg class="seb-head-icon" viewBox="0 0 96 96" aria-hidden="true">
                                             <rect x="2" y="2" width="92" height="92" rx="26" fill="url(#gIT)"/>
                                             <g fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round">
                                                 <path d="M28 56v-8a20 20 0 0 1 40 0v8"/><path d="M68 68v3a8 8 0 0 1-8 8h-7"/>
@@ -203,12 +203,12 @@
                                         </svg>
                                         <h1>Asistencia Técnica IT / <strong>Nuevo Ticket</strong></h1>
                                     </div>
-                                    <a class="btn-discard" href="/sebigus-internal/inicio">Descartar</a>
+                                    <a class="seb-btn-discard" href="/sebigus-internal/inicio">Descartar</a>
                                 </div>
 
-                                <div class="card-body">
+                                <div class="seb-card-body">
                                     <form id="it-ticket-form"
-                                          class="portal-form"
+                                          class="seb-form"
                                           action="/sebigus-internal/ticket/create"
                                           method="POST"
                                           enctype="multipart/form-data">
@@ -216,9 +216,9 @@
                                         <!-- Token de un solo uso: evita que un segundo envío duplique el ticket -->
                                         <input type="hidden" name="form_token" t-att-value="form_token"/>
 
-                                        <div class="form-grid">
-                                            <div class="field">
-                                                <label for="it_username">Tu nombre <span class="req">*</span></label>
+                                        <div class="seb-form-grid">
+                                            <div class="seb-field">
+                                                <label for="it_username">Tu nombre <span class="seb-req">*</span></label>
                                                 <input type="text"
                                                        id="it_username"
                                                        name="username"
@@ -226,13 +226,13 @@
                                                        autocomplete="off"
                                                        placeholder="Escribí al menos 2 letras, por ejemplo José..."/>
                                                 <input type="hidden" id="it_employee_id" name="employee_id"/>
-                                                <div id="it_employee_results" class="suggestions hidden-section"></div>
-                                                <p class="hint">
+                                                <div id="it_employee_results" class="seb-suggestions hidden-section"></div>
+                                                <p class="seb-hint">
                                                     Elegite de la lista para que IT sepa a quién responderle.
                                                 </p>
                                             </div>
 
-                                            <div class="field">
+                                            <div class="seb-field">
                                                 <label for="it_work_area">Área de trabajo</label>
                                                 <select id="it_work_area" name="work_area_id">
                                                     <option value="">Seleccioná tu área...</option>
@@ -240,21 +240,21 @@
                                                         <option t-att-value="area.id"><t t-esc="area.name"/></option>
                                                     </t>
                                                 </select>
-                                                <p class="hint">
+                                                <p class="seb-hint">
                                                     Ayuda a saber dónde ir si hay que acercarse.
                                                 </p>
                                             </div>
 
-                                            <div class="field full">
+                                            <div class="seb-field seb-full">
                                                 <label for="it_notify_email">
-                                                    Correo para avisos <span class="opt">(opcional)</span>
+                                                    Correo para avisos <span class="seb-opt">(opcional)</span>
                                                 </label>
                                                 <input type="email"
                                                        id="it_notify_email"
                                                        name="notify_email"
                                                        autocomplete="email"
                                                        placeholder="tunombre@sebigus.com.ar"/>
-                                                <p class="hint">
+                                                <p class="seb-hint">
                                                     Te llegan avisos por mail cuando IT tome el ticket y
                                                     cuando cambie de estado. Si lo dejás vacío, vas a tener
                                                     que consultar por otro medio cómo viene.
@@ -262,9 +262,9 @@
                                             </div>
                                         </div>
 
-                                        <div class="form-grid">
-                                            <div class="field">
-                                                <label for="it_request_type">¿Qué necesitás? <span class="req">*</span></label>
+                                        <div class="seb-form-grid">
+                                            <div class="seb-field">
+                                                <label for="it_request_type">¿Qué necesitás? <span class="seb-req">*</span></label>
                                                 <select id="it_request_type" name="request_type" required="required">
                                                     <option value="" disabled="disabled" selected="selected">Elegí una opción...</option>
                                                     <option value="malfunction">Algo no funciona</option>
@@ -279,7 +279,7 @@
                                                 Solo si hay más de un grupo: con uno solo la
                                                 pregunta no tiene respuesta posible y es ruido.
                                             -->
-                                            <div class="field" t-if="len(it_teams) &gt; 1">
+                                            <div class="seb-field" t-if="len(it_teams) &gt; 1">
                                                 <label>¿Quién lo tiene que atender?</label>
                                                 <select name="team_id">
                                                     <option value="" selected="selected">No sé, que lo decida IT</option>
@@ -287,25 +287,25 @@
                                                         <option t-att-value="team.id"><t t-esc="team.name"/></option>
                                                     </t>
                                                 </select>
-                                                <p class="hint">
+                                                <p class="seb-hint">
                                                     Si no estás seguro, dejalo como está: IT lo rutea solo.
                                                 </p>
                                             </div>
                                         </div>
 
                                         <!-- ====== ALGO NO FUNCIONA ====== -->
-                                        <div id="it-block-malfunction" class="subpanel it-block hidden-section">
-                                            <div class="form-grid">
-                                                <div class="field">
+                                        <div id="it-block-malfunction" class="seb-subpanel it-block hidden-section">
+                                            <div class="seb-form-grid">
+                                                <div class="seb-field">
                                                     <label>¿Qué equipo es?</label>
                                                     <select name="asset_id" class="it-asset-select">
                                                         <option value="">Ninguno en particular</option>
                                                     </select>
-                                                    <p class="hint it-asset-help">
+                                                    <p class="seb-hint it-asset-help">
                                                         Aparecen los equipos que figuran a tu nombre.
                                                     </p>
                                                 </div>
-                                                <div class="field">
+                                                <div class="seb-field">
                                                     <label>¿Desde cuándo pasa?</label>
                                                     <input type="text" name="since"
                                                            placeholder="Ej. desde ayer a la tarde"/>
@@ -314,24 +314,24 @@
                                         </div>
 
                                         <!-- ====== NECESITO UN EQUIPO ====== -->
-                                        <div id="it-block-equipment" class="subpanel it-block hidden-section">
-                                            <div class="field">
+                                        <div id="it-block-equipment" class="seb-subpanel it-block hidden-section">
+                                            <div class="seb-field">
                                                 <label>¿Qué necesitás? Marcá todo lo que haga falta</label>
                                             </div>
-                                            <p class="subpanel-note">
+                                            <p class="seb-subpanel-note">
                                                 Pedí el tipo de cosa, no la marca: el modelo lo elige IT.
                                                 Si necesitás más de uno de algo, aclaralo abajo en el detalle.
                                             </p>
 
                                             <div id="it-equipment-list">
                                                 <t t-foreach="it_equipment_groups" t-as="group">
-                                                    <div class="check-group">
-                                                        <p class="check-group-title">
+                                                    <div class="seb-check-group">
+                                                        <p class="seb-check-group-title">
                                                             <t t-esc="group['label']"/>
                                                         </p>
-                                                        <div class="check-grid">
+                                                        <div class="seb-check-grid">
                                                             <t t-foreach="group['items']" t-as="option">
-                                                                <label class="check">
+                                                                <label class="seb-check">
                                                                     <input type="checkbox"
                                                                            name="equipment_items"
                                                                            t-att-value="option[0]"
@@ -346,9 +346,9 @@
                                                 </t>
                                             </div>
 
-                                            <div class="field" style="margin-top:22px">
+                                            <div class="seb-field" style="margin-top:22px">
                                                 <label for="it_other_equipment">
-                                                    Otra cosa <span class="opt">(si no está en la lista)</span>
+                                                    Otra cosa <span class="seb-opt">(si no está en la lista)</span>
                                                 </label>
                                                 <input type="text" name="other_equipment"
                                                        id="it_other_equipment"
@@ -357,16 +357,16 @@
                                         </div>
 
                                         <!-- ====== NECESITO SOFTWARE ====== -->
-                                        <div id="it-block-software" class="subpanel it-block hidden-section">
-                                            <div class="field">
-                                                <label>¿Qué necesitás? <span class="req">*</span></label>
+                                        <div id="it-block-software" class="seb-subpanel it-block hidden-section">
+                                            <div class="seb-field">
+                                                <label>¿Qué necesitás? <span class="seb-req">*</span></label>
                                                 <select name="catalog_id" data-required="1">
                                                     <option value="">Elegí de la lista...</option>
                                                     <t t-foreach="it_software" t-as="item">
                                                         <option t-att-value="item.id"><t t-esc="item.name"/></option>
                                                     </t>
                                                 </select>
-                                                <p class="hint">
+                                                <p class="seb-hint">
                                                     Si no está en la lista, elegí «Otra cosa» en la pregunta de arriba
                                                     y contanos qué necesitás.
                                                 </p>
@@ -374,18 +374,18 @@
                                         </div>
 
                                         <!-- ====== DEVOLVER ====== -->
-                                        <div id="it-block-return" class="subpanel it-block hidden-section">
-                                            <div class="form-grid">
-                                                <div class="field">
-                                                    <label>¿Qué equipo devolvés? <span class="req">*</span></label>
+                                        <div id="it-block-return" class="seb-subpanel it-block hidden-section">
+                                            <div class="seb-form-grid">
+                                                <div class="seb-field">
+                                                    <label>¿Qué equipo devolvés? <span class="seb-req">*</span></label>
                                                     <select name="asset_id" data-required="1" class="it-asset-select">
                                                         <option value="">Elegí tu nombre primero...</option>
                                                     </select>
-                                                    <p class="hint it-asset-help">
+                                                    <p class="seb-hint it-asset-help">
                                                         Aparecen los equipos que figuran a tu nombre.
                                                     </p>
                                                 </div>
-                                                <div class="field">
+                                                <div class="seb-field">
                                                     <label>Motivo</label>
                                                     <input type="text" name="reason"
                                                            placeholder="Ej. cambio de puesto, ya no lo uso"/>
@@ -394,8 +394,8 @@
                                         </div>
 
                                         <!-- ====== OTRA COSA ====== -->
-                                        <div id="it-block-other" class="subpanel warning it-block hidden-section">
-                                            <div class="field">
+                                        <div id="it-block-other" class="seb-subpanel seb-warning it-block hidden-section">
+                                            <div class="seb-field">
                                                 <label>¿De qué se trata?</label>
                                                 <input type="text" name="custom_type"
                                                        placeholder="En pocas palabras, qué tipo de pedido es"/>
@@ -403,13 +403,13 @@
                                         </div>
 
                                         <!-- ====== SEVERIDAD (solo incidencias) ====== -->
-                                        <div id="it-block-severity" class="subpanel hidden-section">
-                                            <p class="subpanel-note">
+                                        <div id="it-block-severity" class="seb-subpanel hidden-section">
+                                            <p class="seb-subpanel-note">
                                                 Con estas dos respuestas IT calcula la prioridad. No hace falta que
                                                 la elijas vos.
                                             </p>
-                                            <div class="form-grid">
-                                                <div class="field">
+                                            <div class="seb-form-grid">
+                                                <div class="seb-field">
                                                     <label>¿A cuánta gente afecta?</label>
                                                     <select name="impact">
                                                         <option value="low" selected="selected">Solo a mí</option>
@@ -417,7 +417,7 @@
                                                         <option value="high">A toda la empresa</option>
                                                     </select>
                                                 </div>
-                                                <div class="field">
+                                                <div class="seb-field">
                                                     <label>¿Podés seguir trabajando?</label>
                                                     <select name="urgency">
                                                         <option value="low">Sí, sin problema</option>
@@ -428,9 +428,9 @@
                                             </div>
                                         </div>
 
-                                        <div class="form-grid">
-                                            <div class="field full">
-                                                <label for="it_subject">Asunto <span class="req">*</span></label>
+                                        <div class="seb-form-grid">
+                                            <div class="seb-field seb-full">
+                                                <label for="it_subject">Asunto <span class="seb-req">*</span></label>
                                                 <input type="text"
                                                        id="it_subject"
                                                        name="subject"
@@ -439,34 +439,34 @@
                                                        placeholder="Ej. No arranca la notebook después de la actualización"/>
                                             </div>
 
-                                            <div class="field full">
+                                            <div class="seb-field seb-full">
                                                 <label>
-                                                    Contanos más <span class="opt">(opcional pero ayuda)</span>
+                                                    Contanos más <span class="seb-opt">(opcional pero ayuda)</span>
                                                 </label>
                                                 <textarea name="description" rows="4"
                                                           placeholder="Qué pasó, qué probaste, si aparece algún mensaje de error..."></textarea>
                                             </div>
 
-                                            <div class="field full">
+                                            <div class="seb-field seb-full">
                                                 <label for="it_attachment">
-                                                    Captura o archivo <span class="opt">(opcional)</span>
+                                                    Captura o archivo <span class="seb-opt">(opcional)</span>
                                                 </label>
                                                 <input type="file"
                                                        id="it_attachment"
                                                        name="attachment"
-                                                       class="file-input"
+                                                       class="seb-file-input"
                                                        accept=".png,.jpg,.jpeg,.pdf,image/png,image/jpeg,application/pdf"/>
-                                                <p id="it_attachment_help" class="hint">
+                                                <p id="it_attachment_help" class="seb-hint">
                                                     Una foto de la pantalla explica más que tres párrafos. PNG, JPG o PDF, hasta 10 MB.
                                                 </p>
                                             </div>
                                         </div>
 
-                                        <div class="form-foot">
-                                            <button type="submit" id="it-submit-button" class="btn-save">
+                                        <div class="seb-form-foot">
+                                            <button type="submit" id="it-submit-button" class="seb-btn-save">
                                                 Enviar a IT
                                             </button>
-                                            <span class="foot-note">Vas a recibir el número de ticket por correo.</span>
+                                            <span class="seb-foot-note">Vas a recibir el número de ticket por correo.</span>
                                         </div>
                                     </form>
                                 </div>
@@ -482,12 +482,12 @@
 
                 <!-- ==================== RRHH ==================== -->
                 <t t-if="section == 'rrhh'">
-                    <div id="p-rrhh" class="pantalla">
+                    <div id="p-rrhh" class="seb-pantalla">
 
-                        <header id="portal-header" class="topbar">
-                            <div class="topbar-left">
+                        <header id="portal-header" class="seb-topbar">
+                            <div class="seb-topbar-left">
                                 <a href="/sebigus-internal/inicio" title="Ir al inicio">
-                                    <svg class="app-tile" viewBox="0 0 96 96" aria-hidden="true">
+                                    <svg class="seb-app-tile" viewBox="0 0 96 96" aria-hidden="true">
                                         <rect x="2" y="2" width="92" height="92" rx="26" fill="#5b4a8f"/>
                                         <rect x="22" y="26" width="52" height="48" rx="8" fill="#cbacff"/>
                                         <rect x="22" y="26" width="52" height="12" rx="6" fill="#e6d8ff"/>
@@ -496,19 +496,19 @@
                                         <path d="M36 54l7 7 16-16" fill="none" stroke="#5b4a8f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
                                     </svg>
                                 </a>
-                                <span class="app-name">Recursos Humanos</span>
-                                <div class="breadcrumb">
-                                    <a class="link" href="/sebigus-internal/inicio">Inicio</a> / <strong><t t-esc="section_label"/></strong>
+                                <span class="seb-app-name">Recursos Humanos</span>
+                                <div class="seb-breadcrumb">
+                                    <a class="seb-link" href="/sebigus-internal/inicio">Inicio</a> / <strong><t t-esc="section_label"/></strong>
                                 </div>
                             </div>
-                            <a class="link" href="/sebigus-internal/inicio">Salir</a>
+                            <a class="seb-link" href="/sebigus-internal/inicio">Salir</a>
                         </header>
 
-                        <div class="form-wrap">
-                            <div class="ticket-card">
-                                <div class="card-head">
-                                    <div class="card-head-left">
-                                        <svg class="head-icon" viewBox="0 0 96 96" aria-hidden="true">
+                        <div class="seb-form-wrap">
+                            <div class="seb-ticket-card">
+                                <div class="seb-card-head">
+                                    <div class="seb-card-head-left">
+                                        <svg class="seb-head-icon" viewBox="0 0 96 96" aria-hidden="true">
                                             <rect x="2" y="2" width="92" height="92" rx="26" fill="url(#gRH)"/>
                                             <rect x="20" y="24" width="56" height="52" rx="9" fill="#fff"/>
                                             <path d="M20 33a9 9 0 0 1 9-9h38a9 9 0 0 1 9 9v6H20z" fill="#fff" fill-opacity=".55"/>
@@ -518,12 +518,12 @@
                                         </svg>
                                         <h1>Ausencias / <strong>Nueva Solicitud de Licencia</strong></h1>
                                     </div>
-                                    <a class="btn-discard" href="/sebigus-internal/inicio">Descartar</a>
+                                    <a class="seb-btn-discard" href="/sebigus-internal/inicio">Descartar</a>
                                 </div>
 
-                                <div class="card-body">
+                                <div class="seb-card-body">
                                     <form id="rrhh-license-form"
-                                          class="portal-form"
+                                          class="seb-form"
                                           action="/sebigus-internal/license/create"
                                           method="POST"
                                           enctype="multipart/form-data">
@@ -531,10 +531,10 @@
                                         <!-- Token de un solo uso: evita que un segundo envío duplique la licencia -->
                                         <input type="hidden" name="form_token" t-att-value="form_token"/>
 
-                                        <div class="form-grid">
-                                            <div class="field">
+                                        <div class="seb-form-grid">
+                                            <div class="seb-field">
                                                 <label for="rrhh_username">
-                                                    Nombre del Usuario (Empleado) <span class="req">*</span>
+                                                    Nombre del Usuario (Empleado) <span class="seb-req">*</span>
                                                 </label>
                                                 <!-- Este campo sigue enviando el nombre como texto -->
                                                 <input type="text"
@@ -546,14 +546,14 @@
                                                 <!-- Además envía el ID real de hr.employee -->
                                                 <input type="hidden" id="rrhh_employee_id" name="employee_id"/>
                                                 <!-- Resultados del autocompletado -->
-                                                <div id="rrhh_employee_results" class="suggestions hidden-section"></div>
-                                                <p class="hint">
+                                                <div id="rrhh_employee_results" class="seb-suggestions hidden-section"></div>
+                                                <p class="seb-hint">
                                                     Si no aparece en la lista, escriba el nombre completo y RRHH lo vinculará.
                                                 </p>
                                             </div>
 
-                                            <div class="field">
-                                                <label for="rrhh_work_area">Área de trabajo <span class="req">*</span></label>
+                                            <div class="seb-field">
+                                                <label for="rrhh_work_area">Área de trabajo <span class="seb-req">*</span></label>
                                                 <select id="rrhh_work_area" name="work_area_id" required="required">
                                                     <option value="" disabled="disabled" selected="selected">Seleccione el área...</option>
                                                     <t t-foreach="work_areas" t-as="area">
@@ -564,8 +564,8 @@
                                                 </select>
                                             </div>
 
-                                            <div class="field full">
-                                                <label for="rrhh_license_type">Solicitud <span class="req">*</span></label>
+                                            <div class="seb-field seb-full">
+                                                <label for="rrhh_license_type">Solicitud <span class="seb-req">*</span></label>
                                                 <select id="rrhh_license_type" name="license_type_id" required="required">
                                                     <option value="" disabled="disabled" selected="selected">Seleccione el tipo de licencia...</option>
                                                     <t t-foreach="license_types" t-as="license_type">
@@ -576,11 +576,11 @@
                                                         </option>
                                                     </t>
                                                 </select>
-                                                <p id="rrhh_license_type_help" class="hint italic hidden-section"></p>
+                                                <p id="rrhh_license_type_help" class="seb-hint seb-italic hidden-section"></p>
                                             </div>
 
-                                            <div class="field">
-                                                <label for="rrhh_start_date">Fecha de Inicio <span class="req">*</span></label>
+                                            <div class="seb-field">
+                                                <label for="rrhh_start_date">Fecha de Inicio <span class="seb-req">*</span></label>
                                                 <input type="date"
                                                        id="rrhh_start_date"
                                                        name="start_date"
@@ -588,42 +588,42 @@
                                                        t-att-value="today"/>
                                             </div>
 
-                                            <div class="field">
-                                                <label for="rrhh_end_date">Fecha de Fin <span class="req">*</span></label>
+                                            <div class="seb-field">
+                                                <label for="rrhh_end_date">Fecha de Fin <span class="seb-req">*</span></label>
                                                 <input type="date"
                                                        id="rrhh_end_date"
                                                        name="end_date"
                                                        required="required"
                                                        t-att-value="today"/>
-                                                <p id="rrhh_days_help" class="hint"></p>
+                                                <p id="rrhh_days_help" class="seb-hint"></p>
                                             </div>
 
-                                            <div class="field full">
+                                            <div class="seb-field seb-full">
                                                 <label for="rrhh_document">
-                                                    Certificado o comprobante <span class="opt">(opcional)</span>
+                                                    Certificado o comprobante <span class="seb-opt">(opcional)</span>
                                                 </label>
                                                 <input type="file"
                                                        id="rrhh_document"
                                                        name="document"
-                                                       class="file-input"
+                                                       class="seb-file-input"
                                                        accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"/>
-                                                <p id="rrhh_document_help" class="hint">
+                                                <p id="rrhh_document_help" class="seb-hint">
                                                     Solo PDF o Word (.pdf, .doc o .docx). Hasta 10 MB.
                                                 </p>
                                             </div>
 
-                                            <div class="field full">
+                                            <div class="seb-field seb-full">
                                                 <label>Detalles Adicionales</label>
                                                 <textarea name="notes" rows="3"
                                                           placeholder="Opcional: agregue aclaraciones sobre su solicitud..."></textarea>
                                             </div>
                                         </div>
 
-                                        <div class="form-foot">
-                                            <button type="submit" id="rrhh-submit-button" class="btn-save">
+                                        <div class="seb-form-foot">
+                                            <button type="submit" id="rrhh-submit-button" class="seb-btn-save">
                                                 Enviar a RRHH
                                             </button>
-                                            <span class="foot-note">RRHH te va a responder por correo cuando revise la solicitud.</span>
+                                            <span class="seb-foot-note">RRHH te va a responder por correo cuando revise la solicitud.</span>
                                         </div>
                                     </form>
                                 </div>
@@ -1018,7 +1018,7 @@
                         if (!file) {
                             itAttachment.setCustomValidity('');
                             itAttachmentHelp.textContent = IT_ATTACHMENT_HELP;
-                            itAttachmentHelp.className = 'hint';
+                            itAttachmentHelp.className = 'seb-hint';
                             return;
                         }
 
@@ -1035,7 +1035,7 @@
                             );
                             itAttachmentHelp.textContent =
                                 'Solo se aceptan imágenes PNG o JPG, o archivos PDF.';
-                            itAttachmentHelp.className = 'hint error';
+                            itAttachmentHelp.className = 'seb-hint seb-error';
                             return;
                         }
 
@@ -1046,7 +1046,7 @@
                             );
                             itAttachmentHelp.textContent =
                                 'El archivo supera los 10 MB. Adjuntá uno más liviano.';
-                            itAttachmentHelp.className = 'hint error';
+                            itAttachmentHelp.className = 'seb-hint seb-error';
                             return;
                         }
 
@@ -1055,7 +1055,7 @@
                         itAttachment.setCustomValidity('');
                         itAttachmentHelp.textContent =
                             'Archivo listo: ' + file.name + ' (' + sizeInMb + ' MB)';
-                        itAttachmentHelp.className = 'hint';
+                        itAttachmentHelp.className = 'seb-hint';
                     });
                 }
 
@@ -1383,7 +1383,7 @@
                             'La fecha de fin no puede ser anterior a la de inicio.';
 
                         rrhhDaysHelp.textContent = dateError;
-                        rrhhDaysHelp.className = 'hint error';
+                        rrhhDaysHelp.className = 'seb-hint seb-error';
                         rrhhEndDate.setCustomValidity(dateError);
                         return;
                     }
@@ -1395,7 +1395,7 @@
                     rrhhDaysHelp.textContent =
                         'Total: ' + days + (days === 1 ? ' día' : ' días');
 
-                    rrhhDaysHelp.className = 'hint';
+                    rrhhDaysHelp.className = 'seb-hint';
                 }
 
 
@@ -1467,14 +1467,14 @@
                     rrhhDocument.value = '';
                     rrhhDocument.setCustomValidity(message);
                     rrhhDocumentHelp.textContent = message;
-                    rrhhDocumentHelp.className = 'hint error';
+                    rrhhDocumentHelp.className = 'seb-hint seb-error';
                 }
 
 
                 function clearDocumentError(message) {
                     rrhhDocument.setCustomValidity('');
                     rrhhDocumentHelp.textContent = message || DOCUMENT_HELP_TEXT;
-                    rrhhDocumentHelp.className = 'hint';
+                    rrhhDocumentHelp.className = 'seb-hint';
                 }
 
 

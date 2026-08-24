@@ -19,24 +19,24 @@
                   href="/hr_enhancement/static/src/css/portal_sebigus.css"/>
 
             <div id="wrap" class="seb-page">
-                <div id="p-login" class="pantalla">
+                <div id="p-login" class="seb-pantalla">
 
                     <!-- El logo de SEBIGUS es parte de la foto de fondo: este
                          hueco es el aire que lo deja respirar. -->
-                    <div class="logo-spacer"></div>
+                    <div class="seb-logo-spacer"></div>
 
-                    <div class="login-body">
-                        <div class="left-text">
+                    <div class="seb-login-body">
+                        <div class="seb-left-text">
                             <h1>Portal<br/>Sebigus</h1>
-                            <p>Acceso exclusivo para <strong class="highlight">colaboradores.</strong></p>
-                            <div class="accent-line"></div>
+                            <p>Acceso exclusivo para <strong class="seb-highlight">colaboradores.</strong></p>
+                            <div class="seb-accent-line"></div>
                         </div>
 
-                        <div class="login-panel">
+                        <div class="seb-login-panel">
                             <h2>Iniciar Sesión</h2>
 
                             <t t-if="msg">
-                                <div class="login-alert" role="alert">
+                                <div class="seb-login-alert" role="alert">
                                     <svg viewBox="0 0 20 20">
                                         <path fill-rule="evenodd" clip-rule="evenodd"
                                               d="M10 18a8 8 0 100-16 8 8 0 000 16zM9 5a1 1 0 012 0v5a1 1 0 01-2 0V5zm1 10a1.25 1.25 0 100-2.5 1.25 1.25 0 000 2.5z"/>
@@ -48,10 +48,10 @@
                             <form id="seb_form" action="/sebigus_portal" method="post">
                                 <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
 
-                                <div class="form-group">
+                                <div class="seb-form-group">
                                     <label for="password">Contraseña</label>
-                                    <div class="input-wrapper">
-                                        <svg class="input-icon" viewBox="0 0 24 24">
+                                    <div class="seb-input-wrapper">
+                                        <svg class="seb-input-icon" viewBox="0 0 24 24">
                                             <path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/>
                                         </svg>
                                         <input type="password"
@@ -62,11 +62,11 @@
                                                autofocus="autofocus"
                                                placeholder="••••••••"/>
                                         <button type="button"
-                                                class="eye-icon"
+                                                class="seb-eye-icon"
                                                 id="togglePassword"
                                                 aria-label="Mostrar u ocultar la contraseña">ver</button>
                                     </div>
-                                    <div id="seb_caps" class="caps-note">
+                                    <div id="seb_caps" class="seb-caps-note">
                                         <svg viewBox="0 0 20 20">
                                             <path d="M10 2.5 3 9.5h3.5v4h7v-4H17L10 2.5zM6.5 15.5h7v2h-7v-2z"/>
                                         </svg>
@@ -74,10 +74,10 @@
                                     </div>
                                 </div>
 
-                                <button type="submit" id="seb_submit" class="btn-login">INICIAR SESIÓN</button>
+                                <button type="submit" id="seb_submit" class="seb-btn-login">INICIAR SESIÓN</button>
                             </form>
 
-                            <div class="register-link">Uso interno de Sebigus SRL</div>
+                            <div class="seb-register-link">Uso interno de Sebigus SRL</div>
                         </div>
                     </div>
 
@@ -116,13 +116,13 @@
                                 return;
                             }
 
-                            caps.classList.toggle('show', ev.getModifierState('CapsLock'));
+                            caps.classList.toggle('seb-show', ev.getModifierState('CapsLock'));
                         };
 
                         input.addEventListener('keydown', revisarMayus);
                         input.addEventListener('keyup', revisarMayus);
                         input.addEventListener('blur', function () {
-                            caps.classList.remove('show');
+                            caps.classList.remove('seb-show');
                         });
                     }
 
