@@ -289,13 +289,12 @@
 #wrap .seb-suggestions::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18);border-radius:8px}
 
 /* ============================ AVISOS ============================ */
-/* El desplazamiento en X se repite en los dos fotogramas: el aviso está
-   centrado con translateX(-50%) y una animación que sólo mueva Y le
-   borraría el centrado. */
-@keyframes sebigusToastIn{from{opacity:0;transform:translate(-50%,-12px)}to{opacity:1;transform:translate(-50%,0)}}
-/* Centrado horizontal. El alto lo calcula el JS para quedar debajo de la
-   barra del editor de Odoo y del header del portal. */
-#wrap .sebigus-toast{position:fixed;left:50%;transform:translateX(-50%);width:calc(100% - 32px);z-index:1050;display:flex;align-items:flex-start;gap:12px;padding:14px 16px;border-radius:12px;border:1px solid;background:var(--surface);box-shadow:0 18px 40px rgba(0,0,0,.6);animation:sebigusToastIn .25s ease-out}
+/* El centrado se repite en los dos fotogramas: el aviso se centra con
+   translate(-50%,-50%) y una animación que sólo mueva Y se lo borraría. */
+@keyframes sebigusToastIn{from{opacity:0;transform:translate(-50%,calc(-50% - 12px))}to{opacity:1;transform:translate(-50%,-50%)}}
+/* Centrado en la pantalla, sobre el contenido. Al ser fijo no depende del
+   header ni del desplazamiento: la posición sale entera de acá. */
+#wrap .sebigus-toast{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:calc(100% - 32px);z-index:1050;display:flex;align-items:flex-start;gap:12px;padding:16px 18px;border-radius:12px;border:1px solid;background:var(--surface);box-shadow:0 24px 60px rgba(0,0,0,.7);animation:sebigusToastIn .25s ease-out}
 #wrap .sebigus-toast svg{width:20px;height:20px;flex-shrink:0;margin-top:1px}
 #wrap .sebigus-toast .seb-toast-body{flex:1;min-width:0}
 #wrap .sebigus-toast .seb-toast-title{font-size:13.5px;font-weight:700}

@@ -42,15 +42,14 @@
 
             <div id="wrap" class="seb-page">
 
-                <!-- ============ NOTIFICACIÓN FIJA (sticky) ============ -->
+                <!-- ============ NOTIFICACIÓN CENTRADA ============ -->
                 <t t-if="success_message or error_message">
                     <!--
-                        La posición vertical la calcula el JS: hay que quedar
-                        por debajo de la barra del editor de Odoo (que solo
-                        aparece para usuarios logueados) y del header del portal.
+                        Queda fija en el centro de la pantalla hasta que la
+                        cierren con la X: es el acuse de una solicitud que ya
+                        se guardó, y conviene que se lea sí o sí.
                     -->
                     <div id="sebigus-toast"
-                         style="top: 1rem;"
                          t-attf-class="sebigus-toast #{'seb-ok' if success_message else 'seb-err'}"
                          role="status">
                         <t t-if="success_message">
@@ -660,53 +659,10 @@
 
 
                 /*
-                * Ubica el aviso debajo de todo lo que esté fijo arriba:
-                * la barra del editor de Odoo (solo visible para usuarios
-                * logueados) y el header del portal. Al hacer scroll el
-                * header sube y el aviso lo acompaña.
+                * El aviso va centrado en la pantalla, así que la posición la
+                * resuelve el CSS entera: no hay que esquivar el header ni la
+                * barra del editor de Odoo, ni recalcular nada al desplazar.
                 */
-                function positionSebigusToast() {
-                    if (!sebigusToast) {
-                        return;
-                    }
-
-                    const gap = 12;
-                    let top = gap;
-
-                    const editorNavbar =
-                        document.getElementById('oe_main_menu_navbar');
-
-                    if (editorNavbar) {
-                        top = Math.max(
-                            top,
-                            editorNavbar.getBoundingClientRect().bottom + gap
-                        );
-                    }
-
-                    const portalHeader =
-                        document.getElementById('portal-header');
-
-                    if (portalHeader) {
-                        top = Math.max(
-                            top,
-                            portalHeader.getBoundingClientRect().bottom + gap
-                        );
-                    }
-
-                    sebigusToast.style.top = Math.round(top) + 'px';
-                }
-
-
-                if (sebigusToast) {
-                    positionSebigusToast();
-
-                    window.addEventListener('resize', positionSebigusToast);
-                    window.addEventListener(
-                        'scroll',
-                        positionSebigusToast,
-                        { passive: true }
-                    );
-                }
 
 
                 /*
