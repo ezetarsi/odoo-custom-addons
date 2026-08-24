@@ -11,65 +11,108 @@
 
             <style>
                 .o_seb_login {
+                    position: relative;
                     min-height: 100vh;
                     display: flex;
                     align-items: center;
-                    justify-content: center;
-                    padding: 24px;
-                    background:
-                        radial-gradient(circle at 15% 15%, rgba(113,75,103,.18), transparent 45%),
-                        radial-gradient(circle at 85% 80%, rgba(0,160,157,.16), transparent 45%),
-                        #f4f3f5;
+                    justify-content: flex-end;
+                    padding: 32px clamp(18px, 6vw, 96px);
+                    background-color: #131a2b;
+                    background-image: url('/hr_enhancement/static/src/img/fondo-login.jpg');
+                    background-size: cover;
+                    /* El logo vive contra el borde izquierdo de la imagen: se
+                       encuadra hacia ese lado para que el recorte no lo coma. */
+                    background-position: 8% center;
+                    background-repeat: no-repeat;
                     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
                 }
 
+                /* Velo que se oscurece hacia la derecha: deja los juguetes a la
+                   vista y le da contraste a la tarjeta. */
+                .o_seb_login::before {
+                    content: "";
+                    position: absolute;
+                    inset: 0;
+                    background: linear-gradient(100deg,
+                        rgba(19,26,43,0) 0%,
+                        rgba(19,26,43,.10) 30%,
+                        rgba(19,26,43,.55) 58%,
+                        rgba(19,26,43,.86) 100%);
+                    pointer-events: none;
+                }
+
                 .o_seb_card {
+                    position: relative;
+                    z-index: 1;
+                    box-sizing: border-box;
                     width: 100%;
-                    max-width: 400px;
-                    background: #fff;
-                    border-radius: 18px;
-                    border: 1px solid rgba(0,0,0,.06);
-                    box-shadow: 0 18px 48px rgba(40,20,35,.14);
-                    padding: 36px 32px 32px;
+                    max-width: 430px;
+                    padding: 42px 38px 30px;
+                    background: rgba(255,255,255,.97);
+                    -webkit-backdrop-filter: blur(16px);
+                    backdrop-filter: blur(16px);
+                    border: 1px solid rgba(255,255,255,.6);
+                    border-radius: 22px;
+                    box-shadow: 0 32px 72px rgba(6,10,22,.48);
+                    overflow: hidden;
+                    animation: o_seb_in .45s cubic-bezier(.22,1,.36,1) both;
+                }
+
+                /* Franja superior con los colores de la marca. */
+                .o_seb_card::before {
+                    content: "";
+                    position: absolute;
+                    top: 0;
+                    left: 0;
+                    right: 0;
+                    height: 4px;
+                    background: linear-gradient(90deg, #E5157F, #F0821E 45%, #00BFB3);
+                }
+
+                @keyframes o_seb_in {
+                    from { opacity: 0; transform: translateY(18px); }
+                    to   { opacity: 1; transform: none; }
                 }
 
                 .o_seb_logo {
-                    width: 56px;
-                    height: 56px;
-                    margin: 0 auto 18px;
-                    border-radius: 14px;
+                    box-sizing: border-box;
+                    width: 58px;
+                    height: 58px;
+                    margin: 0 0 20px;
+                    padding: 9px;
+                    border-radius: 16px;
                     background: #fff;
                     border: 1px solid rgba(0,0,0,.07);
-                    box-shadow: 0 4px 14px rgba(0,0,0,.08);
+                    box-shadow: 0 6px 18px rgba(20,26,44,.12);
                     display: flex;
                     align-items: center;
                     justify-content: center;
-                    padding: 8px;
                 }
 
                 .o_seb_title {
                     margin: 0;
-                    text-align: center;
-                    font-size: 21px;
-                    font-weight: 600;
-                    color: #1f1a1d;
+                    font-size: 23px;
+                    line-height: 1.25;
+                    font-weight: 700;
+                    letter-spacing: -.01em;
+                    color: #15192a;
                 }
 
                 .o_seb_subtitle {
-                    margin: 6px 0 26px;
-                    text-align: center;
-                    font-size: 13px;
-                    color: #7a7178;
+                    margin: 8px 0 28px;
+                    font-size: 13.5px;
+                    line-height: 1.5;
+                    color: #6b7280;
                 }
 
                 .o_seb_label {
                     display: block;
-                    margin-bottom: 6px;
-                    font-size: 12px;
-                    font-weight: 600;
-                    letter-spacing: .04em;
+                    margin-bottom: 7px;
+                    font-size: 11.5px;
+                    font-weight: 700;
+                    letter-spacing: .06em;
                     text-transform: uppercase;
-                    color: #6c6169;
+                    color: #6b7280;
                 }
 
                 .o_seb_field {
@@ -77,81 +120,134 @@
                 }
 
                 .o_seb_input {
+                    box-sizing: border-box;
                     width: 100%;
-                    padding: 12px 44px 12px 14px;
+                    padding: 13px 46px 13px 15px;
+                    font-family: inherit;
                     font-size: 15px;
-                    color: #1f1a1d;
-                    background: #fbfafb;
-                    border: 1px solid #ddd6db;
-                    border-radius: 10px;
+                    letter-spacing: .02em;
+                    color: #15192a;
+                    background: #f7f7f9;
+                    border: 1px solid #dcdce4;
+                    border-radius: 12px;
                     outline: none;
                     transition: border-color .15s ease, box-shadow .15s ease, background .15s ease;
                 }
 
+                .o_seb_input::placeholder { color: #b3b3bf; }
+
                 .o_seb_input:focus {
                     background: #fff;
-                    border-color: #714B67;
-                    box-shadow: 0 0 0 3px rgba(113,75,103,.15);
+                    border-color: #E5157F;
+                    box-shadow: 0 0 0 3px rgba(229,21,127,.16);
                 }
 
                 .o_seb_toggle {
                     position: absolute;
                     top: 50%;
-                    right: 6px;
+                    right: 7px;
                     transform: translateY(-50%);
-                    border: 0;
-                    background: transparent;
-                    color: #9b929a;
+                    display: flex;
                     padding: 8px;
+                    border: 0;
+                    border-radius: 8px;
+                    background: transparent;
+                    color: #9a9aa8;
                     cursor: pointer;
                     line-height: 1;
+                    transition: color .15s ease, background .15s ease;
                 }
 
-                .o_seb_toggle:hover { color: #714B67; }
+                .o_seb_toggle:hover { color: #E5157F; background: rgba(229,21,127,.08); }
+
+                .o_seb_caps {
+                    display: none;
+                    align-items: center;
+                    gap: 7px;
+                    margin-top: 10px;
+                    font-size: 12px;
+                    color: #8a6100;
+                }
+
+                .o_seb_caps.o_seb_on { display: flex; }
 
                 .o_seb_button {
+                    box-sizing: border-box;
                     width: 100%;
-                    margin-top: 22px;
-                    padding: 12px 16px;
-                    font-size: 14px;
-                    font-weight: 600;
+                    margin-top: 26px;
+                    padding: 13px 16px;
+                    font-family: inherit;
+                    font-size: 14.5px;
+                    font-weight: 700;
                     letter-spacing: .02em;
                     color: #fff;
-                    background: #714B67;
+                    background: linear-gradient(135deg, #E5157F, #b8106a);
                     border: 0;
-                    border-radius: 10px;
+                    border-radius: 12px;
                     cursor: pointer;
-                    transition: background .15s ease, transform .1s ease, box-shadow .15s ease;
+                    transition: transform .12s ease, box-shadow .18s ease, filter .18s ease;
                 }
 
                 .o_seb_button:hover {
-                    background: #5a3c52;
+                    filter: brightness(1.06);
                     transform: translateY(-1px);
-                    box-shadow: 0 6px 16px rgba(113,75,103,.28);
+                    box-shadow: 0 10px 24px rgba(229,21,127,.35);
                 }
 
-                .o_seb_button:active { transform: translateY(0); }
+                .o_seb_button:active { transform: translateY(0); box-shadow: none; }
+
+                .o_seb_button:disabled {
+                    filter: grayscale(.35) brightness(.95);
+                    transform: none;
+                    box-shadow: none;
+                    cursor: default;
+                }
 
                 .o_seb_alert {
                     display: flex;
                     align-items: flex-start;
                     gap: 9px;
-                    margin-bottom: 20px;
-                    padding: 11px 13px;
+                    margin-bottom: 22px;
+                    padding: 12px 14px;
                     font-size: 13px;
+                    line-height: 1.45;
                     color: #8a2b32;
-                    background: #fdeced;
+                    background: #fdecee;
                     border: 1px solid #f5c6ca;
-                    border-radius: 10px;
+                    border-radius: 12px;
+                    animation: o_seb_shake .4s ease;
+                }
+
+                @keyframes o_seb_shake {
+                    10%, 90% { transform: translateX(-2px); }
+                    30%, 70% { transform: translateX(4px); }
+                    50%      { transform: translateX(-4px); }
                 }
 
                 .o_seb_foot {
-                    margin-top: 22px;
+                    margin-top: 26px;
                     padding-top: 16px;
-                    border-top: 1px solid #efeaee;
-                    text-align: center;
-                    font-size: 11px;
-                    color: #9b929a;
+                    border-top: 1px solid #ededf2;
+                    font-size: 11.5px;
+                    color: #9a9aa8;
+                }
+
+                @media (max-width: 900px) {
+                    .o_seb_login {
+                        justify-content: center;
+                        padding: 24px 18px;
+                        background-position: center;
+                    }
+
+                    .o_seb_login::before {
+                        background: linear-gradient(180deg, rgba(19,26,43,.45), rgba(19,26,43,.88));
+                    }
+
+                    .o_seb_card { padding: 34px 26px 26px; }
+                }
+
+                @media (prefers-reduced-motion: reduce) {
+                    .o_seb_card, .o_seb_alert { animation: none; }
                 }
             </style>
 
@@ -160,8 +256,8 @@
 
                     <div class="o_seb_logo">
                         <svg viewBox="0 0 100 100" style="width:100%;height:100%">
-                            <rect x="15" y="15" width="32" height="70" rx="8" fill="#C74D8E"/>
-                            <rect x="53" y="15" width="32" height="70" rx="8" fill="#00C4B4"/>
+                            <rect x="15" y="15" width="32" height="70" rx="8" fill="#E5157F"/>
+                            <rect x="53" y="15" width="32" height="70" rx="8" fill="#00BFB3"/>
                         </svg>
                     </div>
 
@@ -178,7 +274,7 @@
                         </div>
                     </t>
 
-                    <form action="/sebigus_portal" method="post">
+                    <form id="seb_form" action="/sebigus_portal" method="post">
                         <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
 
                         <label class="o_seb_label" for="portal_password">Contraseña</label>
@@ -194,6 +290,7 @@
                             <button type="button"
                                     id="seb_toggle_password"
                                     class="o_seb_toggle"
+                                    aria-label="Mostrar u ocultar la contraseña"
                                     title="Mostrar u ocultar la contraseña">
                                 <svg id="seb_eye" style="width:18px;height:18px" viewBox="0 0 20 20" fill="currentColor">
                                     <path d="M10 4c-4 0-7.3 2.6-9 6 1.7 3.4 5 6 9 6s7.3-2.6 9-6c-1.7-3.4-5-6-9-6zm0 10a4 4 0 110-8 4 4 0 010 8zm0-6.4a2.4 2.4 0 100 4.8 2.4 2.4 0 000-4.8z"/>
@@ -201,7 +298,14 @@
                             </button>
                         </div>
 
-                        <button class="o_seb_button" type="submit">Entrar</button>
+                        <div id="seb_caps" class="o_seb_caps">
+                            <svg style="width:14px;height:14px;flex:none" viewBox="0 0 20 20" fill="currentColor">
+                                <path d="M10 2.5 3 9.5h3.5v4h7v-4H17L10 2.5zM6.5 15.5h7v2h-7v-2z"/>
+                            </svg>
+                            <span>Bloq Mayús está activado</span>
+                        </div>
+
+                        <button id="seb_submit" class="o_seb_button" type="submit">Entrar</button>
                     </form>
 
                     <div class="o_seb_foot">
@@ -213,23 +317,49 @@
 
             <script type="text/javascript">
                 <![CDATA[
-                // Mostrar u ocultar la contraseña: en una pantalla sin
-                // recuperación de clave, poder verla evita reintentos a ciegas.
                 (function () {
                     var input = document.getElementById('portal_password');
                     var toggle = document.getElementById('seb_toggle_password');
+                    var caps = document.getElementById('seb_caps');
+                    var form = document.getElementById('seb_form');
+                    var submit = document.getElementById('seb_submit');
 
-                    if (!input || !toggle) {
-                        return;
+                    // Mostrar u ocultar la contraseña: en una pantalla sin
+                    // recuperación de clave, poder verla evita reintentos a ciegas.
+                    if (input && toggle) {
+                        toggle.addEventListener('click', function () {
+                            var oculta = input.type === 'password';
+
+                            input.type = oculta ? 'text' : 'password';
+                            toggle.style.color = oculta ? '#E5157F' : '';
+                            input.focus();
+                        });
                     }
 
-                    toggle.addEventListener('click', function () {
-                        var oculta = input.type === 'password';
+                    // Bloq Mayús: la causa más habitual de un rechazo con la clave correcta.
+                    if (input && caps) {
+                        var revisarMayus = function (ev) {
+                            if (typeof ev.getModifierState !== 'function') {
+                                return;
+                            }
 
-                        input.type = oculta ? 'text' : 'password';
-                        toggle.style.color = oculta ? '#714B67' : '';
-                        input.focus();
-                    });
+                            caps.classList.toggle('o_seb_on', ev.getModifierState('CapsLock'));
+                        };
+
+                        input.addEventListener('keydown', revisarMayus);
+                        input.addEventListener('keyup', revisarMayus);
+                        input.addEventListener('blur', function () {
+                            caps.classList.remove('o_seb_on');
+                        });
+                    }
+
+                    // Evita el doble envío mientras el servidor valida.
+                    if (form && submit) {
+                        form.addEventListener('submit', function () {
+                            submit.disabled = true;
+                            submit.textContent = 'Verificando...';
+                        });
+                    }
                 })();
                 ]]>
             </script>
