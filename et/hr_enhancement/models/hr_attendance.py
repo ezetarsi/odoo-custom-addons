@@ -101,16 +101,22 @@ class HrAttendance(models.Model):
     ], string='Origen de Salida', tracking=True)
 
     # ===================== HORARIO Y ZONA HORARIA =====================
-    def _employee_tz(self):
-        """Zona horaria con la que se interpretan los horarios laborales."""
-        self.ensure_one()
+    def _work_tz(self):
+        """Zona horaria con la que se interpretan los horarios laborales.
 
-        tz_name = (
-            self.employee_id.tz
-            or self.env.company.partner_id.tz
-            or self.env.user.tz
-            or DEFAULT_TZ
-        )
+        Es la de la EMPRESA, y a propósito NO la del empleado ni la del
+        usuario conectado:
+
+        * `hr.employee.tz` es una preferencia personal heredada del recurso.
+          Los eventuales que da de alta el lector nacen con 'UTC', y con eso
+          un horario de entrada de 07:00 se leía como 07:00 UTC —las 04:00
+          en Argentina—, así que a alguien que fichaba 07:00 en punto se le
+          calculaban 2,83 h de retraso y entraba como "Presente Tarde".
+        * `env.user.tz` haría que un campo calculado y almacenado dependa de
+          quién dispara el recálculo: el mismo registro daría distinto según
+          el usuario.
+        """
+        tz_name = self.env.company.partner_id.tz or DEFAULT_TZ
 
         try:
             return pytz.timezone(tz_name)
@@ -163,7 +169,10 @@ class HrAttendance(models.Model):
     def _compute_day_of_week(self):
         for rec in self:
             if rec.check_in:
-                local_dt = fields.Datetime.context_timestamp(rec, rec.check_in)
+                # Misma zona que el resto del cálculo: context_timestamp usa
+                # la del usuario conectado y el valor guardado cambiaría
+                # según quién dispare el recálculo.
+                local_dt = rec._to_local(rec.check_in, rec._work_tz())
                 rec.day_of_week = str(local_dt.weekday())
             else:
                 rec.day_of_week = False
@@ -177,7 +186,7 @@ class HrAttendance(models.Model):
         completa en las dos puntas y la tarjeta quedaría ilegible.
         """
         for rec in self:
-            tz = rec._employee_tz()
+            tz = rec._work_tz()
 
             if rec.check_in:
                 local_in = rec._to_local(rec.check_in, tz)
@@ -210,7 +219,7 @@ class HrAttendance(models.Model):
 
             # Se usa la fecha local, igual que "Día Trabajado": una entrada
             # nocturna del día 15 no debe caer en la quincena siguiente.
-            local_date = rec._to_local(rec.check_in, rec._employee_tz()).date()
+            local_date = rec._to_local(rec.check_in, rec._work_tz()).date()
             half = '1ª' if local_date.day <= 15 else '2ª'
 
             rec.check_in_fortnight = '%04d-%02d · %s quincena' % (
@@ -230,7 +239,7 @@ class HrAttendance(models.Model):
             if not schedule:
                 continue
 
-            tz = att._employee_tz()
+            tz = att._work_tz()
             local_date = att._to_local(att.check_in, tz).date()
             dow = local_date.weekday()
 
@@ -375,7 +384,7 @@ class HrAttendance(models.Model):
         self.ensure_one()
 
         att = self
-        tz = att._employee_tz()
+        tz = att._work_tz()
         day = att._to_local(att.check_in, tz).date()
         dow = day.weekday()
         check_out = att.check_out
@@ -588,8 +597,7 @@ class HrAttendance(models.Model):
             return 0
 
         # Franja del día en UTC, con la zona de la empresa
-        tz = pytz.timezone(
-            self.env.company.partner_id.tz or self.env.user.tz or DEFAULT_TZ)
+        tz = pytz.timezone(self.env.company.partner_id.tz or DEFAULT_TZ)
         start = tz.localize(
             datetime.combine(local_date, time.min)
         ).astimezone(pytz.utc).replace(tzinfo=None)
@@ -632,3 +640,47 @@ class HrAttendance(models.Model):
             local_date, len(ausentes), len(con_licencia))
 
         return len(ausentes)
+
+    def action_recompute_marks(self):
+        """Recalcula retraso y tipo de ingreso de las asistencias elegidas.
+
+        `hours_late` es un campo calculado ALMACENADO: los registros que ya
+        existen conservan el valor con el que se guardaron. Después de
+        corregir la zona horaria o de cambiar la tolerancia del horario
+        laboral hay que forzar el recálculo, o los "Presente Tarde" viejos
+        siguen mal aunque la regla ya esté bien.
+        """
+        registros = self or self.search([])
+
+        registros.modified(['check_in'])
+        registros.recompute()
+
+        # `type_income` no es calculado: se marca al crear, así que hay que
+        # rehacerlo a mano con el retraso ya corregido. Las faltas no se tocan.
+        corregidos = 0
+        for attendance in registros:
+            if attendance.type_income == 'F':
+                continue
+
+            esperado = 'PT' if (attendance.hours_late or 0.0) > 0.0 else 'P'
+
+            if attendance.type_income != esperado:
+                attendance.type_income = esperado
+                corregidos += 1
+
+        _logger.info(
+            'Recalculo de marcas: %s asistencias revisadas, %s corregidas.',
+            len(registros), corregidos)
+
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'title': 'Recálculo terminado',
+                'message': '%s asistencias revisadas, %s cambiaron de tipo '
+                           'de ingreso.' % (len(registros), corregidos),
+                'type': 'success',
+                'sticky': False,
+                'next': {'type': 'ir.actions.act_window_close'},
+            },
+        }

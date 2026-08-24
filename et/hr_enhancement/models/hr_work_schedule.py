@@ -36,7 +36,7 @@ class HrWorkSchedule(models.Model):
 
     tolerance_minutes = fields.Integer(
         string="Tolerancia de entrada (min)",
-        default=0,
+        default=10,
         tracking=True,
         help="Minutos de gracia después de la hora de entrada antes de "
              "contar la marca como llegada tarde."
