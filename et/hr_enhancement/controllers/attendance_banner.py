@@ -87,10 +87,24 @@ class AttendanceBanner(http.Controller):
 
         marcas = request.env['hr.attendance'].search(attendance_domain)
 
-        presentes = marcas.filtered(lambda a: a.type_income != 'F')
-        tarde = marcas.filtered(lambda a: a.type_income == 'PT')
-        faltas = marcas.filtered(lambda a: a.type_income == 'F')
-        sin_salida = presentes.filtered(lambda a: not a.check_out)
+        # Se cuenta gente, no marcas: quien entra y sale dos veces en el
+        # día (turno partido, o una corrección cargada a mano) tiene dos
+        # registros y antes sumaba dos veces. Así el resumen cierra contra
+        # el plantel en vez de dar más presentes que empleados.
+        presentes = marcas.filtered(
+            lambda a: a.type_income != 'F').mapped('employee_id')
+        tarde = marcas.filtered(
+            lambda a: a.type_income == 'PT').mapped('employee_id')
+        faltas = marcas.filtered(
+            lambda a: a.type_income == 'F').mapped('employee_id')
+
+        # Una falta cargada no borra el hecho de que la persona marcó: si
+        # tiene las dos cosas manda la marca real.
+        faltas = faltas - presentes
+
+        sin_salida = marcas.filtered(
+            lambda a: a.type_income != 'F' and not a.check_out
+        ).mapped('employee_id')
 
         # Quién todavía no apareció, dentro del mismo alcance
         activos = request.env['hr.employee'].search(
