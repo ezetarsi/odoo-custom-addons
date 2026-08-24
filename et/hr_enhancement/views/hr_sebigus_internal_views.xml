@@ -10,109 +10,37 @@
             <t t-set="no_footer" t-value="True"/>
             <!-- Etiqueta de la sección activa para el breadcrumb -->
             <t t-set="section_label"
-               t-value="{'it': 'Soporte Técnico IT', 'rrhh': 'Recursos Humanos'}.get(section, 'Inicio')"/>
-            <!-- Tailwind usado por el HTML proporcionado -->
-            <script src="https://cdn.tailwindcss.com"></script>
-            <style>
-                .hidden-section {
-                    display: none !important;
-                }
+               t-value="{'it': 'Nuevo Ticket', 'rrhh': 'Nueva Solicitud'}.get(section, 'Inicio')"/>
 
-                .bg-odoo-purple {
-                    background-color: #714B67;
-                }
-
-                .text-odoo-purple {
-                    color: #714B67;
-                }
-
-                .border-odoo-purple {
-                    border-color: #714B67;
-                }
-
-                .hover-bg-odoo {
-                    background-color: #5a3c52;
-                }
-
-                .bg-odoo-form {
-                    background-color: #F9F9F6;
-                }
-
-                /*
-                    El botón del input de archivo se estiliza con CSS propio:
-                    las variantes file: de Tailwind solo saben combinar con
-                    utilidades suyas, no con las clases de esta hoja.
-                */
-                .file-input-odoo::file-selector-button {
-                    background-color: #714B67;
-                    color: #FFFFFF;
-                    border: 0;
-                    border-radius: .375rem;
-                    padding: .45rem .9rem;
-                    margin-right: .75rem;
-                    font-size: .75rem;
-                    font-weight: 500;
-                    letter-spacing: .02em;
-                    cursor: pointer;
-                    transition: background-color .15s ease;
-                }
-
-                .file-input-odoo::file-selector-button:hover {
-                    background-color: #5a3c52;
-                }
-
-                /* Navegadores WebKit viejos */
-                .file-input-odoo::-webkit-file-upload-button {
-                    background-color: #714B67;
-                    color: #FFFFFF;
-                    border: 0;
-                    border-radius: .375rem;
-                    padding: .45rem .9rem;
-                    margin-right: .75rem;
-                    font-size: .75rem;
-                    font-weight: 500;
-                    letter-spacing: .02em;
-                    cursor: pointer;
-                }
-
-                @keyframes sebigusToastIn {
-                    from { opacity: 0; transform: translateY(-12px); }
-                    to   { opacity: 1; transform: translateY(0); }
-                }
-
-                .sebigus-toast {
-                    animation: sebigusToastIn .25s ease-out;
-                }
-            </style>
+            <!-- Tipografía del portal. Si no hay salida a internet cae a la
+                 del sistema y se ve apenas distinto, no se rompe nada. -->
+            <link rel="stylesheet"
+                  href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;900&amp;display=swap"/>
+            <!-- Hoja del portal: se carga por página, no en el bundle del
+                 sitio, para que el tema oscuro no se filtre al resto. -->
+            <link rel="stylesheet"
+                  href="/hr_enhancement/static/src/css/portal_sebigus.css"/>
 
             <!--
-                Degradados compartidos por todos los iconos del portal.
-                Van fuera de las secciones porque cada pantalla se renderiza
-                por separado y todas referencian estos ids.
+                Degradados compartidos por los iconos de cabecera. Van fuera
+                de las secciones porque cada pantalla se renderiza por
+                separado y todas referencian estos ids.
             -->
             <svg aria-hidden="true"
                  style="position:absolute;width:0;height:0;overflow:hidden">
                 <defs>
-                    <linearGradient id="odooTurquoise" x1="0%" y1="0%" x2="100%" y2="100%">
-                        <stop offset="0%" stop-color="#00C4B4" />
-                        <stop offset="100%" stop-color="#00837A" />
+                    <linearGradient id="gIT" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#c9188c"/>
+                        <stop offset="100%" stop-color="#6b3e66"/>
                     </linearGradient>
-                    <linearGradient id="odooGlow" x1="0%" y1="0%" x2="100%" y2="100%">
-                        <stop offset="0%" stop-color="#C74D8E" />
-                        <stop offset="100%" stop-color="#682A53" />
+                    <linearGradient id="gRH" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#9a7bd6"/>
+                        <stop offset="100%" stop-color="#5b4a8f"/>
                     </linearGradient>
-                    <linearGradient id="odooOrange" x1="0%" y1="0%" x2="100%" y2="100%">
-                        <stop offset="0%" stop-color="#FFAD4D" />
-                        <stop offset="100%" stop-color="#E07600" />
-                    </linearGradient>
-                    <filter id="odooShadow" x="-10%" y="-10%" width="130%" height="130%">
-                        <feDropShadow dx="1" dy="2" stdDeviation="1.5" flood-opacity="0.15" />
-                    </filter>
                 </defs>
             </svg>
 
-            <div id="wrap"
-                 class="bg-gray-100 min-h-screen flex flex-col font-sans text-gray-800">
+            <div id="wrap" class="seb-page">
 
                 <!-- ============ NOTIFICACIÓN FIJA (sticky) ============ -->
                 <t t-if="success_message or error_message">
@@ -123,28 +51,28 @@
                     -->
                     <div id="sebigus-toast"
                          style="top: 1rem;"
-                         t-attf-class="sebigus-toast fixed right-4 left-4 sm:left-auto z-50 sm:w-full sm:max-w-sm rounded-xl border shadow-lg px-4 py-3 flex items-start gap-3 #{'border-green-300 bg-green-50' if success_message else 'border-red-300 bg-red-50'}"
+                         t-attf-class="sebigus-toast #{'ok' if success_message else 'err'}"
                          role="status">
                         <t t-if="success_message">
-                            <svg class="w-5 h-5 mt-0.5 flex-shrink-0 text-green-600" viewBox="0 0 20 20" fill="currentColor">
+                            <svg viewBox="0 0 20 20">
                                 <path fill-rule="evenodd" clip-rule="evenodd"
                                       d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.7-9.3a1 1 0 00-1.4-1.4L9 10.6 7.7 9.3a1 1 0 00-1.4 1.4l2 2a1 1 0 001.4 0l4-4z"/>
                             </svg>
-                            <div class="flex-grow">
-                                <p class="text-sm font-semibold text-green-900">Solicitud enviada</p>
-                                <p class="text-sm text-green-800 mt-0.5">
+                            <div class="toast-body">
+                                <p class="toast-title">Solicitud enviada</p>
+                                <p class="toast-text">
                                     <t t-esc="success_message"/>
                                 </p>
                             </div>
                         </t>
                         <t t-else="">
-                            <svg class="w-5 h-5 mt-0.5 flex-shrink-0 text-red-600" viewBox="0 0 20 20" fill="currentColor">
+                            <svg viewBox="0 0 20 20">
                                 <path fill-rule="evenodd" clip-rule="evenodd"
                                       d="M10 18a8 8 0 100-16 8 8 0 000 16zM9 5a1 1 0 012 0v5a1 1 0 01-2 0V5zm1 10a1.25 1.25 0 100-2.5 1.25 1.25 0 000 2.5z"/>
                             </svg>
-                            <div class="flex-grow">
-                                <p class="text-sm font-semibold text-red-900">No se pudo enviar</p>
-                                <p class="text-sm text-red-800 mt-0.5">
+                            <div class="toast-body">
+                                <p class="toast-title">No se pudo enviar</p>
+                                <p class="toast-text">
                                     <t t-esc="error_message"/>
                                 </p>
                             </div>
@@ -152,541 +80,562 @@
                         <button type="button"
                                 id="sebigus-toast-close"
                                 title="Cerrar"
-                                class="flex-shrink-0 text-gray-400 hover:text-gray-700 text-lg leading-none px-1">
+                                class="toast-close">
                             &#215;
                         </button>
                     </div>
                 </t>
 
-                <!-- ==================== HEADER ==================== -->
-                <header id="portal-header"
-                        class="bg-odoo-purple text-white px-6 py-3 flex items-center justify-between shadow-sm">
-                    <div class="flex items-center space-x-4">
-                        <a href="/sebigus-internal/inicio"
-                           class="bg-white p-1 rounded-lg shadow-sm flex items-center justify-center w-9 h-9 cursor-pointer overflow-hidden"
-                           title="Ir al inicio">
-                            <svg viewBox="0 0 100 100" class="w-full h-full">
-                                <rect x="15" y="15" width="32" height="70" rx="8" fill="#C74D8E"/>
-                                <rect x="53" y="15" width="32" height="70" rx="8" fill="#00C4B4"/>
-                            </svg>
-                        </a>
-                        <div class="flex items-center space-x-2 text-sm font-medium">
-                            <a href="/sebigus-internal/inicio"
-                               class="opacity-80 hover:underline text-white">
-                                Apps Corporativas
+                <!-- ==================== INICIO ==================== -->
+                <t t-if="section == 'inicio'">
+                    <div id="p-menu" class="pantalla">
+
+                        <header id="portal-header" class="topbar">
+                            <div class="topbar-left">
+                                <a href="/sebigus-internal/inicio" title="Ir al inicio">
+                                    <svg class="app-tile" viewBox="0 0 96 96" aria-hidden="true">
+                                        <rect x="2" y="2" width="92" height="92" rx="26" fill="#6b3e66"/>
+                                        <rect x="22" y="22" width="22" height="22" rx="6" fill="#e178d5"/>
+                                        <rect x="52" y="22" width="22" height="22" rx="6" fill="#cbacff"/>
+                                        <rect x="22" y="52" width="22" height="22" rx="6" fill="#cbacff"/>
+                                        <rect x="52" y="52" width="22" height="22" rx="6" fill="#e178d5"/>
+                                    </svg>
+                                </a>
+                                <span class="app-name">Portal</span>
+                                <div class="breadcrumb"><strong>Inicio</strong></div>
+                            </div>
+                        </header>
+
+                        <div class="page-head">
+                            <h1>Portal de Solicitudes</h1>
+                            <p>Elegí la aplicación con la que querés trabajar.</p>
+                            <div class="accent-line"></div>
+                        </div>
+
+                        <main class="apps-grid">
+
+                            <a class="app-card it" href="/sebigus-internal/it">
+                                <div class="card-top">
+                                    <svg class="app-icon" viewBox="0 0 96 96" role="img" aria-label="Soporte IT">
+                                        <rect x="2" y="2" width="92" height="92" rx="24" fill="#140d13"/>
+                                        <g transform="translate(-6.6, 3.6)">
+                                            <rect x="24" y="30" width="15" height="46" rx="7.5" fill="#f5941f"/>
+                                            <rect x="24" y="38" width="15" height="38" rx="7.5" fill="#c9188c"/>
+                                            <circle cx="31.5" cy="28" r="8.5" fill="#f5941f"/>
+                                            <circle cx="31.5" cy="26" r="8.5" fill="#12b3ad"/>
+                                        </g>
+                                        <g transform="translate(-6.6, 3.6)">
+                                            <rect x="46" y="18" width="44" height="15" rx="7.5" fill="#f5941f"/>
+                                            <rect x="70" y="18" width="20" height="15" rx="7.5" fill="#c9188c"/>
+                                            <rect x="60" y="18" width="15" height="58" rx="7.5" fill="#12b3ad"/>
+                                        </g>
+                                    </svg>
+                                    <h2>Servicio de Asistencia IT</h2>
+                                    <span class="card-tag">Módulo de ayuda</span>
+                                </div>
+                                <div class="card-desc">Reportá incidencias de hardware, caídas de sistemas o fallos de conectividad, y gestioná accesos y software.</div>
+                                <div class="card-foot"><span class="btn-open">Abrir aplicación</span></div>
                             </a>
-                            <span class="opacity-50">/</span>
-                            <span id="breadcrumb-current" class="text-gray-100">
-                                <t t-esc="section_label"/>
-                            </span>
-                        </div>
+
+                            <a class="app-card rrhh" href="/sebigus-internal/rrhh">
+                                <div class="card-top">
+                                    <svg class="app-icon" viewBox="0 0 96 96" role="img" aria-label="Ausencias y Licencias">
+                                        <rect x="2" y="2" width="92" height="92" rx="24" fill="#140d13"/>
+                                        <g transform="translate(0, -6.4)">
+                                            <circle cx="24" cy="47" r="9" fill="#fbb945"/>
+                                            <circle cx="72" cy="47" r="9" fill="#1ad3bb"/>
+                                            <circle cx="48" cy="38" r="16" fill="#9a5286"/>
+                                            <path d="M14 72a10 10 0 0 1 10-10h48a10 10 0 0 1 10 10v10H14z" fill="#fbb945"/>
+                                            <path d="M48 62h24a10 10 0 0 1 10 10v10H48z" fill="#1ad3bb"/>
+                                            <path d="M48 61c10 0 18 8 18 21H30c0-13 8-21 18-21z" fill="#9a5286"/>
+                                        </g>
+                                    </svg>
+                                    <h2>Ausencias y Licencias</h2>
+                                    <span class="card-tag">RRHH</span>
+                                </div>
+                                <div class="card-desc">Solicitá permisos o licencias especiales por estudio, mudanza, casamiento o nacimiento, y planificá tu período vacacional.</div>
+                                <div class="card-foot"><span class="btn-open">Abrir aplicación</span></div>
+                            </a>
+
+                        </main>
+
+                        <footer>
+                            <span>© 2026 SEBIGUS. All rights reserved.</span>
+                        </footer>
+
                     </div>
-                </header>
+                </t>
 
-                <main class="flex-grow flex items-center justify-center p-6">
+                <!-- ==================== IT ==================== -->
+                <t t-if="section == 'it'">
+                    <div id="p-it" class="pantalla">
 
-                    <!-- ==================== INICIO ==================== -->
-                    <t t-if="section == 'inicio'">
-                        <div id="welcome-screen" class="max-w-4xl w-full grid grid-cols-1 md:grid-cols-2 gap-8 my-8 transition-all duration-300">
-
-                            <div class="bg-white rounded-2xl shadow-sm border border-gray-200/80 overflow-hidden flex flex-col hover:shadow-xl hover:border-gray-300/50 transition duration-300">
-                                <div class="p-8 flex flex-col items-center justify-center border-b border-gray-100 bg-white">
-                                    <a href="/sebigus-internal/it"
-                                       class="w-24 h-24 bg-white rounded-2xl shadow-sm mb-4 flex items-center justify-center transition-all duration-300 hover:scale-105 cursor-pointer p-0.5 border border-gray-100">
-                                        <svg viewBox="0 0 100 100" class="w-full h-full">
-                                            <circle cx="28" cy="23" r="8.5" fill="url(#odooTurquoise)" filter="url(#odooShadow)" />
-                                            <rect x="19" y="38" width="18" height="42" rx="6" fill="url(#odooGlow)" filter="url(#odooShadow)" />
-                                            <path d="M 19 52 C 24 45, 32 45, 37 52 L 37 38 L 19 38 Z" fill="url(#odooOrange)" opacity="0.9" />
-
-                                            <rect x="44" y="21" width="41" height="16" rx="6" fill="url(#odooOrange)" filter="url(#odooShadow)" />
-                                            <rect x="56.5" y="31" width="16" height="49" rx="6" fill="url(#odooTurquoise)" filter="url(#odooShadow)" />
-                                            <path d="M 56.5 37 L 72.5 37 L 72.5 50 C 65 43, 59 46, 56.5 52 Z" fill="#682A53" opacity="0.25" />
-                                        </svg>
-                                    </a>
-
-                                    <h2 class="text-xl font-bold text-gray-800 tracking-wide">Servicio de Asistencia IT</h2>
-                                    <p class="text-gray-400 text-xs mt-1 uppercase tracking-wider font-semibold">Modulo de Ayuda</p>
-                                </div>
-                                <div class="p-6 flex-grow flex flex-col justify-between items-center text-center bg-gray-50/50">
-                                    <p class="text-sm text-gray-500 leading-relaxed">Reporta incidencias de hardware, caídas de sistemas, fallos de conectividad o gestiona accesos y software.</p>
-                                    <a href="/sebigus-internal/it"
-                                       class="mt-5 bg-odoo-purple text-white font-medium px-6 py-2.5 rounded-lg hover:bg-[#5a3c52] transition shadow-sm text-xs uppercase tracking-wider w-full text-center">
-                                        Abrir Aplicación
-                                    </a>
+                        <header id="portal-header" class="topbar">
+                            <div class="topbar-left">
+                                <a href="/sebigus-internal/inicio" title="Ir al inicio">
+                                    <svg class="app-tile" viewBox="0 0 96 96" aria-hidden="true">
+                                        <rect x="2" y="2" width="92" height="92" rx="26" fill="#6b3e66"/>
+                                        <g fill="none" stroke="#e178d5" stroke-width="7" stroke-linecap="round"><path d="M28 56v-8a20 20 0 0 1 40 0v8"/></g>
+                                        <rect x="20" y="52" width="14" height="22" rx="7" fill="#e178d5"/>
+                                        <rect x="62" y="52" width="14" height="22" rx="7" fill="#e178d5"/>
+                                    </svg>
+                                </a>
+                                <span class="app-name">Soporte Técnico IT</span>
+                                <div class="breadcrumb">
+                                    <a class="link" href="/sebigus-internal/inicio">Inicio</a> / <strong><t t-esc="section_label"/></strong>
                                 </div>
                             </div>
+                            <a class="link" href="/sebigus-internal/inicio">Salir</a>
+                        </header>
 
-                            <div class="bg-white rounded-2xl shadow-sm border border-gray-200/80 overflow-hidden flex flex-col hover:shadow-xl hover:border-gray-300/50 transition duration-300">
-                                <div class="p-8 flex flex-col items-center justify-center border-b border-gray-100 bg-white">
-                                    <a href="/sebigus-internal/rrhh"
-                                       class="w-24 h-24 bg-white rounded-2xl shadow-sm mb-4 flex items-center justify-center transition-all duration-300 hover:scale-105 cursor-pointer p-0.5 border border-gray-100">
-                                        <svg viewBox="0 0 100 100" class="w-full h-full">
-                                            <rect x="16" y="21" width="16" height="59" rx="6" fill="url(#odooGlow)" filter="url(#odooShadow)" />
-                                            <path d="M 16 21 L 39 21 C 49 21, 49 45, 39 45 L 16 45 Z" fill="url(#odooOrange)" filter="url(#odooShadow)" />
-                                            <circle cx="29" cy="33" r="6" fill="#FFFFFF" />
-                                            <path d="M 27 43 L 43 80 L 26 80 L 16 57 Z" fill="url(#odooTurquoise)" filter="url(#odooShadow)" />
-
-                                            <rect x="52" y="21" width="15" height="59" rx="6" fill="url(#odooTurquoise)" filter="url(#odooShadow)" />
-                                            <rect x="74" y="21" width="15" height="59" rx="6" fill="url(#odooGlow)" filter="url(#odooShadow)" />
-                                            <rect x="62" y="42" width="16" height="15" fill="url(#odooOrange)" filter="url(#odooShadow)" opacity="0.95" />
-                                            <rect x="62" y="42" width="5" height="15" fill="#00837A" opacity="0.2" />
+                        <div class="form-wrap">
+                            <div class="ticket-card">
+                                <div class="card-head">
+                                    <div class="card-head-left">
+                                        <svg class="head-icon" viewBox="0 0 96 96" aria-hidden="true">
+                                            <rect x="2" y="2" width="92" height="92" rx="26" fill="url(#gIT)"/>
+                                            <g fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round">
+                                                <path d="M28 56v-8a20 20 0 0 1 40 0v8"/><path d="M68 68v3a8 8 0 0 1-8 8h-7"/>
+                                            </g>
+                                            <rect x="20" y="52" width="14" height="22" rx="7" fill="#fff"/>
+                                            <rect x="62" y="52" width="14" height="22" rx="7" fill="#fff"/>
+                                            <rect x="43" y="73" width="12" height="10" rx="5" fill="#fff"/>
                                         </svg>
-                                    </a>
-
-                                    <h2 class="text-xl font-bold text-gray-800 tracking-wide">Ausencias y Licencias</h2>
-                                    <p class="text-gray-400 text-xs mt-1 uppercase tracking-wider font-semibold">RRHH</p>
-                                </div>
-                                <div class="p-6 flex-grow flex flex-col justify-between items-center text-center bg-gray-50/50">
-                                    <p class="text-sm text-gray-500 leading-relaxed">Gestione y solicite Permisos o licencias especiales por estudio, mudanza, casamiento, nacimientos o planifique su período vacacional.</p>
-                                    <a href="/sebigus-internal/rrhh"
-                                       class="mt-5 bg-odoo-purple text-white font-medium px-6 py-2.5 rounded-lg hover:bg-[#5a3c52] transition shadow-sm text-xs uppercase tracking-wider w-full text-center">
-                                        Abrir Aplicación
-                                    </a>
-                                </div>
-                            </div>
-
-                        </div>
-                    </t>
-
-                    <!-- ==================== IT ==================== -->
-                    <t t-if="section == 'it'">
-                        <div id="form-screen-it" class="bg-white rounded-xl shadow-lg w-full max-w-3xl border border-gray-300 overflow-hidden">
-                            <div class="bg-gray-50 border-b border-gray-200 px-6 py-3 flex items-center justify-between">
-                                <div class="flex items-center space-x-2.5">
-                                    <div class="w-7 h-7 bg-white rounded-lg flex items-center justify-center p-0.5 border shadow-sm">
-                                        <svg viewBox="0 0 100 100" class="w-full h-full">
-                                            <circle cx="28" cy="23" r="8.5" fill="url(#odooTurquoise)" />
-                                            <rect x="19" y="38" width="18" height="42" rx="6" fill="url(#odooGlow)" />
-                                            <rect x="44" y="21" width="41" height="16" rx="6" fill="url(#odooOrange)" />
-                                            <rect x="56.5" y="31" width="16" height="49" rx="6" fill="url(#odooTurquoise)" />
-                                        </svg>
+                                        <h1>Asistencia Técnica IT / <strong>Nuevo Ticket</strong></h1>
                                     </div>
-                                    <span class="text-sm font-semibold text-gray-700">Asistencia Técnica IT / Nuevo Ticket</span>
-                                </div>
-                                <a href="/sebigus-internal/inicio" class="text-xs bg-white border border-gray-300 text-gray-600 px-4 py-2 rounded-lg hover:bg-gray-100 font-medium shadow-sm transition">Descartar</a>
-                            </div>
-                            <form id="it-ticket-form"
-                                  action="/sebigus-internal/ticket/create"
-                                  method="POST"
-                                  enctype="multipart/form-data"
-                                  class="bg-odoo-form p-8 space-y-6">
-                                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
-                                <!-- Token de un solo uso: evita que un segundo envío duplique el ticket -->
-                                <input type="hidden" name="form_token" t-att-value="form_token"/>
-
-                                <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-5">
-                                    <div class="relative">
-                                        <label class="block text-sm font-semibold text-gray-700 mb-1">Tu nombre</label>
-                                        <input type="text"
-                                               id="it_username"
-                                               name="username"
-                                               required="required"
-                                               autocomplete="off"
-                                               class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]"
-                                               placeholder="Escribí al menos 2 letras, por ejemplo José..."/>
-                                        <input type="hidden" id="it_employee_id" name="employee_id"/>
-                                        <div id="it_employee_results"
-                                             class="hidden-section absolute left-0 right-0 top-full mt-1 bg-white border border-gray-300 rounded-lg shadow-lg z-50 max-h-60 overflow-y-auto"></div>
-                                        <p class="mt-1 text-xs text-gray-500">
-                                            Elegite de la lista para que IT sepa a quién responderle.
-                                        </p>
-                                    </div>
-                                    <div>
-                                        <label class="block text-sm font-semibold text-gray-700 mb-1">Área de trabajo</label>
-                                        <select id="it_work_area"
-                                                name="work_area_id"
-                                                class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
-                                            <option value="">Seleccioná tu área...</option>
-                                            <t t-foreach="work_areas" t-as="area">
-                                                <option t-att-value="area.id"><t t-esc="area.name"/></option>
-                                            </t>
-                                        </select>
-                                        <p class="mt-1 text-xs text-gray-500">
-                                            Ayuda a saber dónde ir si hay que acercarse.
-                                        </p>
-                                    </div>
-                                    <div class="md:col-span-2">
-                                        <label class="block text-sm font-semibold text-gray-700 mb-1">
-                                            Correo para avisos
-                                            <span class="font-normal text-gray-500">(opcional)</span>
-                                        </label>
-                                        <input type="email"
-                                               id="it_notify_email"
-                                               name="notify_email"
-                                               autocomplete="email"
-                                               placeholder="tunombre@sebigus.com.ar"
-                                               class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]"/>
-                                        <p class="mt-1 text-xs text-gray-500">
-                                            Te llegan avisos por mail cuando IT tome el ticket y
-                                            cuando cambie de estado. Si lo dejás vacío, vas a tener
-                                            que consultar por otro medio cómo viene.
-                                        </p>
-                                    </div>
+                                    <a class="btn-discard" href="/sebigus-internal/inicio">Descartar</a>
                                 </div>
 
-                                <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-5">
-                                    <div>
-                                        <label class="block text-sm font-semibold text-gray-700 mb-1">¿Qué necesitás?</label>
-                                        <select id="it_request_type"
-                                                name="request_type"
-                                                required="required"
-                                                class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
-                                            <option value="" disabled="disabled" selected="selected">Elegí una opción...</option>
-                                            <option value="malfunction">Algo no funciona</option>
-                                            <option value="equipment">Necesito un equipo o accesorio</option>
-                                            <option value="software">Necesito software, licencia o acceso</option>
-                                            <option value="return">Devolver o dar de baja un equipo</option>
-                                            <option value="other">Otra cosa</option>
-                                        </select>
-                                    </div>
+                                <div class="card-body">
+                                    <form id="it-ticket-form"
+                                          class="portal-form"
+                                          action="/sebigus-internal/ticket/create"
+                                          method="POST"
+                                          enctype="multipart/form-data">
+                                        <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                        <!-- Token de un solo uso: evita que un segundo envío duplique el ticket -->
+                                        <input type="hidden" name="form_token" t-att-value="form_token"/>
 
-                                    <!--
-                                        Solo si hay más de un grupo: con uno solo la
-                                        pregunta no tiene respuesta posible y es ruido.
-                                    -->
-                                    <div t-if="len(it_teams) &gt; 1">
-                                        <label class="block text-sm font-semibold text-gray-700 mb-1">¿Quién lo tiene que atender?</label>
-                                        <select name="team_id"
-                                                class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
-                                            <option value="" selected="selected">No sé, que lo decida IT</option>
-                                            <t t-foreach="it_teams" t-as="team">
-                                                <option t-att-value="team.id"><t t-esc="team.name"/></option>
-                                            </t>
-                                        </select>
-                                        <p class="mt-1 text-xs text-gray-500">
-                                            Si no estás seguro, dejalo como está: IT lo rutea solo.
-                                        </p>
-                                    </div>
-                                </div>
-
-                                <!-- ====== ALGO NO FUNCIONA ====== -->
-                                <div id="it-block-malfunction" class="hidden-section it-block space-y-5 bg-white p-5 rounded border border-gray-200">
-                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-5">
-                                        <div>
-                                            <label class="block text-sm font-semibold text-gray-700 mb-1">¿Qué equipo es?</label>
-                                            <select name="asset_id"
-                                                    class="it-asset-select w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
-                                                <option value="">Ninguno en particular</option>
-                                            </select>
-                                            <p class="mt-1 text-xs text-gray-500 it-asset-help">
-                                                Aparecen los equipos que figuran a tu nombre.
-                                            </p>
-                                        </div>
-                                        <div>
-                                            <label class="block text-sm font-semibold text-gray-700 mb-1">¿Desde cuándo pasa?</label>
-                                            <input type="text" name="since"
-                                                   class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]"
-                                                   placeholder="Ej. desde ayer a la tarde"/>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <!-- ====== NECESITO UN EQUIPO ====== -->
-                                <div id="it-block-equipment" class="hidden-section it-block bg-white p-5 rounded border border-gray-200">
-                                    <label class="block text-sm font-semibold text-gray-700 mb-1">
-                                        ¿Qué necesitás? Marcá todo lo que haga falta
-                                    </label>
-                                    <p class="text-xs text-gray-500 mb-4">
-                                        Pedí el tipo de cosa, no la marca: el modelo lo elige IT.
-                                        Si necesitás más de uno de algo, aclaralo abajo en el detalle.
-                                    </p>
-
-                                    <div id="it-equipment-list" class="space-y-4">
-                                        <t t-foreach="it_equipment_groups" t-as="group">
-                                            <div>
-                                                <p class="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">
-                                                    <t t-esc="group['label']"/>
+                                        <div class="form-grid">
+                                            <div class="field">
+                                                <label for="it_username">Tu nombre <span class="req">*</span></label>
+                                                <input type="text"
+                                                       id="it_username"
+                                                       name="username"
+                                                       required="required"
+                                                       autocomplete="off"
+                                                       placeholder="Escribí al menos 2 letras, por ejemplo José..."/>
+                                                <input type="hidden" id="it_employee_id" name="employee_id"/>
+                                                <div id="it_employee_results" class="suggestions hidden-section"></div>
+                                                <p class="hint">
+                                                    Elegite de la lista para que IT sepa a quién responderle.
                                                 </p>
-                                                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                                                    <t t-foreach="group['items']" t-as="option">
-                                                        <label class="flex items-center gap-2.5 rounded border border-gray-200 bg-gray-50/60 px-3 py-2.5 cursor-pointer hover:border-odoo-purple hover:bg-white transition">
-                                                            <input type="checkbox"
-                                                                   name="equipment_items"
-                                                                   t-att-value="option[0]"
-                                                                   class="it-equipment-check h-4 w-4 accent-[#714B67] cursor-pointer"/>
-                                                            <span class="text-sm text-gray-700 leading-snug">
-                                                                <t t-esc="option[1]"/>
-                                                            </span>
-                                                        </label>
+                                            </div>
+
+                                            <div class="field">
+                                                <label for="it_work_area">Área de trabajo</label>
+                                                <select id="it_work_area" name="work_area_id">
+                                                    <option value="">Seleccioná tu área...</option>
+                                                    <t t-foreach="work_areas" t-as="area">
+                                                        <option t-att-value="area.id"><t t-esc="area.name"/></option>
                                                     </t>
+                                                </select>
+                                                <p class="hint">
+                                                    Ayuda a saber dónde ir si hay que acercarse.
+                                                </p>
+                                            </div>
+
+                                            <div class="field full">
+                                                <label for="it_notify_email">
+                                                    Correo para avisos <span class="opt">(opcional)</span>
+                                                </label>
+                                                <input type="email"
+                                                       id="it_notify_email"
+                                                       name="notify_email"
+                                                       autocomplete="email"
+                                                       placeholder="tunombre@sebigus.com.ar"/>
+                                                <p class="hint">
+                                                    Te llegan avisos por mail cuando IT tome el ticket y
+                                                    cuando cambie de estado. Si lo dejás vacío, vas a tener
+                                                    que consultar por otro medio cómo viene.
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        <div class="form-grid">
+                                            <div class="field">
+                                                <label for="it_request_type">¿Qué necesitás? <span class="req">*</span></label>
+                                                <select id="it_request_type" name="request_type" required="required">
+                                                    <option value="" disabled="disabled" selected="selected">Elegí una opción...</option>
+                                                    <option value="malfunction">Algo no funciona</option>
+                                                    <option value="equipment">Necesito un equipo o accesorio</option>
+                                                    <option value="software">Necesito software, licencia o acceso</option>
+                                                    <option value="return">Devolver o dar de baja un equipo</option>
+                                                    <option value="other">Otra cosa</option>
+                                                </select>
+                                            </div>
+
+                                            <!--
+                                                Solo si hay más de un grupo: con uno solo la
+                                                pregunta no tiene respuesta posible y es ruido.
+                                            -->
+                                            <div class="field" t-if="len(it_teams) &gt; 1">
+                                                <label>¿Quién lo tiene que atender?</label>
+                                                <select name="team_id">
+                                                    <option value="" selected="selected">No sé, que lo decida IT</option>
+                                                    <t t-foreach="it_teams" t-as="team">
+                                                        <option t-att-value="team.id"><t t-esc="team.name"/></option>
+                                                    </t>
+                                                </select>
+                                                <p class="hint">
+                                                    Si no estás seguro, dejalo como está: IT lo rutea solo.
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        <!-- ====== ALGO NO FUNCIONA ====== -->
+                                        <div id="it-block-malfunction" class="subpanel it-block hidden-section">
+                                            <div class="form-grid">
+                                                <div class="field">
+                                                    <label>¿Qué equipo es?</label>
+                                                    <select name="asset_id" class="it-asset-select">
+                                                        <option value="">Ninguno en particular</option>
+                                                    </select>
+                                                    <p class="hint it-asset-help">
+                                                        Aparecen los equipos que figuran a tu nombre.
+                                                    </p>
+                                                </div>
+                                                <div class="field">
+                                                    <label>¿Desde cuándo pasa?</label>
+                                                    <input type="text" name="since"
+                                                           placeholder="Ej. desde ayer a la tarde"/>
                                                 </div>
                                             </div>
-                                        </t>
-                                    </div>
+                                        </div>
 
-                                    <div class="mt-4">
-                                        <label class="block text-sm font-semibold text-gray-700 mb-1">
-                                            Otra cosa
-                                            <span class="font-normal text-gray-500">(si no está en la lista)</span>
-                                        </label>
-                                        <input type="text" name="other_equipment"
-                                               id="it_other_equipment"
-                                               class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]"
-                                               placeholder="Ej. una base para la notebook, un adaptador HDMI..."/>
-                                    </div>
-                                </div>
-
-                                <!-- ====== NECESITO SOFTWARE ====== -->
-                                <div id="it-block-software" class="hidden-section it-block bg-white p-5 rounded border border-gray-200">
-                                    <label class="block text-sm font-semibold text-gray-700 mb-1">¿Qué necesitás?</label>
-                                    <select name="catalog_id" data-required="1"
-                                            class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
-                                        <option value="">Elegí de la lista...</option>
-                                        <t t-foreach="it_software" t-as="item">
-                                            <option t-att-value="item.id"><t t-esc="item.name"/></option>
-                                        </t>
-                                    </select>
-                                    <p class="mt-1 text-xs text-gray-500">
-                                        Si no está en la lista, elegí «Otra cosa» en la pregunta de arriba
-                                        y contanos qué necesitás.
-                                    </p>
-                                </div>
-
-                                <!-- ====== DEVOLVER ====== -->
-                                <div id="it-block-return" class="hidden-section it-block space-y-5 bg-white p-5 rounded border border-gray-200">
-                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-5">
-                                        <div>
-                                            <label class="block text-sm font-semibold text-gray-700 mb-1">¿Qué equipo devolvés?</label>
-                                            <select name="asset_id" data-required="1"
-                                                    class="it-asset-select w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
-                                                <option value="">Elegí tu nombre primero...</option>
-                                            </select>
-                                            <p class="mt-1 text-xs text-gray-500 it-asset-help">
-                                                Aparecen los equipos que figuran a tu nombre.
+                                        <!-- ====== NECESITO UN EQUIPO ====== -->
+                                        <div id="it-block-equipment" class="subpanel it-block hidden-section">
+                                            <div class="field">
+                                                <label>¿Qué necesitás? Marcá todo lo que haga falta</label>
+                                            </div>
+                                            <p class="subpanel-note">
+                                                Pedí el tipo de cosa, no la marca: el modelo lo elige IT.
+                                                Si necesitás más de uno de algo, aclaralo abajo en el detalle.
                                             </p>
+
+                                            <div id="it-equipment-list">
+                                                <t t-foreach="it_equipment_groups" t-as="group">
+                                                    <div class="check-group">
+                                                        <p class="check-group-title">
+                                                            <t t-esc="group['label']"/>
+                                                        </p>
+                                                        <div class="check-grid">
+                                                            <t t-foreach="group['items']" t-as="option">
+                                                                <label class="check">
+                                                                    <input type="checkbox"
+                                                                           name="equipment_items"
+                                                                           t-att-value="option[0]"
+                                                                           class="it-equipment-check"/>
+                                                                    <span>
+                                                                        <t t-esc="option[1]"/>
+                                                                    </span>
+                                                                </label>
+                                                            </t>
+                                                        </div>
+                                                    </div>
+                                                </t>
+                                            </div>
+
+                                            <div class="field" style="margin-top:22px">
+                                                <label for="it_other_equipment">
+                                                    Otra cosa <span class="opt">(si no está en la lista)</span>
+                                                </label>
+                                                <input type="text" name="other_equipment"
+                                                       id="it_other_equipment"
+                                                       placeholder="Ej. una base para la notebook, un adaptador HDMI..."/>
+                                            </div>
                                         </div>
-                                        <div>
-                                            <label class="block text-sm font-semibold text-gray-700 mb-1">Motivo</label>
-                                            <input type="text" name="reason"
-                                                   class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]"
-                                                   placeholder="Ej. cambio de puesto, ya no lo uso"/>
+
+                                        <!-- ====== NECESITO SOFTWARE ====== -->
+                                        <div id="it-block-software" class="subpanel it-block hidden-section">
+                                            <div class="field">
+                                                <label>¿Qué necesitás? <span class="req">*</span></label>
+                                                <select name="catalog_id" data-required="1">
+                                                    <option value="">Elegí de la lista...</option>
+                                                    <t t-foreach="it_software" t-as="item">
+                                                        <option t-att-value="item.id"><t t-esc="item.name"/></option>
+                                                    </t>
+                                                </select>
+                                                <p class="hint">
+                                                    Si no está en la lista, elegí «Otra cosa» en la pregunta de arriba
+                                                    y contanos qué necesitás.
+                                                </p>
+                                            </div>
                                         </div>
-                                    </div>
-                                </div>
 
-                                <!-- ====== OTRA COSA ====== -->
-                                <div id="it-block-other" class="hidden-section it-block bg-white p-5 rounded border border-amber-300">
-                                    <label class="block text-sm font-semibold text-amber-900 mb-1">¿De qué se trata?</label>
-                                    <input type="text" name="custom_type"
-                                           class="w-full rounded border border-amber-300 bg-amber-50/30 p-2.5 text-sm outline-none focus:border-amber-500"
-                                           placeholder="En pocas palabras, qué tipo de pedido es"/>
-                                </div>
-
-                                <!-- ====== SEVERIDAD (solo incidencias) ====== -->
-                                <div id="it-block-severity" class="hidden-section bg-white p-5 rounded border border-gray-200">
-                                    <p class="text-xs text-gray-500 mb-3">
-                                        Con estas dos respuestas IT calcula la prioridad. No hace falta que
-                                        la elijas vos.
-                                    </p>
-                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-5">
-                                        <div>
-                                            <label class="block text-sm font-semibold text-gray-700 mb-1">¿A cuánta gente afecta?</label>
-                                            <select name="impact"
-                                                    class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
-                                                <option value="low" selected="selected">Solo a mí</option>
-                                                <option value="medium">A mi área</option>
-                                                <option value="high">A toda la empresa</option>
-                                            </select>
+                                        <!-- ====== DEVOLVER ====== -->
+                                        <div id="it-block-return" class="subpanel it-block hidden-section">
+                                            <div class="form-grid">
+                                                <div class="field">
+                                                    <label>¿Qué equipo devolvés? <span class="req">*</span></label>
+                                                    <select name="asset_id" data-required="1" class="it-asset-select">
+                                                        <option value="">Elegí tu nombre primero...</option>
+                                                    </select>
+                                                    <p class="hint it-asset-help">
+                                                        Aparecen los equipos que figuran a tu nombre.
+                                                    </p>
+                                                </div>
+                                                <div class="field">
+                                                    <label>Motivo</label>
+                                                    <input type="text" name="reason"
+                                                           placeholder="Ej. cambio de puesto, ya no lo uso"/>
+                                                </div>
+                                            </div>
                                         </div>
-                                        <div>
-                                            <label class="block text-sm font-semibold text-gray-700 mb-1">¿Podés seguir trabajando?</label>
-                                            <select name="urgency"
-                                                    class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
-                                                <option value="low">Sí, sin problema</option>
-                                                <option value="medium" selected="selected">A medias</option>
-                                                <option value="high">No, estoy frenado</option>
-                                            </select>
+
+                                        <!-- ====== OTRA COSA ====== -->
+                                        <div id="it-block-other" class="subpanel warning it-block hidden-section">
+                                            <div class="field">
+                                                <label>¿De qué se trata?</label>
+                                                <input type="text" name="custom_type"
+                                                       placeholder="En pocas palabras, qué tipo de pedido es"/>
+                                            </div>
                                         </div>
-                                    </div>
-                                </div>
 
-                                <div>
-                                    <label class="block text-sm font-semibold text-gray-700 mb-1">Asunto</label>
-                                    <input type="text"
-                                           id="it_subject"
-                                           name="subject"
-                                           required="required"
-                                           maxlength="200"
-                                           class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]"
-                                           placeholder="Ej. No arranca la notebook después de la actualización"/>
-                                </div>
+                                        <!-- ====== SEVERIDAD (solo incidencias) ====== -->
+                                        <div id="it-block-severity" class="subpanel hidden-section">
+                                            <p class="subpanel-note">
+                                                Con estas dos respuestas IT calcula la prioridad. No hace falta que
+                                                la elijas vos.
+                                            </p>
+                                            <div class="form-grid">
+                                                <div class="field">
+                                                    <label>¿A cuánta gente afecta?</label>
+                                                    <select name="impact">
+                                                        <option value="low" selected="selected">Solo a mí</option>
+                                                        <option value="medium">A mi área</option>
+                                                        <option value="high">A toda la empresa</option>
+                                                    </select>
+                                                </div>
+                                                <div class="field">
+                                                    <label>¿Podés seguir trabajando?</label>
+                                                    <select name="urgency">
+                                                        <option value="low">Sí, sin problema</option>
+                                                        <option value="medium" selected="selected">A medias</option>
+                                                        <option value="high">No, estoy frenado</option>
+                                                    </select>
+                                                </div>
+                                            </div>
+                                        </div>
 
-                                <div>
-                                    <label class="block text-sm font-semibold text-gray-700 mb-1">
-                                        Contanos más
-                                        <span class="font-normal text-gray-500">(opcional pero ayuda)</span>
-                                    </label>
-                                    <textarea name="description" rows="4"
-                                              class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]"
-                                              placeholder="Qué pasó, qué probaste, si aparece algún mensaje de error..."></textarea>
-                                </div>
+                                        <div class="form-grid">
+                                            <div class="field full">
+                                                <label for="it_subject">Asunto <span class="req">*</span></label>
+                                                <input type="text"
+                                                       id="it_subject"
+                                                       name="subject"
+                                                       required="required"
+                                                       maxlength="200"
+                                                       placeholder="Ej. No arranca la notebook después de la actualización"/>
+                                            </div>
 
-                                <div>
-                                    <label class="block text-sm font-semibold text-gray-700 mb-1">
-                                        Captura o archivo
-                                        <span class="font-normal text-gray-500">(opcional)</span>
-                                    </label>
-                                    <input type="file"
-                                           id="it_attachment"
-                                           name="attachment"
-                                           accept=".png,.jpg,.jpeg,.pdf,image/png,image/jpeg,application/pdf"
-                                           class="file-input-odoo w-full cursor-pointer rounded border border-gray-300 bg-white p-2 text-sm text-gray-700 outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]"/>
-                                    <p id="it_attachment_help" class="mt-1 text-xs text-gray-500">
-                                        Una foto de la pantalla explica más que tres párrafos. PNG, JPG o PDF, hasta 10 MB.
-                                    </p>
-                                </div>
+                                            <div class="field full">
+                                                <label>
+                                                    Contanos más <span class="opt">(opcional pero ayuda)</span>
+                                                </label>
+                                                <textarea name="description" rows="4"
+                                                          placeholder="Qué pasó, qué probaste, si aparece algún mensaje de error..."></textarea>
+                                            </div>
 
-                                <div class="pt-2">
-                                    <button type="submit"
-                                            id="it-submit-button"
-                                            class="bg-odoo-purple text-white font-medium px-6 py-2.5 rounded-lg shadow-sm hover:bg-[#5a3c52] transition text-sm disabled:opacity-60 disabled:cursor-not-allowed">
-                                        Enviar a IT
-                                    </button>
-                                </div>
-                            </form>
-                        </div>
-                    </t>
+                                            <div class="field full">
+                                                <label for="it_attachment">
+                                                    Captura o archivo <span class="opt">(opcional)</span>
+                                                </label>
+                                                <input type="file"
+                                                       id="it_attachment"
+                                                       name="attachment"
+                                                       class="file-input"
+                                                       accept=".png,.jpg,.jpeg,.pdf,image/png,image/jpeg,application/pdf"/>
+                                                <p id="it_attachment_help" class="hint">
+                                                    Una foto de la pantalla explica más que tres párrafos. PNG, JPG o PDF, hasta 10 MB.
+                                                </p>
+                                            </div>
+                                        </div>
 
-                    <!-- ==================== RRHH ==================== -->
-                    <t t-if="section == 'rrhh'">
-                        <div id="form-screen-rrhh" class="bg-white rounded-xl shadow-lg w-full max-w-3xl border border-gray-300 overflow-hidden">
-                            <div class="bg-gray-50 border-b border-gray-200 px-6 py-3 flex items-center justify-between">
-                                <div class="flex items-center space-x-2.5">
-                                    <div class="w-7 h-7 bg-white rounded-lg flex items-center justify-center p-0.5 border shadow-sm">
-                                        <svg viewBox="0 0 100 100" class="w-full h-full">
-                                            <rect x="16" y="21" width="16" height="59" rx="6" fill="url(#odooGlow)" />
-                                            <path d="M 16 21 L 39 21 C 49 21, 49 45, 39 45 L 16 45 Z" fill="url(#odooOrange)" />
-                                            <rect x="52" y="21" width="15" height="59" rx="6" fill="url(#odooTurquoise)" />
-                                            <rect x="74" y="21" width="15" height="59" rx="6" fill="url(#odooGlow)" />
-                                            <rect x="62" y="42" width="16" height="15" fill="url(#odooOrange)" />
-                                        </svg>
-                                    </div>
-                                    <span class="text-sm font-semibold text-gray-700">Ausencias / Nueva Solicitud de Licencia</span>
+                                        <div class="form-foot">
+                                            <button type="submit" id="it-submit-button" class="btn-save">
+                                                Enviar a IT
+                                            </button>
+                                            <span class="foot-note">Vas a recibir el número de ticket por correo.</span>
+                                        </div>
+                                    </form>
                                 </div>
-                                <a href="/sebigus-internal/inicio" class="text-xs bg-white border border-gray-300 text-gray-600 px-4 py-2 rounded-lg hover:bg-gray-100 font-medium shadow-sm transition">Descartar</a>
                             </div>
-                            <form id="rrhh-license-form"
-                                action="/sebigus-internal/license/create"
-                                method="POST"
-                                enctype="multipart/form-data"
-                                class="bg-odoo-form p-8 space-y-6">
-                                <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
-                                <!-- Token de un solo uso: evita que un segundo envío duplique la licencia -->
-                                <input type="hidden" name="form_token" t-att-value="form_token"/>
-                                <div class="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-5">
-                                    <div class="relative">
-                                        <label class="block text-sm font-semibold text-gray-700 mb-1">
-                                            Nombre del Usuario (Empleado)
-                                        </label>
-                                        <!-- Este campo sigue enviando el nombre como texto -->
-                                        <input type="text"
-                                            id="rrhh_username"
-                                            name="username"
-                                            required="required"
-                                            autocomplete="off"
-                                            class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]"
-                                            placeholder="Escriba al menos 2 letras, por ejemplo José..." />
-                                        <!-- Además envía el ID real de hr.employee -->
-                                        <input type="hidden" id="rrhh_employee_id" name="employee_id"/>
-                                        <!-- Resultados del autocompletado -->
-                                        <div id="rrhh_employee_results"
-                                            class="hidden-section absolute left-0 right-0 top-full mt-1 bg-white border border-gray-300 rounded-lg shadow-lg z-50 max-h-60 overflow-y-auto">
-                                        </div>
-                                        <p class="mt-1 text-xs text-gray-500">
-                                            Si no aparece en la lista, escriba el nombre completo y RRHH lo vinculará.
-                                        </p>
-                                    </div>
-                                    <div>
-                                        <label class="block text-sm font-semibold text-gray-700 mb-1">
-                                            Área de trabajo
-                                        </label>
-                                        <select id="rrhh_work_area"
-                                                name="work_area_id"
-                                                required="required"
-                                                class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
-
-                                            <option value="" disabled="disabled" selected="selected">Seleccione el área...</option>
-                                            <t t-foreach="work_areas" t-as="area">
-                                                <option t-att-value="area.id">
-                                                    <t t-esc="area.name"/>
-                                                </option>
-                                            </t>
-                                        </select>
-                                    </div>
-                                    <div class="md:col-span-2">
-                                        <label class="block text-sm font-semibold text-gray-700 mb-1">
-                                            Solicitud
-                                        </label>
-
-                                        <select id="rrhh_license_type"
-                                                name="license_type_id"
-                                                required="required"
-                                                class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]">
-
-                                            <option value="" disabled="disabled" selected="selected">Seleccione el tipo de licencia...</option>
-                                            <t t-foreach="license_types" t-as="license_type">
-                                                <option t-att-value="license_type.id"
-                                                        t-att-data-description="license_type.description or ''"
-                                                        t-att-title="license_type.description or ''">
-                                                    <t t-esc="license_type.name"/>
-                                                </option>
-                                            </t>
-                                        </select>
-                                        <p id="rrhh_license_type_help"
-                                           class="hidden-section mt-1 text-xs italic text-gray-500"></p>
-                                    </div>
-                                    <div>
-                                        <label class="block text-sm font-semibold text-gray-700 mb-1">Fecha de Inicio</label>
-                                        <input type="date"
-                                            id="rrhh_start_date"
-                                            name="start_date"
-                                            required="required"
-                                            t-att-value="today"
-                                            class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67] text-gray-700"/>
-                                    </div>
-
-                                    <div>
-                                        <label class="block text-sm font-semibold text-gray-700 mb-1">Fecha de Fin</label>
-                                        <input type="date"
-                                            id="rrhh_end_date"
-                                            name="end_date"
-                                            required="required"
-                                            t-att-value="today"
-                                            class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67] text-gray-700"/>
-                                        <p id="rrhh_days_help" class="mt-1 text-xs text-gray-500"></p>
-                                    </div>
-                                </div>
-                                <div>
-                                    <label class="block text-sm font-semibold text-gray-700 mb-1">
-                                        Certificado o comprobante
-                                        <span class="font-normal text-gray-500">(opcional)</span>
-                                    </label>
-                                    <input type="file"
-                                           id="rrhh_document"
-                                           name="document"
-                                           accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                                           class="file-input-odoo w-full cursor-pointer rounded border border-gray-300 bg-white p-2 text-sm text-gray-700 outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]"/>
-                                    <p id="rrhh_document_help" class="mt-1 text-xs text-gray-500">
-                                        Solo PDF o Word (.pdf, .doc o .docx). Hasta 10 MB.
-                                    </p>
-                                </div>
-                                <div>
-                                    <label class="block text-sm font-semibold text-gray-700 mb-1">Detalles Adicionales</label>
-                                    <textarea name="notes" rows="3"
-                                            class="w-full rounded border border-gray-300 bg-white p-2.5 text-sm outline-none transition focus:border-odoo-purple focus:ring-1 focus:ring-[#714B67]"
-                                            placeholder="Opcional: agregue aclaraciones sobre su solicitud..."></textarea>
-                                </div>
-                                <div class="pt-2">
-                                    <button type="submit"
-                                            id="rrhh-submit-button"
-                                            class="bg-odoo-purple text-white font-medium px-6 py-2.5 rounded-lg shadow-sm hover:bg-[#5a3c52] transition text-sm disabled:opacity-60 disabled:cursor-not-allowed">Enviar a RRHH
-                                    </button>
-                                </div>
-                            </form>
                         </div>
-                    </t>
 
-                </main>
+                        <footer>
+                            <span>© 2026 SEBIGUS. All rights reserved.</span>
+                        </footer>
+
+                    </div>
+                </t>
+
+                <!-- ==================== RRHH ==================== -->
+                <t t-if="section == 'rrhh'">
+                    <div id="p-rrhh" class="pantalla">
+
+                        <header id="portal-header" class="topbar">
+                            <div class="topbar-left">
+                                <a href="/sebigus-internal/inicio" title="Ir al inicio">
+                                    <svg class="app-tile" viewBox="0 0 96 96" aria-hidden="true">
+                                        <rect x="2" y="2" width="92" height="92" rx="26" fill="#5b4a8f"/>
+                                        <rect x="22" y="26" width="52" height="48" rx="8" fill="#cbacff"/>
+                                        <rect x="22" y="26" width="52" height="12" rx="6" fill="#e6d8ff"/>
+                                        <rect x="33" y="17" width="7" height="16" rx="3.5" fill="#cbacff"/>
+                                        <rect x="56" y="17" width="7" height="16" rx="3.5" fill="#cbacff"/>
+                                        <path d="M36 54l7 7 16-16" fill="none" stroke="#5b4a8f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+                                    </svg>
+                                </a>
+                                <span class="app-name">Recursos Humanos</span>
+                                <div class="breadcrumb">
+                                    <a class="link" href="/sebigus-internal/inicio">Inicio</a> / <strong><t t-esc="section_label"/></strong>
+                                </div>
+                            </div>
+                            <a class="link" href="/sebigus-internal/inicio">Salir</a>
+                        </header>
+
+                        <div class="form-wrap">
+                            <div class="ticket-card">
+                                <div class="card-head">
+                                    <div class="card-head-left">
+                                        <svg class="head-icon" viewBox="0 0 96 96" aria-hidden="true">
+                                            <rect x="2" y="2" width="92" height="92" rx="26" fill="url(#gRH)"/>
+                                            <rect x="20" y="24" width="56" height="52" rx="9" fill="#fff"/>
+                                            <path d="M20 33a9 9 0 0 1 9-9h38a9 9 0 0 1 9 9v6H20z" fill="#fff" fill-opacity=".55"/>
+                                            <rect x="32" y="15" width="7" height="17" rx="3.5" fill="#fff"/>
+                                            <rect x="57" y="15" width="7" height="17" rx="3.5" fill="#fff"/>
+                                            <path d="M35 56l8 8 18-18" fill="none" stroke="#5b4a8f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+                                        </svg>
+                                        <h1>Ausencias / <strong>Nueva Solicitud de Licencia</strong></h1>
+                                    </div>
+                                    <a class="btn-discard" href="/sebigus-internal/inicio">Descartar</a>
+                                </div>
+
+                                <div class="card-body">
+                                    <form id="rrhh-license-form"
+                                          class="portal-form"
+                                          action="/sebigus-internal/license/create"
+                                          method="POST"
+                                          enctype="multipart/form-data">
+                                        <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                        <!-- Token de un solo uso: evita que un segundo envío duplique la licencia -->
+                                        <input type="hidden" name="form_token" t-att-value="form_token"/>
+
+                                        <div class="form-grid">
+                                            <div class="field">
+                                                <label for="rrhh_username">
+                                                    Nombre del Usuario (Empleado) <span class="req">*</span>
+                                                </label>
+                                                <!-- Este campo sigue enviando el nombre como texto -->
+                                                <input type="text"
+                                                       id="rrhh_username"
+                                                       name="username"
+                                                       required="required"
+                                                       autocomplete="off"
+                                                       placeholder="Escriba al menos 2 letras, por ejemplo José..."/>
+                                                <!-- Además envía el ID real de hr.employee -->
+                                                <input type="hidden" id="rrhh_employee_id" name="employee_id"/>
+                                                <!-- Resultados del autocompletado -->
+                                                <div id="rrhh_employee_results" class="suggestions hidden-section"></div>
+                                                <p class="hint">
+                                                    Si no aparece en la lista, escriba el nombre completo y RRHH lo vinculará.
+                                                </p>
+                                            </div>
+
+                                            <div class="field">
+                                                <label for="rrhh_work_area">Área de trabajo <span class="req">*</span></label>
+                                                <select id="rrhh_work_area" name="work_area_id" required="required">
+                                                    <option value="" disabled="disabled" selected="selected">Seleccione el área...</option>
+                                                    <t t-foreach="work_areas" t-as="area">
+                                                        <option t-att-value="area.id">
+                                                            <t t-esc="area.name"/>
+                                                        </option>
+                                                    </t>
+                                                </select>
+                                            </div>
+
+                                            <div class="field full">
+                                                <label for="rrhh_license_type">Solicitud <span class="req">*</span></label>
+                                                <select id="rrhh_license_type" name="license_type_id" required="required">
+                                                    <option value="" disabled="disabled" selected="selected">Seleccione el tipo de licencia...</option>
+                                                    <t t-foreach="license_types" t-as="license_type">
+                                                        <option t-att-value="license_type.id"
+                                                                t-att-data-description="license_type.description or ''"
+                                                                t-att-title="license_type.description or ''">
+                                                            <t t-esc="license_type.name"/>
+                                                        </option>
+                                                    </t>
+                                                </select>
+                                                <p id="rrhh_license_type_help" class="hint italic hidden-section"></p>
+                                            </div>
+
+                                            <div class="field">
+                                                <label for="rrhh_start_date">Fecha de Inicio <span class="req">*</span></label>
+                                                <input type="date"
+                                                       id="rrhh_start_date"
+                                                       name="start_date"
+                                                       required="required"
+                                                       t-att-value="today"/>
+                                            </div>
+
+                                            <div class="field">
+                                                <label for="rrhh_end_date">Fecha de Fin <span class="req">*</span></label>
+                                                <input type="date"
+                                                       id="rrhh_end_date"
+                                                       name="end_date"
+                                                       required="required"
+                                                       t-att-value="today"/>
+                                                <p id="rrhh_days_help" class="hint"></p>
+                                            </div>
+
+                                            <div class="field full">
+                                                <label for="rrhh_document">
+                                                    Certificado o comprobante <span class="opt">(opcional)</span>
+                                                </label>
+                                                <input type="file"
+                                                       id="rrhh_document"
+                                                       name="document"
+                                                       class="file-input"
+                                                       accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"/>
+                                                <p id="rrhh_document_help" class="hint">
+                                                    Solo PDF o Word (.pdf, .doc o .docx). Hasta 10 MB.
+                                                </p>
+                                            </div>
+
+                                            <div class="field full">
+                                                <label>Detalles Adicionales</label>
+                                                <textarea name="notes" rows="3"
+                                                          placeholder="Opcional: agregue aclaraciones sobre su solicitud..."></textarea>
+                                            </div>
+                                        </div>
+
+                                        <div class="form-foot">
+                                            <button type="submit" id="rrhh-submit-button" class="btn-save">
+                                                Enviar a RRHH
+                                            </button>
+                                            <span class="foot-note">RRHH te va a responder por correo cuando revise la solicitud.</span>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+
+                        <footer>
+                            <span>© 2026 SEBIGUS. All rights reserved.</span>
+                        </footer>
+
+                    </div>
+                </t>
 
             </div>
 
@@ -947,7 +896,7 @@
 
                     if (!employees.length) {
                         const empty = document.createElement('div');
-                        empty.className = 'px-4 py-3 text-sm text-gray-500';
+                        empty.className = 'seb-result-empty';
                         empty.textContent = 'No se encontraron empleados.';
                         itEmployeeResults.appendChild(empty);
                         itEmployeeResults.classList.remove('hidden-section');
@@ -959,10 +908,10 @@
 
                         button.type = 'button';
                         button.className =
-                            'w-full px-4 py-3 text-left border-b border-gray-100 hover:bg-gray-100 focus:bg-gray-100 outline-none';
+                            'seb-result';
 
                         const name = document.createElement('div');
-                        name.className = 'text-sm font-semibold text-gray-800';
+                        name.className = 'seb-result-name';
                         name.textContent = employee.name;
                         button.appendChild(name);
 
@@ -978,7 +927,7 @@
 
                         if (details.length) {
                             const sub = document.createElement('div');
-                            sub.className = 'text-xs text-gray-500 mt-1';
+                            sub.className = 'seb-result-sub';
                             sub.textContent = details.join(' · ');
                             button.appendChild(sub);
                         }
@@ -1069,7 +1018,7 @@
                         if (!file) {
                             itAttachment.setCustomValidity('');
                             itAttachmentHelp.textContent = IT_ATTACHMENT_HELP;
-                            itAttachmentHelp.className = 'mt-1 text-xs text-gray-500';
+                            itAttachmentHelp.className = 'hint';
                             return;
                         }
 
@@ -1086,7 +1035,7 @@
                             );
                             itAttachmentHelp.textContent =
                                 'Solo se aceptan imágenes PNG o JPG, o archivos PDF.';
-                            itAttachmentHelp.className = 'mt-1 text-xs text-red-600';
+                            itAttachmentHelp.className = 'hint error';
                             return;
                         }
 
@@ -1097,7 +1046,7 @@
                             );
                             itAttachmentHelp.textContent =
                                 'El archivo supera los 10 MB. Adjuntá uno más liviano.';
-                            itAttachmentHelp.className = 'mt-1 text-xs text-red-600';
+                            itAttachmentHelp.className = 'hint error';
                             return;
                         }
 
@@ -1106,7 +1055,7 @@
                         itAttachment.setCustomValidity('');
                         itAttachmentHelp.textContent =
                             'Archivo listo: ' + file.name + ' (' + sizeInMb + ' MB)';
-                        itAttachmentHelp.className = 'mt-1 text-xs text-gray-500';
+                        itAttachmentHelp.className = 'hint';
                     });
                 }
 
@@ -1290,7 +1239,7 @@
                         const emptyResult = document.createElement('div');
 
                         emptyResult.className =
-                            'px-4 py-3 text-sm text-gray-500';
+                            'seb-result-empty';
 
                         emptyResult.textContent =
                             'No se encontraron empleados.';
@@ -1305,19 +1254,19 @@
 
                         resultButton.type = 'button';
                         resultButton.className =
-                            'w-full px-4 py-3 text-left border-b border-gray-100 hover:bg-gray-100 focus:bg-gray-100 outline-none';
+                            'seb-result';
 
                         const employeeName = document.createElement('div');
 
                         employeeName.className =
-                            'text-sm font-semibold text-gray-800';
+                            'seb-result-name';
 
                         employeeName.textContent = employee.name;
 
                         const employeeDetails = document.createElement('div');
 
                         employeeDetails.className =
-                            'text-xs text-gray-500 mt-1';
+                            'seb-result-sub';
 
                         const details = [];
 
@@ -1434,7 +1383,7 @@
                             'La fecha de fin no puede ser anterior a la de inicio.';
 
                         rrhhDaysHelp.textContent = dateError;
-                        rrhhDaysHelp.className = 'mt-1 text-xs text-red-600';
+                        rrhhDaysHelp.className = 'hint error';
                         rrhhEndDate.setCustomValidity(dateError);
                         return;
                     }
@@ -1446,7 +1395,7 @@
                     rrhhDaysHelp.textContent =
                         'Total: ' + days + (days === 1 ? ' día' : ' días');
 
-                    rrhhDaysHelp.className = 'mt-1 text-xs text-gray-500';
+                    rrhhDaysHelp.className = 'hint';
                 }
 
 
@@ -1518,14 +1467,14 @@
                     rrhhDocument.value = '';
                     rrhhDocument.setCustomValidity(message);
                     rrhhDocumentHelp.textContent = message;
-                    rrhhDocumentHelp.className = 'mt-1 text-xs text-red-600';
+                    rrhhDocumentHelp.className = 'hint error';
                 }
 
 
                 function clearDocumentError(message) {
                     rrhhDocument.setCustomValidity('');
                     rrhhDocumentHelp.textContent = message || DOCUMENT_HELP_TEXT;
-                    rrhhDocumentHelp.className = 'mt-1 text-xs text-gray-500';
+                    rrhhDocumentHelp.className = 'hint';
                 }
 
 
