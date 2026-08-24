@@ -6,7 +6,9 @@ from dateutil.relativedelta import relativedelta
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
+from odoo.osv import expression
 
+from .constants import ASSIGNMENT_HOLDERS
 from .sequence_utils import resolve_sequence
 
 _logger = logging.getLogger(__name__)
@@ -90,12 +92,36 @@ class ItAssignment(models.Model):
         index=True
     )
 
+    # --- A quién se le entrega ------------------------------------------
+    assigned_to = fields.Selection(
+        ASSIGNMENT_HOLDERS,
+        string='Se entrega a',
+        required=True,
+        default='employee',
+        tracking=True,
+        help='Una impresora de Logística es del área, no de una persona: si '
+             'se la asignáramos a alguien, el día que esa persona se va queda '
+             'figurando que se la llevó.'
+    )
+
     employee_id = fields.Many2one(
         'hr.employee',
         string='Empleado',
-        required=True,
         tracking=True,
         index=True
+    )
+
+    area_id = fields.Many2one(
+        'it.area',
+        string='Área de trabajo',
+        tracking=True,
+        index=True
+    )
+
+    holder_name = fields.Char(
+        string='En poder de',
+        compute='_compute_holder_name',
+        store=True
     )
 
     user_id = fields.Many2one(
@@ -253,6 +279,38 @@ class ItAssignment(models.Model):
                     'parent': asset.parent_asset_id.display_name,
                 })
 
+    @api.depends('assigned_to', 'employee_id', 'area_id')
+    def _compute_holder_name(self):
+        for assignment in self:
+            if assignment.assigned_to == 'area':
+                assignment.holder_name = assignment.area_id.display_name or ''
+            else:
+                assignment.holder_name = assignment.employee_id.name or ''
+
+    @api.constrains('assigned_to', 'employee_id', 'area_id')
+    def _check_holder(self):
+        """Exactamente un destinatario: o una persona o un área."""
+        for assignment in self:
+            if assignment.assigned_to == 'employee':
+                if not assignment.employee_id:
+                    raise ValidationError(
+                        _('Elegí a qué empleado se le entrega.')
+                    )
+            elif not assignment.area_id:
+                raise ValidationError(
+                    _('Elegí a qué área de trabajo se le entrega.')
+                )
+
+    @api.onchange('assigned_to')
+    def _onchange_assigned_to(self):
+        """Limpia el destinatario que dejó de aplicar, para que no queden
+        los dos cargados y el registro diga dos cosas a la vez."""
+        if self.assigned_to == 'area':
+            self.employee_id = False
+            self.user_id = False
+        else:
+            self.area_id = False
+
     @api.constrains('catalog_id', 'state')
     def _check_not_internal(self):
         """Lo de uso interno vive en una ubicación, no se le da a nadie."""
@@ -356,6 +414,47 @@ class ItAssignment(models.Model):
 
         return sequence.next_by_id()
 
+    def name_get(self):
+        """Encabeza con el hostname, que es como el técnico busca la máquina.
+
+        La referencia ASG/… se conserva como campo y sigue saliendo en el
+        acta: es el número del documento y no puede depender de que el equipo
+        tenga hostname, porque una licencia o un cable no tienen ninguno.
+        """
+        result = []
+
+        for assignment in self:
+            asset = assignment.asset_id
+            partes = [asset.hostname or asset.name or assignment.name]
+
+            if assignment.holder_name:
+                partes.append(assignment.holder_name)
+
+            result.append((assignment.id, ' · '.join(partes)))
+
+        return result
+
+    @api.model
+    def _name_search(self, name, args=None, operator='ilike', limit=100,
+                     name_get_uid=None):
+        args = list(args or [])
+
+        if name and operator in ('ilike', '=ilike', 'like', '=like', '='):
+            domain = [
+                '|', '|', '|',
+                ('name', operator, name),
+                ('asset_id.hostname', operator, name),
+                ('asset_id.name', operator, name),
+                ('holder_name', operator, name),
+            ]
+            args = expression.AND([domain, args])
+            name = ''
+
+        return super()._name_search(
+            name, args, operator=operator, limit=limit,
+            name_get_uid=name_get_uid
+        )
+
     @api.onchange('employee_id')
     def _onchange_employee_id(self):
         """El usuario sale del empleado: elegirlos por separado invita a que
@@ -378,14 +477,16 @@ class ItAssignment(models.Model):
         return super().create(vals_list)
 
     def write(self, vals):
-        protected = {'catalog_id', 'asset_id', 'employee_id'} & set(vals)
+        protected = {
+            'catalog_id', 'asset_id', 'employee_id', 'area_id', 'assigned_to',
+        } & set(vals)
 
         if protected:
             for assignment in self:
                 if assignment.state not in ('draft', 'reserved'):
                     raise UserError(_(
                         'No se puede cambiar el producto, la unidad ni el '
-                        'empleado de la asignación %(ref)s porque ya está '
+                        'destinatario de la asignación %(ref)s porque ya está '
                         '%(state)s. Cancelala y creá una nueva.'
                     ) % {
                         'ref': assignment.name,

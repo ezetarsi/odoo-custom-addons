@@ -15,6 +15,9 @@ access_it_asset_manager,it.asset responsable,model_it_asset,it_inside_enhancemen
 access_it_catalog_user,it.catalog lectura,model_it_catalog,base.group_user,1,0,0,0
 access_it_catalog_agent,it.catalog técnico,model_it_catalog,it_inside_enhancement.group_it_agent,1,1,1,0
 access_it_catalog_manager,it.catalog responsable,model_it_catalog,it_inside_enhancement.group_it_manager,1,1,1,1
+access_it_area_user,it.area lectura,model_it_area,base.group_user,1,0,0,0
+access_it_area_agent,it.area técnico,model_it_area,it_inside_enhancement.group_it_agent,1,1,1,0
+access_it_area_manager,it.area responsable,model_it_area,it_inside_enhancement.group_it_manager,1,1,1,1
 access_it_category_user,it.category lectura,model_it_category,base.group_user,1,0,0,0
 access_it_category_manager,it.category responsable,model_it_category,it_inside_enhancement.group_it_manager,1,1,1,1
 access_it_stage_user,it.stage lectura,model_it_stage,base.group_user,1,0,0,0

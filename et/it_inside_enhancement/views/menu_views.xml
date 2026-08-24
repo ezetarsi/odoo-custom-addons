@@ -100,6 +100,12 @@
               action="action_it_team"
               sequence="10"/>
 
+    <menuitem id="menu_it_config_areas"
+              name="Áreas de trabajo"
+              parent="menu_it_config_root"
+              action="action_it_area"
+              sequence="15"/>
+
     <menuitem id="menu_it_config_categories"
               name="Categorías"
               parent="menu_it_config_root"

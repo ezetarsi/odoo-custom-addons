@@ -13,11 +13,20 @@
                 <div class="row mt32 mb32">
                     <div class="col-6">
                         <strong>Entregado a</strong>
-                        <div t-field="doc.employee_id"/>
-                        <div t-if="doc.employee_id.job_title" class="text-muted"
-                             t-field="doc.employee_id.job_title"/>
-                        <div t-if="doc.employee_id.department_id" class="text-muted"
-                             t-field="doc.employee_id.department_id"/>
+                        <t t-if="doc.assigned_to == 'area'">
+                            <div t-field="doc.area_id.name"/>
+                            <div class="text-muted">Área de trabajo</div>
+                            <div t-if="doc.area_id.responsible_id" class="text-muted">
+                                Referente: <span t-field="doc.area_id.responsible_id.name"/>
+                            </div>
+                        </t>
+                        <t t-else="">
+                            <div t-field="doc.employee_id"/>
+                            <div t-if="doc.employee_id.job_title" class="text-muted"
+                                 t-field="doc.employee_id.job_title"/>
+                            <div t-if="doc.employee_id.department_id" class="text-muted"
+                                 t-field="doc.employee_id.department_id"/>
+                        </t>
                     </div>
                     <div class="col-6">
                         <strong>Fecha de entrega</strong>
@@ -116,7 +125,11 @@
                         <div style="border-top: 1px solid #000; padding-top: 4px;">
                             Firma de quien recibe
                         </div>
-                        <div class="text-muted" t-field="doc.employee_id"/>
+                        <div class="text-muted">
+                            <span t-if="doc.assigned_to == 'area'"
+                                  t-field="doc.area_id.responsible_id.name"/>
+                            <span t-else="" t-field="doc.employee_id"/>
+                        </div>
                     </div>
                     <div class="col-2"/>
                     <div class="col-5">

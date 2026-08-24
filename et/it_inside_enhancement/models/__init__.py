@@ -2,6 +2,7 @@
 
 from . import constants
 from . import sequence_utils
+from . import it_area
 from . import it_category
 from . import it_stage
 from . import it_team

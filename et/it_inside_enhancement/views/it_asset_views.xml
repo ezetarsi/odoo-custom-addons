@@ -15,6 +15,7 @@
                 <field name="catalog_id"/>
                 <field name="serial_number"/>
                 <field name="employee_id"/>
+                <field name="area_id" optional="show"/>
                 <field name="parent_asset_id" optional="show"/>
                 <field name="location" optional="show"/>
                 <field name="usage" optional="hide"/>
@@ -81,10 +82,17 @@
                     </div>
 
                     <div class="alert alert-info" role="alert"
-                         attrs="{'invisible': ['|', ('current_assignment_id', '=', False), ('parent_asset_id', '!=', False)]}">
+                         attrs="{'invisible': ['|', '|', ('current_assignment_id', '=', False), ('parent_asset_id', '!=', False), ('employee_id', '=', False)]}">
                         Lo tiene <field name="employee_id" readonly="1" class="oe_inline"/>
                         desde la entrega <field name="current_assignment_id" readonly="1" class="oe_inline"/>.
                         Para recuperarlo, registrá la devolución desde esa entrega.
+                    </div>
+
+                    <div class="alert alert-info" role="alert"
+                         attrs="{'invisible': ['|', ('area_id', '=', False), ('parent_asset_id', '!=', False)]}">
+                        Está a nombre del área <field name="area_id" readonly="1" class="oe_inline"/>
+                        según la entrega <field name="current_assignment_id" readonly="1" class="oe_inline"/>.
+                        No es de ninguna persona en particular.
                     </div>
 
                     <div class="alert alert-warning" role="alert"
@@ -104,7 +112,7 @@
                             <field name="hostname"
                                    placeholder="Ej: DESKTOP-LAVALLE-01"/>
                             <field name="serial_number" placeholder="4XR8891"/>
-                            <field name="location" placeholder="Depósito central"/>
+                            <field name="location"/>
                             <field name="usage" invisible="1"/>
                         </group>
 
@@ -178,6 +186,7 @@
                 <field name="catalog_id"/>
                 <field name="serial_number"/>
                 <field name="employee_id"/>
+                <field name="area_id"/>
                 <field name="availability_status"/>
 
                 <templates>
@@ -192,6 +201,9 @@
                             </div>
                             <div class="mt4" t-if="record.employee_id.raw_value">
                                 <i class="fa fa-user"/> <field name="employee_id"/>
+                            </div>
+                            <div class="mt4" t-if="record.area_id.raw_value">
+                                <i class="fa fa-building-o"/> <field name="area_id"/>
                             </div>
                         </div>
                     </t>
@@ -212,6 +224,7 @@
                                        ('catalog_id', 'ilike', self)]"/>
                 <field name="catalog_id"/>
                 <field name="employee_id"/>
+                <field name="area_id"/>
                 <field name="location"/>
 
                 <filter string="Libres para entregar" name="available_assets"
@@ -244,7 +257,8 @@
                     <filter string="Montado en" name="group_parent" context="{'group_by': 'parent_asset_id'}"/>
                     <filter string="Para quién es" name="group_usage" context="{'group_by': 'usage'}"/>
                     <filter string="Quién lo tiene" name="group_employee" context="{'group_by': 'employee_id'}"/>
-                    <filter string="Ubicación" name="group_location" context="{'group_by': 'location'}"/>
+                    <filter string="Área asignada" name="group_area" context="{'group_by': 'area_id'}"/>
+                    <filter string="Sede" name="group_location" context="{'group_by': 'location'}"/>
                 </group>
             </search>
         </field>

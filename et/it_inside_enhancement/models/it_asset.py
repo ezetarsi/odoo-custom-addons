@@ -8,6 +8,8 @@ from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
 from odoo.osv import expression
 
+from .constants import ASSET_LOCATIONS
+
 LIVE_ASSIGNMENT_STATES = ('reserved', 'active')
 
 _logger = logging.getLogger(__name__)
@@ -158,10 +160,21 @@ class ItAsset(models.Model):
         store=True
     )
 
-    location = fields.Char(
-        string='Ubicación',
-        help='Dónde está físicamente. Para lo de uso interno —un switch, una '
-             'patchera— es el dato principal, ya que no se le entrega a nadie.'
+    location = fields.Selection(
+        ASSET_LOCATIONS,
+        string='Sede',
+        tracking=True,
+        help='Dónde está guardado físicamente. Para lo de uso interno —un '
+             'switch, una patchera— es el dato principal, ya que no se le '
+             'entrega a nadie.'
+    )
+
+    area_id = fields.Many2one(
+        'it.area',
+        string='Área asignada',
+        related='current_assignment_id.area_id',
+        store=True,
+        index=True
     )
 
     purchase_date = fields.Date(
@@ -209,6 +222,46 @@ class ItAsset(models.Model):
         self._create_ci_index(
             HOSTNAME_UNIQUE_INDEX, 'hostname', 'hostnames', skip_empty=True
         )
+        self._normalize_locations()
+
+    def _normalize_locations(self):
+        """La ubicación pasó de texto libre a lista de sedes.
+
+        Lo que ya estaba cargado como «LAVALLE» o «Lavalle» tiene que quedar
+        con la clave nueva; si no, el campo se ve vacío y parece que se
+        perdió el dato.
+        """
+        for key, label in ASSET_LOCATIONS:
+            self._cr.execute(
+                """
+                UPDATE it_asset
+                   SET location = %s
+                 WHERE location IS NOT NULL
+                   AND location != %s
+                   AND lower(trim(location)) = %s
+                """,
+                (key, key, label.lower()),
+            )
+
+            if self._cr.rowcount:
+                _logger.info(
+                    'it.asset: %s equipos con ubicación «%s» normalizados.',
+                    self._cr.rowcount, label,
+                )
+
+        # Lo que no coincide con ninguna sede se limpia: dejarlo rompería el
+        # selector, que solo acepta las claves conocidas.
+        self._cr.execute(
+            "UPDATE it_asset SET location = NULL WHERE location NOT IN %s",
+            (tuple(key for key, _label in ASSET_LOCATIONS),),
+        )
+
+        if self._cr.rowcount:
+            _logger.warning(
+                'it.asset: %s equipos tenían una ubicación que no es ninguna '
+                'de las sedes conocidas y quedaron sin sede.',
+                self._cr.rowcount,
+            )
 
     def _create_ci_index(self, index_name, column, label, skip_empty=False):
         """Índice único sobre lower(columna), si los datos lo permiten.

@@ -96,3 +96,21 @@ CATALOG_USAGE = [
     ('user', 'Se entrega a personas'),
     ('internal', 'Uso interno de IT'),
 ]
+
+# Sedes donde puede estar guardado un equipo.
+#
+# Va como lista fija y no como modelo porque son tres y no cambian. Si algún
+# día hay que sumar una cuarta, se agrega acá y listo; si empiezan a cambiar
+# seguido, conviene pasarlo a un modelo con su menú.
+ASSET_LOCATIONS = [
+    ('lavalle', 'LAVALLE'),
+    ('deposito', 'DEPOSITO'),
+    ('juramento', 'JURAMENTO'),
+]
+
+# A quién se le entrega una asignación. Una impresora es de un área, no de
+# una persona: nadie se la lleva a su casa cuando renuncia.
+ASSIGNMENT_HOLDERS = [
+    ('employee', 'Una persona'),
+    ('area', 'Un área de trabajo'),
+]

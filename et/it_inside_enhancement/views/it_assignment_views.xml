@@ -10,7 +10,10 @@
                   decoration-info="state == 'reserved'"
                   decoration-muted="state in ('returned', 'cancelled')">
                 <field name="name"/>
-                <field name="employee_id"/>
+                <field name="holder_name" string="En poder de"/>
+                <field name="assigned_to" optional="hide"/>
+                <field name="employee_id" optional="hide"/>
+                <field name="area_id" optional="hide"/>
                 <field name="user_id" optional="hide"/>
                 <field name="catalog_id"/>
                 <field name="catalog_type" optional="hide"/>
@@ -72,8 +75,15 @@
 
                     <group>
                         <group string="Entregado a">
-                            <field name="employee_id"/>
-                            <field name="user_id"/>
+                            <field name="assigned_to" widget="radio"/>
+                            <field name="employee_id"
+                                   attrs="{'invisible': [('assigned_to', '!=', 'employee')],
+                                           'required': [('assigned_to', '=', 'employee')]}"/>
+                            <field name="user_id"
+                                   attrs="{'invisible': [('assigned_to', '!=', 'employee')]}"/>
+                            <field name="area_id"
+                                   attrs="{'invisible': [('assigned_to', '!=', 'area')],
+                                           'required': [('assigned_to', '=', 'area')]}"/>
                         </group>
 
                         <group string="Qué se entrega">
@@ -127,7 +137,7 @@
         <field name="arch" type="xml">
             <kanban default_group_by="state" class="o_kanban_small_column" sample="1">
                 <field name="name"/>
-                <field name="employee_id"/>
+                <field name="holder_name"/>
                 <field name="catalog_id"/>
                 <field name="asset_id"/>
                 <field name="date_assign"/>
@@ -140,7 +150,7 @@
                                 <small class="text-muted"><field name="name"/></small>
                             </div>
                             <div class="mt4">
-                                <strong><field name="employee_id"/></strong>
+                                <strong><field name="holder_name"/></strong>
                             </div>
                             <div><field name="catalog_id"/></div>
                             <div class="text-muted" t-if="record.asset_id.raw_value">
@@ -162,7 +172,9 @@
         <field name="arch" type="xml">
             <search string="Buscar asignaciones">
                 <field name="name"/>
+                <field name="holder_name"/>
                 <field name="employee_id"/>
+                <field name="area_id"/>
                 <field name="catalog_id"/>
                 <field name="asset_id"/>
                 <field name="ticket_id"/>
@@ -191,6 +203,8 @@
 
                 <group expand="0" string="Agrupar por">
                     <filter string="Empleado" name="group_employee" context="{'group_by': 'employee_id'}"/>
+                    <filter string="Área de trabajo" name="group_area" context="{'group_by': 'area_id'}"/>
+                    <filter string="Se entrega a" name="group_holder" context="{'group_by': 'assigned_to'}"/>
                     <filter string="Producto / Servicio" name="group_catalog" context="{'group_by': 'catalog_id'}"/>
                     <filter string="Estado" name="group_state" context="{'group_by': 'state'}"/>
                     <filter string="Tipo" name="group_type" context="{'group_by': 'catalog_type'}"/>

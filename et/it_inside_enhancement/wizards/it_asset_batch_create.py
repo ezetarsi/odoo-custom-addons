@@ -6,6 +6,8 @@ from odoo import _, fields, models
 from odoo.exceptions import UserError
 from odoo.osv import expression
 
+from ..models.constants import ASSET_LOCATIONS
+
 
 class ItAssetBatchCreate(models.TransientModel):
     _name = 'it.asset.batch.create'
@@ -31,8 +33,9 @@ class ItAssetBatchCreate(models.TransientModel):
              'etiqueta, en el mismo orden.'
     )
 
-    location = fields.Char(
-        string='Ubicación'
+    location = fields.Selection(
+        ASSET_LOCATIONS,
+        string='Sede'
     )
 
     purchase_date = fields.Date(
