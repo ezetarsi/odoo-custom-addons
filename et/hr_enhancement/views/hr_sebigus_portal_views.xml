@@ -261,7 +261,7 @@
                         </svg>
                     </div>
 
-                    <h1 class="o_seb_title">Portal de Servicios Internos</h1>
+                    <h1 class="o_seb_title">Portal de Sebigus</h1>
                     <p class="o_seb_subtitle">Ingresá la contraseña para continuar</p>
 
                     <t t-if="msg">
