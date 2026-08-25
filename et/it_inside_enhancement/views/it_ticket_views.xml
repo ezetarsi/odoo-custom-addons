@@ -160,11 +160,6 @@
                             groups="it_inside_enhancement.group_it_agent"
                             attrs="{'invisible': [('is_closed', '=', True)]}"/>
 
-                    <button name="action_generate_assignments" type="object"
-                            string="Reservar lo solicitado" class="btn-primary"
-                            groups="it_inside_enhancement.group_it_agent"
-                            attrs="{'invisible': [('line_ids', '=', [])]}"/>
-
                     <!-- Sacan de circulación el equipo reportado. Si estaba
                          entregado, también cierran la asignación: no puede
                          quedar en mantenimiento y en poder de alguien. -->
