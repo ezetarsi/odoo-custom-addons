@@ -162,7 +162,7 @@ class ItAsset(models.Model):
 
     location = fields.Selection(
         ASSET_LOCATIONS,
-        string='Sede',
+        string='Ubicación',
         tracking=True,
         help='Dónde está guardado físicamente. Para lo de uso interno —un '
              'switch, una patchera— es el dato principal, ya que no se le '

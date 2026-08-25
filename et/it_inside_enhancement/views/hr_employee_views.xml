@@ -23,6 +23,13 @@
             <xpath expr="//notebook" position="inside">
                 <page string="IT" name="it_inside_enhancement"
                       groups="it_inside_enhancement.group_it_agent">
+                    <!-- El caso más común es el ingreso: se abre la ficha de
+                         la persona nueva y se le entrega el kit de una. -->
+                    <div class="mb-3">
+                        <button name="action_deliver_it_kit" type="object"
+                                string="Entregar equipamiento" class="btn-primary"/>
+                    </div>
+
                     <separator string="Productos, licencias y accesos vigentes"/>
                     <field name="it_assignment_ids" readonly="1">
                         <tree>

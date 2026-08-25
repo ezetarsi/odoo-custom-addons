@@ -670,6 +670,53 @@ class ItAssignment(models.Model):
             'date_return': fields.Datetime.now(),
         })
 
+    def action_create_kit(self):
+        """Arma una plantilla de kit con las asignaciones seleccionadas.
+
+        Es la salida para todo lo que ya se cargó a mano: en vez de volver a
+        escribir la lista, se marcan las seis entregas que se hicieron juntas
+        y queda el kit armado para la próxima persona que entre.
+        """
+        if not self:
+            raise UserError(_(
+                'Elegí las asignaciones que forman el kit.'
+            ))
+
+        cantidades = {}
+
+        for assignment in self:
+            catalog = assignment.catalog_id
+            cantidades[catalog] = cantidades.get(catalog, 0) + 1
+
+        # El nombre del kit es único: si ya hay uno igual se numera, en vez
+        # de fallar con un error de base de datos.
+        base = _('Kit de %s') % (
+            self[0].holder_name or fields.Date.context_today(self)
+        )
+        nombre = base
+        intento = 1
+
+        while self.env['it.kit'].search_count([('name', '=', nombre)]):
+            intento += 1
+            nombre = '%s (%s)' % (base, intento)
+
+        kit = self.env['it.kit'].create({
+            'name': nombre,
+            'note': _('Generado a partir de %s entregas ya registradas.') % len(self),
+            'line_ids': [
+                (0, 0, {'catalog_id': catalog.id, 'quantity': cantidad})
+                for catalog, cantidad in cantidades.items()
+            ],
+        })
+
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Kit creado'),
+            'res_model': 'it.kit',
+            'res_id': kit.id,
+            'view_mode': 'form',
+        }
+
     def action_reset_draft(self):
         for assignment in self:
             if assignment.state != 'cancelled':

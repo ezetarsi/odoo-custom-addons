@@ -36,3 +36,11 @@ access_it_ticket_template_line_manager,it.ticket.template.line responsable,model
 access_it_ticket_template_apply_agent,it.ticket.template.apply técnico,model_it_ticket_template_apply,it_inside_enhancement.group_it_agent,1,1,1,1
 access_it_assignment_return_agent,it.assignment.return técnico,model_it_assignment_return,it_inside_enhancement.group_it_agent,1,1,1,1
 access_it_asset_batch_create_agent,it.asset.batch.create técnico,model_it_asset_batch_create,it_inside_enhancement.group_it_agent,1,1,1,1
+access_it_kit_user,it.kit lectura,model_it_kit,base.group_user,1,0,0,0
+access_it_kit_agent,it.kit técnico,model_it_kit,it_inside_enhancement.group_it_agent,1,1,1,0
+access_it_kit_manager,it.kit responsable,model_it_kit,it_inside_enhancement.group_it_manager,1,1,1,1
+access_it_kit_line_user,it.kit.line lectura,model_it_kit_line,base.group_user,1,0,0,0
+access_it_kit_line_agent,it.kit.line técnico,model_it_kit_line,it_inside_enhancement.group_it_agent,1,1,1,1
+access_it_kit_line_manager,it.kit.line responsable,model_it_kit_line,it_inside_enhancement.group_it_manager,1,1,1,1
+access_it_assignment_batch_agent,it.assignment.batch técnico,model_it_assignment_batch,it_inside_enhancement.group_it_agent,1,1,1,1
+access_it_assignment_batch_line_agent,it.assignment.batch.line técnico,model_it_assignment_batch_line,it_inside_enhancement.group_it_agent,1,1,1,1

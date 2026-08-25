@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_it_kit_tree" model="ir.ui.view">
+        <field name="name">it.kit.tree</field>
+        <field name="model">it.kit</field>
+        <field name="arch" type="xml">
+            <tree string="Kits de entrega" decoration-muted="active == False">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="item_count"/>
+                <field name="active" invisible="1"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_it_kit_form" model="ir.ui.view">
+        <field name="name">it.kit.form</field>
+        <field name="model">it.kit</field>
+        <field name="arch" type="xml">
+            <form string="Kit de entrega">
+                <header>
+                    <button name="action_deliver_kit" type="object"
+                            string="Entregar este kit" class="btn-primary"
+                            groups="it_inside_enhancement.group_it_agent"/>
+                </header>
+                <sheet>
+                    <field name="active" invisible="1"/>
+
+                    <div class="oe_title">
+                        <label for="name" class="oe_edit_only"/>
+                        <h1><field name="name" placeholder="Ej: Kit de ingreso"/></h1>
+                    </div>
+
+                    <group>
+                        <group>
+                            <field name="sequence"/>
+                        </group>
+                        <group>
+                            <field name="item_count" readonly="1"/>
+                        </group>
+                    </group>
+
+                    <group string="Contenido">
+                        <field name="line_ids" nolabel="1" colspan="2">
+                            <tree editable="bottom">
+                                <field name="sequence" widget="handle"/>
+                                <field name="catalog_id"/>
+                                <field name="requires_asset" readonly="1" optional="show"/>
+                                <field name="quantity"/>
+                                <field name="note"/>
+                            </tree>
+                        </field>
+                    </group>
+
+                    <group string="Notas">
+                        <field name="note" nolabel="1" colspan="2"
+                               placeholder="Para qué puesto es, qué conviene revisar antes de entregarlo."/>
+                    </group>
+
+                    <div class="alert alert-info" role="alert">
+                        El kit es una lista, no un paquete: al entregarlo se crea una
+                        asignación por cada unidad. Es lo que después permite devolver
+                        el monitor y que la notebook siga entregada.
+                        Lo que lleva ficha por unidad —una notebook, un monitor— se
+                        elige recién al entregar, porque ahí se decide qué equipo sale.
+                    </div>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_it_kit" model="ir.actions.act_window">
+        <field name="name">Kits de entrega</field>
+        <field name="res_model">it.kit</field>
+        <field name="view_mode">tree,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiley_face">Armá el primer kit</p>
+            <p>
+                Un kit es lo que se entrega junto: el de ingreso, el de un puesto de
+                depósito. Se carga una vez y después la entrega es un solo paso.
+            </p>
+        </field>
+    </record>
+
+    <!-- Desde la lista de asignaciones: se marcan las entregas que ya se
+         hicieron juntas y sale el kit armado para la próxima vez. -->
+    <record id="action_it_assignment_create_kit" model="ir.actions.server">
+        <field name="name">Crear kit con lo seleccionado</field>
+        <field name="model_id" ref="model_it_assignment"/>
+        <field name="binding_model_id" ref="model_it_assignment"/>
+        <field name="binding_view_types">list</field>
+        <field name="groups_id" eval="[(4, ref('it_inside_enhancement.group_it_agent'))]"/>
+        <field name="state">code</field>
+        <field name="code">action = records.action_create_kit()</field>
+    </record>
+
+</odoo>

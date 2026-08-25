@@ -98,4 +98,75 @@
         <field name="target">new</field>
     </record>
 
+    <!-- ============ ENTREGA MÚLTIPLE ============ -->
+    <record id="view_it_assignment_batch_form" model="ir.ui.view">
+        <field name="name">it.assignment.batch.form</field>
+        <field name="model">it.assignment.batch</field>
+        <field name="arch" type="xml">
+            <form string="Entregar varias cosas">
+                <group>
+                    <group>
+                        <field name="assigned_to" widget="radio"/>
+                        <field name="employee_id"
+                               attrs="{'invisible': [('assigned_to', '!=', 'employee')],
+                                       'required': [('assigned_to', '=', 'employee')]}"/>
+                        <field name="area_id"
+                               attrs="{'invisible': [('assigned_to', '!=', 'area')],
+                                       'required': [('assigned_to', '=', 'area')]}"/>
+                        <field name="user_id"
+                               attrs="{'invisible': [('assigned_to', '!=', 'employee')]}"/>
+                    </group>
+                    <group>
+                        <field name="kit_id"/>
+                        <field name="date_assign"/>
+                        <field name="mode"/>
+                        <field name="ticket_id"/>
+                    </group>
+                </group>
+
+                <group string="Qué se entrega">
+                    <field name="line_ids" nolabel="1" colspan="2">
+                        <tree editable="bottom">
+                            <field name="sequence" widget="handle"/>
+                            <field name="catalog_id"/>
+                            <field name="requires_asset" invisible="1"/>
+                            <field name="asset_id"
+                                   domain="[('catalog_id', '=', catalog_id), ('is_available', '=', True)]"
+                                   attrs="{'readonly': [('requires_asset', '=', False)],
+                                           'required': [('requires_asset', '=', True)]}"/>
+                            <field name="quantity"
+                                   attrs="{'readonly': [('requires_asset', '=', True)]}"/>
+                            <field name="note"/>
+                        </tree>
+                    </field>
+                </group>
+
+                <group string="Observaciones">
+                    <field name="notes" nolabel="1" colspan="2"
+                           placeholder="Se copia en cada una de las asignaciones."/>
+                </group>
+
+                <div class="alert alert-info" role="alert">
+                    Se crea <strong>una asignación por unidad</strong>, no una sola por
+                    la entrega: cada cosa se devuelve, se rompe y se da de baja por su
+                    cuenta. Lo que lleva ficha por unidad necesita que elijas cuál sale;
+                    lo que va a granel descuenta del stock según la cantidad.
+                </div>
+
+                <footer>
+                    <button name="action_create" type="object" string="Registrar la entrega"
+                            class="btn-primary"/>
+                    <button string="Cancelar" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_it_assignment_batch" model="ir.actions.act_window">
+        <field name="name">Entregar varias cosas</field>
+        <field name="res_model">it.assignment.batch</field>
+        <field name="view_mode">form</field>
+        <field name="target">new</field>
+    </record>
+
 </odoo>

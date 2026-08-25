@@ -74,6 +74,22 @@
               groups="it_inside_enhancement.group_it_agent"
               sequence="40"/>
 
+    <!-- Al lado de Asignaciones y no en Configuración: es la vía normal de
+         registrar una entrega con más de una cosa, no un ajuste. -->
+    <menuitem id="menu_it_assignment_batch"
+              name="Entregar varias cosas"
+              parent="menu_it_equipment_root"
+              action="action_it_assignment_batch"
+              groups="it_inside_enhancement.group_it_agent"
+              sequence="45"/>
+
+    <menuitem id="menu_it_kit"
+              name="Kits de entrega"
+              parent="menu_it_equipment_root"
+              action="action_it_kit"
+              groups="it_inside_enhancement.group_it_agent"
+              sequence="50"/>
+
     <!-- ============ INFORMES ============ -->
     <menuitem id="menu_it_reporting_root"
               name="Informes"

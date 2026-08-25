@@ -41,6 +41,7 @@ todo. La segmentación es por usuario, no por compañía.
         'views/it_catalog_views.xml',
         'views/it_asset_views.xml',
         'views/it_assignment_views.xml',
+        'views/it_kit_views.xml',
         'views/it_config_views.xml',
         'views/it_ticket_views.xml',
         'views/it_ticket_template_views.xml',

@@ -8,6 +8,7 @@ from . import it_stage
 from . import it_team
 from . import it_sla
 from . import it_catalog
+from . import it_kit
 from . import it_asset
 from . import it_assignment
 from . import it_ticket

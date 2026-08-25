@@ -64,6 +64,23 @@ class HrEmployee(models.Model):
             },
         }
 
+    def action_deliver_it_kit(self):
+        """Abre el asistente de entrega con esta persona ya cargada."""
+        self.ensure_one()
+
+        return {
+            'type': 'ir.actions.act_window',
+            'name': _('Entregar equipamiento a %s') % self.name,
+            'res_model': 'it.assignment.batch',
+            'view_mode': 'form',
+            'target': 'new',
+            'context': {
+                'default_assigned_to': 'employee',
+                'default_employee_id': self.id,
+                'default_user_id': self.user_id.id,
+            },
+        }
+
     def action_open_it_tickets(self):
         self.ensure_one()
 
