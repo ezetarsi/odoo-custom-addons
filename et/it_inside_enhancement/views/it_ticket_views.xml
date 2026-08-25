@@ -304,7 +304,7 @@
                             </group>
                         </page>
 
-                        <page string="Producto Afectado" name="product_affected"
+                        <page string="Equipamiento Afectado" name="product_affected"
                               attrs="{'invisible': [('asset_id', '=', False), ('catalog_id', '=', False)]}">
                             <!-- Lo que el solicitante señaló como afectado. Con el
                                 equipo a la vista, los botones de arriba lo mandan a
