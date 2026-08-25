@@ -1,7 +1,7 @@
 from odoo import models, fields, api, _
 from odoo.exceptions import UserError, ValidationError
 from collections import defaultdict
-from odoo.tools import float_round, float_compare, html2plaintext  # Importa float_round si lo necesitas
+from odoo.tools import float_round, float_compare, float_is_zero, html2plaintext  # Importa float_round si lo necesitas
 # from odoo.tools import float_compare  # Elimina esta línea si no usas float_compare
 import math, json 
 import logging
@@ -630,6 +630,62 @@ class SaleOrderInherit(models.Model):
             else:
                 record.items_ids = [(5, 0, 0)]
                 
+    #ESTADO DE FACTURACION IGNORANDO LAS LINEAS CANCELADAS
+    @api.depends('state', 'order_line.invoice_status', 'order_line.product_uom_qty')
+    def _compute_invoice_status(self):
+        """Recalcula el estado de facturacion ignorando las lineas canceladas.
+
+        Odoo estandar considera "facturada" a toda linea con product_uom_qty en 0
+        (float_compare(qty_invoiced, product_uom_qty) >= 0). Como al cancelar una
+        linea desde el wizard de WMS la cantidad queda en 0, un pedido con todas
+        sus lineas canceladas terminaba en 'invoiced' sin haberse facturado nada.
+
+        Aca se vuelve a evaluar el estado usando unicamente las lineas activas:
+        si no queda ninguna, el pedido queda en 'no' (Nada que facturar).
+        """
+        super()._compute_invoice_status()
+
+        SaleOrderLine = self.env['sale.order.line']
+        check_alone = hasattr(SaleOrderLine, '_can_be_invoiced_alone')
+
+        for order in self:
+            if order.state != 'sale':
+                continue
+
+            lines = order.order_line.filtered(
+                lambda l: not l.display_type and not l.is_downpayment
+            )
+            cancelled_lines = lines.filtered(lambda l: l._is_cancelled_line())
+            if not cancelled_lines:
+                # sin lineas canceladas vale el calculo estandar
+                continue
+
+            active_lines = lines - cancelled_lines
+            line_invoice_status = set(active_lines.mapped('invoice_status'))
+
+            if not line_invoice_status:
+                # todas las lineas del pedido estan canceladas
+                order.invoice_status = 'no'
+            elif 'to invoice' in line_invoice_status:
+                invoiceable_lines = active_lines.filtered(
+                    lambda l: l.invoice_status == 'to invoice'
+                )
+                # si solo quedan lineas de descuento/entrega/promocion el pedido
+                # no es facturable (mismo criterio que el core)
+                special_lines = invoiceable_lines.filtered(
+                    lambda l: not l._can_be_invoiced_alone()
+                ) if check_alone else SaleOrderLine
+                if invoiceable_lines == special_lines:
+                    order.invoice_status = 'no'
+                else:
+                    order.invoice_status = 'to invoice'
+            elif line_invoice_status == {'invoiced'}:
+                order.invoice_status = 'invoiced'
+            elif line_invoice_status <= {'invoiced', 'upselling'}:
+                order.invoice_status = 'upselling'
+            else:
+                order.invoice_status = 'no'
+
     #ACTUALIZAR LAS LINEAS CON EL PRODUCT SU UXB
     def update_sale_line_uxb_for_bults(self):
         for order in self:
@@ -649,6 +705,30 @@ class SaleOrderLineInherit(models.Model):
     qty_invoiced = fields.Float(
         compute='_compute_qty_invoiced', string='Invoiced Quantity', store=True,
         digits='Product Unit of Measure', readonly=False)
+
+    def _is_cancelled_line(self):
+        """True si la linea fue cancelada (WMS o stock_erp) y quedo en cantidad 0."""
+        self.ensure_one()
+        if 'wms_line_state' in self._fields and self.wms_line_state == 'cancel':
+            return True
+        if 'is_cancelled' in self._fields and self.is_cancelled:
+            return True
+        return False
+
+    def _compute_invoice_status(self):
+        """Una linea cancelada (cantidad en 0) sin nada facturado no es 'invoiced'.
+
+        El core marca 'invoiced' cuando qty_invoiced >= product_uom_qty, y eso se
+        cumple siempre con la cantidad en 0 (y 'upselling' si ademas hay entregado).
+        La dejamos en 'no' para que ni la linea ni el pedido figuren como facturados.
+        """
+        super()._compute_invoice_status()
+        precision = self.env['decimal.precision'].precision_get('Product Unit of Measure')
+        for line in self:
+            if line.invoice_status not in ('invoiced', 'upselling'):
+                continue
+            if line._is_cancelled_line() and float_is_zero(line.qty_invoiced, precision_digits=precision):
+                line.invoice_status = 'no'
 
     def create(self, vals):
         res = super().create(vals)
