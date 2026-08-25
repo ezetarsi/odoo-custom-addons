@@ -18,10 +18,20 @@ _logger = logging.getLogger(__name__)
 # Secciones que tienen URL propia dentro del portal interno
 PORTAL_SECTIONS = ('inicio', 'it', 'rrhh')
 
-# Estados de it.assignment en los que el equipo está efectivamente en poder
-# de alguien. Es la misma lista que usa it_asset.py; va replicada acá para no
-# acoplar el portal a un módulo que puede desinstalarse.
-LIVE_ASSIGNMENT_STATES = ('reserved', 'active')
+# Estados de it.assignment que el portal ofrece como «lo que tenés».
+#
+# Se incluye el borrador a propósito: es el estado por defecto al crear la
+# asignación, y si no se muestra, alguien que sí tiene el equipo en el
+# escritorio ve un desplegable vacío. Al lado de cada uno se aclara en qué
+# estado está, así IT ve de una que la entrega quedó sin confirmar.
+PORTAL_ASSIGNMENT_STATES = ('draft', 'reserved', 'active')
+
+# Cómo se le nombra a cada estado en el desplegable del portal. «Entregada»
+# no lleva aclaración: es el caso normal y no hay nada que avisar.
+ASSIGNMENT_STATE_LABELS = {
+    'draft': 'sin confirmar la entrega',
+    'reserved': 'reservada, todavía sin entregar',
+}
 
 # Duración de la sesión del portal (5 horas)
 PORTAL_SESSION_SECONDS = 5 * 60 * 60
@@ -390,51 +400,56 @@ class SebigusPortal(http.Controller):
         if not employee_id:
             return self._json_response({'success': True, 'items': []})
 
-        assets = self._employee_assets(employee_id)
+        items = []
 
-        items = [
-            {
-                'id': asset.id,
-                'name': asset.name or '',
-                'catalog': asset.catalog_id.name or '',
+        for assignment in self._employee_assignments(employee_id):
+            asset = assignment.asset_id
+
+            items.append({
+                'id': assignment.id,
+                # Lo que va a granel —un teclado, un cargador— no tiene ficha
+                # por unidad: se lo nombra por el artículo del catálogo.
+                'name': (
+                    asset.hostname
+                    or asset.name
+                    or assignment.catalog_id.name
+                    or assignment.name
+                ),
+                'catalog': assignment.catalog_id.name or '',
                 'serial': asset.serial_number or '',
-            }
-            for asset in assets
-        ]
+                'state': ASSIGNMENT_STATE_LABELS.get(assignment.state, ''),
+            })
 
         return self._json_response({'success': True, 'items': items})
 
-    def _employee_assets(self, employee_id):
-        """Equipos que una persona tiene realmente en su poder.
+    def _employee_assignments(self, employee_id):
+        """Lo que una persona tiene asignado, sea equipo o no.
 
-        Se leen las asignaciones vivas, que son la fuente de verdad, y no el
-        campo espejo it.asset.employee_id: ese campo es un related almacenado
-        sobre la asignación vigente, así que queda vacío en cuanto la
-        asignación se cargó por importación, se editó por fuera del
-        formulario o se creó antes de que el campo existiera. Es la razón por
-        la que el portal decía «no figura ningún equipo a tu nombre» a gente
-        que sí tiene equipos.
+        Se listan asignaciones y no equipos (it.asset) por dos motivos:
 
-        Se suma también lo que esté a nombre del usuario de esa persona:
-        algunas asignaciones viejas cargaron el usuario y dejaron el empleado
-        en blanco.
+        - Lo que se rastrea solo por cantidad —un teclado, un cargador, un
+          cable— no tiene ficha por unidad, así que la asignación no lleva
+          asset_id. Buscando equipos, eso no aparecía nunca.
+        - it.asset.employee_id es un campo espejo: un related almacenado
+          sobre la asignación vigente, que queda vacío si la asignación se
+          cargó por importación o se editó por fuera del formulario.
+
+        Se suma lo que esté a nombre del usuario de esa persona: algunas
+        asignaciones cargaron el usuario y dejaron el empleado en blanco.
         """
-        assets = request.env['it.asset'].sudo().browse()
+        Assignment = request.env['it.assignment'].sudo()
 
         if not employee_id:
-            return assets
+            return Assignment.browse()
 
         employee = request.env['hr.employee'].sudo().browse(
             employee_id
         ).exists()
 
         if not employee:
-            return assets
+            return Assignment.browse()
 
-        domain = [
-            ('state', 'in', LIVE_ASSIGNMENT_STATES),
-            ('asset_id', '!=', False),
-        ]
+        domain = [('state', 'in', PORTAL_ASSIGNMENT_STATES)]
 
         if employee.user_id:
             domain += [
@@ -445,17 +460,29 @@ class SebigusPortal(http.Controller):
         else:
             domain += [('employee_id', '=', employee.id)]
 
-        assets = request.env['it.assignment'].sudo().search(
-            domain
-        ).mapped('asset_id')
+        assignments = Assignment.search(domain)
 
         # Y lo que el campo espejo sí tenga al día, por si alguna asignación
         # quedó fuera del criterio de arriba.
-        assets |= request.env['it.asset'].sudo().search(
+        espejo = request.env['it.asset'].sudo().search(
             [('employee_id', '=', employee.id)]
+        ).mapped('current_assignment_id')
+
+        assignments |= espejo.filtered(
+            lambda a: a.state in PORTAL_ASSIGNMENT_STATES
         )
 
-        return assets.sorted(lambda asset: (asset.name or '').lower())
+        # Primero lo entregado, después lo que quedó a medio confirmar, y
+        # dentro de cada grupo por nombre: lo más probable arriba.
+        orden = {'active': 0, 'reserved': 1, 'draft': 2}
+
+        return assignments.sorted(
+            lambda a: (
+                orden.get(a.state, 9),
+                (a.asset_id.hostname or a.asset_id.name
+                 or a.catalog_id.name or '').lower(),
+            )
+        )
 
     def _json_response(self, payload, status=200):
         return request.make_response(
@@ -755,11 +782,16 @@ class SebigusPortal(http.Controller):
             return
 
         if request_type in ('malfunction', 'return'):
-            asset = self._resolve_employee_asset(post)
+            assignment = self._resolve_employee_assignment(post)
 
-            if asset:
-                values['asset_id'] = asset.id
-                values['catalog_id'] = asset.catalog_id.id
+            if assignment:
+                # El equipo solo se puede apuntar cuando existe la ficha: lo
+                # que va a granel no la tiene y queda identificado por el
+                # artículo del catálogo y la referencia, que van en el detalle.
+                if assignment.asset_id:
+                    values['asset_id'] = assignment.asset_id.id
+
+                values['catalog_id'] = assignment.catalog_id.id
             elif request_type == 'return':
                 raise ValueError(
                     'Elegí cuál de tus equipos vas a devolver.'
@@ -836,14 +868,14 @@ class SebigusPortal(http.Controller):
 
         return catalogs, other
 
-    def _resolve_employee_asset(self, post):
-        """Solo se acepta un equipo que la persona realmente tenga."""
+    def _resolve_employee_assignment(self, post):
+        """Solo se acepta algo que la persona realmente tenga asignado."""
         try:
-            asset_id = int(post.get('asset_id') or 0)
+            assignment_id = int(post.get('assignment_id') or 0)
         except (TypeError, ValueError):
             return False
 
-        if not asset_id:
+        if not assignment_id:
             return False
 
         try:
@@ -851,10 +883,11 @@ class SebigusPortal(http.Controller):
         except (TypeError, ValueError):
             employee_id = 0
 
-        # Mismo criterio que el desplegable: si acá se mirara solo el campo
-        # espejo, el portal ofrecería equipos que después rechaza al enviar.
-        return self._employee_assets(employee_id).filtered(
-            lambda asset: asset.id == asset_id
+        # Se resuelve contra la misma lista que arma el desplegable: si acá
+        # se usara otro criterio, el portal ofrecería equipos que después
+        # rechaza al enviar.
+        return self._employee_assignments(employee_id).filtered(
+            lambda assignment: assignment.id == assignment_id
         )[:1]
 
     def _compose_description(self, post, request_type):
@@ -872,6 +905,18 @@ class SebigusPortal(http.Controller):
         reason = (post.get('reason') or '').strip()
         if reason:
             parts.append('Motivo de la devolución: %s' % reason)
+
+        if request_type in ('malfunction', 'return'):
+            assignment = self._resolve_employee_assignment(post)
+
+            # Cuando lo elegido va a granel no queda apuntado en el ticket
+            # (no hay ficha de equipo): la referencia de la entrega es lo
+            # único que le permite a IT saber de qué unidad se habla.
+            if assignment and not assignment.asset_id:
+                parts.append('Corresponde a la entrega %(ref)s (%(item)s)' % {
+                    'ref': assignment.name,
+                    'item': assignment.catalog_id.name or '',
+                })
 
         if request_type == 'equipment':
             marcados = request.httprequest.form.getlist('equipment_items')

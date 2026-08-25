@@ -313,7 +313,7 @@ class ItAssignment(models.Model):
 
     @api.constrains('catalog_id', 'state')
     def _check_not_internal(self):
-        """Lo de uso interno vive en una ubicación, no se le da a nadie."""
+        """Lo de uso interno vive en una sede, no se le da a nadie."""
         for assignment in self:
             if assignment.state not in LIVE_STATES:
                 continue

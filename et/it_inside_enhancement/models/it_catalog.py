@@ -9,6 +9,7 @@ from odoo.osv import expression
 _logger = logging.getLogger(__name__)
 
 from .constants import (
+    ASSET_LOCATIONS,
     ASSET_TRACKING,
     CATALOG_TYPES,
     CATALOG_USAGE,
@@ -88,7 +89,7 @@ class ItCatalog(models.Model):
         default='user',
         tracking=True,
         help='De uso interno: infraestructura que no se le entrega a nadie y '
-             'vive en una ubicación (switches, patcheras, cable de red por '
+             'vive en una sede (switches, patcheras, cable de red por '
              'metro). No aparece en el portal ni se puede asignar a un '
              'empleado.'
     )
@@ -127,6 +128,15 @@ class ItCatalog(models.Model):
         string='Por reponer',
         compute='_compute_stock_low',
         store=True
+    )
+
+    location = fields.Selection(
+        ASSET_LOCATIONS,
+        string='Sede',
+        tracking=True,
+        help='Dónde está guardado este stock. Lo que se lleva a granel no '
+             'tiene ficha por unidad, así que la sede va acá: es el único '
+             'lugar donde queda escrito adónde ir a buscarlo.'
     )
 
     seats = fields.Integer(

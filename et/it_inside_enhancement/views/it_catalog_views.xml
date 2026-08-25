@@ -14,6 +14,7 @@
                 <field name="usage" optional="show"/>
                 <field name="category_id"/>
                 <field name="stock_qty" string="Stock" optional="show"/>
+                <field name="location" string="Sede" optional="show"/>
                 <field name="available_count" string="Libres"/>
                 <field name="asset_count" string="Total"/>
                 <field name="seats_free" string="Puestos libres" optional="show"/>
@@ -93,6 +94,9 @@
                             <field name="stock_qty"/>
                             <field name="stock_min"/>
                             <field name="stock_low" readonly="1"/>
+                            <!-- Lo que va a granel no tiene ficha por unidad:
+                                 la sede solo puede quedar registrada acá. -->
+                            <field name="location"/>
                         </group>
 
                         <group string="Puestos"
@@ -138,7 +142,7 @@
                     <div class="alert alert-warning" role="alert"
                          attrs="{'invisible': [('usage', '!=', 'internal')]}">
                         <strong>De uso interno.</strong> No se le entrega a nadie ni aparece
-                        en el portal: vive en una ubicación. Si intentás asignarlo a un
+                        en el portal: vive en una sede. Si intentás asignarlo a un
                         empleado, el sistema lo va a frenar.
                     </div>
 

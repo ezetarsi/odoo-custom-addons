@@ -297,11 +297,12 @@
                                             <div class="seb-form-grid">
                                                 <div class="seb-field">
                                                     <label>¿Qué equipo es?</label>
-                                                    <select name="asset_id" class="it-asset-select">
+                                                    <select name="assignment_id" class="it-asset-select">
                                                         <option value="">Ninguno en particular</option>
                                                     </select>
                                                     <p class="seb-hint it-asset-help">
-                                                        Aparecen los equipos que figuran a tu nombre.
+                                                        Aparece todo lo que IT tenga registrado a tu nombre,
+                                                        incluidos los accesorios que no llevan ficha propia.
                                                     </p>
                                                 </div>
                                                 <div class="seb-field">
@@ -400,11 +401,12 @@
                                             <div class="seb-form-grid">
                                                 <div class="seb-field">
                                                     <label>¿Qué equipo devolvés? <span class="seb-req">*</span></label>
-                                                    <select name="asset_id" data-required="1" class="it-asset-select">
+                                                    <select name="assignment_id" data-required="1" class="it-asset-select">
                                                         <option value="">Elegí tu nombre primero...</option>
                                                     </select>
                                                     <p class="seb-hint it-asset-help">
-                                                        Aparecen los equipos que figuran a tu nombre.
+                                                        Aparece todo lo que IT tenga registrado a tu nombre,
+                                                        incluidos los accesorios que no llevan ficha propia.
                                                     </p>
                                                 </div>
                                                 <div class="seb-field">
@@ -791,15 +793,30 @@
 
                         items.forEach(function (item) {
                             const option = document.createElement('option');
-                            const details = [item.catalog];
+                            const details = [];
+
+                            /* El artículo se repite solo si el equipo tiene
+                               un nombre propio distinto: para un teclado a
+                               granel, nombre y artículo son la misma cosa. */
+                            if (item.catalog && item.catalog !== item.name) {
+                                details.push(item.catalog);
+                            }
 
                             if (item.serial) {
                                 details.push('S/N ' + item.serial);
                             }
 
+                            /* Se aclara cuando la entrega no está confirmada:
+                               así el empleado ve por qué el equipo figura
+                               distinto de como lo tiene, e IT lo corrige. */
+                            if (item.state) {
+                                details.push(item.state);
+                            }
+
                             option.value = item.id;
-                            option.textContent =
-                                item.name + ' · ' + details.join(' · ');
+                            option.textContent = details.length
+                                ? item.name + ' · ' + details.join(' · ')
+                                : item.name;
 
                             select.appendChild(option);
                         });

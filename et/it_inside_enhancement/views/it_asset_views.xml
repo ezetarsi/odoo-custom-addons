@@ -98,7 +98,7 @@
                     <div class="alert alert-warning" role="alert"
                          attrs="{'invisible': ['|', ('usage', '!=', 'internal'), ('parent_asset_id', '!=', False)]}">
                         <strong>De uso interno.</strong> No se le entrega a nadie: lo que
-                        importa es dónde está, en <strong>Ubicación</strong>.
+                        importa es dónde está, en <strong>Sede</strong>.
                     </div>
 
                     <div class="alert alert-success" role="alert"
