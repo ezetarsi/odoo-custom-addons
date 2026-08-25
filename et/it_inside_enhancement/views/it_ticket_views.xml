@@ -262,21 +262,6 @@
                         </group>
                     </group>
 
-                    <!-- Lo que el solicitante señaló como afectado. Con el
-                         equipo a la vista, los botones de arriba lo mandan a
-                         mantenimiento o lo dan de baja sin buscarlo aparte. -->
-                    <group string="Equipo afectado"
-                           attrs="{'invisible': [('asset_id', '=', False), ('catalog_id', '=', False)]}">
-                        <group>
-                            <field name="asset_id"/>
-                            <field name="asset_state" readonly="1"
-                                   attrs="{'invisible': [('asset_id', '=', False)]}"/>
-                        </group>
-                        <group>
-                            <field name="catalog_id"/>
-                        </group>
-                    </group>
-
                     <group>
                         <group string="Prioridad">
                             <field name="impact"/>
@@ -299,6 +284,13 @@
                             <field name="template_id" readonly="1"
                                    attrs="{'invisible': [('template_id', '=', False)]}"/>
                         </group>
+
+                        <group string="Resolución" groups="it_inside_enhancement.group_it_agent">
+                            <field name="resolution_type"/>
+                            <field name="duplicate_of_id" attrs="{'invisible': [('resolution_type', '!=', 'duplicate')]}"/>
+                            <field name="resolution" placeholder="Qué se hizo para resolverlo."/>
+                        </group>
+
                     </group>
 
                     <notebook>
@@ -317,22 +309,22 @@
                             </group>
                         </page>
 
-                        <page string="Productos solicitados" name="lines">
-                            <field name="line_ids">
-                                <tree editable="bottom">
-                                    <field name="sequence" widget="handle"/>
+                        <page string="Producto Afectado" name="product_affected"
+                              attrs="{'invisible': [('asset_id', '=', False), ('catalog_id', '=', False)]}">
+                            <!-- Lo que el solicitante señaló como afectado. Con el
+                                equipo a la vista, los botones de arriba lo mandan a
+                                mantenimiento o lo dan de baja sin buscarlo aparte. -->
+                            <group string="Equipo afectado"
+                                attrs="{'invisible': [('asset_id', '=', False), ('catalog_id', '=', False)]}">
+                                <group>
+                                    <field name="asset_id"/>
+                                    <field name="asset_state" readonly="1"
+                                        attrs="{'invisible': [('asset_id', '=', False)]}"/>
                                     <field name="catalog_id"/>
-                                    <field name="catalog_type" readonly="1" optional="show"/>
-                                    <field name="requires_asset" invisible="1"/>
-                                    <field name="asset_id"
-                                           domain="[('catalog_id', '=', catalog_id), ('is_available', '=', True)]"
-                                           attrs="{'readonly': [('requires_asset', '=', False)]}"/>
-                                    <field name="quantity"/>
-                                    <field name="description"/>
-                                    <field name="assignment_count" readonly="1" optional="show"/>
-                                    <field name="state" readonly="1"/>
-                                </tree>
-                            </field>
+                                </group>
+                                <group>
+                                </group>
+                            </group>
                         </page>
 
                         <page string="Asignaciones" name="assignments">
@@ -374,16 +366,6 @@
                                     <field name="hours" widget="float_time" sum="Total"/>
                                 </tree>
                             </field>
-                        </page>
-
-                        <page string="Resolución" name="resolution">
-                            <group>
-                                <field name="resolution_type"/>
-                                <field name="duplicate_of_id"
-                                       attrs="{'invisible': [('resolution_type', '!=', 'duplicate')]}"/>
-                            </group>
-                            <field name="resolution"
-                                   placeholder="Qué se hizo para resolverlo."/>
                         </page>
                     </notebook>
                 </sheet>
