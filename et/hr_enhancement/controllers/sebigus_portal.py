@@ -485,14 +485,23 @@ class SebigusPortal(http.Controller):
         )
 
     def _json_response(self, payload, status=200):
-        return request.make_response(
+        """Respuesta JSON para las llamadas del portal.
+
+        El código se escribe sobre la respuesta ya construida: en Odoo 15
+        make_response() solo acepta data, headers y cookies, y pasarle
+        `status` levanta un TypeError que llega al navegador como un 500.
+        """
+        response = request.make_response(
             json.dumps(payload, ensure_ascii=False),
             headers=[
                 ('Content-Type', 'application/json; charset=utf-8'),
                 ('Cache-Control', 'no-store'),
             ],
-            status=status,
         )
+
+        response.status_code = status
+
+        return response
 
     # =================================================================
     # Autocompletado de empleados
@@ -501,31 +510,18 @@ class SebigusPortal(http.Controller):
     def sebigus_employee_search(self, term='', **kwargs):
         # Solo permitir búsquedas con la sesión del portal activa
         if not self._portal_session_is_valid():
-            response_data = {
-                'success': False,
-                'message': 'Sesión vencida.',
-                'items': [],
-            }
-
-            return request.make_response(
-                json.dumps(response_data),
-                headers=[
-                    ('Content-Type', 'application/json; charset=utf-8'),
-                    ('Cache-Control', 'no-store'),
-                ],
+            return self._json_response(
+                {
+                    'success': False,
+                    'message': 'Sesión vencida.',
+                    'items': [],
+                },
                 status=403,
             )
 
         term = (term or '').strip()
         if len(term) < 2:
-            response_data = {'success': True, 'items': []}
-            return request.make_response(
-                json.dumps(response_data),
-                headers=[
-                    ('Content-Type', 'application/json; charset=utf-8'),
-                    ('Cache-Control', 'no-store'),
-                ],
-            )
+            return self._json_response({'success': True, 'items': []})
 
         employees = request.env['hr.employee'].sudo().search(
             PORTAL_EMPLOYEE_DOMAIN + [('name', 'ilike', term)],
@@ -542,18 +538,7 @@ class SebigusPortal(http.Controller):
                 'job_title': employee.job_title or '',
             })
 
-        response_data = {
-            'success': True,
-            'items': items,
-        }
-
-        return request.make_response(
-            json.dumps(response_data, ensure_ascii=False),
-            headers=[
-                ('Content-Type', 'application/json; charset=utf-8'),
-                ('Cache-Control', 'no-store'),
-            ],
-        )
+        return self._json_response({'success': True, 'items': items})
 
     # =================================================================
     # Alta del ticket de IT
