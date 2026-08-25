@@ -358,16 +358,39 @@
                                         <!-- ====== NECESITO SOFTWARE ====== -->
                                         <div id="it-block-software" class="seb-subpanel it-block hidden-section">
                                             <div class="seb-field">
-                                                <label>¿Qué necesitás? <span class="seb-req">*</span></label>
-                                                <select name="catalog_id" data-required="1">
-                                                    <option value="">Elegí de la lista...</option>
-                                                    <t t-foreach="it_software" t-as="item">
-                                                        <option t-att-value="item.id"><t t-esc="item.name"/></option>
-                                                    </t>
-                                                </select>
+                                                <label>
+                                                    ¿Qué necesitás? Marcá todo lo que haga falta
+                                                    <span class="seb-req">*</span>
+                                                </label>
+                                            </div>
+                                            <p class="seb-subpanel-note">
+                                                Podés pedir más de una licencia o acceso en el mismo ticket.
+                                            </p>
+
+                                            <div id="it-software-list" class="seb-check-grid">
+                                                <t t-foreach="it_software" t-as="item">
+                                                    <label class="seb-check">
+                                                        <input type="checkbox"
+                                                               name="catalog_items"
+                                                               t-att-value="item.id"
+                                                               class="it-software-check"/>
+                                                        <span>
+                                                            <t t-esc="item.name"/>
+                                                        </span>
+                                                    </label>
+                                                </t>
+                                            </div>
+
+                                            <div class="seb-field" style="margin-top:22px">
+                                                <label for="it_other_software">
+                                                    Otro <span class="seb-opt">(si no está en la lista)</span>
+                                                </label>
+                                                <input type="text" name="other_software"
+                                                       id="it_other_software"
+                                                       placeholder="Ej. una licencia de ChatGPT, acceso a Power BI, un plugin..."/>
                                                 <p class="seb-hint">
-                                                    Si no está en la lista, elegí «Otra cosa» en la pregunta de arriba
-                                                    y contanos qué necesitás.
+                                                    Escribí acá el software, la licencia o la herramienta de IA
+                                                    que necesitás. Si podés, aclará para qué la vas a usar.
                                                 </p>
                                             </div>
                                         </div>
@@ -738,7 +761,7 @@
 
                 /* ---------------- Equipos del empleado ---------------- */
 
-                function fillAssetSelects(items) {
+                function fillAssetSelects(items, fallo) {
                     const selects =
                         document.querySelectorAll('.it-asset-select');
 
@@ -751,9 +774,19 @@
 
                         const placeholder = document.createElement('option');
                         placeholder.value = '';
-                        placeholder.textContent = items.length
-                            ? 'Elegí un equipo...'
-                            : 'No figura ningún equipo a tu nombre';
+
+                        /* Se distingue «no tenés equipos» de «no se pudo
+                           consultar»: si no, un error de red se lee como que
+                           la persona no tiene nada asignado. */
+                        if (fallo) {
+                            placeholder.textContent =
+                                'No se pudo consultar tus equipos, probá de nuevo';
+                        } else {
+                            placeholder.textContent = items.length
+                                ? 'Elegí un equipo...'
+                                : 'No figura ningún equipo a tu nombre';
+                        }
+
                         select.appendChild(placeholder);
 
                         items.forEach(function (item) {
@@ -799,7 +832,7 @@
                         );
 
                         if (!response.ok) {
-                            fillAssetSelects([]);
+                            fillAssetSelects([], true);
                             return;
                         }
 
@@ -807,7 +840,7 @@
                         fillAssetSelects(data.items || []);
                     } catch (error) {
                         console.error('Error buscando equipos:', error);
-                        fillAssetSelects([]);
+                        fillAssetSelects([], true);
                     }
                 }
 
@@ -1055,6 +1088,44 @@
                 }
 
 
+                /* ---------------- Software y licencias ---------------- */
+
+                const itOtherSoftware =
+                    document.getElementById('it_other_software');
+
+
+                function itSoftwareIsFilled() {
+                    const marcados = document.querySelectorAll(
+                        '.it-software-check:checked'
+                    );
+
+                    if (marcados.length) {
+                        return true;
+                    }
+
+                    return Boolean(
+                        itOtherSoftware && itOtherSoftware.value.trim()
+                    );
+                }
+
+
+                document.querySelectorAll('.it-software-check').forEach(
+                    function (check) {
+                        check.addEventListener('change', function () {
+                            if (itOtherSoftware) {
+                                itOtherSoftware.setCustomValidity('');
+                            }
+                        });
+                    }
+                );
+
+                if (itOtherSoftware) {
+                    itOtherSoftware.addEventListener('input', function () {
+                        itOtherSoftware.setCustomValidity('');
+                    });
+                }
+
+
                 /* ---------------- Envío ---------------- */
 
                 if (itForm) {
@@ -1095,6 +1166,22 @@
                         }
 
                         itOtherEquipment.setCustomValidity('');
+
+                        /* Mismo caso que equipamiento: una tilde alcanza. */
+                        if (itRequestType.value === 'software' &&
+                            !itSoftwareIsFilled()) {
+                            event.preventDefault();
+
+                            itOtherSoftware.setCustomValidity(
+                                'Marcá al menos una cosa de la lista, o escribí acá qué necesitás.'
+                            );
+
+                            itOtherSoftware.reportValidity();
+                            itOtherSoftware.focus();
+                            return;
+                        }
+
+                        itOtherSoftware.setCustomValidity('');
                         itForm.dataset.submitted = '1';
 
                         if (itSubmitButton) {

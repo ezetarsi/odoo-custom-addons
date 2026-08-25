@@ -18,6 +18,11 @@ _logger = logging.getLogger(__name__)
 # Secciones que tienen URL propia dentro del portal interno
 PORTAL_SECTIONS = ('inicio', 'it', 'rrhh')
 
+# Estados de it.assignment en los que el equipo está efectivamente en poder
+# de alguien. Es la misma lista que usa it_asset.py; va replicada acá para no
+# acoplar el portal a un módulo que puede desinstalarse.
+LIVE_ASSIGNMENT_STATES = ('reserved', 'active')
+
 # Duración de la sesión del portal (5 horas)
 PORTAL_SESSION_SECONDS = 5 * 60 * 60
 
@@ -385,9 +390,7 @@ class SebigusPortal(http.Controller):
         if not employee_id:
             return self._json_response({'success': True, 'items': []})
 
-        assets = request.env['it.asset'].sudo().search(
-            [('employee_id', '=', employee_id)], order='name asc'
-        )
+        assets = self._employee_assets(employee_id)
 
         items = [
             {
@@ -400,6 +403,59 @@ class SebigusPortal(http.Controller):
         ]
 
         return self._json_response({'success': True, 'items': items})
+
+    def _employee_assets(self, employee_id):
+        """Equipos que una persona tiene realmente en su poder.
+
+        Se leen las asignaciones vivas, que son la fuente de verdad, y no el
+        campo espejo it.asset.employee_id: ese campo es un related almacenado
+        sobre la asignación vigente, así que queda vacío en cuanto la
+        asignación se cargó por importación, se editó por fuera del
+        formulario o se creó antes de que el campo existiera. Es la razón por
+        la que el portal decía «no figura ningún equipo a tu nombre» a gente
+        que sí tiene equipos.
+
+        Se suma también lo que esté a nombre del usuario de esa persona:
+        algunas asignaciones viejas cargaron el usuario y dejaron el empleado
+        en blanco.
+        """
+        assets = request.env['it.asset'].sudo().browse()
+
+        if not employee_id:
+            return assets
+
+        employee = request.env['hr.employee'].sudo().browse(
+            employee_id
+        ).exists()
+
+        if not employee:
+            return assets
+
+        domain = [
+            ('state', 'in', LIVE_ASSIGNMENT_STATES),
+            ('asset_id', '!=', False),
+        ]
+
+        if employee.user_id:
+            domain += [
+                '|',
+                ('employee_id', '=', employee.id),
+                ('user_id', '=', employee.user_id.id),
+            ]
+        else:
+            domain += [('employee_id', '=', employee.id)]
+
+        assets = request.env['it.assignment'].sudo().search(
+            domain
+        ).mapped('asset_id')
+
+        # Y lo que el campo espejo sí tenga al día, por si alguna asignación
+        # quedó fuera del criterio de arriba.
+        assets |= request.env['it.asset'].sudo().search(
+            [('employee_id', '=', employee.id)]
+        )
+
+        return assets.sorted(lambda asset: (asset.name or '').lower())
 
     def _json_response(self, payload, status=200):
         return request.make_response(
@@ -684,14 +740,18 @@ class SebigusPortal(http.Controller):
             return
 
         if request_type == 'software':
-            catalog = self._resolve_software_request(post)
+            catalogs, _other = self._resolve_software_request(post)
 
-            values['catalog_id'] = catalog.id
-            # La línea es lo que después deja al técnico pulsar «Reservar
-            # lo solicitado» sin tener que cargar nada a mano.
-            values['line_ids'] = [
-                (0, 0, {'catalog_id': catalog.id, 'quantity': 1})
-            ]
+            if catalogs:
+                # El ticket tiene un solo catálogo de cabecera: va el primero
+                # y el resto queda en las líneas, que es donde se ve todo.
+                values['catalog_id'] = catalogs[0].id
+                # Las líneas son lo que después deja al técnico pulsar
+                # «Reservar lo solicitado» sin cargar nada a mano.
+                values['line_ids'] = [
+                    (0, 0, {'catalog_id': catalog.id, 'quantity': 1})
+                    for catalog in catalogs
+                ]
             return
 
         if request_type in ('malfunction', 'return'):
@@ -728,28 +788,53 @@ class SebigusPortal(http.Controller):
 
         return labels
 
+    def _selected_catalogs(self, post):
+        """Lo tildado en software y licencias, sin validar.
+
+        Devuelve (catálogos, texto de «Otro», ids pedidos). Se usa también al
+        armar la descripción, que corre antes de la validación: si acá se
+        levantara una excepción, el error saldría en el lugar equivocado.
+        """
+        ids = set()
+
+        for value in request.httprequest.form.getlist('catalog_items'):
+            try:
+                ids.add(int(value))
+            except (TypeError, ValueError):
+                continue
+
+        catalogs = request.env['it.catalog'].sudo().browse()
+
+        if ids:
+            catalogs = request.env['it.catalog'].sudo().search([
+                ('id', 'in', list(ids)),
+                ('tracking', '=', 'none'),
+                ('usage', '=', 'user'),
+            ], order='name asc')
+
+        return catalogs, (post.get('other_software') or '').strip(), ids
+
     def _resolve_software_request(self, post):
-        try:
-            catalog_id = int(post.get('catalog_id') or 0)
-        except (TypeError, ValueError):
-            catalog_id = 0
+        """Tilde múltiple: se puede necesitar más de una licencia o acceso.
 
-        if not catalog_id:
-            raise ValueError('Elegí qué necesitás de la lista.')
+        Igual que en equipamiento, lo que no está en el catálogo se escribe
+        en «Otro» y lo carga IT: no se crea un producto desde el portal.
+        """
+        catalogs, other, ids = self._selected_catalogs(post)
 
-        catalog = request.env['it.catalog'].sudo().search([
-            ('id', '=', catalog_id),
-            ('tracking', '=', 'none'),
-            ('usage', '=', 'user'),
-        ], limit=1)
-
-        if not catalog:
+        if not catalogs and not other:
             raise ValueError(
-                'Lo que elegiste ya no está disponible en el catálogo. '
-                'Volvé a elegir de la lista.'
+                'Marcá al menos una cosa de la lista, o escribí qué '
+                'necesitás en «Otro».'
             )
 
-        return catalog
+        if len(catalogs) != len(ids):
+            raise ValueError(
+                'Algo de lo que elegiste ya no está disponible en el '
+                'catálogo. Volvé a elegir de la lista.'
+            )
+
+        return catalogs, other
 
     def _resolve_employee_asset(self, post):
         """Solo se acepta un equipo que la persona realmente tenga."""
@@ -766,10 +851,11 @@ class SebigusPortal(http.Controller):
         except (TypeError, ValueError):
             employee_id = 0
 
-        return request.env['it.asset'].sudo().search(
-            [('id', '=', asset_id), ('employee_id', '=', employee_id)],
-            limit=1,
-        )
+        # Mismo criterio que el desplegable: si acá se mirara solo el campo
+        # espejo, el portal ofrecería equipos que después rechaza al enviar.
+        return self._employee_assets(employee_id).filtered(
+            lambda asset: asset.id == asset_id
+        )[:1]
 
     def _compose_description(self, post, request_type):
         """Arma la descripción con lo que el formulario preguntó aparte."""
@@ -802,6 +888,15 @@ class SebigusPortal(http.Controller):
             other_equipment = (post.get('other_equipment') or '').strip()
             if other_equipment:
                 parts.append('Además pidió: %s' % other_equipment)
+
+        if request_type == 'software':
+            catalogs, other_software, _ids = self._selected_catalogs(post)
+
+            if catalogs:
+                parts.append('Pidió: %s' % ', '.join(catalogs.mapped('name')))
+
+            if other_software:
+                parts.append('Además pidió: %s' % other_software)
 
         custom = (post.get('custom_type') or '').strip()
         if custom and request_type == 'other':

@@ -179,7 +179,7 @@
                 <field name="asset_id"/>
                 <field name="ticket_id"/>
 
-                <filter string="Vivas" name="live_assignments"
+                <filter string="Activo" name="live_assignments"
                         domain="[('state', 'in', ['reserved', 'active'])]"/>
                 <filter string="Reservadas" name="reserved_assignments"
                         domain="[('state', '=', 'reserved')]"/>

@@ -143,7 +143,6 @@ class HrAttendance(models.Model):
         """
         base = datetime.combine(local_date, time(0, 0))
         local_naive = base + timedelta(hours=float(hour_float or 0.0))
-
         return self._local_to_utc(local_naive, tz)
 
     def _get_work_schedule(self):
@@ -153,9 +152,7 @@ class HrAttendance(models.Model):
         cualquier fijo sin horario propio) usan el horario activo del tipo.
         """
         self.ensure_one()
-
         employee = self.employee_id
-
         if employee.employee_type != 'eventual' and employee.work_schedule_id:
             return employee.work_schedule_id
 
@@ -578,9 +575,7 @@ class HrAttendance(models.Model):
         falta por no venir generaría cientos de registros falsos.
         """
         Employee = self.env['hr.employee'].sudo()
-
-        local_date = fields.Date.subtract(
-            fields.Date.context_today(self.env.user), days=days_ago)
+        local_date = fields.Date.subtract(fields.Date.context_today(self.env.user), days=days_ago)
 
         if not self._absence_is_working_day(local_date):
             _logger.info(
@@ -590,9 +585,7 @@ class HrAttendance(models.Model):
 
         domain = [('state', '=', 'active')]
         domain.append(('employee_type', 'in', employee_types or ['employee']))
-
         employees = Employee.search(domain)
-
         if not employees:
             return 0
 

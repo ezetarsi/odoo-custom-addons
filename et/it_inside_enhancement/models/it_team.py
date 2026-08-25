@@ -14,6 +14,15 @@ class ItTeam(models.Model):
         translate=True
     )
 
+    code = fields.Char(
+        string='Código',
+        copy=False,
+        index=True,
+        help='Identificador corto del grupo, para nombrarlo en informes, '
+             'referencias y planillas sin escribir el nombre completo. '
+             'Ej: N1, INFRA, REDES.'
+    )
+
     sequence = fields.Integer(
         string='Secuencia',
         default=10
