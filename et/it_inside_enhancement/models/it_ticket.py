@@ -46,6 +46,21 @@ class ItTicket(models.Model):
         string='Descripción'
     )
 
+    # El adjunto del portal va en un campo propio además de quedar como
+    # adjunto del chatter: en el chatter se pierde entre los mensajes, y lo
+    # primero que mira el técnico al abrir una incidencia es la captura.
+    portal_attachment = fields.Binary(
+        string='Captura o archivo',
+        attachment=True,
+        copy=False,
+        help='Lo que adjuntó quien creó el ticket desde el portal interno.'
+    )
+
+    portal_attachment_name = fields.Char(
+        string='Nombre del archivo adjunto',
+        copy=False
+    )
+
     active = fields.Boolean(
         string='Activo',
         default=True
@@ -334,6 +349,14 @@ class ItTicket(models.Model):
         'it.asset',
         string='Equipo relacionado',
         tracking=True
+    )
+
+    # Para que el técnico vea en qué condición está el equipo sin salir del
+    # ticket, y para poder esconder los botones que ya no aplican.
+    asset_state = fields.Selection(
+        related='asset_id.state',
+        string='Condición del equipo',
+        readonly=True
     )
 
     line_ids = fields.One2many(
@@ -916,6 +939,58 @@ class ItTicket(models.Model):
                 ) % ticket.name)
 
         self._move_to_stage_type('in_progress')
+
+    # ------------------------------------------------------------------
+    # El equipo reportado en el ticket
+    # ------------------------------------------------------------------
+    def _apply_asset_condition(self, condition):
+        """Saca de circulación el equipo del ticket sin salir del ticket.
+
+        Si alguien lo tiene entregado se registra la devolución con esa
+        condición en lugar de tocar el estado a mano: cerrar la asignación
+        es parte de sacarlo de circulación. Cambiando solo el estado del
+        equipo, quedaría en mantenimiento o dado de baja pero figurando en
+        poder de una persona que ya no lo tiene.
+        """
+        self.ensure_one()
+
+        asset = self.asset_id
+
+        if not asset:
+            raise UserError(_(
+                'Este ticket no tiene un equipo asociado. Cargalo en «Equipo '
+                'relacionado» y volvé a intentar.'
+            ))
+
+        assignment = asset.current_assignment_id
+
+        if assignment and assignment.state == 'active':
+            assignment._apply_return(
+                condition=condition,
+                notes=_('Devuelto desde el ticket %s.') % self.name,
+            )
+        else:
+            asset.write({'state': condition})
+
+        etiqueta = dict(
+            asset._fields['state'].selection
+        ).get(condition, condition)
+
+        self.message_post(
+            body=_(
+                'El equipo <b>%(asset)s</b> pasó a «%(state)s» desde este '
+                'ticket.'
+            ) % {'asset': asset.display_name, 'state': etiqueta},
+            message_type='notification',
+        )
+
+        return True
+
+    def action_asset_to_maintenance(self):
+        return self._apply_asset_condition('maintenance')
+
+    def action_asset_retire(self):
+        return self._apply_asset_condition('retired')
 
     def action_generate_assignments(self):
         """Genera las reservas que faltan para cubrir las líneas del ticket."""

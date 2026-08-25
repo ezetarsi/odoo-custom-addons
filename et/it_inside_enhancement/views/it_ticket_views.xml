@@ -165,6 +165,21 @@
                             groups="it_inside_enhancement.group_it_agent"
                             attrs="{'invisible': [('line_ids', '=', [])]}"/>
 
+                    <!-- Sacan de circulación el equipo reportado. Si estaba
+                         entregado, también cierran la asignación: no puede
+                         quedar en mantenimiento y en poder de alguien. -->
+                    <button name="action_asset_to_maintenance" type="object"
+                            string="Mandar el equipo a mantenimiento"
+                            groups="it_inside_enhancement.group_it_agent"
+                            confirm="El equipo pasa a mantenimiento y, si estaba entregado, se registra la devolución. ¿Seguimos?"
+                            attrs="{'invisible': ['|', ('asset_id', '=', False), ('asset_state', 'in', ['maintenance', 'retired', 'lost'])]}"/>
+
+                    <button name="action_asset_retire" type="object"
+                            string="Dar de baja el equipo"
+                            groups="it_inside_enhancement.group_it_agent"
+                            confirm="El equipo queda dado de baja y, si estaba entregado, se registra la devolución. ¿Seguimos?"
+                            attrs="{'invisible': ['|', ('asset_id', '=', False), ('asset_state', '=', 'retired')]}"/>
+
                     <button name="action_resolve" type="object" string="Resolver"
                             class="btn-primary"
                             groups="it_inside_enhancement.group_it_agent"
@@ -247,6 +262,21 @@
                         </group>
                     </group>
 
+                    <!-- Lo que el solicitante señaló como afectado. Con el
+                         equipo a la vista, los botones de arriba lo mandan a
+                         mantenimiento o lo dan de baja sin buscarlo aparte. -->
+                    <group string="Equipo afectado"
+                           attrs="{'invisible': [('asset_id', '=', False), ('catalog_id', '=', False)]}">
+                        <group>
+                            <field name="asset_id"/>
+                            <field name="asset_state" readonly="1"
+                                   attrs="{'invisible': [('asset_id', '=', False)]}"/>
+                        </group>
+                        <group>
+                            <field name="catalog_id"/>
+                        </group>
+                    </group>
+
                     <group>
                         <group string="Prioridad">
                             <field name="impact"/>
@@ -275,6 +305,16 @@
                         <page string="Descripción" name="description">
                             <field name="description"
                                    placeholder="Qué pasó, desde cuándo, qué se probó…"/>
+
+                            <!-- La captura del portal, a mano: en el chatter
+                                 queda enterrada entre los mensajes. -->
+                            <group string="Captura o archivo adjunto"
+                                   attrs="{'invisible': [('portal_attachment', '=', False)]}">
+                                <field name="portal_attachment"
+                                       filename="portal_attachment_name"
+                                       readonly="1" nolabel="1"/>
+                                <field name="portal_attachment_name" invisible="1"/>
+                            </group>
                         </page>
 
                         <page string="Productos solicitados" name="lines">

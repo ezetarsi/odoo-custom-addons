@@ -6,8 +6,6 @@
         <field name="model">it.assignment</field>
         <field name="arch" type="xml">
             <tree string="Asignaciones"
-                  decoration-success="state == 'active'"
-                  decoration-info="state == 'reserved'"
                   decoration-muted="state in ('returned', 'cancelled')">
                 <field name="name"/>
                 <field name="holder_name" string="En poder de"/>

@@ -947,6 +947,14 @@ class SebigusPortal(http.Controller):
             'res_id': ticket.id,
         })
 
+        # Además del adjunto del chatter, en un campo del ticket: es lo
+        # primero que mira el técnico y en el chatter queda enterrado entre
+        # los mensajes.
+        ticket.with_user(SUPERUSER_ID).write({
+            'portal_attachment': content,
+            'portal_attachment_name': filename,
+        })
+
         ticket.with_user(SUPERUSER_ID).with_context(
             mail_notify_force_send=False
         ).message_post(
