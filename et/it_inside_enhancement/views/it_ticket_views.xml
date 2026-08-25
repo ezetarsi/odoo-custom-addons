@@ -304,13 +304,12 @@
                             </group>
                         </page>
 
-                        <page string="Equipamiento Afectado" name="product_affected"
+                        <page string="Equipo Afectado" name="product_affected"
                               attrs="{'invisible': [('asset_id', '=', False), ('catalog_id', '=', False)]}">
                             <!-- Lo que el solicitante señaló como afectado. Con el
                                 equipo a la vista, los botones de arriba lo mandan a
                                 mantenimiento o lo dan de baja sin buscarlo aparte. -->
-                            <group string="Equipo afectado"
-                                attrs="{'invisible': [('asset_id', '=', False), ('catalog_id', '=', False)]}">
+                            <group attrs="{'invisible': [('asset_id', '=', False), ('catalog_id', '=', False)]}">
                                 <group>
                                     <field name="asset_id"/>
                                     <field name="asset_state" readonly="1"
