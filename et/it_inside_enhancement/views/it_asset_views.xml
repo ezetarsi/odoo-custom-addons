@@ -13,6 +13,8 @@
                 <field name="name"/>
                 <field name="hostname" optional="show"/>
                 <field name="catalog_id"/>
+                <field name="device_type" optional="hide"/>
+                <field name="spec_summary" optional="hide"/>
                 <field name="serial_number"/>
                 <field name="employee_id"/>
                 <field name="area_id" optional="show"/>
@@ -67,6 +69,8 @@
                     <field name="current_assignment_id" invisible="1"/>
                     <field name="is_available" invisible="1"/>
                     <field name="active" invisible="1"/>
+                    <field name="has_tech_specs" invisible="1"/>
+                    <field name="specs_loaded" invisible="1"/>
 
                     <div class="oe_title">
                         <label for="name" class="oe_edit_only"/>
@@ -106,6 +110,17 @@
                         Libre en depósito, listo para entregar.
                     </div>
 
+                    <!-- Sin clase de aparato no hay ficha técnica, y sin este
+                         aviso el técnico no tiene cómo saber por qué le falta
+                         la pestaña. -->
+                    <div class="alert alert-warning" role="alert"
+                         attrs="{'invisible': [('device_type', '!=', False)]}">
+                        Todavía no se puede cargar la <strong>ficha técnica</strong>:
+                        en el catálogo falta definir qué clase de aparato es esto
+                        —notebook, celular, CPU, monitor—. Se define una sola vez en
+                        el producto y vale para todas sus unidades.
+                    </div>
+
                     <group>
                         <group string="Qué es">
                             <field name="catalog_id"/>
@@ -132,6 +147,80 @@
                     </group>
 
                     <notebook>
+                        <!-- Solo para aparatos: un cable, un teclado o una
+                             licencia no tienen nada que cargar y la pestaña
+                             sería ruido en su ficha. Qué campos se ven sale
+                             de la clase de aparato del catálogo: a un celular
+                             no se le pregunta la placa de video, a una CPU de
+                             escritorio no se le pregunta la pantalla. -->
+                        <page string="Ficha técnica" name="specs"
+                              attrs="{'invisible': [('has_tech_specs', '=', False)]}">
+                            <p class="text-muted">
+                                Qué tiene este aparato en particular. Sale en el aviso de
+                                entrega, así que quien lo recibe ve con qué se queda. Los
+                                campos que aparecen dependen de la clase de aparato, que
+                                se define una sola vez en el catálogo.
+                            </p>
+
+                            <group>
+                                <field name="device_type" readonly="1"/>
+                            </group>
+
+                            <div class="alert alert-info" role="alert"
+                                 attrs="{'invisible': [('device_type', 'not in', ['phone', 'tablet'])]}">
+                                El IMEI va arriba, en <strong>Número de serie / IMEI</strong>,
+                                y el número de la línea en <strong>Línea</strong>: los dos
+                                salen en el acta y en el aviso de entrega.
+                            </div>
+
+                            <group>
+                                <group string="Procesamiento y memoria"
+                                       attrs="{'invisible': [('device_type', 'not in', ['notebook', 'desktop', 'server', 'tablet', 'phone', 'component'])]}">
+                                    <field name="cpu"
+                                           attrs="{'invisible': [('device_type', 'not in', ['notebook', 'desktop', 'server', 'tablet', 'phone'])]}"
+                                           placeholder="Ej: Intel Core i5-1135G7 · Snapdragon 8 Gen 2"/>
+                                    <field name="ram_gb"/>
+                                    <field name="storage_type"
+                                           attrs="{'invisible': [('device_type', 'not in', ['notebook', 'desktop', 'server', 'component'])]}"/>
+                                    <field name="storage_gb"/>
+                                </group>
+
+                                <group string="Pantalla y video"
+                                       attrs="{'invisible': [('device_type', 'not in', ['notebook', 'desktop', 'server', 'tablet', 'phone', 'monitor'])]}">
+                                    <field name="screen_size"
+                                           attrs="{'invisible': [('device_type', 'not in', ['notebook', 'tablet', 'phone', 'monitor'])]}"/>
+                                    <field name="resolution"
+                                           attrs="{'invisible': [('device_type', 'not in', ['notebook', 'tablet', 'phone', 'monitor'])]}"
+                                           placeholder="Ej: 1920 x 1080"/>
+                                    <field name="gpu"
+                                           attrs="{'invisible': [('device_type', 'not in', ['notebook', 'desktop', 'server'])]}"
+                                           placeholder="Ej: NVIDIA GTX 1650 · vacío si es integrada"/>
+                                </group>
+                            </group>
+
+                            <group>
+                                <group string="Sistema y energía"
+                                       attrs="{'invisible': [('device_type', 'not in', ['notebook', 'desktop', 'server', 'tablet', 'phone'])]}">
+                                    <field name="operating_system"
+                                           placeholder="Ej: Windows 11 Pro · Android 14"/>
+                                    <field name="battery"
+                                           attrs="{'invisible': [('device_type', 'not in', ['notebook', 'tablet', 'phone'])]}"
+                                           placeholder="Ej: 5000 mAh · 45 Wh"/>
+                                </group>
+
+                                <group string="Red"
+                                       attrs="{'invisible': [('device_type', 'not in', ['notebook', 'desktop', 'server', 'network', 'printer'])]}">
+                                    <field name="mac_address"
+                                           placeholder="Ej: 00:1A:2B:3C:4D:5E"/>
+                                </group>
+                            </group>
+
+                            <group>
+                                <field name="spec_summary"
+                                       attrs="{'invisible': [('specs_loaded', '=', False)]}"/>
+                            </group>
+                        </page>
+
                         <page string="Componentes" name="components">
                             <p class="text-muted">
                                 Discos, memorias y todo lo que esté montado adentro.
@@ -218,12 +307,15 @@
         <field name="model">it.asset</field>
         <field name="arch" type="xml">
             <search string="Buscar equipos">
-                <field name="name" string="Etiqueta, hostname, serie o modelo"
-                       filter_domain="['|', '|', '|', ('name', 'ilike', self),
+                <field name="name" string="Etiqueta, hostname, serie, modelo, ficha o MAC"
+                       filter_domain="['|', '|', '|', '|', '|', ('name', 'ilike', self),
                                        ('hostname', 'ilike', self),
                                        ('serial_number', 'ilike', self),
-                                       ('catalog_id', 'ilike', self)]"/>
+                                       ('catalog_id', 'ilike', self),
+                                       ('spec_summary', 'ilike', self),
+                                       ('mac_address', 'ilike', self)]"/>
                 <field name="catalog_id"/>
+                <field name="device_type"/>
                 <field name="employee_id"/>
                 <field name="area_id"/>
                 <field name="location"/>
@@ -247,6 +339,15 @@
 
                 <separator/>
 
+                <!-- Los aparatos a los que todavía nadie les cargó qué tienen
+                     adentro: son los que salen sin ficha en el aviso de
+                     entrega. -->
+                <filter string="Sin ficha técnica cargada" name="assets_without_specs"
+                        domain="[('has_tech_specs', '=', True),
+                                 ('specs_loaded', '=', False)]"/>
+
+                <separator/>
+
                 <filter string="Garantía vencida" name="warranty_expired"
                         domain="[('warranty_end', '&lt;', context_today().strftime('%Y-%m-%d'))]"/>
                 <filter string="Archivadas" name="inactive_assets"
@@ -260,6 +361,7 @@
                     <filter string="Quién lo tiene" name="group_employee" context="{'group_by': 'employee_id'}"/>
                     <filter string="Área asignada" name="group_area" context="{'group_by': 'area_id'}"/>
                     <filter string="Sede" name="group_location" context="{'group_by': 'location'}"/>
+                    <filter string="Clase de aparato" name="group_device_type" context="{'group_by': 'device_type'}"/>
                 </group>
             </search>
         </field>

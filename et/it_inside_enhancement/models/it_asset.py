@@ -8,7 +8,7 @@ from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
 from odoo.osv import expression
 
-from .constants import ASSET_LOCATIONS
+from .constants import ASSET_LOCATIONS, ASSET_STORAGE_TYPES
 
 LIVE_ASSIGNMENT_STATES = ('reserved', 'active')
 
@@ -70,6 +70,92 @@ class ItAsset(models.Model):
         tracking=True,
         help='Número de la línea, para celulares. Sale en el acta y en el '
              'aviso de entrega.'
+    )
+
+    # --- Ficha técnica del aparato --------------------------------------
+    # Va en la unidad y no en el catálogo a propósito: dos notebooks del mismo
+    # modelo dejan de ser iguales apenas a una le suman memoria o le cambian
+    # el disco, y lo que hace falta saber es qué tiene ésta.
+    #
+    # No todos los campos aplican a todo: la clase de aparato del catálogo
+    # decide cuáles se muestran. A un celular no se le pide placa de video, a
+    # una CPU de escritorio no se le pide pantalla.
+    cpu = fields.Char(
+        string='Procesador',
+        tracking=True,
+        help='Tal como lo reporta el aparato. Ej: Intel Core i5-1135G7, '
+             'Snapdragon 8 Gen 2, Apple M2.'
+    )
+
+    ram_gb = fields.Integer(
+        string='Memoria RAM (GB)',
+        tracking=True
+    )
+
+    storage_type = fields.Selection(
+        ASSET_STORAGE_TYPES,
+        string='Tipo de disco',
+        tracking=True
+    )
+
+    storage_gb = fields.Integer(
+        string='Almacenamiento (GB)',
+        tracking=True,
+        help='Siempre en GB, aunque sea de 1 TB: son 1024 GB. En el resumen y '
+             'en el correo se muestra en TB cuando la cuenta da justo. En un '
+             'celular es la memoria del equipo, la de 128 o 256.'
+    )
+
+    gpu = fields.Char(
+        string='Placa de video',
+        tracking=True,
+        help='Solo si tiene una dedicada. La integrada del procesador no hace '
+             'falta cargarla.'
+    )
+
+    operating_system = fields.Char(
+        string='Sistema operativo',
+        tracking=True,
+        help='Ej: Windows 11 Pro, Ubuntu 22.04, Android 14, iOS 17.'
+    )
+
+    # Sin tracking: la pantalla y su resolución no cambian sin que cambie el
+    # aparato entero.
+    screen_size = fields.Float(
+        string='Pantalla (pulgadas)',
+        digits=(3, 1)
+    )
+
+    resolution = fields.Char(
+        string='Resolución',
+        help='Ej: 1920 x 1080, 2560 x 1440.'
+    )
+
+    battery = fields.Char(
+        string='Batería',
+        tracking=True,
+        help='Lo que diga el aparato: 5000 mAh en un celular, 45 Wh en una '
+             'notebook. Si se cambió por una nueva, queda registrado abajo.'
+    )
+
+    mac_address = fields.Char(
+        string='Dirección MAC',
+        copy=False,
+        tracking=True,
+        help='La de la placa de red, para el alta en la red y en el wifi.'
+    )
+
+    spec_summary = fields.Char(
+        string='Ficha técnica',
+        compute='_compute_spec_summary',
+        store=True,
+        help='La ficha en una línea, para listados y búsquedas.'
+    )
+
+    specs_loaded = fields.Boolean(
+        string='Ficha técnica cargada',
+        compute='_compute_spec_summary',
+        store=True
     )
 
     # --- Ciclo de vida propio del equipo -------------------------------
@@ -165,6 +251,21 @@ class ItAsset(models.Model):
     usage = fields.Selection(
         related='catalog_id.usage',
         string='Para quién es',
+        store=True
+    )
+
+    # Almacenados: la ficha técnica muestra unos campos u otros según qué
+    # aparato sea, y el filtro de «sin ficha cargada» necesita poder buscarlo.
+    device_type = fields.Selection(
+        related='catalog_id.device_type',
+        string='Clase de aparato',
+        store=True,
+        index=True
+    )
+
+    has_tech_specs = fields.Boolean(
+        related='catalog_id.has_tech_specs',
+        string='Lleva ficha técnica',
         store=True
     )
 
@@ -433,6 +534,94 @@ class ItAsset(models.Model):
                 asset.availability_status = 'internal'
             else:
                 asset.availability_status = asset.state
+
+    @api.depends('cpu', 'ram_gb', 'storage_type', 'storage_gb', 'gpu',
+                 'screen_size', 'resolution', 'operating_system', 'battery',
+                 'mac_address')
+    def _compute_spec_summary(self):
+        for asset in self:
+            partes = asset._spec_parts()
+
+            asset.spec_summary = ' · '.join(partes)
+            # Con la MAC sola no hay ficha que mostrar: es un identificador de
+            # red, no una característica del aparato.
+            asset.specs_loaded = bool(partes) or bool(asset.mac_address)
+
+    def _ram_display(self):
+        return _('%s GB') % self.ram_gb if self.ram_gb else ''
+
+    def _storage_display(self):
+        """«SSD 512 GB», «1 TB» o «SSD»: lo que haya cargado."""
+        etiqueta = dict(ASSET_STORAGE_TYPES).get(self.storage_type, '')
+
+        if not self.storage_gb:
+            return etiqueta
+
+        # 1024 GB es «1 TB» para cualquiera; 1500 GB se deja en GB para no
+        # mostrar un 1,46 TB que nadie escribió.
+        if self.storage_gb >= 1024 and not self.storage_gb % 1024:
+            tamano = _('%s TB') % (self.storage_gb // 1024)
+        else:
+            tamano = _('%s GB') % self.storage_gb
+
+        return '%s %s' % (etiqueta, tamano) if etiqueta else tamano
+
+    def _screen_display(self):
+        if not self.screen_size:
+            return ''
+
+        # 15.6" y 14", no 14.0".
+        return '%s"' % ('%.1f' % self.screen_size).rstrip('0').rstrip('.')
+
+    def _spec_parts(self):
+        """La ficha en corto y sin etiquetas, para el resumen de una línea."""
+        self.ensure_one()
+
+        ram = self._ram_display()
+
+        return [parte for parte in (
+            self.cpu,
+            _('%s RAM') % ram if ram else '',
+            self._storage_display(),
+            self.gpu,
+            self._screen_display(),
+            self.resolution,
+            self.operating_system,
+        ) if parte]
+
+    def spec_lines(self):
+        """(etiqueta, valor) de cada dato cargado de la ficha técnica.
+
+        Público porque lo usa el aviso de entrega: si el formato se escribiera
+        en la plantilla, «1 TB» y «15.6"» habría que repetirlos en cada
+        plantilla que muestre un equipo y una de las copias quedaría vieja.
+
+        No hace falta filtrar por clase de aparato: los campos que no aplican
+        no se muestran en la ficha, así que llegan vacíos y se caen solos.
+        """
+        self.ensure_one()
+
+        lineas = [
+            (_('Procesador'), self.cpu),
+            (_('Memoria'), self._ram_display()),
+            (_('Almacenamiento'), self._storage_display()),
+            (_('Placa de video'), self.gpu),
+            (_('Pantalla'), self._screen_display()),
+            (_('Resolución'), self.resolution),
+            (_('Sistema operativo'), self.operating_system),
+            (_('Batería'), self.battery),
+            (_('Dirección MAC'), self.mac_address),
+        ]
+
+        return [(etiqueta, valor) for etiqueta, valor in lineas if valor]
+
+    @api.constrains('ram_gb', 'storage_gb', 'screen_size')
+    def _check_specs(self):
+        for asset in self:
+            if asset.ram_gb < 0 or asset.storage_gb < 0 or asset.screen_size < 0:
+                raise ValidationError(_(
+                    'La ficha técnica de %s no puede tener números negativos.'
+                ) % asset.display_name)
 
     @api.depends('purchase_date', 'catalog_id.warranty_months')
     def _compute_warranty_end(self):

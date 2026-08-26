@@ -108,6 +108,44 @@ ASSET_LOCATIONS = [
     ('juramento', 'JURAMENTO'),
 ]
 
+# Qué clase de aparato es cada artículo del catálogo.
+#
+# Es lo que decide qué ficha técnica tiene sentido: un celular no tiene placa
+# de video, una CPU de escritorio no tiene pantalla y un teclado no tiene
+# nada que cargar. Sin este eje la ficha sería la misma para todos y quedaría
+# medio vacía en todos.
+DEVICE_TYPES = [
+    ('notebook', 'Notebook / portátil'),
+    ('desktop', 'PC de escritorio (CPU)'),
+    ('server', 'Servidor'),
+    ('tablet', 'Tablet'),
+    ('phone', 'Celular'),
+    ('monitor', 'Monitor'),
+    ('printer', 'Impresora'),
+    ('network', 'Equipo de red'),
+    ('component', 'Componente interno (disco, memoria)'),
+    ('peripheral', 'Periférico (teclado, mouse, auriculares)'),
+    ('other', 'Otro'),
+]
+
+# Los que llevan ficha técnica. Lo que queda afuera —periféricos, «otro»— no
+# tiene especificaciones que cargar, así que ni siquiera muestra la pestaña.
+DEVICE_TYPES_WITH_SPECS = (
+    'notebook', 'desktop', 'server', 'tablet', 'phone', 'monitor',
+    'printer', 'network', 'component',
+)
+
+# Tipos de disco de una máquina. Etiquetas cortas a propósito: se muestran
+# tal cual en el resumen de especificaciones y en el aviso de entrega, y ahí
+# «SSD 512 GB» se lee de un vistazo y «Disco de estado sólido» no.
+ASSET_STORAGE_TYPES = [
+    ('ssd', 'SSD'),
+    ('nvme', 'SSD NVMe'),
+    ('hdd', 'HDD'),
+    ('hybrid', 'SSD + HDD'),
+    ('emmc', 'eMMC'),
+]
+
 # A quién se le entrega una asignación. Una impresora es de un área, no de
 # una persona: nadie se la lleva a su casa cuando renuncia.
 ASSIGNMENT_HOLDERS = [

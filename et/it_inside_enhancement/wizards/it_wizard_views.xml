@@ -76,10 +76,46 @@
                            placeholder="Uno por línea, en el mismo orden que las etiquetas:&#10;4XR8891&#10;4XR8892&#10;4XR8893"/>
                 </group>
 
+                <field name="has_tech_specs" invisible="1"/>
+                <field name="device_type" invisible="1"/>
+
+                <!-- Los mismos campos que la ficha técnica de la unidad, y se
+                     muestran con el mismo criterio: según qué aparato sea. -->
+                <group string="Ficha técnica del lote (opcional)"
+                       attrs="{'invisible': [('has_tech_specs', '=', False)]}">
+                    <group>
+                        <field name="cpu"
+                               attrs="{'invisible': [('device_type', 'not in', ['notebook', 'desktop', 'server', 'tablet', 'phone'])]}"
+                               placeholder="Ej: Intel Core i5-1135G7 · Snapdragon 8 Gen 2"/>
+                        <field name="ram_gb"/>
+                        <field name="storage_type"
+                               attrs="{'invisible': [('device_type', 'not in', ['notebook', 'desktop', 'server', 'component'])]}"/>
+                        <field name="storage_gb"/>
+                        <field name="gpu"
+                               attrs="{'invisible': [('device_type', 'not in', ['notebook', 'desktop', 'server'])]}"
+                               placeholder="Ej: NVIDIA GTX 1650 · vacío si es integrada"/>
+                    </group>
+                    <group>
+                        <field name="screen_size"
+                               attrs="{'invisible': [('device_type', 'not in', ['notebook', 'tablet', 'phone', 'monitor'])]}"/>
+                        <field name="resolution"
+                               attrs="{'invisible': [('device_type', 'not in', ['notebook', 'tablet', 'phone', 'monitor'])]}"
+                               placeholder="Ej: 1920 x 1080"/>
+                        <field name="operating_system"
+                               attrs="{'invisible': [('device_type', 'not in', ['notebook', 'desktop', 'server', 'tablet', 'phone'])]}"
+                               placeholder="Ej: Windows 11 Pro · Android 14"/>
+                        <field name="battery"
+                               attrs="{'invisible': [('device_type', 'not in', ['notebook', 'tablet', 'phone'])]}"
+                               placeholder="Ej: 5000 mAh · 45 Wh"/>
+                    </group>
+                </group>
+
                 <div class="alert alert-info" role="alert">
                     Se crea un equipo por cada etiqueta. Si además cargás números de serie,
                     tiene que haber la misma cantidad de líneas en los dos campos y en el
-                    mismo orden.
+                    mismo orden. La ficha técnica se copia igual en todos: si el lote
+                    vino mezclado, dejala vacía y completá cada equipo después. La MAC
+                    no está acá porque es distinta en cada unidad.
                 </div>
 
                 <footer>

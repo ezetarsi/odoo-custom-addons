@@ -19,6 +19,7 @@
                 <field name="asset_count" string="Total"/>
                 <field name="seats_free" string="Puestos libres" optional="show"/>
                 <field name="type" optional="hide"/>
+                <field name="device_type" optional="hide"/>
                 <field name="brand" optional="hide"/>
                 <field name="model_name" optional="hide"/>
                 <field name="is_consumable" optional="hide"/>
@@ -83,6 +84,10 @@
 
                         <group string="Identificación">
                             <field name="type"/>
+                            <!-- Solo para lo que lleva ficha por unidad: es lo
+                                 único que puede tener ficha técnica. -->
+                            <field name="device_type"
+                                   attrs="{'invisible': [('tracking', '!=', 'serial')]}"/>
                             <field name="category_id"/>
                             <field name="cost"/>
                         </group>
@@ -118,11 +123,18 @@
 
                     <field name="requires_asset" invisible="1"/>
 
+                    <field name="has_tech_specs" invisible="1"/>
+
                     <div class="alert alert-info" role="alert"
                          attrs="{'invisible': [('tracking', '!=', 'serial')]}">
                         Cada unidad va a tener su ficha con etiqueta, número de serie y
                         garantía propia. Se cargan con el botón
                         <strong>Dar de alta equipos</strong> de arriba.
+                        <span attrs="{'invisible': [('has_tech_specs', '=', False)]}">
+                            Como es un aparato, cada unidad además va a tener su
+                            <strong>ficha técnica</strong> —procesador, memoria, disco—
+                            y esos datos salen en el aviso de entrega.
+                        </span>
                     </div>
 
                     <div class="alert alert-info" role="alert"
@@ -256,6 +268,7 @@
             <search string="Buscar en el catálogo">
                 <field name="name" string="Nombre"/>
                 <field name="category_id"/>
+                <field name="device_type"/>
                 <field name="brand"/>
                 <field name="model_name"/>
 
@@ -281,6 +294,14 @@
 
                 <separator/>
 
+                <!-- Los que llevan ficha técnica y todavía no tienen clase de
+                     aparato: hasta que se les ponga una, sus unidades no
+                     pueden cargar especificaciones. -->
+                <filter string="Sin clase de aparato" name="no_device_type"
+                        domain="[('tracking', '=', 'serial'), ('device_type', '=', False)]"/>
+
+                <separator/>
+
                 <filter string="Productos físicos" name="type_product" domain="[('type', '=', 'product')]"/>
                 <filter string="Servicios" name="type_service" domain="[('type', '=', 'service')]"/>
                 <filter string="Licencias" name="type_license" domain="[('type', '=', 'license')]"/>
@@ -290,6 +311,7 @@
                     <filter string="Cómo se rastrea" name="group_tracking" context="{'group_by': 'tracking'}"/>
                     <filter string="Para quién es" name="group_usage" context="{'group_by': 'usage'}"/>
                     <filter string="Tipo" name="group_type" context="{'group_by': 'type'}"/>
+                    <filter string="Clase de aparato" name="group_device_type" context="{'group_by': 'device_type'}"/>
                     <filter string="Categoría" name="group_category" context="{'group_by': 'category_id'}"/>
                     <filter string="Marca" name="group_brand" context="{'group_by': 'brand'}"/>
                 </group>

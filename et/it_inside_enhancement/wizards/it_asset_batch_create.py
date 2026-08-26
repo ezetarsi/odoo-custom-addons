@@ -6,7 +6,7 @@ from odoo import _, fields, models
 from odoo.exceptions import UserError
 from odoo.osv import expression
 
-from ..models.constants import ASSET_LOCATIONS
+from ..models.constants import ASSET_LOCATIONS, ASSET_STORAGE_TYPES
 
 
 class ItAssetBatchCreate(models.TransientModel):
@@ -49,6 +49,60 @@ class ItAssetBatchCreate(models.TransientModel):
 
     warranty_end = fields.Date(
         string='Fin de garantía'
+    )
+
+    # --- Ficha técnica, igual para todo el lote -------------------------
+    # Un lote de diez notebooks viene con el mismo procesador y el mismo
+    # disco: cargarlo acá una vez evita entrar a las diez fichas después. Si
+    # el lote viene mezclado, se deja vacío.
+    #
+    # La MAC no está a propósito: es distinta en cada unidad y copiarla en
+    # todo el lote sería cargar diez veces un dato falso.
+    device_type = fields.Selection(
+        related='catalog_id.device_type',
+        string='Clase de aparato'
+    )
+
+    has_tech_specs = fields.Boolean(
+        related='catalog_id.has_tech_specs'
+    )
+
+    cpu = fields.Char(
+        string='Procesador'
+    )
+
+    ram_gb = fields.Integer(
+        string='Memoria RAM (GB)'
+    )
+
+    storage_type = fields.Selection(
+        ASSET_STORAGE_TYPES,
+        string='Tipo de disco'
+    )
+
+    storage_gb = fields.Integer(
+        string='Almacenamiento (GB)'
+    )
+
+    gpu = fields.Char(
+        string='Placa de video'
+    )
+
+    screen_size = fields.Float(
+        string='Pantalla (pulgadas)',
+        digits=(3, 1)
+    )
+
+    resolution = fields.Char(
+        string='Resolución'
+    )
+
+    operating_system = fields.Char(
+        string='Sistema operativo'
+    )
+
+    battery = fields.Char(
+        string='Batería'
     )
 
     state = fields.Selection([
@@ -136,6 +190,15 @@ class ItAssetBatchCreate(models.TransientModel):
             'cost': self.cost,
             'warranty_end': self.warranty_end,
             'state': self.state,
+            'cpu': self.cpu,
+            'ram_gb': self.ram_gb,
+            'storage_type': self.storage_type,
+            'storage_gb': self.storage_gb,
+            'gpu': self.gpu,
+            'screen_size': self.screen_size,
+            'resolution': self.resolution,
+            'operating_system': self.operating_system,
+            'battery': self.battery,
         }
 
         vals_list = [

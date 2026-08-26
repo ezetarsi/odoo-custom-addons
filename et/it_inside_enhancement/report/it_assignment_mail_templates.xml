@@ -188,6 +188,41 @@
                                             </tr>
                                         </table>
 
+                                        <!-- Qué tiene el aparato adentro. Sale
+                                             de la ficha de esta unidad y no del
+                                             modelo del catálogo: dos notebooks
+                                             iguales dejan de serlo apenas a una
+                                             le suman memoria. Qué renglones
+                                             aparecen depende de qué se cargó,
+                                             que a su vez depende de qué aparato
+                                             es: un celular trae batería y no
+                                             trae placa de video. El formato lo
+                                             arma spec_lines() en Python. -->
+                                        <t t-set="specs" t-value="asset.spec_lines()"/>
+                                        <t t-if="specs">
+                                            <div style="font-size:11px; color:#80868b;
+                                                        text-transform:uppercase;
+                                                        letter-spacing:.06em;
+                                                        margin:12px 0 3px 0;">
+                                                Ficha técnica
+                                            </div>
+                                            <table role="presentation" cellpadding="0"
+                                                   cellspacing="0" border="0" width="100%"
+                                                   style="font-size:13px;">
+                                                <tr t-foreach="specs" t-as="spec">
+                                                    <td width="120"
+                                                        style="color:#80868b; padding:3px 0;
+                                                               vertical-align:top;">
+                                                        <t t-esc="spec[0]"/>
+                                                    </td>
+                                                    <td style="color:#202124; padding:3px 0;
+                                                               font-weight:500;">
+                                                        <t t-esc="spec[1]"/>
+                                                    </td>
+                                                </tr>
+                                            </table>
+                                        </t>
+
                                         <!-- Los componentes montados adentro:
                                              si la notebook lleva un disco de
                                              1 TB, tiene que constar. -->
@@ -202,6 +237,10 @@
                                                 <div style="font-size:13px; color:#3c4043;
                                                             padding:2px 0;">
                                                     • <t t-esc="component.catalog_id.name"/>
+                                                    <span t-if="component.spec_summary"
+                                                          style="color:#5f6368;">
+                                                        · <t t-esc="component.spec_summary"/>
+                                                    </span>
                                                     <span t-if="component.serial_number"
                                                           style="color:#80868b;">
                                                         · N/S <t t-esc="component.serial_number"/>

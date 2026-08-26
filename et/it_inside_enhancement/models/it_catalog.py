@@ -14,6 +14,8 @@ from .constants import (
     CATALOG_TYPES,
     CATALOG_USAGE,
     DEFAULT_TRACKING_BY_TYPE,
+    DEVICE_TYPES,
+    DEVICE_TYPES_WITH_SPECS,
 )
 
 
@@ -65,6 +67,22 @@ class ItCatalog(models.Model):
 
     model_name = fields.Char(
         string='Modelo del fabricante'
+    )
+
+    device_type = fields.Selection(
+        DEVICE_TYPES,
+        string='Clase de aparato',
+        tracking=True,
+        help='Qué es como aparato, más allá del tipo de artículo. Define qué '
+             'ficha técnica se le puede cargar a cada unidad: a un celular se '
+             'le pregunta la batería, a una notebook la placa de video, y a un '
+             'teclado no se le pregunta nada.'
+    )
+
+    has_tech_specs = fields.Boolean(
+        string='Lleva ficha técnica',
+        compute='_compute_has_tech_specs',
+        store=True
     )
 
     # --- Los tres ejes del inventario ----------------------------------
@@ -231,6 +249,63 @@ class ItCatalog(models.Model):
                 'it.catalog: %s artículos tomaron su rastreo desde la '
                 'configuración anterior.', self._cr.rowcount,
             )
+
+        self._seed_device_types()
+
+    # Palabras que delatan qué es cada cosa. El orden importa: «Notebook con
+    # SSD» es una notebook, no un disco, y por eso las computadoras se buscan
+    # antes que los componentes.
+    DEVICE_TYPE_HINTS = [
+        ('notebook', ('notebook', 'laptop', 'portátil', 'portatil', 'macbook')),
+        ('desktop', ('cpu', 'desktop', 'escritorio', 'torre', 'all in one',
+                     'all-in-one')),
+        ('server', ('servidor', 'server', 'nas')),
+        ('tablet', ('tablet', 'ipad')),
+        ('phone', ('celular', 'smartphone', 'teléfono', 'telefono', 'iphone',
+                   'móvil', 'movil')),
+        ('monitor', ('monitor', 'pantalla')),
+        ('printer', ('impresora', 'multifunción', 'multifuncion', 'escáner',
+                     'escaner', 'scanner')),
+        ('network', ('switch', 'router', 'access point', 'firewall', 'módem',
+                     'modem', 'patchera')),
+        ('component', ('disco', ' ssd', ' hdd', 'memoria', ' ram',
+                       'placa de video', 'fuente')),
+        ('peripheral', ('teclado', 'mouse', 'auricular', 'headset', 'webcam',
+                        'parlante', 'cable', 'cargador', 'adaptador', 'dock')),
+    ]
+
+    def _seed_device_types(self):
+        """Le pone una clase de aparato a lo que ya estaba cargado.
+
+        `device_type` es una columna nueva: sin esto todos los artículos
+        quedarían sin clase y la ficha técnica no aparecería en ninguna
+        máquina hasta que alguien entrara uno por uno a marcarla. Es una
+        adivinanza por el nombre, se corrige a mano y solo toca lo que está
+        vacío.
+        """
+        for device_type, palabras in self.DEVICE_TYPE_HINTS:
+            self._cr.execute(
+                """
+                UPDATE it_catalog
+                   SET device_type = %s
+                 WHERE device_type IS NULL
+                   AND tracking = 'serial'
+                   AND lower(name) LIKE ANY(%s)
+                """,
+                (device_type, ['%%%s%%' % palabra for palabra in palabras]),
+            )
+
+            if self._cr.rowcount:
+                _logger.info(
+                    'it.catalog: %s artículos quedaron como «%s» por su '
+                    'nombre. Revisalos si alguno no corresponde.',
+                    self._cr.rowcount, device_type,
+                )
+
+    @api.depends('device_type')
+    def _compute_has_tech_specs(self):
+        for record in self:
+            record.has_tech_specs = record.device_type in DEVICE_TYPES_WITH_SPECS
 
     @api.depends('tracking')
     def _compute_requires_asset(self):
