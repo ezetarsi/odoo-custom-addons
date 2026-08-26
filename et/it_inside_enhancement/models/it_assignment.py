@@ -69,6 +69,15 @@ class ItAssignment(models.Model):
         store=True
     )
 
+    # Para avisar del cargador. Esta pantalla entrega una sola cosa, así que
+    # no puede agregarlo sola sin inventar asignaciones que nadie pidió: lo
+    # que hace es recordarlo y mandar al asistente de entrega múltiple, que
+    # sí las arma como corresponde.
+    accessory_ids = fields.Many2many(
+        related='catalog_id.accessory_ids',
+        string='Se entrega junto con'
+    )
+
     requires_asset = fields.Boolean(
         related='catalog_id.requires_asset',
         string='Se entrega un equipo con ficha propia'

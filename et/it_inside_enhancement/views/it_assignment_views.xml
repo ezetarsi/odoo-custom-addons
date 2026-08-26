@@ -71,6 +71,21 @@
 
                     <field name="requires_asset" invisible="1"/>
 
+                    <!-- Esta pantalla entrega una sola cosa: si el producto
+                         viene con cargador, avisar es lo único honesto que
+                         puede hacer. Quien las quiera todas juntas tiene la
+                         entrega múltiple, que arma una asignación por cada
+                         una. -->
+                    <div class="alert alert-info" role="alert"
+                         attrs="{'invisible': ['|', ('accessory_ids', '=', []),
+                                               ('state', 'in', ['returned', 'cancelled'])]}">
+                        Esto se entrega junto con
+                        <field name="accessory_ids" readonly="1" class="oe_inline"
+                               widget="many2many_tags"/>.
+                        Acá se registra una sola cosa: para que salgan todas en la misma
+                        entrega, usá <strong>Entrega múltiple</strong>.
+                    </div>
+
                     <group>
                         <group string="Entregado a">
                             <field name="assigned_to" widget="radio"/>
