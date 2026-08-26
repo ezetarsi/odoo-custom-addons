@@ -154,6 +154,14 @@
         sequence="2"
         groups="hr_enhancement.group_hr_self_service,hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
 
+    <menuitem 
+        id="hr_enhancement.menu_my_hr_requests"
+        name="Solicitudes"
+        parent="hr_enhancement.menu_my_requests"
+        action="hr_enhancement.action_my_requests"
+        sequence="3"
+        groups="hr_enhancement.group_hr_self_service,hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
+
     <!-- Aprobar solicitudes -->
     <menuitem 
         id="hr_enhancement.menu_approve_requests"
@@ -176,6 +184,14 @@
         parent="hr_enhancement.menu_approve_requests"
         action="hr_enhancement.action_approve_overtime"
         sequence="3"
+        groups="hr_enhancement.group_hr_administrador"/>
+
+    <menuitem 
+        id="hr_enhancement.menu_approve_hr_requests"
+        name="Solicitudes"
+        parent="hr_enhancement.menu_approve_requests"
+        action="hr_enhancement.action_approve_requests"
+        sequence="4"
         groups="hr_enhancement.group_hr_administrador"/>
 
     <!-- ===== Planillas ===== -->
@@ -295,6 +311,12 @@
         parent="hr_enhancement.menu_hr_work_location_root"
         action="hr_enhancement.action_hr_license_type"
         sequence="30"/>
+
+    <menuitem id="hr_enhancement.menu_action_hr_request_type"
+        name="Tipos de solicitud"
+        parent="hr_enhancement.menu_hr_work_location_root"
+        action="hr_enhancement.action_hr_request_type"
+        sequence="35"/>
 
     <!-- ===== Configuración de Gerentes ===== -->
     <menuitem id="hr_enhancement.menu_hr_gerente_root"

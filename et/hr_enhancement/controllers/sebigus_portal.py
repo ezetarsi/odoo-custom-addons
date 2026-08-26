@@ -18,6 +18,21 @@ _logger = logging.getLogger(__name__)
 # Secciones que tienen URL propia dentro del portal interno
 PORTAL_SECTIONS = ('inicio', 'it', 'rrhh')
 
+# Grupos de soporte que solo se ofrecen para ciertas opciones del portal.
+#
+# La clave es el código del grupo (it.team.code) y el valor, las opciones en
+# las que tiene sentido elegirlo. Un grupo que no figure acá se ofrece
+# siempre. La regla vive en un solo lugar: de acá salen tanto las opciones
+# que el navegador muestra como la validación del envío, así no pueden
+# discrepar.
+TEAM_CODE_REQUEST_TYPES = {
+    'SPOD': ('malfunction', 'other'),
+}
+
+# Opciones del portal de IT que solo ve quien trabaja en un área marcada
+# como «puede pedir altas y bajas de personal».
+STAFF_REQUEST_TYPES = ('onboarding', 'offboarding')
+
 # Estados de it.assignment que el portal ofrece como «lo que tenés».
 #
 # Se incluye el borrador a propósito: es el estado por defecto al crear la
@@ -98,6 +113,20 @@ IT_REQUEST_TYPES = {
         'ask_severity': False,
         'impact': 'low',
         'urgency': 'low',
+    },
+    # El alta la pide RRHH o el jefe del área: la persona todavía no existe
+    # en Odoo, así que sus datos viajan como texto y los carga IT.
+    'onboarding': {
+        'ticket_type': 'request',
+        'ask_severity': False,
+        'impact': 'low',
+        'urgency': 'medium',
+    },
+    'offboarding': {
+        'ticket_type': 'return',
+        'ask_severity': False,
+        'impact': 'low',
+        'urgency': 'medium',
     },
     'other': {
         'ticket_type': 'incident',
@@ -266,13 +295,24 @@ class SebigusPortal(http.Controller):
         )
         base = [('available_in_portal', '=', True)] if curated else []
 
+        teams = request.env['it.team'].sudo().search(
+            [], order='sequence asc, name asc')
+
         return {
             'it_equipment_groups': IT_EQUIPMENT_GROUPS,
             'it_software': catalog.search(
                 base + no_fisico, order='name asc'),
-            'it_teams': request.env['it.team'].sudo().search(
-                [], order='sequence asc, name asc'),
+            'it_teams': teams,
+            # Para qué opciones sirve cada grupo. Vacío = para todas.
+            'it_team_request_types': {
+                team.id: ' '.join(self._team_request_types(team))
+                for team in teams
+            },
         }
+
+    def _team_request_types(self, team):
+        """Opciones del portal en las que se puede elegir este grupo."""
+        return TEAM_CODE_REQUEST_TYPES.get((team.code or '').strip().upper(), ())
 
     def _it_category_for(self, request_type):
         """Categoría IT mapeada a la opción elegida en el portal."""
@@ -359,6 +399,7 @@ class SebigusPortal(http.Controller):
             'section': section,
             'success_message': success_message,
             'error_message': error_message,
+            'request_types': [],
             'it_equipment_groups': [],
             'it_software': [],
             'it_teams': [],
@@ -367,6 +408,13 @@ class SebigusPortal(http.Controller):
         if section == 'rrhh':
             form_token = str(uuid.uuid4())
             request.session['sebigus_license_form_token'] = form_token
+
+            # Los tipos de solicitud los administra RRHH desde el backend:
+            # sumar «Certificado de haberes» no debería tocar este código.
+            values['request_types'] = request.env['hr.request.type'].sudo().search(
+                [('active', '=', True), ('available_in_portal', '=', True)],
+                order='sequence asc, name asc',
+            )
 
         elif section == 'it':
             form_token = str(uuid.uuid4())
@@ -536,6 +584,9 @@ class SebigusPortal(http.Controller):
                 'work_area_id': work_area.id if work_area else False,
                 'work_area_name': work_area.name if work_area else '',
                 'job_title': employee.job_title or '',
+                # Se mira el área de la ficha, no la que elige en el
+                # formulario: esa la puede cambiar a mano.
+                'can_manage_staff': bool(work_area.portal_can_manage_staff),
             })
 
         return self._json_response({'success': True, 'items': items})
@@ -604,6 +655,16 @@ class SebigusPortal(http.Controller):
             )
 
         employee = self._resolve_portal_employee(post)
+
+        # El navegador ya esconde estas opciones para quien no corresponde;
+        # esto ataja el envío armado a mano.
+        if (request_type in STAFF_REQUEST_TYPES
+                and not employee.work_area_id.portal_can_manage_staff):
+            raise ValueError(
+                'Las altas y bajas de personal las pide RRHH. Si necesitás '
+                'una, escribiles y ellos abren el pedido.'
+            )
+
         description = self._compose_description(post, request_type)
 
         values = {
@@ -699,6 +760,17 @@ class SebigusPortal(http.Controller):
                 'lista o dejá que lo decida IT.'
             )
 
+        # El navegador ya esconde los grupos que no aplican; esto ataja el
+        # envío armado a mano y el caso de cambiar la opción después de
+        # haber elegido grupo.
+        permitidas = self._team_request_types(team)
+
+        if permitidas and (post.get('request_type') or '') not in permitidas:
+            raise ValueError(
+                'El grupo «%s» no atiende ese tipo de pedido. Elegí otro o '
+                'dejá que lo decida IT.' % team.name
+            )
+
         return team
 
     def _resolve_portal_employee(self, post):
@@ -725,9 +797,15 @@ class SebigusPortal(http.Controller):
 
         return employee
 
-    def _resolve_work_area(self, post):
+    def _resolve_work_area(self, post, campo='work_area_id'):
+        """El área elegida en un desplegable del formulario.
+
+        `campo` existe porque el alta y la baja preguntan por el área de otra
+        persona, no por la de quien completa: son dos desplegables distintos
+        en el mismo envío.
+        """
         try:
-            work_area_id = int(post.get('work_area_id') or 0)
+            work_area_id = int(post.get(campo) or 0)
         except (TypeError, ValueError):
             return False
 
@@ -928,6 +1006,48 @@ class SebigusPortal(http.Controller):
             if other_software:
                 parts.append('Además pidió: %s' % other_software)
 
+        if request_type == 'onboarding':
+            # El alta viene con el pedido de equipamiento pegado: es el
+            # mismo trámite y RRHH no tiene por qué abrir dos tickets.
+            marcados = request.httprequest.form.getlist('equipment_items')
+
+            labels = [
+                IT_EQUIPMENT_LABELS[code]
+                for code in marcados
+                if code in IT_EQUIPMENT_LABELS
+            ]
+
+            if labels:
+                parts.append('Hay que prepararle: %s' % ', '.join(labels))
+
+            otro = (post.get('other_equipment') or '').strip()
+            if otro:
+                parts.append('Además: %s' % otro)
+
+        if request_type in ('onboarding', 'offboarding'):
+            # La persona del alta todavía no existe en Odoo y la de la baja
+            # se identifica por su nombre: todo lo de esta sección viaja
+            # como texto y queda escrito en el ticket.
+            campos = [
+                ('person_name', 'Persona'),
+                ('person_job', 'Puesto'),
+                ('person_date', 'Fecha'),
+                ('person_equipment', 'Qué hacer con el equipamiento'),
+            ]
+
+            for campo, etiqueta in campos:
+                valor = (post.get(campo) or '').strip()
+
+                if valor:
+                    parts.append('%s: %s' % (etiqueta, valor))
+
+            # El área llega como id del desplegable: se escribe el nombre,
+            # que es lo que el técnico necesita leer en el ticket.
+            area = self._resolve_work_area(post, campo='person_area')
+
+            if area:
+                parts.append('Área: %s' % area.name)
+
         custom = (post.get('custom_type') or '').strip()
         if custom and request_type == 'other':
             parts.append('Tipo indicado por el solicitante: %s' % custom)
@@ -963,10 +1083,21 @@ class SebigusPortal(http.Controller):
         )
 
     # =================================================================
-    # Alta de la solicitud de licencia
+    # Alta de solicitudes de RRHH
     # =================================================================
-    @http.route('/sebigus-internal/license/create', type='http', auth='public', website=True, methods=['POST'], csrf=True)
-    def sebigus_create_license(self, **post):
+    #
+    # Una sola puerta de entrada para las tres familias: licencia, horas
+    # extra y las demás solicitudes. Cada una termina en su modelo, que es
+    # donde tiene sentido que viva —una licencia justifica ausencias, las
+    # horas extra suman horas—, pero el empleado ve un solo formulario y
+    # RRHH recibe todo por el mismo circuito.
+    @http.route([
+        '/sebigus-internal/request/create',
+        # La ruta vieja sigue viva: puede haber una pestaña abierta con el
+        # formulario anterior, y ese envío no se puede perder.
+        '/sebigus-internal/license/create',
+    ], type='http', auth='public', website=True, methods=['POST'], csrf=True)
+    def sebigus_create_hr_request(self, **post):
         if not self._portal_session_is_valid():
             self._clear_portal_session()
 
@@ -986,176 +1117,20 @@ class SebigusPortal(http.Controller):
 
         request.session.pop('sebigus_license_form_token', None)
 
+        # Sin familia es un formulario viejo, que solo sabía de licencias.
+        familia = (post.get('request_family') or 'license').strip()
+
+        creadores = {
+            'license': self._portal_create_license,
+            'overtime': self._portal_create_overtime,
+            'request': self._portal_create_request,
+        }
+
         try:
-            username = (post.get('username') or '').strip()
-            notes = (post.get('notes') or '').strip()
-            employee_id_value = post.get('employee_id')
-            license_type_id_value = post.get('license_type_id')
-            work_area_id_value = post.get('work_area_id')
-            start_date_value = post.get('start_date')
-            end_date_value = post.get('end_date')
+            if familia not in creadores:
+                raise ValueError('Elegí qué tipo de solicitud querés hacer.')
 
-            # ---------------------------------------------------------
-            # Empleado: puede existir o puede quedar solamente el nombre
-            # ---------------------------------------------------------
-            employee = False
-            if employee_id_value:
-                try:
-                    employee_id = int(employee_id_value)
-                except (TypeError, ValueError):
-                    employee_id = False
-
-                if employee_id:
-                    employee = request.env['hr.employee'].sudo().search(
-                        PORTAL_EMPLOYEE_DOMAIN + [('id', '=', employee_id)],
-                        limit=1,
-                    )
-
-                if not employee:
-                    raise ValueError(
-                        'El empleado seleccionado no existe o está inactivo.'
-                    )
-
-            if not employee and not username:
-                raise ValueError(
-                    'Debe seleccionar un empleado o escribir su nombre.'
-                )
-
-            employee_name = (employee.name if employee else username)
-
-            # ---------------------------------------------------------
-            # Tipo de licencia
-            # ---------------------------------------------------------
-            try:
-                license_type_id = int(license_type_id_value or 0)
-            except (TypeError, ValueError):
-                license_type_id = 0
-
-            license_type = request.env['hr.license.type'].sudo().search(
-                [
-                    ('id', '=', license_type_id),
-                    ('active', '=', True),
-                ],
-                limit=1,
-            )
-
-            if not license_type:
-                raise ValueError(
-                    'Debe seleccionar un tipo de licencia válido.'
-                )
-
-            # ---------------------------------------------------------
-            # Área de trabajo
-            # ---------------------------------------------------------
-            try:
-                work_area_id = int(work_area_id_value or 0)
-            except (TypeError, ValueError):
-                work_area_id = 0
-
-            work_area = request.env['hr.work.area'].sudo().search(
-                [
-                    ('id', '=', work_area_id),
-                    ('active', '=', True),
-                ],
-                limit=1,
-            )
-
-            if not work_area:
-                raise ValueError(
-                    'Debe seleccionar un área de trabajo válida.'
-                )
-
-            # ---------------------------------------------------------
-            # Fechas
-            # ---------------------------------------------------------
-            try:
-                start_date = fields.Date.from_string(start_date_value)
-                end_date = fields.Date.from_string(end_date_value)
-            except (TypeError, ValueError):
-                raise ValueError(
-                    'Las fechas ingresadas no son válidas.'
-                )
-
-            if not start_date or not end_date:
-                raise ValueError(
-                    'Debe ingresar la fecha de inicio y la fecha de fin.'
-                )
-
-            if end_date < start_date:
-                raise ValueError(
-                    'La fecha de fin no puede ser anterior '
-                    'a la fecha de inicio.'
-                )
-
-            # ---------------------------------------------------------
-            # Adjunto (opcional): certificado, acta, comprobante...
-            # ---------------------------------------------------------
-            document_content, document_filename = self._read_license_document()
-
-            # ---------------------------------------------------------
-            # Red de seguridad contra duplicados: misma persona, mismo
-            # tipo y mismo período cargados hace instantes.
-            # ---------------------------------------------------------
-            duplicate_domain = [
-                ('license_type_id', '=', license_type.id),
-                ('start_date', '=', start_date),
-                ('end_date', '=', end_date),
-                ('create_date', '>=', fields.Datetime.to_string(
-                    fields.Datetime.now() - timedelta(minutes=5)
-                )),
-            ]
-
-            if employee:
-                duplicate_domain.append(('employee_id', '=', employee.id))
-            else:
-                duplicate_domain += [
-                    ('employee_id', '=', False),
-                    ('employee_name', '=ilike', employee_name),
-                ]
-
-            if request.env['hr.license'].sudo().search_count(duplicate_domain):
-                request.session['sebigus_license_success'] = (
-                    'La solicitud ya estaba registrada, no se generó '
-                    'un duplicado.'
-                )
-
-                return request.redirect('/sebigus-internal/inicio')
-
-            # ---------------------------------------------------------
-            # Crear solicitud
-            # ---------------------------------------------------------
-            license_vals = {
-                'employee_id': employee.id if employee else False,
-                'employee_name': employee_name,
-                'license_type_id': license_type.id,
-                'work_area_id': work_area.id,
-                'start_date': start_date,
-                'end_date': end_date,
-                'description': notes,
-                'reason': notes[:255] if notes else False,
-            }
-
-            if document_content:
-                license_vals['document'] = document_content
-                license_vals['document_name'] = document_filename
-
-            # Se crea como OdooBot para que el chatter no quede firmado
-            # por el usuario público del portal.
-            license_record = (
-                request.env['hr.license']
-                .with_user(SUPERUSER_ID)
-                .create(license_vals)
-            )
-
-            # Pasa de Borrador a Pendiente y notifica a RRHH.
-            # mail_notify_force_send=False deja los correos en la cola del
-            # cron: si no, el request queda esperando al servidor SMTP y la
-            # página se ve "cargando" durante varios segundos.
-            license_record.with_context(
-                mail_notify_force_send=False
-            ).action_confirm()
-
-            request.session['sebigus_license_success'] = ('La solicitud de licencia fue enviada correctamente a RRHH.')
+            request.session['sebigus_license_success'] = creadores[familia](post)
         except (ValueError, ValidationError, UserError) as error:
             # Errores esperables de validación: se muestran tal cual
             request.env.cr.rollback()
@@ -1168,7 +1143,7 @@ class SebigusPortal(http.Controller):
             # Cualquier otro error se registra y se muestra genérico
             request.env.cr.rollback()
             _logger.exception(
-                'Error creando la solicitud de licencia desde el portal.'
+                'Error creando una solicitud de RRHH desde el portal.'
             )
             request.session['sebigus_license_error'] = (
                 'No se pudo registrar la solicitud. '
@@ -1178,3 +1153,399 @@ class SebigusPortal(http.Controller):
             return request.redirect('/sebigus-internal/rrhh')
 
         return request.redirect('/sebigus-internal/inicio')
+
+    def _portal_create_license(self, post):
+        """Alta de una licencia desde el portal.
+
+        Devuelve el mensaje de confirmación. Los errores salen como
+        excepción y los traduce el despachador, que es el único que
+        sabe a qué pantalla volver.
+        """
+        username = (post.get('username') or '').strip()
+        notes = (post.get('notes') or '').strip()
+        employee_id_value = post.get('employee_id')
+        license_type_id_value = post.get('license_type_id')
+        work_area_id_value = post.get('work_area_id')
+        start_date_value = post.get('start_date')
+        end_date_value = post.get('end_date')
+
+        # ---------------------------------------------------------
+        # Empleado: puede existir o puede quedar solamente el nombre
+        # ---------------------------------------------------------
+        employee = False
+        if employee_id_value:
+            try:
+                employee_id = int(employee_id_value)
+            except (TypeError, ValueError):
+                employee_id = False
+
+            if employee_id:
+                employee = request.env['hr.employee'].sudo().search(
+                    PORTAL_EMPLOYEE_DOMAIN + [('id', '=', employee_id)],
+                    limit=1,
+                )
+
+            if not employee:
+                raise ValueError(
+                    'El empleado seleccionado no existe o está inactivo.'
+                )
+
+        if not employee and not username:
+            raise ValueError(
+                'Debe seleccionar un empleado o escribir su nombre.'
+            )
+
+        employee_name = (employee.name if employee else username)
+
+        # ---------------------------------------------------------
+        # Tipo de licencia
+        # ---------------------------------------------------------
+        try:
+            license_type_id = int(license_type_id_value or 0)
+        except (TypeError, ValueError):
+            license_type_id = 0
+
+        license_type = request.env['hr.license.type'].sudo().search(
+            [
+                ('id', '=', license_type_id),
+                ('active', '=', True),
+            ],
+            limit=1,
+        )
+
+        if not license_type:
+            raise ValueError(
+                'Debe seleccionar un tipo de licencia válido.'
+            )
+
+        # ---------------------------------------------------------
+        # Área de trabajo
+        # ---------------------------------------------------------
+        try:
+            work_area_id = int(work_area_id_value or 0)
+        except (TypeError, ValueError):
+            work_area_id = 0
+
+        work_area = request.env['hr.work.area'].sudo().search(
+            [
+                ('id', '=', work_area_id),
+                ('active', '=', True),
+            ],
+            limit=1,
+        )
+
+        if not work_area:
+            raise ValueError(
+                'Debe seleccionar un área de trabajo válida.'
+            )
+
+        # ---------------------------------------------------------
+        # Fechas
+        # ---------------------------------------------------------
+        try:
+            start_date = fields.Date.from_string(start_date_value)
+            end_date = fields.Date.from_string(end_date_value)
+        except (TypeError, ValueError):
+            raise ValueError(
+                'Las fechas ingresadas no son válidas.'
+            )
+
+        if not start_date or not end_date:
+            raise ValueError(
+                'Debe ingresar la fecha de inicio y la fecha de fin.'
+            )
+
+        if end_date < start_date:
+            raise ValueError(
+                'La fecha de fin no puede ser anterior '
+                'a la fecha de inicio.'
+            )
+
+        # ---------------------------------------------------------
+        # Adjunto (opcional): certificado, acta, comprobante...
+        # ---------------------------------------------------------
+        document_content, document_filename = self._read_license_document()
+
+        # ---------------------------------------------------------
+        # Red de seguridad contra duplicados: misma persona, mismo
+        # tipo y mismo período cargados hace instantes.
+        # ---------------------------------------------------------
+        duplicate_domain = [
+            ('license_type_id', '=', license_type.id),
+            ('start_date', '=', start_date),
+            ('end_date', '=', end_date),
+            ('create_date', '>=', fields.Datetime.to_string(
+                fields.Datetime.now() - timedelta(minutes=5)
+            )),
+        ]
+
+        if employee:
+            duplicate_domain.append(('employee_id', '=', employee.id))
+        else:
+            duplicate_domain += [
+                ('employee_id', '=', False),
+                ('employee_name', '=ilike', employee_name),
+            ]
+
+        if request.env['hr.license'].sudo().search_count(duplicate_domain):
+            return ('La solicitud ya estaba registrada, no se generó '
+                    'un duplicado.')
+
+        # ---------------------------------------------------------
+        # Crear solicitud
+        # ---------------------------------------------------------
+        license_vals = {
+            'employee_id': employee.id if employee else False,
+            'employee_name': employee_name,
+            'license_type_id': license_type.id,
+            'work_area_id': work_area.id,
+            'start_date': start_date,
+            'end_date': end_date,
+            'description': notes,
+            'reason': notes[:255] if notes else False,
+        }
+
+        if document_content:
+            license_vals['document'] = document_content
+            license_vals['document_name'] = document_filename
+
+        # Se crea como OdooBot para que el chatter no quede firmado
+        # por el usuario público del portal.
+        license_record = (
+            request.env['hr.license']
+            .with_user(SUPERUSER_ID)
+            .create(license_vals)
+        )
+
+        # Pasa de Borrador a Pendiente y notifica a RRHH.
+        # mail_notify_force_send=False deja los correos en la cola del
+        # cron: si no, el request queda esperando al servidor SMTP y la
+        # página se ve "cargando" durante varios segundos.
+        license_record.with_context(
+            mail_notify_force_send=False
+        ).action_confirm()
+
+        return 'La solicitud de licencia fue enviada correctamente a RRHH.'
+
+    # -----------------------------------------------------------------
+    # Horas extra
+    # -----------------------------------------------------------------
+    def _portal_hour(self, value, etiqueta):
+        """Convierte el «18:30» del navegador al float que usa el modelo."""
+        value = (value or '').strip()
+
+        if not value:
+            raise ValueError('Indicá la %s.' % etiqueta)
+
+        try:
+            horas, minutos = value.split(':')
+            resultado = int(horas) + int(minutos) / 60.0
+        except (TypeError, ValueError):
+            raise ValueError(
+                'La %s no tiene un formato válido. Usá HH:MM.' % etiqueta
+            )
+
+        if not 0 <= resultado < 24:
+            raise ValueError(
+                'La %s tiene que estar entre 00:00 y 23:59.' % etiqueta
+            )
+
+        return resultado
+
+    def _portal_create_overtime(self, post):
+        """Alta de una solicitud de horas extra desde el portal.
+
+        Acá el empleado no puede quedar suelto como en licencias: el modelo
+        lo exige y las horas terminan en la liquidación de una persona
+        concreta, así que hay que elegirlo de la lista.
+        """
+        employee = self._resolve_portal_employee(post)
+
+        fecha_texto = (post.get('overtime_date') or '').strip()
+
+        try:
+            fecha = fields.Date.from_string(fecha_texto)
+        except (TypeError, ValueError):
+            fecha = False
+
+        if not fecha:
+            raise ValueError('Indicá qué día hiciste las horas extra.')
+
+        if fecha > fields.Date.context_today(request.env.user):
+            raise ValueError(
+                'No se pueden cargar horas extra de un día que todavía no pasó.'
+            )
+
+        desde = self._portal_hour(post.get('time_start'), 'hora de inicio')
+        hasta = self._portal_hour(post.get('time_end'), 'hora de finalización')
+
+        if hasta <= desde:
+            raise ValueError(
+                'La hora de finalización tiene que ser posterior a la de '
+                'inicio.'
+            )
+
+        justificacion = (post.get('justification') or '').strip()
+
+        # El modelo pide cinco palabras: se avisa acá, con el formulario
+        # todavía a la vista, en vez de dejar que reviente al crear.
+        if len(justificacion.split()) < 5:
+            raise ValueError(
+                'Contá en una frase por qué hiciste las horas extra: hacen '
+                'falta al menos cinco palabras.'
+            )
+
+        # Red de seguridad contra duplicados: mismo empleado, mismo día y
+        # mismo horario cargados hace instantes.
+        duplicado = request.env['hr.overtime.request'].sudo().search_count([
+            ('employee_id', '=', employee.id),
+            ('date', '=', fecha),
+            ('time_start', '=', desde),
+            ('time_end', '=', hasta),
+            ('create_date', '>=', fields.Datetime.to_string(
+                fields.Datetime.now() - timedelta(minutes=5)
+            )),
+        ])
+
+        if duplicado:
+            return ('La solicitud ya estaba registrada, no se generó '
+                    'un duplicado.')
+
+        overtime = request.env['hr.overtime.request'].with_user(
+            SUPERUSER_ID
+        ).create({
+            'employee_id': employee.id,
+            'date': fecha,
+            'time_start': desde,
+            'time_end': hasta,
+            'task': (post.get('task') or '').strip(),
+            'justification': justificacion,
+        })
+
+        overtime.with_context(
+            mail_notify_force_send=False
+        ).action_submit()
+
+        return 'La solicitud de horas extra fue enviada correctamente a RRHH.'
+
+    # -----------------------------------------------------------------
+    # Resto de las solicitudes
+    # -----------------------------------------------------------------
+    def _portal_create_request(self, post):
+        """Alta de una solicitud general: adelanto, constancia, cambio de datos."""
+        username = (post.get('username') or '').strip()
+        employee = False
+
+        try:
+            employee_id = int(post.get('employee_id') or 0)
+        except (TypeError, ValueError):
+            employee_id = 0
+
+        if employee_id:
+            employee = request.env['hr.employee'].sudo().search(
+                PORTAL_EMPLOYEE_DOMAIN + [('id', '=', employee_id)], limit=1
+            )
+
+            if not employee:
+                raise ValueError(
+                    'El empleado seleccionado no existe o está inactivo.'
+                )
+
+        if not employee and not username:
+            raise ValueError(
+                'Debe seleccionar un empleado o escribir su nombre.'
+            )
+
+        try:
+            type_id = int(post.get('request_type_id') or 0)
+        except (TypeError, ValueError):
+            type_id = 0
+
+        request_type = request.env['hr.request.type'].sudo().search([
+            ('id', '=', type_id),
+            ('active', '=', True),
+            ('available_in_portal', '=', True),
+        ], limit=1)
+
+        if not request_type:
+            raise ValueError('Elegí qué tipo de solicitud querés hacer.')
+
+        detalle = (post.get('request_notes') or '').strip()
+
+        if not detalle:
+            raise ValueError('Contá en el detalle qué necesitás.')
+
+        importe = 0.0
+
+        if request_type.requires_amount:
+            try:
+                importe = float((post.get('amount') or '0').replace(',', '.'))
+            except (TypeError, ValueError):
+                importe = 0.0
+
+            if importe <= 0:
+                raise ValueError(
+                    '«%s» necesita que indiques un importe.' % request_type.name
+                )
+
+        document_content, document_filename = self._read_license_document()
+
+        if request_type.requires_document and not document_content:
+            raise ValueError(
+                '«%s» necesita que adjuntes el comprobante.' % request_type.name
+            )
+
+        try:
+            work_area_id = int(post.get('work_area_id') or 0)
+        except (TypeError, ValueError):
+            work_area_id = 0
+
+        work_area = request.env['hr.work.area'].sudo().search([
+            ('id', '=', work_area_id),
+            ('active', '=', True),
+        ], limit=1)
+
+        # Red de seguridad contra duplicados: misma persona, mismo tipo y
+        # mismo detalle cargados hace instantes.
+        duplicado_domain = [
+            ('request_type_id', '=', request_type.id),
+            ('description', '=', detalle),
+            ('create_date', '>=', fields.Datetime.to_string(
+                fields.Datetime.now() - timedelta(minutes=5)
+            )),
+        ]
+
+        if employee:
+            duplicado_domain.append(('employee_id', '=', employee.id))
+        else:
+            duplicado_domain += [
+                ('employee_id', '=', False),
+                ('employee_name', '=ilike', username),
+            ]
+
+        if request.env['hr.request'].sudo().search_count(duplicado_domain):
+            return ('La solicitud ya estaba registrada, no se generó '
+                    'un duplicado.')
+
+        vals = {
+            'employee_id': employee.id if employee else False,
+            'employee_name': employee.name if employee else username,
+            'work_area_id': work_area.id if work_area else False,
+            'request_type_id': request_type.id,
+            'description': detalle,
+            'amount': importe,
+        }
+
+        if document_content:
+            vals['document'] = document_content
+            vals['document_name'] = document_filename
+
+        solicitud = request.env['hr.request'].with_user(
+            SUPERUSER_ID
+        ).create(vals)
+
+        solicitud.with_context(
+            mail_notify_force_send=False
+        ).action_confirm()
+
+        return 'La solicitud fue enviada correctamente a RRHH.'

@@ -32,6 +32,7 @@
         'data/res_groups_data.xml',
         #Ingreso de datos por defecto
         'data/hr_license_type_data.xml',
+        'data/hr_request_type_data.xml',
         'data/hr_salary_concept_data.xml',
         'data/hr_attendance_cron.xml',
         'data/action_hr_payroll_salary.xml',
@@ -44,6 +45,7 @@
         'views/it_category_portal_views.xml',
         'views/hr_work_site_views.xml',
         'views/hr_license_views.xml',
+        'views/hr_request_views.xml',
         'views/hr_location_views.xml',
         'views/hr_employee_config_hours_laboral_wizard_views.xml',
         'views/hr_employee_form_views.xml',

@@ -1,0 +1,198 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- ============ TIPOS ============ -->
+    <record id="view_hr_request_type_tree" model="ir.ui.view">
+        <field name="name">hr.request.type.tree</field>
+        <field name="model">hr.request.type</field>
+        <field name="arch" type="xml">
+            <tree string="Tipos de solicitud" editable="bottom">
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="available_in_portal"/>
+                <field name="requires_amount"/>
+                <field name="requires_document"/>
+                <field name="description" optional="show"/>
+                <field name="active" invisible="1"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="action_hr_request_type" model="ir.actions.act_window">
+        <field name="name">Tipos de solicitud</field>
+        <field name="res_model">hr.request.type</field>
+        <field name="view_mode">tree</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiley_face">Cargá el primer tipo</p>
+            <p>
+                Adelanto de sueldo, constancia de trabajo, cambio de datos.
+                Lo que sumes acá aparece en el portal para los empleados.
+            </p>
+        </field>
+    </record>
+
+    <!-- ============ SOLICITUDES ============ -->
+    <record id="view_hr_request_tree" model="ir.ui.view">
+        <field name="name">hr.request.tree</field>
+        <field name="model">hr.request</field>
+        <field name="arch" type="xml">
+            <tree string="Solicitudes"
+                  decoration-info="state == 'pending'"
+                  decoration-success="state == 'approved'"
+                  decoration-muted="state == 'rejected'">
+                <field name="request_date"/>
+                <field name="employee_id"/>
+                <field name="employee_name" optional="hide"/>
+                <field name="request_type_id"/>
+                <field name="work_area_id" optional="show"/>
+                <field name="amount" optional="show" sum="Total"/>
+                <field name="currency_id" invisible="1"/>
+                <field name="state"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_hr_request_form" model="ir.ui.view">
+        <field name="name">hr.request.form</field>
+        <field name="model">hr.request</field>
+        <field name="arch" type="xml">
+            <form string="Solicitud">
+                <header>
+                    <button name="action_confirm" type="object" string="Enviar a RRHH"
+                            class="btn-primary"
+                            attrs="{'invisible': [('state', '!=', 'draft')]}"/>
+                    <button name="action_approve" type="object" string="Aprobar"
+                            class="btn-primary"
+                            attrs="{'invisible': [('state', '!=', 'pending')]}"/>
+                    <button name="action_reject" type="object" string="Rechazar"
+                            attrs="{'invisible': [('state', '!=', 'pending')]}"/>
+                    <button name="action_reset_draft" type="object" string="Volver a borrador"
+                            attrs="{'invisible': [('state', 'in', ['draft', 'approved'])]}"/>
+                    <field name="state" widget="statusbar"
+                           statusbar_visible="draft,pending,approved"/>
+                </header>
+                <sheet>
+                    <field name="active" invisible="1"/>
+                    <field name="requires_amount" invisible="1"/>
+
+                    <div class="oe_title">
+                        <label for="request_type_id" class="oe_edit_only"/>
+                        <h1><field name="request_type_id"/></h1>
+                    </div>
+
+                    <group>
+                        <group string="Quién">
+                            <field name="employee_id"/>
+                            <field name="employee_name"
+                                   attrs="{'invisible': [('employee_id', '!=', False)]}"/>
+                            <field name="work_area_id"/>
+                        </group>
+
+                        <group string="Datos">
+                            <field name="request_date"/>
+                            <field name="amount"
+                                   attrs="{'invisible': [('requires_amount', '=', False)]}"/>
+                            <field name="currency_id" invisible="1"/>
+                            <field name="document" filename="document_name"/>
+                            <field name="document_name" invisible="1"/>
+                        </group>
+                    </group>
+
+                    <group string="Detalle">
+                        <field name="description" nolabel="1" colspan="2"
+                               placeholder="Qué se pide y por qué."/>
+                    </group>
+
+                    <group string="Respuesta de RRHH"
+                           attrs="{'invisible': [('state', '=', 'draft')]}">
+                        <field name="resolution" nolabel="1" colspan="2"
+                               placeholder="Qué se resolvió. Le llega al empleado con el aviso."/>
+                    </group>
+
+                    <group>
+                        <group attrs="{'invisible': [('state', '!=', 'approved')]}">
+                            <field name="approver_id"/>
+                            <field name="approver_date"/>
+                        </group>
+                        <group attrs="{'invisible': [('state', '!=', 'rejected')]}">
+                            <field name="reject_id"/>
+                            <field name="reject_date"/>
+                        </group>
+                    </group>
+                </sheet>
+                <div class="oe_chatter">
+                    <field name="message_follower_ids" widget="mail_followers"/>
+                    <field name="activity_ids" widget="mail_activity"/>
+                    <field name="message_ids" widget="mail_thread"/>
+                </div>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_hr_request_search" model="ir.ui.view">
+        <field name="name">hr.request.search</field>
+        <field name="model">hr.request</field>
+        <field name="arch" type="xml">
+            <search string="Solicitudes">
+                <field name="employee_id"/>
+                <field name="employee_name"/>
+                <field name="request_type_id"/>
+                <field name="description"/>
+
+                <filter string="Pendientes" name="pending"
+                        domain="[('state', '=', 'pending')]"/>
+                <filter string="Aprobadas" name="approved"
+                        domain="[('state', '=', 'approved')]"/>
+                <filter string="Rechazadas" name="rejected"
+                        domain="[('state', '=', 'rejected')]"/>
+                <separator/>
+                <filter string="Mías" name="mine"
+                        domain="[('employee_id.user_id', '=', uid)]"/>
+
+                <group expand="0" string="Agrupar por">
+                    <filter string="Estado" name="group_state"
+                            context="{'group_by': 'state'}"/>
+                    <filter string="Tipo" name="group_type"
+                            context="{'group_by': 'request_type_id'}"/>
+                    <filter string="Área" name="group_area"
+                            context="{'group_by': 'work_area_id'}"/>
+                    <filter string="Empleado" name="group_employee"
+                            context="{'group_by': 'employee_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_hr_request" model="ir.actions.act_window">
+        <field name="name">Solicitudes</field>
+        <field name="res_model">hr.request</field>
+        <field name="view_mode">tree,form</field>
+        <field name="context">{'search_default_pending': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiley_face">Todavía no hay solicitudes</p>
+            <p>
+                Acá llegan los pedidos que los empleados hacen desde el portal:
+                adelantos, constancias, cambios de datos.
+            </p>
+        </field>
+    </record>
+
+    <!-- Mismo par que ya existe para licencias y horas extra: lo propio
+         y lo que hay para aprobar. -->
+    <record id="action_my_requests" model="ir.actions.act_window">
+        <field name="name">Mis solicitudes</field>
+        <field name="res_model">hr.request</field>
+        <field name="view_mode">tree,form</field>
+        <field name="domain">[('employee_id.user_id', '=', uid)]</field>
+        <field name="view_id" ref="hr_enhancement.view_hr_request_tree"/>
+    </record>
+
+    <record id="action_approve_requests" model="ir.actions.act_window">
+        <field name="name">Solicitudes a aprobar</field>
+        <field name="res_model">hr.request</field>
+        <field name="view_mode">tree,form</field>
+        <field name="context">{'search_default_pending': 1}</field>
+        <field name="view_id" ref="hr_enhancement.view_hr_request_tree"/>
+    </record>
+
+</odoo>

@@ -8,6 +8,8 @@ PORTAL_REQUEST_TYPES = [
     ('equipment', 'Necesito un equipo o accesorio'),
     ('software', 'Necesito software, licencia o acceso'),
     ('return', 'Devolver o dar de baja un equipo'),
+    ('onboarding', 'Alta de un empleado nuevo'),
+    ('offboarding', 'Baja de un empleado'),
     ('other', 'Otra cosa'),
 ]
 

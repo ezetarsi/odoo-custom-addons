@@ -133,7 +133,7 @@
                                     <span class="seb-card-tag">Módulo de ayuda</span>
                                 </div>
                                 <div class="seb-card-desc">Reportá incidencias de hardware, caídas de sistemas o fallos de conectividad, y gestioná accesos y software.</div>
-                                <div class="seb-card-foot"><span class="seb-btn-open">Abrir aplicación</span></div>
+                                <div class="seb-card-foot"><span class="seb-btn-open">Ingresar</span></div>
                             </a>
 
                             <a class="seb-app-card seb-mod-rrhh" href="/sebigus-internal/rrhh">
@@ -153,7 +153,7 @@
                                     <span class="seb-card-tag">RRHH</span>
                                 </div>
                                 <div class="seb-card-desc">Solicitá permisos o licencias especiales por estudio, mudanza, casamiento o nacimiento, y planificá tu período vacacional.</div>
-                                <div class="seb-card-foot"><span class="seb-btn-open">Abrir aplicación</span></div>
+                                <div class="seb-card-foot"><span class="seb-btn-open">Ingresar</span></div>
                             </a>
 
                         </main>
@@ -270,6 +270,12 @@
                                                     <option value="equipment">Necesito un equipo o accesorio</option>
                                                     <option value="software">Necesito software, licencia o acceso</option>
                                                     <option value="return">Devolver o dar de baja un equipo</option>
+                                                    <!-- data-staff: solo las ve quien trabaja en un área
+                                                         marcada para pedir altas y bajas. Arrancan fuera
+                                                         del desplegable y las repone el JS al reconocer
+                                                         a la persona. -->
+                                                    <option value="onboarding" data-staff="1">Alta de un empleado nuevo</option>
+                                                    <option value="offboarding" data-staff="1">Baja de un empleado</option>
                                                     <option value="other">Otra cosa</option>
                                                 </select>
                                             </div>
@@ -280,10 +286,16 @@
                                             -->
                                             <div class="seb-field" t-if="len(it_teams) &gt; 1">
                                                 <label>¿Quién lo tiene que atender?</label>
-                                                <select name="team_id">
+                                                <select id="it_team" name="team_id">
                                                     <option value="" selected="selected">No sé, que lo decida IT</option>
                                                     <t t-foreach="it_teams" t-as="team">
-                                                        <option t-att-value="team.id"><t t-esc="team.name"/></option>
+                                                        <!-- data-types: en qué opciones se puede elegir este
+                                                             grupo. Vacío = en todas. Lo calcula el controlador,
+                                                             que es el mismo que después valida el envío. -->
+                                                        <option t-att-value="team.id"
+                                                                t-att-data-types="it_team_request_types.get(team.id, '')">
+                                                            <t t-esc="team.name"/>
+                                                        </option>
                                                     </t>
                                                 </select>
                                                 <p class="seb-hint">
@@ -417,6 +429,115 @@
                                             </div>
                                         </div>
 
+                                        <!-- ====== ALTA DE UN EMPLEADO ====== -->
+                                        <div id="it-block-onboarding" class="seb-subpanel it-block hidden-section">
+                                            <p class="seb-subpanel-note">
+                                                La persona todavía no está en el sistema: escribí sus datos
+                                                y IT le prepara la cuenta, el correo y el equipamiento.
+                                            </p>
+                                            <div class="seb-form-grid">
+                                                <div class="seb-field">
+                                                    <label>Nombre y apellido <span class="seb-req">*</span></label>
+                                                    <input type="text" name="person_name" data-required="1"
+                                                           placeholder="Ej. María Fernández"/>
+                                                </div>
+                                                <div class="seb-field">
+                                                    <label>Fecha de ingreso <span class="seb-req">*</span></label>
+                                                    <input type="date" name="person_date" data-required="1"/>
+                                                </div>
+                                                <div class="seb-field">
+                                                    <label>Puesto</label>
+                                                    <input type="text" name="person_job"
+                                                           placeholder="Ej. Analista de Compras"/>
+                                                </div>
+                                                <div class="seb-field">
+                                                    <label>Área donde va a trabajar</label>
+                                                    <select name="person_area">
+                                                        <option value="">Seleccioná el área...</option>
+                                                        <t t-foreach="work_areas" t-as="area">
+                                                            <option t-att-value="area.id"><t t-esc="area.name"/></option>
+                                                        </t>
+                                                    </select>
+                                                </div>
+                                            </div>
+
+                                            <!-- El alta y el equipamiento son el mismo pedido: se
+                                                 marca acá lo que hay que tener listo para el día
+                                                 de ingreso, en vez de abrir un segundo ticket. -->
+                                            <div class="seb-field" style="margin-top:22px">
+                                                <label>¿Qué hay que prepararle? <span class="seb-opt">(marcá todo lo que haga falta)</span></label>
+                                            </div>
+
+                                            <div id="it-onboarding-list">
+                                                <t t-foreach="it_equipment_groups" t-as="group">
+                                                    <div class="seb-check-group">
+                                                        <p class="seb-check-group-title">
+                                                            <t t-esc="group['label']"/>
+                                                        </p>
+                                                        <div class="seb-check-grid">
+                                                            <t t-foreach="group['items']" t-as="option">
+                                                                <label class="seb-check">
+                                                                    <input type="checkbox"
+                                                                           name="equipment_items"
+                                                                           t-att-value="option[0]"/>
+                                                                    <span>
+                                                                        <t t-esc="option[1]"/>
+                                                                    </span>
+                                                                </label>
+                                                            </t>
+                                                        </div>
+                                                    </div>
+                                                </t>
+                                            </div>
+
+                                            <div class="seb-field" style="margin-top:22px">
+                                                <label for="it_onboarding_other">
+                                                    Algo más <span class="seb-opt">(si no está en la lista)</span>
+                                                </label>
+                                                <input type="text" name="other_equipment"
+                                                       id="it_onboarding_other"
+                                                       placeholder="Ej. una silla, un acceso al depósito, una línea de teléfono..."/>
+                                            </div>
+                                        </div>
+
+                                        <!-- ====== BAJA DE UN EMPLEADO ====== -->
+                                        <div id="it-block-offboarding" class="seb-subpanel it-block hidden-section">
+                                            <p class="seb-subpanel-note">
+                                                IT da de baja la cuenta y los accesos, y revisa qué equipamiento
+                                                figura a nombre de esa persona.
+                                            </p>
+                                            <div class="seb-form-grid">
+                                                <div class="seb-field">
+                                                    <label>Nombre y apellido <span class="seb-req">*</span></label>
+                                                    <input type="text" name="person_name" data-required="1"
+                                                           placeholder="Ej. Juan Díaz"/>
+                                                </div>
+                                                <div class="seb-field">
+                                                    <label>Último día <span class="seb-req">*</span></label>
+                                                    <input type="date" name="person_date" data-required="1"/>
+                                                </div>
+                                                <div class="seb-field">
+                                                    <label>Área</label>
+                                                    <select name="person_area">
+                                                        <option value="">Seleccioná el área...</option>
+                                                        <t t-foreach="work_areas" t-as="area">
+                                                            <option t-att-value="area.id"><t t-esc="area.name"/></option>
+                                                        </t>
+                                                    </select>
+                                                </div>
+                                                <div class="seb-field">
+                                                    <label>¿Qué se hace con el equipamiento?</label>
+                                                    <select name="person_equipment">
+                                                        <option value="">Que lo defina IT</option>
+                                                        <option value="Lo retira IT">Lo retira IT</option>
+                                                        <option value="Ya lo entregó">Ya lo entregó</option>
+                                                        <option value="Pasa a otra persona">Pasa a otra persona</option>
+                                                        <option value="No tiene equipamiento">No tiene equipamiento</option>
+                                                    </select>
+                                                </div>
+                                            </div>
+                                        </div>
+
                                         <!-- ====== OTRA COSA ====== -->
                                         <div id="it-block-other" class="seb-subpanel seb-warning it-block hidden-section">
                                             <div class="seb-field">
@@ -540,7 +661,7 @@
                                             <rect x="57" y="15" width="7" height="17" rx="3.5" fill="#fff"/>
                                             <path d="M35 56l8 8 18-18" fill="none" stroke="#5b4a8f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
                                         </svg>
-                                        <h1>Ausencias / <strong>Nueva Solicitud de Licencia</strong></h1>
+                                        <h1>Recursos Humanos / <strong>Nueva Solicitud</strong></h1>
                                     </div>
                                     <a class="seb-btn-discard" href="/sebigus-internal/inicio">Descartar</a>
                                 </div>
@@ -548,12 +669,26 @@
                                 <div class="seb-card-body">
                                     <form id="rrhh-license-form"
                                           class="seb-form"
-                                          action="/sebigus-internal/license/create"
+                                          action="/sebigus-internal/request/create"
                                           method="POST"
                                           enctype="multipart/form-data">
                                         <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
                                         <!-- Token de un solo uso: evita que un segundo envío duplique la licencia -->
                                         <input type="hidden" name="form_token" t-att-value="form_token"/>
+
+                                        <!-- Lo primero: qué clase de pedido es. De eso depende
+                                             qué se pregunta abajo y en qué modelo termina. -->
+                                        <div class="seb-form-grid">
+                                            <div class="seb-field seb-full">
+                                                <label for="rrhh_family">¿Qué necesitás? <span class="seb-req">*</span></label>
+                                                <select id="rrhh_family" name="request_family" required="required">
+                                                    <option value="" disabled="disabled" selected="selected">Elegí una opción...</option>
+                                                    <option value="license">Licencia o ausencia</option>
+                                                    <option value="overtime">Horas extra</option>
+                                                    <option value="request">Otra solicitud (adelanto, constancia, datos)</option>
+                                                </select>
+                                            </div>
+                                        </div>
 
                                         <div class="seb-form-grid">
                                             <div class="seb-field">
@@ -588,58 +723,162 @@
                                                 </select>
                                             </div>
 
-                                            <div class="seb-field seb-full">
-                                                <label for="rrhh_license_type">Solicitud <span class="seb-req">*</span></label>
-                                                <select id="rrhh_license_type" name="license_type_id" required="required">
-                                                    <option value="" disabled="disabled" selected="selected">Seleccione el tipo de licencia...</option>
-                                                    <t t-foreach="license_types" t-as="license_type">
-                                                        <option t-att-value="license_type.id"
-                                                                t-att-data-description="license_type.description or ''"
-                                                                t-att-title="license_type.description or ''">
-                                                            <t t-esc="license_type.name"/>
-                                                        </option>
-                                                    </t>
-                                                </select>
-                                                <p id="rrhh_license_type_help" class="seb-hint seb-italic hidden-section"></p>
-                                            </div>
+                                        </div>
 
-                                            <div class="seb-field">
-                                                <label for="rrhh_start_date">Fecha de Inicio <span class="seb-req">*</span></label>
-                                                <input type="date"
-                                                       id="rrhh_start_date"
-                                                       name="start_date"
-                                                       required="required"
-                                                       t-att-value="today"/>
-                                            </div>
+                                        <!-- ====== LICENCIA O AUSENCIA ====== -->
+                                        <div id="rrhh-block-license" class="seb-subpanel rrhh-block hidden-section">
+                                            <div class="seb-form-grid">
+                                                <div class="seb-field seb-full">
+                                                    <label for="rrhh_license_type">Tipo de licencia <span class="seb-req">*</span></label>
+                                                    <select id="rrhh_license_type" name="license_type_id" data-required="1">
+                                                        <option value="" selected="selected">Seleccione el tipo de licencia...</option>
+                                                        <t t-foreach="license_types" t-as="license_type">
+                                                            <option t-att-value="license_type.id"
+                                                                    t-att-data-description="license_type.description or ''"
+                                                                    t-att-title="license_type.description or ''">
+                                                                <t t-esc="license_type.name"/>
+                                                            </option>
+                                                        </t>
+                                                    </select>
+                                                    <p id="rrhh_license_type_help" class="seb-hint seb-italic hidden-section"></p>
+                                                </div>
 
-                                            <div class="seb-field">
-                                                <label for="rrhh_end_date">Fecha de Fin <span class="seb-req">*</span></label>
-                                                <input type="date"
-                                                       id="rrhh_end_date"
-                                                       name="end_date"
-                                                       required="required"
-                                                       t-att-value="today"/>
-                                                <p id="rrhh_days_help" class="seb-hint"></p>
-                                            </div>
+                                                <div class="seb-field">
+                                                    <label for="rrhh_start_date">Fecha de inicio <span class="seb-req">*</span></label>
+                                                    <input type="date"
+                                                           id="rrhh_start_date"
+                                                           name="start_date"
+                                                           data-required="1"
+                                                           t-att-value="today"/>
+                                                </div>
 
-                                            <div class="seb-field seb-full">
-                                                <label for="rrhh_document">
-                                                    Certificado o comprobante <span class="seb-opt">(opcional)</span>
-                                                </label>
-                                                <input type="file"
-                                                       id="rrhh_document"
-                                                       name="document"
-                                                       class="seb-file-input"
-                                                       accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"/>
-                                                <p id="rrhh_document_help" class="seb-hint">
-                                                    Solo PDF o Word (.pdf, .doc o .docx). Hasta 10 MB.
-                                                </p>
-                                            </div>
+                                                <div class="seb-field">
+                                                    <label for="rrhh_end_date">Fecha de fin <span class="seb-req">*</span></label>
+                                                    <input type="date"
+                                                           id="rrhh_end_date"
+                                                           name="end_date"
+                                                           data-required="1"
+                                                           t-att-value="today"/>
+                                                    <p id="rrhh_days_help" class="seb-hint"></p>
+                                                </div>
 
-                                            <div class="seb-field seb-full">
-                                                <label>Detalles Adicionales</label>
-                                                <textarea name="notes" rows="3"
-                                                          placeholder="Opcional: agregue aclaraciones sobre su solicitud..."></textarea>
+                                                <div class="seb-field seb-full">
+                                                    <label for="rrhh_document">
+                                                        Certificado o comprobante <span class="seb-opt">(opcional)</span>
+                                                    </label>
+                                                    <input type="file"
+                                                           id="rrhh_document"
+                                                           name="document"
+                                                           class="seb-file-input rrhh-document"
+                                                           accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"/>
+                                                    <p id="rrhh_document_help" class="seb-hint">
+                                                        Solo PDF o Word (.pdf, .doc o .docx). Hasta 10 MB.
+                                                    </p>
+                                                </div>
+
+                                                <div class="seb-field seb-full">
+                                                    <label>Detalles adicionales</label>
+                                                    <textarea name="notes" rows="3"
+                                                              placeholder="Opcional: agregue aclaraciones sobre su solicitud..."></textarea>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <!-- ====== HORAS EXTRA ====== -->
+                                        <div id="rrhh-block-overtime" class="seb-subpanel rrhh-block hidden-section">
+                                            <p class="seb-subpanel-note">
+                                                Cargá las horas que ya trabajaste. Para esto hace falta
+                                                elegirte de la lista de arriba: las horas van a la
+                                                liquidación de una persona concreta.
+                                            </p>
+                                            <div class="seb-form-grid">
+                                                <div class="seb-field">
+                                                    <label for="rrhh_overtime_date">Día <span class="seb-req">*</span></label>
+                                                    <input type="date"
+                                                           id="rrhh_overtime_date"
+                                                           name="overtime_date"
+                                                           data-required="1"
+                                                           t-att-max="today"
+                                                           t-att-value="today"/>
+                                                </div>
+
+                                                <div class="seb-field">
+                                                    <label>Horario <span class="seb-req">*</span></label>
+                                                    <div class="seb-form-grid" style="gap:12px">
+                                                        <input type="time" id="rrhh_time_start"
+                                                               name="time_start" data-required="1"/>
+                                                        <input type="time" id="rrhh_time_end"
+                                                               name="time_end" data-required="1"/>
+                                                    </div>
+                                                    <p id="rrhh_hours_help" class="seb-hint">
+                                                        Desde y hasta. Ej. 18:00 a 20:30.
+                                                    </p>
+                                                </div>
+
+                                                <div class="seb-field seb-full">
+                                                    <label for="rrhh_task">Tarea o proyecto</label>
+                                                    <input type="text" id="rrhh_task" name="task"
+                                                           placeholder="Ej. cierre de inventario del depósito"/>
+                                                </div>
+
+                                                <div class="seb-field seb-full">
+                                                    <label for="rrhh_justification">Justificación <span class="seb-req">*</span></label>
+                                                    <textarea id="rrhh_justification" name="justification" rows="3"
+                                                              data-required="1"
+                                                              placeholder="Por qué hubo que quedarse: qué pasó y por qué no podía esperar."></textarea>
+                                                    <p class="seb-hint">
+                                                        Contalo en una frase completa: hacen falta al menos cinco palabras.
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <!-- ====== OTRA SOLICITUD ====== -->
+                                        <div id="rrhh-block-request" class="seb-subpanel rrhh-block hidden-section">
+                                            <div class="seb-form-grid">
+                                                <div class="seb-field seb-full">
+                                                    <label for="rrhh_request_type">Tipo de solicitud <span class="seb-req">*</span></label>
+                                                    <select id="rrhh_request_type" name="request_type_id" data-required="1">
+                                                        <option value="" selected="selected">Elegí una opción...</option>
+                                                        <t t-foreach="request_types" t-as="request_type">
+                                                            <option t-att-value="request_type.id"
+                                                                    t-att-data-description="request_type.description or ''"
+                                                                    t-att-data-amount="'1' if request_type.requires_amount else ''"
+                                                                    t-att-data-document="'1' if request_type.requires_document else ''">
+                                                                <t t-esc="request_type.name"/>
+                                                            </option>
+                                                        </t>
+                                                    </select>
+                                                    <p id="rrhh_request_type_help" class="seb-hint seb-italic hidden-section"></p>
+                                                </div>
+
+                                                <div class="seb-field hidden-section" id="rrhh_amount_field">
+                                                    <label for="rrhh_amount">Importe <span class="seb-req">*</span></label>
+                                                    <input type="text" id="rrhh_amount" name="amount"
+                                                           inputmode="decimal"
+                                                           placeholder="Ej. 50000"/>
+                                                </div>
+
+                                                <div class="seb-field seb-full">
+                                                    <label for="rrhh_request_document">
+                                                        Comprobante <span class="seb-opt">(según el tipo)</span>
+                                                    </label>
+                                                    <input type="file"
+                                                           id="rrhh_request_document"
+                                                           name="document"
+                                                           class="seb-file-input rrhh-document"
+                                                           accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"/>
+                                                    <p id="rrhh_request_document_help" class="seb-hint">
+                                                        Solo PDF o Word (.pdf, .doc o .docx). Hasta 10 MB.
+                                                    </p>
+                                                </div>
+
+                                                <div class="seb-field seb-full">
+                                                    <label for="rrhh_request_notes">Detalle <span class="seb-req">*</span></label>
+                                                    <textarea id="rrhh_request_notes" name="request_notes" rows="3"
+                                                              data-required="1"
+                                                              placeholder="Qué necesitás y para cuándo."></textarea>
+                                                </div>
                                             </div>
                                         </div>
 
@@ -714,6 +953,61 @@
                 let itSearchTimer = null;
 
 
+                /* ---------------- Opciones reservadas a RRHH ---------------- */
+
+                /*
+                * El alta y la baja de personal las pide RRHH. Quién puede lo
+                * decide el área que tiene cargada la persona en su ficha, y
+                * eso lo responde el servidor en el autocompletado: acá no hay
+                * ninguna lista de nombres ni de áreas escrita a mano.
+                *
+                * Las opciones se sacan del desplegable en vez de esconderse
+                * con CSS: option[hidden] no lo respetan todos los navegadores
+                * y la opción seguiría siendo elegible.
+                */
+                const itStaffOptions = itRequestType
+                    ? Array.from(itRequestType.options)
+                        .map(function (option, indice) {
+                            return { option: option, indice: indice };
+                        })
+                        .filter(function (item) {
+                            return item.option.dataset.staff === '1';
+                        })
+                    : [];
+
+
+                function setStaffOptionsVisible(visible) {
+                    if (!itRequestType) {
+                        return;
+                    }
+
+                    itStaffOptions.forEach(function (item) {
+                        const puesta = item.option.parentNode === itRequestType;
+
+                        if (visible && !puesta) {
+                            /* Vuelve a su lugar original, no al final */
+                            const siguiente = Array.from(itRequestType.options)
+                                .find(function (otra) {
+                                    return Array.prototype.indexOf.call(
+                                        itRequestType.options, otra
+                                    ) >= item.indice;
+                                });
+
+                            itRequestType.insertBefore(
+                                item.option, siguiente || null
+                            );
+                        } else if (!visible && puesta) {
+                            if (itRequestType.value === item.option.value) {
+                                itRequestType.value = '';
+                                updateItBlocks();
+                            }
+
+                            itRequestType.removeChild(item.option);
+                        }
+                    });
+                }
+
+
                 /* ---------------- Bloques según el tipo ---------------- */
 
                 function setBlockEnabled(block, enabled) {
@@ -758,6 +1052,69 @@
 
                         setBlockEnabled(itSeverityBlock, showSeverity);
                     }
+
+                    updateTeamOptions(selected);
+                }
+
+
+                /* ---------------- Grupos según la opción ---------------- */
+
+                const itTeam = document.getElementById('it_team');
+
+                /*
+                * Hay grupos que solo atienden ciertos pedidos. Cuál con cuál
+                * lo decide el servidor y viaja en data-types de cada opción:
+                * acá no hay ninguna lista de códigos escrita a mano.
+                *
+                * Las opciones que no aplican se sacan del DOM en vez de
+                * esconderse con CSS: option[hidden] no lo respetan todos los
+                * navegadores y la opción seguiría siendo elegible.
+                */
+                const itTeamOptions = itTeam
+                    ? Array.from(itTeam.options).map(function (option, indice) {
+                        return {
+                            option: option,
+                            indice: indice,
+                            tipos: (option.dataset.types || '')
+                                .split(' ')
+                                .filter(Boolean),
+                        };
+                    })
+                    : [];
+
+
+                function updateTeamOptions(selected) {
+                    if (!itTeam) {
+                        return;
+                    }
+
+                    itTeamOptions.forEach(function (item) {
+                        const aplica = !item.tipos.length ||
+                            item.tipos.indexOf(selected) !== -1;
+
+                        const puesta = item.option.parentNode === itTeam;
+
+                        if (aplica && !puesta) {
+                            /* Vuelve a su lugar original, no al final */
+                            const siguiente = itTeamOptions.find(function (otro) {
+                                return otro.indice > item.indice &&
+                                    otro.option.parentNode === itTeam;
+                            });
+
+                            itTeam.insertBefore(
+                                item.option, siguiente ? siguiente.option : null
+                            );
+                        } else if (!aplica && puesta) {
+                            /* Si estaba elegido, el pedido vuelve a quedar
+                               sin grupo: es preferible a mandarlo a uno que
+                               no lo atiende. */
+                            if (itTeam.value === item.option.value) {
+                                itTeam.value = '';
+                            }
+
+                            itTeam.removeChild(item.option);
+                        }
+                    });
                 }
 
 
@@ -892,6 +1249,8 @@
                         }
                     }
 
+                    setStaffOptionsVisible(Boolean(employee.can_manage_staff));
+
                     hideItResults();
                     loadEmployeeAssets(employee.id);
                 }
@@ -983,6 +1342,7 @@
                         itEmployeeId.value = '';
                         itUsername.setCustomValidity('');
                         fillAssetSelects([]);
+                        setStaffOptionsVisible(false);
 
                         clearTimeout(itSearchTimer);
 
@@ -1209,7 +1569,10 @@
                 }
 
 
-                /* Estado inicial: sin tipo elegido, ningún bloque activo */
+                /* Estado inicial: sin tipo elegido, ningún bloque activo, y
+                   sin nadie identificado todavía no se ofrecen las opciones
+                   de RRHH. */
+                setStaffOptionsVisible(false);
                 updateItBlocks();
 
 
@@ -1251,7 +1614,102 @@
                 const rrhhSubmitButton =
                     document.getElementById('rrhh-submit-button');
 
+                const rrhhFamily =
+                    document.getElementById('rrhh_family');
+
+                const rrhhRequestType =
+                    document.getElementById('rrhh_request_type');
+
+                const rrhhRequestTypeHelp =
+                    document.getElementById('rrhh_request_type_help');
+
+                const rrhhAmountField =
+                    document.getElementById('rrhh_amount_field');
+
+                const rrhhAmount =
+                    document.getElementById('rrhh_amount');
+
                 let employeeSearchTimer = null;
+
+
+                /* ---------------- Familia de solicitud ---------------- */
+
+                /*
+                * Las tres familias comparten el nombre y el área, y de ahí en
+                * más cada una pregunta lo suyo. Los bloques que no aplican se
+                * deshabilitan además de esconderse: un required dentro de un
+                * display:none hace que el navegador se niegue a enviar sin
+                * decir por qué.
+                */
+                function updateRrhhBlocks() {
+                    if (!rrhhFamily) {
+                        return;
+                    }
+
+                    const elegida = rrhhFamily.value;
+
+                    document.querySelectorAll('.rrhh-block').forEach(
+                        function (block) {
+                            const activo = block.id === 'rrhh-block-' + elegida;
+
+                            block.classList.toggle('hidden-section', !activo);
+                            setBlockEnabled(block, activo);
+                        }
+                    );
+
+                    /* El importe depende del tipo, no de la familia: se
+                       recalcula acá para que quede bien al volver. */
+                    updateRequestTypeHelp();
+                }
+
+
+                function updateRequestTypeHelp() {
+                    if (!rrhhRequestType || !rrhhAmountField) {
+                        return;
+                    }
+
+                    const opcion =
+                        rrhhRequestType.options[rrhhRequestType.selectedIndex];
+
+                    const pideImporte = Boolean(
+                        opcion && opcion.getAttribute('data-amount')
+                    );
+
+                    const activo = rrhhFamily && rrhhFamily.value === 'request';
+
+                    rrhhAmountField.classList.toggle(
+                        'hidden-section', !(pideImporte && activo)
+                    );
+
+                    if (rrhhAmount) {
+                        rrhhAmount.disabled = !(pideImporte && activo);
+                        rrhhAmount.required = pideImporte && activo;
+                    }
+
+                    if (!rrhhRequestTypeHelp) {
+                        return;
+                    }
+
+                    const ayuda = opcion
+                        ? (opcion.getAttribute('data-description') || '')
+                        : '';
+
+                    rrhhRequestTypeHelp.textContent = ayuda;
+                    rrhhRequestTypeHelp.classList.toggle(
+                        'hidden-section', !ayuda
+                    );
+                }
+
+
+                if (rrhhFamily) {
+                    rrhhFamily.addEventListener('change', updateRrhhBlocks);
+                }
+
+                if (rrhhRequestType) {
+                    rrhhRequestType.addEventListener(
+                        'change', updateRequestTypeHelp
+                    );
+                }
 
 
                 /* ---------------- Autocompletado de empleados ---------------- */
@@ -1511,70 +1969,77 @@
 
                 /* ---------------- Archivo adjunto ---------------- */
 
-                const rrhhDocument =
-                    document.getElementById('rrhh_document');
-
-                const rrhhDocumentHelp =
-                    document.getElementById('rrhh_document_help');
-
                 const ALLOWED_DOCUMENT_EXTENSIONS = ['.pdf', '.doc', '.docx'];
                 const MAX_DOCUMENT_SIZE = 10 * 1024 * 1024;
                 const DOCUMENT_HELP_TEXT =
                     'Solo PDF o Word (.pdf, .doc o .docx). Hasta 10 MB.';
 
 
-                function setDocumentError(message) {
-                    rrhhDocument.value = '';
-                    rrhhDocument.setCustomValidity(message);
-                    rrhhDocumentHelp.textContent = message;
-                    rrhhDocumentHelp.className = 'seb-hint seb-error';
-                }
+                /*
+                * Cada familia tiene su propio campo de adjunto —el certificado
+                * de la licencia no es el comprobante de un adelanto— pero se
+                * validan igual. La ayuda de cada uno es el <p> que lleva su
+                * mismo id con el sufijo _help.
+                */
+                document.querySelectorAll('.rrhh-document').forEach(
+                    function (input) {
+                        const ayuda =
+                            document.getElementById(input.id + '_help');
 
-
-                function clearDocumentError(message) {
-                    rrhhDocument.setCustomValidity('');
-                    rrhhDocumentHelp.textContent = message || DOCUMENT_HELP_TEXT;
-                    rrhhDocumentHelp.className = 'seb-hint';
-                }
-
-
-                if (rrhhDocument && rrhhDocumentHelp) {
-                    rrhhDocument.addEventListener('change', function () {
-                        const file = rrhhDocument.files[0];
-
-                        if (!file) {
-                            clearDocumentError();
+                        if (!ayuda) {
                             return;
                         }
 
-                        const name = file.name.toLowerCase();
+                        const marcarError = function (mensaje) {
+                            input.value = '';
+                            input.setCustomValidity(mensaje);
+                            ayuda.textContent = mensaje;
+                            ayuda.className = 'seb-hint seb-error';
+                        };
 
-                        const isAllowed =
-                            ALLOWED_DOCUMENT_EXTENSIONS.some(function (extension) {
-                                return name.endsWith(extension);
-                            });
+                        const limpiarError = function (mensaje) {
+                            input.setCustomValidity('');
+                            ayuda.textContent = mensaje || DOCUMENT_HELP_TEXT;
+                            ayuda.className = 'seb-hint';
+                        };
 
-                        if (!isAllowed) {
-                            setDocumentError(
-                                'Solo se aceptan archivos PDF o Word (.pdf, .doc o .docx).'
+                        input.addEventListener('change', function () {
+                            const file = input.files[0];
+
+                            if (!file) {
+                                limpiarError();
+                                return;
+                            }
+
+                            const name = file.name.toLowerCase();
+
+                            const permitido =
+                                ALLOWED_DOCUMENT_EXTENSIONS.some(function (ext) {
+                                    return name.endsWith(ext);
+                                });
+
+                            if (!permitido) {
+                                marcarError(
+                                    'Solo se aceptan archivos PDF o Word (.pdf, .doc o .docx).'
+                                );
+                                return;
+                            }
+
+                            if (file.size > MAX_DOCUMENT_SIZE) {
+                                marcarError(
+                                    'El archivo supera los 10 MB. Adjunte uno más liviano.'
+                                );
+                                return;
+                            }
+
+                            const sizeInMb = (file.size / (1024 * 1024)).toFixed(1);
+
+                            limpiarError(
+                                'Archivo listo: ' + file.name + ' (' + sizeInMb + ' MB)'
                             );
-                            return;
-                        }
-
-                        if (file.size > MAX_DOCUMENT_SIZE) {
-                            setDocumentError(
-                                'El archivo supera los 10 MB. Adjunte uno más liviano.'
-                            );
-                            return;
-                        }
-
-                        const sizeInMb = (file.size / (1024 * 1024)).toFixed(1);
-
-                        clearDocumentError(
-                            'Archivo listo: ' + file.name + ' (' + sizeInMb + ' MB)'
-                        );
-                    });
-                }
+                        });
+                    }
+                );
 
 
                 /* ---------------- Envío del formulario ---------------- */
@@ -1631,6 +2096,24 @@
                             return;
                         }
 
+                        /*
+                        * En horas extra no alcanza el nombre escrito: las
+                        * horas se suman a la liquidación de una persona
+                        * concreta, y el modelo exige el empleado.
+                        */
+                        if (rrhhFamily && rrhhFamily.value === 'overtime' &&
+                            !rrhhEmployeeId.value) {
+                            event.preventDefault();
+
+                            rrhhUsername.setCustomValidity(
+                                'Para cargar horas extra elegí tu nombre de la lista que aparece al escribir.'
+                            );
+
+                            rrhhUsername.reportValidity();
+                            rrhhUsername.focus();
+                            return;
+                        }
+
                         rrhhUsername.setCustomValidity('');
                         updateDaysHelp();
 
@@ -1667,6 +2150,8 @@
 
                 updateDaysHelp();
                 updateLicenseTypeHelp();
+                /* Sin familia elegida no se muestra ningún bloque */
+                updateRrhhBlocks();
                 ]]>
             </script>
         </t>

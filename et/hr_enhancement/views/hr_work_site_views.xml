@@ -76,6 +76,7 @@
                 <field name="sequence" widget="handle"/>
                 <field name="name"/>
                 <field name="employee_count"/>
+                <field name="portal_can_manage_staff" optional="show"/>
                 <field name="active"/>
             </tree>
         </field>
@@ -92,6 +93,7 @@
                             <field name="name"/>
                             <field name="employee_id" options="{'no_create': True}"/>
                             <field name="sequence"/>
+                            <field name="portal_can_manage_staff"/>
                             <field name="active"/>
                         </group>
                         <group>

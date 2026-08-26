@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!--
+        Tipos con los que arrancar. noupdate="1": son datos de arranque, no
+        configuración del módulo, así que si RRHH los renombra o los archiva
+        una actualización no se los vuelve a pisar.
+    -->
+    <data noupdate="1">
+
+        <record id="hr_request_type_advance" model="hr.request.type">
+            <field name="name">Adelanto de sueldo</field>
+            <field name="sequence">10</field>
+            <field name="requires_amount" eval="True"/>
+            <field name="description">Indicá el importe que necesitás. RRHH lo descuenta del próximo recibo.</field>
+        </record>
+
+        <record id="hr_request_type_certificate" model="hr.request.type">
+            <field name="name">Constancia de trabajo</field>
+            <field name="sequence">20</field>
+            <field name="description">Aclará para qué la necesitás (banco, alquiler, trámite) y a nombre de quién.</field>
+        </record>
+
+        <record id="hr_request_type_data_change" model="hr.request.type">
+            <field name="name">Cambio de datos personales</field>
+            <field name="sequence">30</field>
+            <field name="description">Domicilio, teléfono, estado civil, datos bancarios. Adjuntá el comprobante si lo tenés.</field>
+        </record>
+
+        <record id="hr_request_type_other" model="hr.request.type">
+            <field name="name">Otra solicitud</field>
+            <field name="sequence">90</field>
+            <field name="description">Contá en el detalle qué necesitás y RRHH te responde.</field>
+        </record>
+
+    </data>
+</odoo>

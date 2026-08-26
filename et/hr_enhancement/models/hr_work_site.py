@@ -61,6 +61,17 @@ class HrWorkArea(models.Model):
     sequence = fields.Integer(string='Secuencia', default=10)
     active = fields.Boolean(string='Activo', default=True)
     employee_id = fields.Many2one('hr.employee', string='Jefe de Área')
+
+    # El alta y la baja de personal no las pide cualquiera: van marcadas por
+    # área y no persona por persona, porque quien las pide es un puesto —el
+    # de RRHH—, no alguien en particular. Se evalúa contra el área que tiene
+    # cargada el empleado en su ficha, no contra la que elige en el
+    # formulario: si no, alcanzaría con elegir «RRHH» para habilitarlas.
+    portal_can_manage_staff = fields.Boolean(
+        string='Puede pedir altas y bajas de personal',
+        help='Quien trabaja en esta área ve en el portal de IT las opciones '
+             'de alta y baja de empleados. Marcala solo en RRHH.'
+    )
     employee_ids = fields.Many2many(
         'hr.employee',
         'hr_employee_work_area_rel',
