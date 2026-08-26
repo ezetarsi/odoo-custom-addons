@@ -34,7 +34,7 @@
 
     <!-- ============ EQUIPAMIENTO ============ -->
     <menuitem id="menu_it_equipment_root"
-              name="Equipamiento"
+              name="Inventario"
               parent="menu_it_root"
               sequence="20"/>
 
@@ -45,7 +45,7 @@
               sequence="10"/>
 
     <menuitem id="menu_it_catalog"
-              name="Catálogo"
+              name="Stock"
               parent="menu_it_equipment_root"
               action="action_it_catalog"
               groups="it_inside_enhancement.group_it_agent"

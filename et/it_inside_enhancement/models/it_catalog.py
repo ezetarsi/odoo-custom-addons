@@ -198,6 +198,25 @@ class ItCatalog(models.Model):
         store=True
     )
 
+    # Cuántas hay, sin importar cómo se lleve la cuenta.
+    #
+    # `stock_qty` es el número que se carga a mano y solo aplica a lo que va a
+    # granel: en una notebook queda en cero para siempre y en el listado
+    # parecía que no había ninguna, cuando en realidad había cuatro con su
+    # ficha cada una. Esto unifica las dos formas de contar en una sola
+    # columna que dice la verdad para cualquier fila.
+    stock_on_hand = fields.Integer(
+        string='Stock',
+        compute='_compute_counts',
+        store=True,
+        help='Cuántas unidades hay. Lo que va uno por uno se cuenta solo: son '
+             'las fichas que existen y siguen siendo tuyas, estén libres o en '
+             'manos de alguien; las perdidas y las dadas de baja no suman. Lo '
+             'que va a granel muestra el «Stock actual» que se lleva a mano. '
+             'Las licencias y accesos no tienen stock: se controlan por '
+             'puestos.'
+    )
+
     location = fields.Selection(
         ASSET_LOCATIONS,
         string='Sede',
@@ -453,7 +472,8 @@ class ItCatalog(models.Model):
                 record.sudo().stock_qty += quantity
 
     @api.depends('asset_ids.is_available', 'asset_ids.current_assignment_id',
-                 'assignment_ids.state', 'seats')
+                 'asset_ids.state', 'assignment_ids.state', 'seats',
+                 'tracking', 'stock_qty')
     def _compute_counts(self):
         Asset = self.env['it.asset']
         Assignment = self.env['it.assignment']
@@ -470,6 +490,10 @@ class ItCatalog(models.Model):
             Asset, base + [('is_available', '=', True)])
         assigned = self._read_group_map(
             Asset, base + [('current_assignment_id', '!=', False)])
+        # Lo perdido y lo dado de baja sigue teniendo ficha —el historial no
+        # se borra— pero ya no es stock: no se puede dar.
+        en_mano = self._read_group_map(
+            Asset, base + [('state', 'not in', ('lost', 'retired'))])
         live = self._read_group_map(
             Assignment, base + [('state', 'in', ('reserved', 'active'))])
 
@@ -482,6 +506,13 @@ class ItCatalog(models.Model):
             record.seats_free = (
                 max(record.seats - record.seats_used, 0) if record.seats else 0
             )
+
+            if record.tracking == 'serial':
+                record.stock_on_hand = en_mano.get(record.id, 0)
+            elif record.tracking == 'quantity':
+                record.stock_on_hand = record.stock_qty
+            else:
+                record.stock_on_hand = 0
 
     @api.model
     def _read_group_map(self, model, domain):

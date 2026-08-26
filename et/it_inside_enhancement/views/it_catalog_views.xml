@@ -7,17 +7,18 @@
         <field name="arch" type="xml">
             <!-- Lo primero que pregunta un técnico es «¿tengo uno para dar?»,
                  así que Libres va antes que el resto de los contadores. -->
-            <tree string="Catálogo" decoration-muted="active == False"
+            <tree string="Stock" decoration-muted="active == False"
                   decoration-warning="stock_low or (requires_asset and available_count == 0)">
                 <field name="name"/>
-                <field name="tracking"/>
-                <field name="usage" optional="show"/>
                 <field name="category_id"/>
-                <field name="stock_qty" string="Stock" optional="show"/>
-                <field name="location" string="Sede" optional="show"/>
+                <field name="stock_on_hand" string="Stock" optional="show"/>
+                <field name="stock_qty" string="Stock cargado a mano" optional="hide"/>
                 <field name="available_count" string="Libres"/>
                 <field name="asset_count" string="Total"/>
                 <field name="seats_free" string="Puestos libres" optional="show"/>
+                <field name="location" string="Sede" optional="show"/>
+                <field name="tracking"/>
+                <field name="usage" optional="show"/>
                 <field name="type" optional="hide"/>
                 <field name="device_type" optional="hide"/>
                 <field name="brand" optional="hide"/>
@@ -38,7 +39,7 @@
         <field name="name">it.catalog.form</field>
         <field name="model">it.catalog</field>
         <field name="arch" type="xml">
-            <form string="Artículo del catálogo">
+            <form string="Artículo del Stock">
                 <header>
                     <button name="action_open_batch_create" type="object"
                             string="Dar de alta equipos" class="btn-primary"
@@ -192,7 +193,7 @@
                                     <field name="device_type"/>
                                     <field name="tracking"/>
                                     <field name="spec_summary" string="Ficha"/>
-                                    <field name="stock_qty" string="Stock"/>
+                                    <field name="stock_on_hand" string="Stock"/>
                                     <field name="available_count" string="Libres"/>
                                 </tree>
                             </field>
@@ -310,7 +311,7 @@
         <field name="name">it.catalog.search</field>
         <field name="model">it.catalog</field>
         <field name="arch" type="xml">
-            <search string="Buscar en el catálogo">
+            <search string="Buscar en el Stock">
                 <field name="name" string="Nombre"/>
                 <field name="category_id"/>
                 <field name="device_type"/>
@@ -365,7 +366,7 @@
     </record>
 
     <record id="action_it_catalog" model="ir.actions.act_window">
-        <field name="name">Catálogo</field>
+        <field name="name">Stock</field>
         <field name="res_model">it.catalog</field>
         <field name="view_mode">kanban,tree,form</field>
         <field name="search_view_id" ref="view_it_catalog_search"/>
