@@ -33,6 +33,20 @@ TEAM_CODE_REQUEST_TYPES = {
 # como «puede pedir altas y bajas de personal».
 STAFF_REQUEST_TYPES = ('onboarding', 'offboarding')
 
+# Cómo se nombra cada dato en el ticket. «Persona» y «Fecha» a secas no le
+# dicen nada al técnico: en un alta es quien entra y cuándo empieza; en una
+# baja, quién se va y cuál es su último día.
+STAFF_FIELD_LABELS = {
+    'onboarding': {
+        'person': 'Usuario a ingresar',
+        'date': 'Fecha de ingreso',
+    },
+    'offboarding': {
+        'person': 'Usuario a dar de baja',
+        'date': 'Último día',
+    },
+}
+
 # Estados de it.assignment que el portal ofrece como «lo que tenés».
 #
 # Se incluye el borrador a propósito: es el estado por defecto al crear la
@@ -797,6 +811,56 @@ class SebigusPortal(http.Controller):
 
         return employee
 
+    def _format_portal_date(self, valor):
+        """La fecha del formulario, escrita como se lee acá.
+
+        El navegador manda siempre 2026-08-31; en el ticket va 31/08/2026,
+        que es como la lee quien lo abre.
+        """
+        valor = (valor or '').strip()
+
+        if not valor:
+            return ''
+
+        try:
+            return fields.Date.from_string(valor).strftime('%d/%m/%Y')
+        except (TypeError, ValueError):
+            # Si no parsea se escribe tal cual: es preferible un formato
+            # raro a perder el dato.
+            return valor
+
+    def _resolve_staff_person(self, post, request_type):
+        """Quién entra o quién se va.
+
+        En la baja la persona ya existe en Odoo, así que se elige de la
+        lista y se toma el nombre de su ficha: escribirlo a mano abre la
+        puerta a que IT busque a alguien que no encuentra por una letra.
+        En el alta todavía no existe y el nombre va como texto.
+        """
+        if request_type == 'offboarding':
+            try:
+                employee_id = int(post.get('person_employee_id') or 0)
+            except (TypeError, ValueError):
+                employee_id = 0
+
+            if not employee_id:
+                raise ValueError(
+                    'Elegí de la lista al empleado que se da de baja.'
+                )
+
+            employee = request.env['hr.employee'].sudo().search(
+                PORTAL_EMPLOYEE_DOMAIN + [('id', '=', employee_id)], limit=1
+            )
+
+            if not employee:
+                raise ValueError(
+                    'El empleado que elegiste no existe o ya está inactivo.'
+                )
+
+            return employee.name
+
+        return (post.get('person_name') or '').strip()
+
     def _resolve_work_area(self, post, campo='work_area_id'):
         """El área elegida en un desplegable del formulario.
 
@@ -1024,22 +1088,26 @@ class SebigusPortal(http.Controller):
             if otro:
                 parts.append('Además: %s' % otro)
 
-        if request_type in ('onboarding', 'offboarding'):
-            # La persona del alta todavía no existe en Odoo y la de la baja
-            # se identifica por su nombre: todo lo de esta sección viaja
-            # como texto y queda escrito en el ticket.
-            campos = [
-                ('person_name', 'Persona'),
-                ('person_job', 'Puesto'),
-                ('person_date', 'Fecha'),
-                ('person_equipment', 'Qué hacer con el equipamiento'),
-            ]
+        if request_type in STAFF_REQUEST_TYPES:
+            # Cada uno nombra lo suyo: en el alta la persona todavía no
+            # existe y la fecha es la de ingreso; en la baja la persona sale
+            # de la ficha de empleados y la fecha es el último día.
+            etiquetas = STAFF_FIELD_LABELS[request_type]
 
-            for campo, etiqueta in campos:
-                valor = (post.get(campo) or '').strip()
+            persona = self._resolve_staff_person(post, request_type)
 
-                if valor:
-                    parts.append('%s: %s' % (etiqueta, valor))
+            if persona:
+                parts.append('%s: %s' % (etiquetas['person'], persona))
+
+            puesto = (post.get('person_job') or '').strip()
+
+            if puesto:
+                parts.append('Puesto: %s' % puesto)
+
+            fecha = self._format_portal_date(post.get('person_date'))
+
+            if fecha:
+                parts.append('%s: %s' % (etiquetas['date'], fecha))
 
             # El área llega como id del desplegable: se escribe el nombre,
             # que es lo que el técnico necesita leer en el ticket.
@@ -1047,6 +1115,11 @@ class SebigusPortal(http.Controller):
 
             if area:
                 parts.append('Área: %s' % area.name)
+
+            equipamiento = (post.get('person_equipment') or '').strip()
+
+            if equipamiento:
+                parts.append('Qué hacer con el equipamiento: %s' % equipamiento)
 
         custom = (post.get('custom_type') or '').strip()
         if custom and request_type == 'other':

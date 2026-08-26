@@ -138,7 +138,7 @@
 
                             <a class="seb-app-card seb-mod-rrhh" href="/sebigus-internal/rrhh">
                                 <div class="seb-card-top">
-                                    <svg class="seb-app-icon" viewBox="0 0 96 96" role="img" aria-label="Ausencias y Licencias">
+                                    <svg class="seb-app-icon" viewBox="0 0 96 96" role="img" aria-label="Licencias y Solicitudes">
                                         <rect x="2" y="2" width="92" height="92" rx="24" fill="#140d13"/>
                                         <g transform="translate(0, -6.4)">
                                             <circle cx="24" cy="47" r="9" fill="#fbb945"/>
@@ -149,10 +149,10 @@
                                             <path d="M48 61c10 0 18 8 18 21H30c0-13 8-21 18-21z" fill="#9a5286"/>
                                         </g>
                                     </svg>
-                                    <h2>Ausencias y Licencias</h2>
+                                    <h2>Licencias y Solicitudes</h2>
                                     <span class="seb-card-tag">RRHH</span>
                                 </div>
-                                <div class="seb-card-desc">Solicitá permisos o licencias especiales por estudio, mudanza, casamiento o nacimiento, y planificá tu período vacacional.</div>
+                                <div class="seb-card-desc">Solicitá licencias y realiza solicitudes administrativas.</div>
                                 <div class="seb-card-foot"><span class="seb-btn-open">Ingresar</span></div>
                             </a>
 
@@ -508,9 +508,24 @@
                                             </p>
                                             <div class="seb-form-grid">
                                                 <div class="seb-field">
-                                                    <label>Nombre y apellido <span class="seb-req">*</span></label>
-                                                    <input type="text" name="person_name" data-required="1"
-                                                           placeholder="Ej. Juan Díaz"/>
+                                                    <label for="it_person_name">
+                                                        Empleado que se da de baja <span class="seb-req">*</span>
+                                                    </label>
+                                                    <input type="text"
+                                                           id="it_person_name"
+                                                           name="person_name"
+                                                           autocomplete="off"
+                                                           data-required="1"
+                                                           placeholder="Escribí al menos 2 letras, por ejemplo Juan..."/>
+                                                    <!-- El id real: la persona ya existe en Odoo y hay
+                                                         que identificarla, no describirla. -->
+                                                    <input type="hidden" id="it_person_employee_id"
+                                                           name="person_employee_id"/>
+                                                    <div id="it_person_results" class="seb-suggestions hidden-section"></div>
+                                                    <p class="seb-hint">
+                                                        Elegilo de la lista: así IT sabe exactamente
+                                                        qué cuenta y qué equipamiento dar de baja.
+                                                    </p>
                                                 </div>
                                                 <div class="seb-field">
                                                     <label>Último día <span class="seb-req">*</span></label>
@@ -950,8 +965,6 @@
                 /* Opciones que sí ameritan preguntar impacto y urgencia */
                 const IT_SEVERITY_TYPES = ['malfunction', 'other'];
 
-                let itSearchTimer = null;
-
 
                 /* ---------------- Opciones reservadas a RRHH ---------------- */
 
@@ -1221,145 +1234,206 @@
 
                 /* ---------------- Autocompletado de empleados ---------------- */
 
-                function hideItResults() {
-                    if (!itEmployeeResults) {
-                        return;
+                /*
+                * El formulario de IT tiene dos buscadores de personas: quién
+                * pide el ticket y, en una baja, a quién hay que dar de baja.
+                * Son el mismo comportamiento sobre campos distintos, así que
+                * se arma una vez y se conecta dos.
+                */
+                function conectarBuscadorEmpleados(config) {
+                    const input = config.input;
+                    const hidden = config.hidden;
+                    const results = config.results;
+
+                    if (!input || !hidden || !results) {
+                        return { limpiar: function () {} };
                     }
 
-                    itEmployeeResults.innerHTML = '';
-                    itEmployeeResults.classList.add('hidden-section');
-                }
+                    let timer = null;
 
+                    function esconder() {
+                        results.innerHTML = '';
+                        results.classList.add('hidden-section');
+                    }
 
-                function selectItEmployee(employee) {
-                    itUsername.value = employee.name;
-                    itEmployeeId.value = employee.id;
-                    itUsername.setCustomValidity('');
+                    function dibujar(employees) {
+                        results.innerHTML = '';
 
-                    if (employee.work_area_id && itWorkArea) {
-                        const areaValue = String(employee.work_area_id);
+                        if (!employees.length) {
+                            const vacio = document.createElement('div');
 
-                        const areaOption =
-                            Array.from(itWorkArea.options).find(function (option) {
-                                return option.value === areaValue;
+                            vacio.className = 'seb-result-empty';
+                            vacio.textContent = 'No se encontraron empleados.';
+                            results.appendChild(vacio);
+                            results.classList.remove('hidden-section');
+                            return;
+                        }
+
+                        employees.forEach(function (employee) {
+                            const boton = document.createElement('button');
+
+                            boton.type = 'button';
+                            boton.className = 'seb-result';
+
+                            const nombre = document.createElement('div');
+
+                            nombre.className = 'seb-result-name';
+                            nombre.textContent = employee.name;
+                            boton.appendChild(nombre);
+
+                            const detalles = [];
+
+                            if (employee.work_area_name) {
+                                detalles.push(employee.work_area_name);
+                            }
+
+                            if (employee.job_title) {
+                                detalles.push(employee.job_title);
+                            }
+
+                            if (detalles.length) {
+                                const sub = document.createElement('div');
+
+                                sub.className = 'seb-result-sub';
+                                sub.textContent = detalles.join(' · ');
+                                boton.appendChild(sub);
+                            }
+
+                            /* mousedown y no click: el blur del campo llega
+                               antes que el click y escondería la lista. */
+                            boton.addEventListener('mousedown', function (event) {
+                                event.preventDefault();
+
+                                input.value = employee.name;
+                                hidden.value = employee.id;
+                                input.setCustomValidity('');
+                                esconder();
+
+                                if (config.alElegir) {
+                                    config.alElegir(employee);
+                                }
                             });
 
-                        if (areaOption) {
-                            itWorkArea.value = areaOption.value;
-                        }
-                    }
-
-                    setStaffOptionsVisible(Boolean(employee.can_manage_staff));
-
-                    hideItResults();
-                    loadEmployeeAssets(employee.id);
-                }
-
-
-                function renderItResults(employees) {
-                    itEmployeeResults.innerHTML = '';
-
-                    if (!employees.length) {
-                        const empty = document.createElement('div');
-                        empty.className = 'seb-result-empty';
-                        empty.textContent = 'No se encontraron empleados.';
-                        itEmployeeResults.appendChild(empty);
-                        itEmployeeResults.classList.remove('hidden-section');
-                        return;
-                    }
-
-                    employees.forEach(function (employee) {
-                        const button = document.createElement('button');
-
-                        button.type = 'button';
-                        button.className =
-                            'seb-result';
-
-                        const name = document.createElement('div');
-                        name.className = 'seb-result-name';
-                        name.textContent = employee.name;
-                        button.appendChild(name);
-
-                        const details = [];
-
-                        if (employee.work_area_name) {
-                            details.push(employee.work_area_name);
-                        }
-
-                        if (employee.job_title) {
-                            details.push(employee.job_title);
-                        }
-
-                        if (details.length) {
-                            const sub = document.createElement('div');
-                            sub.className = 'seb-result-sub';
-                            sub.textContent = details.join(' · ');
-                            button.appendChild(sub);
-                        }
-
-                        button.addEventListener('mousedown', function (event) {
-                            event.preventDefault();
-                            selectItEmployee(employee);
+                            results.appendChild(boton);
                         });
 
-                        itEmployeeResults.appendChild(button);
-                    });
+                        results.classList.remove('hidden-section');
+                    }
 
-                    itEmployeeResults.classList.remove('hidden-section');
-                }
+                    async function buscar(term) {
+                        try {
+                            const response = await fetch(
+                                '/sebigus/employees/search?term=' +
+                                encodeURIComponent(term),
+                                {
+                                    method: 'GET',
+                                    credentials: 'same-origin',
+                                    headers: { 'Accept': 'application/json' }
+                                }
+                            );
 
-
-                async function searchItEmployees(term) {
-                    try {
-                        const response = await fetch(
-                            '/sebigus/employees/search?term=' +
-                            encodeURIComponent(term),
-                            {
-                                method: 'GET',
-                                credentials: 'same-origin',
-                                headers: { 'Accept': 'application/json' }
+                            if (!response.ok) {
+                                esconder();
+                                return;
                             }
-                        );
 
-                        if (!response.ok) {
-                            hideItResults();
-                            return;
+                            const data = await response.json();
+                            dibujar(data.items || []);
+                        } catch (error) {
+                            console.error('Error buscando empleados:', error);
+                            esconder();
+                        }
+                    }
+
+                    input.addEventListener('input', function () {
+                        const term = input.value.trim();
+
+                        /* Si edita el texto, la persona elegida ya no vale */
+                        hidden.value = '';
+                        input.setCustomValidity('');
+
+                        if (config.alBorrar) {
+                            config.alBorrar();
                         }
 
-                        const data = await response.json();
-                        renderItResults(data.items || []);
-                    } catch (error) {
-                        console.error('Error buscando empleados:', error);
-                        hideItResults();
-                    }
-                }
-
-
-                if (itUsername) {
-                    itUsername.addEventListener('input', function () {
-                        const term = itUsername.value.trim();
-
-                        itEmployeeId.value = '';
-                        itUsername.setCustomValidity('');
-                        fillAssetSelects([]);
-                        setStaffOptionsVisible(false);
-
-                        clearTimeout(itSearchTimer);
+                        clearTimeout(timer);
 
                         if (term.length < 2) {
-                            hideItResults();
+                            esconder();
                             return;
                         }
 
-                        itSearchTimer = setTimeout(function () {
-                            searchItEmployees(term);
+                        timer = setTimeout(function () {
+                            buscar(term);
                         }, 300);
                     });
 
-                    itUsername.addEventListener('blur', function () {
-                        setTimeout(hideItResults, 200);
+                    input.addEventListener('blur', function () {
+                        setTimeout(esconder, 200);
                     });
+
+                    return { limpiar: esconder };
                 }
+
+
+                /* Quién pide el ticket */
+                conectarBuscadorEmpleados({
+                    input: itUsername,
+                    hidden: itEmployeeId,
+                    results: itEmployeeResults,
+                    alElegir: function (employee) {
+                        if (employee.work_area_id && itWorkArea) {
+                            const valor = String(employee.work_area_id);
+
+                            const opcion = Array.from(itWorkArea.options)
+                                .find(function (option) {
+                                    return option.value === valor;
+                                });
+
+                            if (opcion) {
+                                itWorkArea.value = opcion.value;
+                            }
+                        }
+
+                        setStaffOptionsVisible(
+                            Boolean(employee.can_manage_staff)
+                        );
+
+                        loadEmployeeAssets(employee.id);
+                    },
+                    alBorrar: function () {
+                        fillAssetSelects([]);
+                        setStaffOptionsVisible(false);
+                    },
+                });
+
+
+                /* A quién se da de baja */
+                const itPersonName = document.getElementById('it_person_name');
+                const itPersonEmployeeId =
+                    document.getElementById('it_person_employee_id');
+                const itPersonArea =
+                    document.querySelector('#it-block-offboarding [name="person_area"]');
+
+                conectarBuscadorEmpleados({
+                    input: itPersonName,
+                    hidden: itPersonEmployeeId,
+                    results: document.getElementById('it_person_results'),
+                    alElegir: function (employee) {
+                        if (employee.work_area_id && itPersonArea) {
+                            const valor = String(employee.work_area_id);
+
+                            const opcion = Array.from(itPersonArea.options)
+                                .find(function (option) {
+                                    return option.value === valor;
+                                });
+
+                            if (opcion) {
+                                itPersonArea.value = opcion.value;
+                            }
+                        }
+                    },
+                });
 
 
                 if (itRequestType) {
@@ -1523,6 +1597,28 @@
                         }
 
                         itUsername.setCustomValidity('');
+
+                        /*
+                        * En la baja la persona sale de la ficha de empleados:
+                        * el campo oculto es el que viaja, y un hidden no lo
+                        * valida el navegador solo.
+                        */
+                        if (itRequestType.value === 'offboarding' &&
+                            itPersonName && !itPersonEmployeeId.value) {
+                            event.preventDefault();
+
+                            itPersonName.setCustomValidity(
+                                'Elegí al empleado de la lista que aparece al escribir.'
+                            );
+
+                            itPersonName.reportValidity();
+                            itPersonName.focus();
+                            return;
+                        }
+
+                        if (itPersonName) {
+                            itPersonName.setCustomValidity('');
+                        }
 
                         /*
                         * La tilde múltiple no se puede validar con required:
