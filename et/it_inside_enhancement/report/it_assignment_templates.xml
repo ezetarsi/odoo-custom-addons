@@ -72,7 +72,15 @@
                             <span t-field="doc.catalog_id.model_name"/>
                         </div>
                     </div>
-                    <div class="col-6">
+                    <div class="col-3">
+                        <strong>Línea</strong>
+                        <div>
+                            <span t-if="doc.asset_id.phone_line"
+                                  t-field="doc.asset_id.phone_line"/>
+                            <span t-else="">—</span>
+                        </div>
+                    </div>
+                    <div class="col-3">
                         <strong>Fin de garantía</strong>
                         <div>
                             <span t-if="doc.asset_id.warranty_end"

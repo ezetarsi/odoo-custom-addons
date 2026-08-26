@@ -36,6 +36,7 @@ todo. La segmentación es por usuario, no por compañía.
         # acción del reporte para el botón «Imprimir acta».
         'report/it_assignment_report.xml',
         'report/it_assignment_templates.xml',
+        'report/it_assignment_mail_templates.xml',
 
         'wizards/it_wizard_views.xml',
         'views/it_catalog_views.xml',

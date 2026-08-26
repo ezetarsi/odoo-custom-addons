@@ -1,6 +1,12 @@
 # -*- coding: utf-8 -*-
 
+import logging
+
 from odoo import _, api, fields, models
+
+from .constants import DELIVERY_NOTICE_TEAM_CODE
+
+_logger = logging.getLogger(__name__)
 
 
 class ItTeam(models.Model):
@@ -104,6 +110,25 @@ class ItTeam(models.Model):
         string='SLA vencidos',
         compute='_compute_ticket_counts'
     )
+
+    def init(self):
+        """El grupo que trae el módulo toma el código con el que se lo busca.
+
+        El registro de datos es noupdate=1, así que en una base que ya lo
+        tiene creado el código nuevo del XML no se aplica solo. Sin código,
+        el aviso de entrega no encuentra a quién mandarle el correo.
+        """
+        team = self.env.ref(
+            'it_inside_enhancement.team_it_support', raise_if_not_found=False
+        )
+
+        if team and not team.code:
+            team.sudo().code = DELIVERY_NOTICE_TEAM_CODE
+
+            _logger.info(
+                'it.team: al grupo «%s» se le puso el código %s para los '
+                'avisos de entrega.', team.name, DELIVERY_NOTICE_TEAM_CODE,
+            )
 
     def _domain_it_agents(self):
         """Restringe a técnicos de IT, tolerando que el grupo aún no exista.

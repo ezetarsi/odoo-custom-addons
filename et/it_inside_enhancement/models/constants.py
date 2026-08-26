@@ -114,3 +114,9 @@ ASSIGNMENT_HOLDERS = [
     ('employee', 'Una persona'),
     ('area', 'Un área de trabajo'),
 ]
+
+# Grupo de soporte que recibe el aviso de cada entrega. Se busca por código
+# y no por id para que sobreviva a que alguien renombre el grupo. Si no
+# existe ninguno con este código, el aviso no sale pero la entrega se hace
+# igual: avisar es importante, pero no tanto como registrar la entrega.
+DELIVERY_NOTICE_TEAM_CODE = 'SPIT'

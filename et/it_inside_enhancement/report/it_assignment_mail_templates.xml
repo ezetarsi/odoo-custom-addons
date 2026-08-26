@@ -1,0 +1,288 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!--
+        Aviso de entrega de equipamiento.
+
+        Todo va en tablas y con estilos en línea: Gmail y Outlook descartan
+        las hojas de estilo, el flex y el grid. Lo que acá parece anticuado
+        es lo único que se ve igual en los dos.
+
+        Ancho fijo de 600px, que es lo que entra sin scroll horizontal en el
+        panel de lectura de Outlook y en Gmail móvil.
+    -->
+    <template id="assignment_delivery_email">
+        <div style="margin:0; padding:24px 0; background-color:#f2f4f5;
+                    font-family:-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0"
+                   align="center" width="600"
+                   style="width:600px; max-width:100%; margin:0 auto;
+                          background-color:#ffffff; border-radius:8px;
+                          overflow:hidden;
+                          box-shadow:0 1px 3px rgba(0,0,0,.08);">
+
+                <!-- ============ ENCABEZADO ============ -->
+                <tr>
+                    <td style="background-color:#714B67; padding:22px 28px;">
+                        <table role="presentation" cellpadding="0" cellspacing="0"
+                               border="0" width="100%">
+                            <tr>
+                                <td style="font-size:18px; font-weight:600;
+                                           color:#ffffff; line-height:1.3;">
+                                    Entrega de equipamiento
+                                </td>
+                                <td align="right"
+                                    style="font-size:12px; color:#e6d8e2;
+                                           white-space:nowrap; padding-left:12px;">
+                                    <span t-esc="references"/>
+                                </td>
+                            </tr>
+                        </table>
+                    </td>
+                </tr>
+
+                <!-- ============ DESTINATARIO ============ -->
+                <tr>
+                    <td style="padding:26px 28px 8px 28px;">
+                        <p style="margin:0 0 18px 0; font-size:14px;
+                                  color:#3c4043; line-height:1.55;">
+                            Se registró la entrega del equipamiento que se detalla abajo.
+                        </p>
+
+                        <table role="presentation" cellpadding="0" cellspacing="0"
+                               border="0" width="100%"
+                               style="background-color:#f7f8f9; border-radius:6px;">
+                            <tr>
+                                <td style="padding:16px 18px;">
+                                    <div style="font-size:11px; text-transform:uppercase;
+                                                letter-spacing:.08em; color:#80868b;
+                                                margin-bottom:4px;">
+                                        <t t-if="is_area">Área de trabajo</t>
+                                        <t t-else="">Entregado a</t>
+                                    </div>
+                                    <div style="font-size:17px; font-weight:600;
+                                                color:#202124; line-height:1.3;">
+                                        <t t-esc="holder_name"/>
+                                    </div>
+
+                                    <t t-if="not is_area and employee">
+                                        <div t-if="employee.work_email"
+                                             style="font-size:13px; color:#5f6368;
+                                                    margin-top:3px;">
+                                            <t t-esc="employee.work_email"/>
+                                        </div>
+                                        <div t-if="employee.job_title"
+                                             style="font-size:13px; color:#5f6368;
+                                                    margin-top:2px;">
+                                            <t t-esc="employee.job_title"/>
+                                        </div>
+                                    </t>
+
+                                    <t t-if="is_area and area">
+                                        <div t-if="area.responsible_id"
+                                             style="font-size:13px; color:#5f6368;
+                                                    margin-top:3px;">
+                                            Referente: <t t-esc="area.responsible_id.name"/>
+                                        </div>
+                                    </t>
+
+                                    <div t-if="date_assign"
+                                         style="font-size:13px; color:#5f6368;
+                                                margin-top:8px;">
+                                        Fecha de entrega:
+                                        <span t-esc="date_assign"
+                                              t-options="{'widget': 'datetime'}"/>
+                                    </div>
+
+                                    <div t-if="ticket"
+                                         style="font-size:13px; color:#5f6368;
+                                                margin-top:2px;">
+                                        Ticket de origen: <t t-esc="ticket.name"/>
+                                    </div>
+                                </td>
+                            </tr>
+                        </table>
+                    </td>
+                </tr>
+
+                <!-- ============ EQUIPOS CON FICHA ============ -->
+                <tr t-if="equipos">
+                    <td style="padding:22px 28px 0 28px;">
+                        <div style="font-size:11px; text-transform:uppercase;
+                                    letter-spacing:.08em; color:#80868b;
+                                    font-weight:600; margin-bottom:10px;">
+                            Características del hardware
+                        </div>
+
+                        <t t-foreach="equipos" t-as="assignment">
+                            <t t-set="asset" t-value="assignment.asset_id"/>
+                            <t t-set="catalog" t-value="assignment.catalog_id"/>
+
+                            <table role="presentation" cellpadding="0" cellspacing="0"
+                                   border="0" width="100%"
+                                   style="margin-bottom:12px; border:1px solid #e3e6e8;
+                                          border-radius:6px;">
+                                <tr>
+                                    <td style="padding:14px 16px 6px 16px;
+                                               border-left:3px solid #714B67;
+                                               border-top-left-radius:6px;">
+                                        <div style="font-size:15px; font-weight:600;
+                                                    color:#202124; line-height:1.3;">
+                                            <t t-esc="catalog.name"/>
+                                        </div>
+                                        <div t-if="catalog.brand or catalog.model_name"
+                                             style="font-size:13px; color:#5f6368;
+                                                    margin-top:2px;">
+                                            <t t-esc="catalog.brand or ''"/>
+                                            <t t-esc="catalog.model_name or ''"/>
+                                        </div>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td style="padding:2px 16px 14px 16px;
+                                               border-left:3px solid #714B67;
+                                               border-bottom-left-radius:6px;">
+                                        <table role="presentation" cellpadding="0"
+                                               cellspacing="0" border="0" width="100%"
+                                               style="font-size:13px; margin-top:8px;">
+                                            <tr t-if="asset.hostname">
+                                                <td width="120"
+                                                    style="color:#80868b; padding:3px 0;
+                                                           vertical-align:top;">
+                                                    Hostname
+                                                </td>
+                                                <td style="color:#202124; padding:3px 0;
+                                                           font-weight:500;">
+                                                    <t t-esc="asset.hostname"/>
+                                                </td>
+                                            </tr>
+                                            <tr>
+                                                <td width="120"
+                                                    style="color:#80868b; padding:3px 0;
+                                                           vertical-align:top;">
+                                                    Etiqueta
+                                                </td>
+                                                <td style="color:#202124; padding:3px 0;">
+                                                    <t t-esc="asset.name"/>
+                                                </td>
+                                            </tr>
+                                            <tr t-if="asset.serial_number">
+                                                <td width="120"
+                                                    style="color:#80868b; padding:3px 0;
+                                                           vertical-align:top;">
+                                                    <t t-if="catalog.type == 'product' and asset.phone_line">IMEI</t>
+                                                    <t t-else="">N/S</t>
+                                                </td>
+                                                <td style="color:#202124; padding:3px 0;">
+                                                    <t t-esc="asset.serial_number"/>
+                                                </td>
+                                            </tr>
+                                            <tr t-if="asset.phone_line">
+                                                <td width="120"
+                                                    style="color:#80868b; padding:3px 0;
+                                                           vertical-align:top;">
+                                                    Línea
+                                                </td>
+                                                <td style="color:#202124; padding:3px 0;">
+                                                    <t t-esc="asset.phone_line"/>
+                                                </td>
+                                            </tr>
+                                            <tr t-if="asset.location">
+                                                <td width="120"
+                                                    style="color:#80868b; padding:3px 0;
+                                                           vertical-align:top;">
+                                                    Sede
+                                                </td>
+                                                <td style="color:#202124; padding:3px 0;">
+                                                    <t t-esc="sedes.get(asset.location, '')"/>
+                                                </td>
+                                            </tr>
+                                        </table>
+
+                                        <!-- Los componentes montados adentro:
+                                             si la notebook lleva un disco de
+                                             1 TB, tiene que constar. -->
+                                        <t t-if="asset.component_ids">
+                                            <div style="font-size:11px; color:#80868b;
+                                                        text-transform:uppercase;
+                                                        letter-spacing:.06em;
+                                                        margin:12px 0 5px 0;">
+                                                Incluye
+                                            </div>
+                                            <t t-foreach="asset.component_ids" t-as="component">
+                                                <div style="font-size:13px; color:#3c4043;
+                                                            padding:2px 0;">
+                                                    • <t t-esc="component.catalog_id.name"/>
+                                                    <span t-if="component.serial_number"
+                                                          style="color:#80868b;">
+                                                        · N/S <t t-esc="component.serial_number"/>
+                                                    </span>
+                                                </div>
+                                            </t>
+                                        </t>
+                                    </td>
+                                </tr>
+                            </table>
+                        </t>
+                    </td>
+                </tr>
+
+                <!-- ============ SERVICIOS, LICENCIAS Y ACCESOS ============ -->
+                <tr t-if="otros">
+                    <td style="padding:14px 28px 0 28px;">
+                        <div style="font-size:11px; text-transform:uppercase;
+                                    letter-spacing:.08em; color:#80868b;
+                                    font-weight:600; margin-bottom:10px;">
+                            Servicios, licencias y accesos
+                        </div>
+
+                        <table role="presentation" cellpadding="0" cellspacing="0"
+                               border="0" width="100%"
+                               style="border:1px solid #e3e6e8; border-radius:6px;">
+                            <tr t-foreach="otros" t-as="assignment">
+                                <td style="padding:10px 16px; font-size:14px;
+                                           color:#202124;
+                                           border-bottom:1px solid #eef0f1;">
+                                    <t t-esc="assignment.catalog_id.name"/>
+                                    <div t-if="assignment.notes"
+                                         style="font-size:12px; color:#80868b;
+                                                margin-top:2px;">
+                                        <t t-esc="assignment.notes"/>
+                                    </div>
+                                </td>
+                            </tr>
+                        </table>
+                    </td>
+                </tr>
+
+                <!-- ============ OBSERVACIONES ============ -->
+                <tr t-if="notes and equipos">
+                    <td style="padding:18px 28px 0 28px;">
+                        <div style="font-size:11px; text-transform:uppercase;
+                                    letter-spacing:.08em; color:#80868b;
+                                    font-weight:600; margin-bottom:6px;">
+                            Observaciones
+                        </div>
+                        <div style="font-size:14px; color:#3c4043; line-height:1.55;">
+                            <t t-esc="notes"/>
+                        </div>
+                    </td>
+                </tr>
+
+                <!-- ============ PIE ============ -->
+                <tr>
+                    <td style="padding:24px 28px 26px 28px;">
+                        <div style="border-top:1px solid #eef0f1; padding-top:14px;
+                                    font-size:12px; color:#9aa0a6; line-height:1.5;">
+                            Este aviso lo generó la mesa de ayuda de IT al registrar la
+                            entrega. Para ver el detalle completo o imprimir el acta,
+                            entrá a la asignación en Odoo.
+                        </div>
+                    </td>
+                </tr>
+
+            </table>
+        </div>
+    </template>
+
+</odoo>

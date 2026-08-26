@@ -8,7 +8,7 @@ from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
 from odoo.osv import expression
 
-from .constants import ASSIGNMENT_HOLDERS
+from .constants import ASSIGNMENT_HOLDERS, DELIVERY_NOTICE_TEAM_CODE
 from .sequence_utils import resolve_sequence
 
 _logger = logging.getLogger(__name__)
@@ -588,6 +588,143 @@ class ItAssignment(models.Model):
                 'date_assign': entregada,
                 'date_reserved': assignment.date_reserved or entregada,
             })
+
+        # Un solo correo por entrega, no uno por cosa entregada: el asistente
+        # de entrega múltiple llama a este método con todo el lote junto.
+        self._notify_delivery()
+
+    # ------------------------------------------------------------------
+    # Aviso de entrega
+    # ------------------------------------------------------------------
+    def _notify_delivery(self):
+        """Manda el aviso de entrega al grupo de soporte que corresponde.
+
+        Nunca frena la entrega: si no hay grupo configurado, si nadie tiene
+        correo o si el render falla, se registra el problema y la entrega
+        queda hecha igual. Avisar importa, pero registrar importa más.
+        """
+        if self.env.context.get('it_skip_delivery_notice'):
+            return
+
+        entregadas = self.filtered(lambda a: a.state == 'active')
+
+        if not entregadas:
+            return
+
+        team = self._delivery_notice_team()
+
+        if not team:
+            _logger.warning(
+                'No hay ningún grupo de soporte con código «%s»: no se envió '
+                'el aviso de entrega. Creá el grupo o cambiá el código.',
+                DELIVERY_NOTICE_TEAM_CODE,
+            )
+            return
+
+        partners = team.notification_partners()
+
+        if not partners:
+            _logger.warning(
+                'El grupo «%s» no tiene integrantes con correo cargado: no se '
+                'envió el aviso de entrega.', team.display_name,
+            )
+            return
+
+        for grupo in entregadas._group_by_holder():
+            try:
+                grupo._send_delivery_mail(partners)
+            except Exception:
+                _logger.exception(
+                    'No se pudo enviar el aviso de entrega de %s.',
+                    ', '.join(grupo.mapped('name')),
+                )
+
+    @api.model
+    def _delivery_notice_team(self):
+        return self.env['it.team'].sudo().search(
+            [('code', '=ilike', DELIVERY_NOTICE_TEAM_CODE)], limit=1
+        )
+
+    def _group_by_holder(self):
+        """Agrupa por destinatario: cada persona o área recibe su propio aviso.
+
+        Normalmente es un solo grupo —una entrega es para alguien—, pero si
+        alguien selecciona entregas de varias personas a la vez, mezclarlas en
+        un correo daría un acta confusa.
+        """
+        grupos = {}
+
+        for assignment in self:
+            clave = (
+                assignment.assigned_to,
+                assignment.employee_id.id,
+                assignment.area_id.id,
+            )
+            grupos.setdefault(clave, self.browse())
+            grupos[clave] |= assignment
+
+        return list(grupos.values())
+
+    def _delivery_mail_values(self):
+        """Lo que necesita la plantilla, ya separado en secciones.
+
+        El equipamiento con ficha se lista con sus datos técnicos; lo demás
+        —licencias, accesos, consumibles— va en una lista simple, porque de
+        una cuenta de VPN no hay número de serie que mostrar.
+        """
+        equipos = self.filtered('asset_id')
+        otros = self - equipos
+
+        primera = self[0]
+
+        # Las etiquetas de las sedes se resuelven acá y no en la plantilla:
+        # llegar a _fields desde QWeb funciona a veces y falla otras según
+        # cómo se compile la expresión.
+        sedes = dict(
+            self.env['it.asset']._fields['location'].selection
+        )
+
+        return {
+            'sedes': sedes,
+            'assignments': self,
+            'equipos': equipos,
+            'otros': otros,
+            'holder_name': primera.holder_name,
+            'is_area': primera.assigned_to == 'area',
+            'employee': primera.employee_id,
+            'area': primera.area_id,
+            'date_assign': primera.date_assign,
+            'ticket': primera.ticket_id,
+            'notes': primera.notes,
+            'references': ', '.join(self.mapped('name')),
+        }
+
+    def _send_delivery_mail(self, partners):
+        body = self.env['ir.qweb']._render(
+            'it_inside_enhancement.assignment_delivery_email',
+            self._delivery_mail_values(),
+        )
+
+        subject = _('Asignación de equipo — %s') % (
+            self[0].holder_name or _('sin destinatario')
+        )
+
+        # Sin send() a propósito: el cron de correo lo despacha en menos de un
+        # minuto y la pantalla no queda esperando al servidor SMTP.
+        self.env['mail.mail'].sudo().create({
+            'subject': subject,
+            'body_html': body,
+            'recipient_ids': [(6, 0, partners.ids)],
+            'auto_delete': True,
+        })
+
+        destinatarios = ', '.join(partners.mapped('name'))
+
+        for assignment in self:
+            assignment.message_post(
+                body=_('Aviso de entrega enviado a: %s.') % destinatarios,
+                message_type='notification',
+            )
 
     def action_open_return_wizard(self):
         self.ensure_one()

@@ -112,6 +112,7 @@
                             <field name="hostname"
                                    placeholder="Ej: DESKTOP-LAVALLE-01"/>
                             <field name="serial_number" placeholder="4XR8891"/>
+                            <field name="phone_line" placeholder="11 4479-2309"/>
                             <field name="location"/>
                             <field name="usage" invisible="1"/>
                         </group>

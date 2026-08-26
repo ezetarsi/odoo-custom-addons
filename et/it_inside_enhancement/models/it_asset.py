@@ -64,6 +64,14 @@ class ItAsset(models.Model):
              'porque dos equipos con el mismo hostname se pisan.'
     )
 
+    phone_line = fields.Char(
+        string='Línea',
+        copy=False,
+        tracking=True,
+        help='Número de la línea, para celulares. Sale en el acta y en el '
+             'aviso de entrega.'
+    )
+
     # --- Ciclo de vida propio del equipo -------------------------------
     # «Asignado» no vive acá a propósito: no es un estado del equipo, es la
     # existencia de una asignación viva. Ver availability_status.
