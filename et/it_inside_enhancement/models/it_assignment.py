@@ -8,7 +8,11 @@ from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
 from odoo.osv import expression
 
-from .constants import ASSIGNMENT_HOLDERS, DELIVERY_NOTICE_TEAM_CODE
+from .constants import (
+    ASSIGNMENT_HOLDERS,
+    DELIVERY_NOTICE_TEAM_CODE,
+    NOTIFY_HOLDER,
+)
 from .sequence_utils import resolve_sequence
 
 _logger = logging.getLogger(__name__)
@@ -205,6 +209,57 @@ class ItAssignment(models.Model):
     # Invariante en base de datos
     # ------------------------------------------------------------------
     def init(self):
+        self._clean_holder_followers()
+        self._create_live_assignment_index()
+
+    def _clean_holder_followers(self):
+        """Saca al empleado de los seguidores de su propia asignación.
+
+        Ver NOTIFY_HOLDER en constants.py: desactivar la suscripción
+        automática solo sirve de acá en adelante, y a quien ya quedó siguiendo
+        una asignación le seguirían llegando los correos de siempre. Se borra
+        solo el seguidor que puso Odoo por `user_id`, no los que alguien haya
+        agregado a mano.
+        """
+        if NOTIFY_HOLDER:
+            return
+
+        self._cr.execute(
+            """
+            DELETE FROM mail_followers f
+             USING it_assignment a, res_users u
+             WHERE f.res_model = 'it.assignment'
+               AND f.res_id = a.id
+               AND a.user_id = u.id
+               AND f.partner_id = u.partner_id
+            """
+        )
+
+        if self._cr.rowcount:
+            _logger.info(
+                'it.assignment: %s empleados dejaron de seguir su propia '
+                'asignación y ya no reciben los avisos de Odoo.',
+                self._cr.rowcount,
+            )
+
+    def _message_auto_subscribe_followers(self, updated_values,
+                                          default_subtype_ids):
+        """Odoo suscribe al «responsable» y acá el responsable no existe.
+
+        Esta es la que manda el «Ha sido asignado a…»: la implementación de
+        mail.thread devuelve el usuario de `user_id` junto con la plantilla
+        mail.message_user_assigned, y de ahí sale el correo apenas se guarda
+        la asignación. Devolviendo la lista vacía no se suscribe a nadie y no
+        se manda nada. Ver NOTIFY_HOLDER en constants.py.
+        """
+        if NOTIFY_HOLDER:
+            return super()._message_auto_subscribe_followers(
+                updated_values, default_subtype_ids
+            )
+
+        return []
+
+    def _create_live_assignment_index(self):
         """Una sola asignación viva por unidad física, garantizado por Postgres.
 
         No alcanza con validarlo en Python: dos técnicos reservando la misma
@@ -703,8 +758,16 @@ class ItAssignment(models.Model):
             self.env['it.asset']._fields['location'].selection
         )
 
+        # Ídem las clases de aparato: sin esto el correo dice «Notebook Lenovo
+        # T14» y no dice que es una notebook, que es lo primero que mira quien
+        # lo recibe.
+        dispositivos = dict(
+            self.env['it.catalog']._fields['device_type'].selection
+        )
+
         return {
             'sedes': sedes,
+            'dispositivos': dispositivos,
             'assignments': self,
             'equipos': equipos,
             'accesorios': accesorios,
@@ -718,15 +781,39 @@ class ItAssignment(models.Model):
             'notes': primera.notes,
         }
 
+    def _delivery_subject(self):
+        """«Asignación de equipo — Juan Pérez · Notebook Lenovo T14 (+2)».
+
+        Con el destinatario solo, había que abrir el correo para saber si lo
+        que se entregó fue una notebook o un cable. Lo que encabeza es lo que
+        lleva ficha —el equipo— y no el primer renglón de la lista, que puede
+        ser el cargador.
+        """
+        holder = self[0].holder_name or _('sin destinatario')
+        principal = (self.filtered('asset_id') or self)[0].catalog_id
+        detalle = principal.name or ''
+
+        if len(self) > 1:
+            detalle = _('%(item)s (+%(resto)s)') % {
+                'item': detalle,
+                'resto': len(self) - 1,
+            }
+
+        if not detalle:
+            return _('Asignación de equipo — %s') % holder
+
+        return _('Asignación de equipo — %(holder)s · %(detalle)s') % {
+            'holder': holder,
+            'detalle': detalle,
+        }
+
     def _send_delivery_mail(self, partners):
         body = self.env['ir.qweb']._render(
             'it_inside_enhancement.assignment_delivery_email',
             self._delivery_mail_values(),
         )
 
-        subject = _('Asignación de equipo — %s') % (
-            self[0].holder_name or _('sin destinatario')
-        )
+        subject = self._delivery_subject()
 
         # Sin send() a propósito: el cron de correo lo despacha en menos de un
         # minuto y la pantalla no queda esperando al servidor SMTP.

@@ -156,6 +156,19 @@ ASSIGNMENT_HOLDERS = [
     ('area', 'Un área de trabajo'),
 ]
 
+# ¿El empleado que recibe el equipo tiene que enterarse por correo de cada
+# cambio de su asignación y de su equipo?
+#
+# Hoy no. En los dos modelos `user_id` es la cuenta de quien recibe, pero
+# mail.thread lo lee como «el responsable del registro» y lo suscribe solo: a
+# partir de ahí cada reserva, cada entrega, cada devolución y hasta un cambio
+# de memoria en la ficha le mandan un correo de Odoo que nadie pidió. El aviso
+# que sí se manda a propósito es el de entrega, y va a la mesa de ayuda.
+#
+# Para que el empleado vuelva a recibirlos, poner esto en True y actualizar el
+# módulo: se restablece la suscripción automática de Odoo tal cual venía.
+NOTIFY_HOLDER = False
+
 # Grupo de soporte que recibe el aviso de cada entrega. Se busca por código
 # y no por id para que sobreviva a que alguien renombre el grupo. Si no
 # existe ninguno con este código, el aviso no sale pero la entrega se hace

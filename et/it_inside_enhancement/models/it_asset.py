@@ -8,7 +8,7 @@ from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
 from odoo.osv import expression
 
-from .constants import ASSET_LOCATIONS, ASSET_STORAGE_TYPES
+from .constants import ASSET_LOCATIONS, ASSET_STORAGE_TYPES, NOTIFY_HOLDER
 
 LIVE_ASSIGNMENT_STATES = ('reserved', 'active')
 
@@ -336,6 +336,51 @@ class ItAsset(models.Model):
             HOSTNAME_UNIQUE_INDEX, 'hostname', 'hostnames', skip_empty=True
         )
         self._normalize_locations()
+        self._clean_holder_followers()
+
+    def _clean_holder_followers(self):
+        """Saca al empleado de los seguidores de su propio equipo.
+
+        Ver NOTIFY_HOLDER: desactivar la suscripción automática solo vale de
+        acá en adelante, así que a quien ya quedó siguiendo un equipo hay que
+        bajarlo. Se borra solo el seguidor que puso Odoo por `user_id`.
+        """
+        if NOTIFY_HOLDER:
+            return
+
+        self._cr.execute(
+            """
+            DELETE FROM mail_followers f
+             USING it_asset a, res_users u
+             WHERE f.res_model = 'it.asset'
+               AND f.res_id = a.id
+               AND a.user_id = u.id
+               AND f.partner_id = u.partner_id
+            """
+        )
+
+        if self._cr.rowcount:
+            _logger.info(
+                'it.asset: %s empleados dejaron de seguir su propio equipo y '
+                'ya no reciben los avisos de Odoo.', self._cr.rowcount,
+            )
+
+    def _message_auto_subscribe_followers(self, updated_values,
+                                          default_subtype_ids):
+        """El equipo no tiene responsable: tiene alguien que lo usa.
+
+        Hoy `user_id` acá no lleva tracking y mail.thread solo mira los que
+        sí lo llevan, así que esto no cambia nada todavía. Está para que el
+        día que alguien le ponga tracking —para ver en el historial quién lo
+        tuvo— no empiecen a salir correos «Ha sido asignado a…» sin que nadie
+        lo haya pedido. Ver NOTIFY_HOLDER en constants.py.
+        """
+        if NOTIFY_HOLDER:
+            return super()._message_auto_subscribe_followers(
+                updated_values, default_subtype_ids
+            )
+
+        return []
 
     def _normalize_locations(self):
         """La ubicación pasó de texto libre a lista de sedes.
@@ -763,7 +808,13 @@ class ItAsset(models.Model):
                     lambda a: a.activity_type_id == activity_type):
                 continue
 
-            responsible = asset.user_id or fallback or self.env.user
+            # Mientras el empleado no reciba avisos, la garantía por vencer es
+            # asunto de IT y no suyo: una actividad a su nombre le llegaría
+            # por correo igual. Ver NOTIFY_HOLDER en constants.py.
+            if NOTIFY_HOLDER:
+                responsible = asset.user_id or fallback or self.env.user
+            else:
+                responsible = fallback or self.env.user
 
             asset.activity_schedule(
                 act_type_xmlid='mail.mail_activity_data_todo',
