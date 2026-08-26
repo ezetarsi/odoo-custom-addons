@@ -11,10 +11,10 @@
                   decoration-warning="stock_low or (requires_asset and available_count == 0)">
                 <field name="name"/>
                 <field name="category_id"/>
-                <field name="stock_on_hand" string="Stock" optional="show"/>
-                <field name="stock_qty" string="Stock cargado a mano" optional="hide"/>
+                <field name="stock_qty" string="Stock" optional="show"/>
                 <field name="available_count" string="Libres"/>
                 <field name="asset_count" string="Total"/>
+                <field name="stock_on_hand" string="Stock" optional="hide"/>
                 <field name="seats_free" string="Puestos libres" optional="show"/>
                 <field name="location" string="Sede" optional="show"/>
                 <field name="tracking"/>
