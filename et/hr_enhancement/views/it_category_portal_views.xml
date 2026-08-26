@@ -40,8 +40,8 @@
         <field name="model">it.catalog</field>
         <field name="inherit_id" ref="it_inside_enhancement.view_it_catalog_tree"/>
         <field name="arch" type="xml">
-            <field name="category_id" position="after">
-                <field name="available_in_portal" optional="show"/>
+            <field name="location" position="after">
+                <field name="available_in_portal" optional="hide"/>
             </field>
         </field>
     </record>
