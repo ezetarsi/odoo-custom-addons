@@ -166,6 +166,10 @@
                             <field name="sequence" widget="handle"/>
                             <field name="catalog_id"/>
                             <field name="requires_asset" invisible="1"/>
+                            <!-- Tiene que estar en la vista aunque no se vea:
+                                 si no viaja al cliente, el asistente se olvida
+                                 de que a esta línea ya le agregó el cargador. -->
+                            <field name="accessories_added" invisible="1"/>
                             <field name="asset_id"
                                    domain="[('catalog_id', '=', catalog_id), ('is_available', '=', True)]"
                                    attrs="{'readonly': [('requires_asset', '=', False)],
@@ -187,6 +191,9 @@
                     la entrega: cada cosa se devuelve, se rompe y se da de baja por su
                     cuenta. Lo que lleva ficha por unidad necesita que elijas cuál sale;
                     lo que va a granel descuenta del stock según la cantidad.
+                    Si el producto tiene accesorios declarados —el cargador de la
+                    notebook— se agregan solos como líneas aparte: sacalos si en esta
+                    entrega no van.
                 </div>
 
                 <footer>

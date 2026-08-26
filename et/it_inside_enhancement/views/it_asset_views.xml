@@ -79,10 +79,10 @@
 
                     <div class="alert alert-secondary" role="alert"
                          attrs="{'invisible': [('parent_asset_id', '=', False)]}">
-                        Es un componente montado en
+                        Va con
                         <field name="parent_asset_id" readonly="1" class="oe_inline"/>.
-                        No se entrega por su cuenta: acompaña a ese equipo y lo tiene
-                        quien lo tenga a él.
+                        No se entrega por su cuenta: acompaña a ese equipo, lo tiene
+                        quien lo tenga a él y sale listado en su acta de entrega.
                     </div>
 
                     <div class="alert alert-info" role="alert"
@@ -139,7 +139,7 @@
                         </group>
                     </group>
 
-                    <group string="¿Es un componente de otro equipo?">
+                    <group string="¿Va con otro equipo?">
                         <field name="parent_asset_id"
                                domain="[('id', '!=', id), ('parent_asset_id', '=', False)]"
                                options="{'no_create': True}"
@@ -221,10 +221,17 @@
                             </group>
                         </page>
 
-                        <page string="Componentes" name="components">
+                        <page string="Componentes y accesorios" name="components">
                             <p class="text-muted">
-                                Discos, memorias y todo lo que esté montado adentro.
-                                Acompañan al equipo cuando se entrega.
+                                Discos y memorias montados adentro, y lo que tiene número
+                                de serie propio pero siempre viaja con este equipo: su
+                                cargador, su docking. Acompañan al equipo cuando se
+                                entrega y salen en el acta.
+                            </p>
+                            <p class="text-muted">
+                                Los cargadores que se llevan a granel no van acá: se
+                                declaran una vez como accesorio del producto en el
+                                catálogo, y así se agregan solos a cada entrega.
                             </p>
                             <field name="component_ids"
                                    context="{'default_parent_asset_id': active_id}">
@@ -324,7 +331,7 @@
                         domain="[('is_available', '=', True)]"/>
                 <filter string="En manos de alguien" name="assigned_assets"
                         domain="[('current_assignment_id', '!=', False)]"/>
-                <filter string="Montados en otro equipo" name="components"
+                <filter string="Van con otro equipo" name="components"
                         domain="[('parent_asset_id', '!=', False)]"/>
                 <filter string="De uso interno" name="internal_assets"
                         domain="[('usage', '=', 'internal')]"/>
@@ -356,7 +363,7 @@
                 <group expand="0" string="Agrupar por">
                     <filter string="Situación" name="group_status" context="{'group_by': 'availability_status'}"/>
                     <filter string="Catálogo" name="group_catalog" context="{'group_by': 'catalog_id'}"/>
-                    <filter string="Montado en" name="group_parent" context="{'group_by': 'parent_asset_id'}"/>
+                    <filter string="Va con" name="group_parent" context="{'group_by': 'parent_asset_id'}"/>
                     <filter string="Para quién es" name="group_usage" context="{'group_by': 'usage'}"/>
                     <filter string="Quién lo tiene" name="group_employee" context="{'group_by': 'employee_id'}"/>
                     <filter string="Área asignada" name="group_area" context="{'group_by': 'area_id'}"/>

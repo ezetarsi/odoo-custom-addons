@@ -85,6 +85,56 @@ class ItCatalog(models.Model):
         store=True
     )
 
+    # --- Lo que siempre sale junto -------------------------------------
+    # El cargador de la notebook es un producto aparte: tiene su propio
+    # stock, se pierde solo, se reemplaza solo y a veces se entrega suelto
+    # como repuesto. Meterlo como un campo de la notebook sería no poder
+    # contar cuántos quedan. Lo que hace falta no es fusionarlos, es que al
+    # entregar la notebook el cargador salga sin que nadie se acuerde.
+    accessory_ids = fields.Many2many(
+        'it.catalog',
+        'it_catalog_accessory_rel',
+        'catalog_id',
+        'accessory_id',
+        string='Se entrega junto con',
+        domain=[('usage', '=', 'user')],
+        help='Lo que siempre acompaña a esto: el cargador de la notebook, la '
+             'funda de la tablet. Al cargar este producto en una entrega, sus '
+             'accesorios se agregan solos como líneas aparte y se pueden '
+             'sacar si en ese caso no van.'
+    )
+
+    accessory_of_ids = fields.Many2many(
+        'it.catalog',
+        'it_catalog_accessory_rel',
+        'accessory_id',
+        'catalog_id',
+        string='Acompaña a'
+    )
+
+    # --- Datos del modelo, no de cada unidad ----------------------------
+    # Un cargador de 65 W con ficha de 65 W por unidad sería cargar el mismo
+    # dato cincuenta veces. Van acá, y valen para todas sus unidades.
+    power_watts = fields.Integer(
+        string='Potencia (W)',
+        help='Los watts que entrega. Es lo que decide si sirve para una '
+             'notebook o no: uno de 45 W no alimenta una de 90 W.'
+    )
+
+    connector = fields.Char(
+        string='Conector',
+        help='Ej: USB-C, barril 4.5 mm, MagSafe. Dos cargadores de la misma '
+             'potencia no son intercambiables si el enchufe es distinto.'
+    )
+
+    spec_summary = fields.Char(
+        string='Ficha del modelo',
+        compute='_compute_spec_summary',
+        store=True,
+        help='Los datos del modelo en una línea. Sale en el aviso de entrega '
+             'de lo que no lleva ficha por unidad.'
+    )
+
     # --- Los tres ejes del inventario ----------------------------------
     tracking = fields.Selection(
         ASSET_TRACKING,
@@ -306,6 +356,32 @@ class ItCatalog(models.Model):
     def _compute_has_tech_specs(self):
         for record in self:
             record.has_tech_specs = record.device_type in DEVICE_TYPES_WITH_SPECS
+
+    @api.depends('power_watts', 'connector')
+    def _compute_spec_summary(self):
+        for record in self:
+            partes = [
+                parte for parte in (
+                    _('%s W') % record.power_watts if record.power_watts else '',
+                    record.connector,
+                ) if parte
+            ]
+
+            record.spec_summary = ' · '.join(partes)
+
+    @api.constrains('accessory_ids')
+    def _check_accessories(self):
+        """Nada se acompaña a sí mismo.
+
+        No se valida más que eso: que el cargador declare a la notebook como
+        accesorio suyo es raro pero no rompe nada, y la entrega solo expande
+        un nivel.
+        """
+        for record in self:
+            if record in record.accessory_ids:
+                raise ValidationError(_(
+                    '«%s» no se puede entregar junto consigo mismo.'
+                ) % record.display_name)
 
     @api.depends('tracking')
     def _compute_requires_asset(self):

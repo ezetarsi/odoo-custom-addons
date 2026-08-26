@@ -255,8 +255,45 @@
                     </td>
                 </tr>
 
+                <!-- ============ ACCESORIOS Y CONSUMIBLES ============ -->
+                <!-- Aparte de los servicios: un cargador debajo del título
+                     «Servicios, licencias y accesos» se lee como un error, y
+                     es lo que más sale junto con una notebook. Como no lleva
+                     ficha por unidad, sus datos —65 W, USB-C— salen del
+                     catálogo, que es donde valen para todas las unidades. -->
+                <tr t-if="accesorios">
+                    <td style="padding:14px 28px 0 28px;">
+                        <div style="font-size:11px; text-transform:uppercase;
+                                    letter-spacing:.08em; color:#80868b;
+                                    font-weight:600; margin-bottom:10px;">
+                            Accesorios y consumibles
+                        </div>
+
+                        <table role="presentation" cellpadding="0" cellspacing="0"
+                               border="0" width="100%"
+                               style="border:1px solid #e3e6e8; border-radius:6px;">
+                            <tr t-foreach="accesorios" t-as="assignment">
+                                <td style="padding:10px 16px; font-size:14px;
+                                           color:#202124;
+                                           border-bottom:1px solid #eef0f1;">
+                                    <t t-esc="assignment.catalog_id.name"/>
+                                    <span t-if="assignment.catalog_id.spec_summary"
+                                          style="color:#5f6368;">
+                                        · <t t-esc="assignment.catalog_id.spec_summary"/>
+                                    </span>
+                                    <div t-if="assignment.notes"
+                                         style="font-size:12px; color:#80868b;
+                                                margin-top:2px;">
+                                        <t t-esc="assignment.notes"/>
+                                    </div>
+                                </td>
+                            </tr>
+                        </table>
+                    </td>
+                </tr>
+
                 <!-- ============ SERVICIOS, LICENCIAS Y ACCESOS ============ -->
-                <tr t-if="otros">
+                <tr t-if="servicios">
                     <td style="padding:14px 28px 0 28px;">
                         <div style="font-size:11px; text-transform:uppercase;
                                     letter-spacing:.08em; color:#80868b;
@@ -267,7 +304,7 @@
                         <table role="presentation" cellpadding="0" cellspacing="0"
                                border="0" width="100%"
                                style="border:1px solid #e3e6e8; border-radius:6px;">
-                            <tr t-foreach="otros" t-as="assignment">
+                            <tr t-foreach="servicios" t-as="assignment">
                                 <td style="padding:10px 16px; font-size:14px;
                                            color:#202124;
                                            border-bottom:1px solid #eef0f1;">

@@ -210,7 +210,7 @@ class ItAsset(models.Model):
         ('draft', 'Sin preparar'),
         ('available', 'Disponible'),
         ('assigned', 'Entregado'),
-        ('installed', 'Montado en otro equipo'),
+        ('installed', 'Va con otro equipo'),
         ('internal', 'En uso interno'),
         ('maintenance', 'En mantenimiento'),
         ('lost', 'Perdido'),
@@ -228,23 +228,27 @@ class ItAsset(models.Model):
     # --- Componentes montados adentro -----------------------------------
     parent_asset_id = fields.Many2one(
         'it.asset',
-        string='Instalado en',
+        string='Va con el equipo',
         index=True,
         ondelete='set null',
         tracking=True,
-        help='Dejalo vacío si es un equipo suelto. Si es un componente —un '
-             'disco, una memoria—, elegí el equipo donde está montado: pasa '
-             'a acompañarlo y lo tiene quien tenga ese equipo.'
+        help='Dejalo vacío si es un equipo suelto. Si va con otro —un disco '
+             'montado adentro, el cargador de esa notebook— elegí cuál: pasa '
+             'a acompañarlo, lo tiene quien tenga ese equipo y sale en su '
+             'acta de entrega.\n'
+             'Usalo solo para lo que tiene número de serie propio. Los '
+             'cargadores que se llevan a granel no se cuelgan de acá: se '
+             'declaran como accesorio en el producto del catálogo.'
     )
 
     component_ids = fields.One2many(
         'it.asset',
         'parent_asset_id',
-        string='Componentes'
+        string='Componentes y accesorios'
     )
 
     component_count = fields.Integer(
-        string='Componentes',
+        string='Componentes y accesorios',
         compute='_compute_component_count'
     )
 
@@ -469,7 +473,7 @@ class ItAsset(models.Model):
 
     @api.constrains('parent_asset_id', 'assignment_ids')
     def _check_component_not_assigned(self):
-        """Un componente no se entrega por su cuenta: va con su equipo."""
+        """Lo que va con un equipo no se entrega por su cuenta."""
         for asset in self:
             if not asset.parent_asset_id:
                 continue
@@ -481,8 +485,8 @@ class ItAsset(models.Model):
             if propias:
                 raise ValidationError(_(
                     'El equipo %(asset)s está entregado por su cuenta, así que '
-                    'no se puede montar dentro de %(parent)s. Registrá primero '
-                    'la devolución.'
+                    'no se puede colgar de %(parent)s. Registrá primero la '
+                    'devolución.'
                 ) % {
                     'asset': asset.display_name,
                     'parent': asset.parent_asset_id.display_name,

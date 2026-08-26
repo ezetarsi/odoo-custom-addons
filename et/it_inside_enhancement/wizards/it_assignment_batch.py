@@ -113,6 +113,52 @@ class ItAssignmentBatch(models.TransientModel):
         if nuevas:
             self.line_ids = nuevas
 
+        # Las líneas que acaba de traer el kit todavía no pasaron por la
+        # expansión de accesorios: modificar line_ids acá adentro no vuelve a
+        # disparar el onchange de line_ids.
+        self._add_missing_accessories()
+
+    @api.onchange('line_ids')
+    def _onchange_line_ids(self):
+        self._add_missing_accessories()
+
+    def _add_missing_accessories(self):
+        """El cargador sale con la notebook sin que nadie se acuerde.
+
+        Se agrega como línea aparte y no como parte de la notebook: cada cosa
+        tiene su propia asignación, y es lo que después permite que devuelva
+        la notebook y se quede con el cargador, o al revés.
+
+        Cada línea se expande una sola vez —de ahí `accessories_added`—: si
+        el técnico borra el cargador porque esta persona ya tiene uno, no
+        quiere que se lo vuelvan a agregar al tocar la línea siguiente.
+        """
+        cargados = self.line_ids.mapped('catalog_id')
+        nuevas = []
+
+        for line in self.line_ids:
+            if line.accessories_added or not line.catalog_id:
+                continue
+
+            line.accessories_added = True
+
+            for accesorio in line.catalog_id.accessory_ids:
+                # Lo de uso interno no se le entrega a nadie: la asignación
+                # fallaría recién al confirmar.
+                if accesorio in cargados or accesorio.usage != 'user':
+                    continue
+
+                cargados |= accesorio
+                nuevas.append((0, 0, {
+                    'catalog_id': accesorio.id,
+                    'quantity': 1,
+                    'note': _('Va con %s') % line.catalog_id.name,
+                    'accessories_added': True,
+                }))
+
+        if nuevas:
+            self.line_ids = nuevas
+
     def _check_holder(self):
         self.ensure_one()
 
@@ -255,6 +301,12 @@ class ItAssignmentBatchLine(models.TransientModel):
         string='Aclaración'
     )
 
+    # Marca que a esta línea ya se le agregaron sus accesorios. Sin esto, el
+    # cargador que el técnico sacó a mano volvería a aparecer solo.
+    accessories_added = fields.Boolean(
+        string='Accesorios ya agregados'
+    )
+
     @api.onchange('catalog_id')
     def _onchange_catalog_id(self):
         """Al cambiar de producto, la unidad elegida ya no aplica.
@@ -263,6 +315,9 @@ class ItAssignmentBatchLine(models.TransientModel):
         evalúa por línea: acá solo se limpia lo que quedó viejo.
         """
         self.asset_id = False
+
+        # Producto nuevo, accesorios nuevos: los del anterior ya no aplican.
+        self.accessories_added = False
 
         if self.catalog_id.requires_asset:
             self.quantity = 1

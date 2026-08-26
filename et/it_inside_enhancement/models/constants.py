@@ -124,12 +124,15 @@ DEVICE_TYPES = [
     ('printer', 'Impresora'),
     ('network', 'Equipo de red'),
     ('component', 'Componente interno (disco, memoria)'),
+    ('charger', 'Cargador / fuente de alimentación'),
     ('peripheral', 'Periférico (teclado, mouse, auriculares)'),
     ('other', 'Otro'),
 ]
 
-# Los que llevan ficha técnica. Lo que queda afuera —periféricos, «otro»— no
-# tiene especificaciones que cargar, así que ni siquiera muestra la pestaña.
+# Los que llevan ficha técnica por unidad. Lo que queda afuera —cargadores,
+# periféricos, «otro»— no cambia con el uso: todas las unidades de un modelo
+# son idénticas, así que sus datos van una vez en el catálogo y no en cada
+# ficha. Un cargador de 65 W es de 65 W siempre.
 DEVICE_TYPES_WITH_SPECS = (
     'notebook', 'desktop', 'server', 'tablet', 'phone', 'monitor',
     'printer', 'network', 'component',

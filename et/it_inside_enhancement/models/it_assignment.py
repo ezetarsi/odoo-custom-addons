@@ -671,9 +671,19 @@ class ItAssignment(models.Model):
         El equipamiento con ficha se lista con sus datos técnicos; lo demás
         —licencias, accesos, consumibles— va en una lista simple, porque de
         una cuenta de VPN no hay número de serie que mostrar.
+
+        Lo físico a granel va aparte de los servicios: un cargador debajo del
+        título «Servicios, licencias y accesos» se lee como un error, y es
+        justo lo que más se entrega junto con una notebook.
         """
         equipos = self.filtered('asset_id')
         otros = self - equipos
+
+        # `tracking = none` es literalmente «no es algo físico».
+        accesorios = otros.filtered(
+            lambda a: a.catalog_id.tracking != 'none'
+        )
+        servicios = otros - accesorios
 
         primera = self[0]
 
@@ -688,7 +698,8 @@ class ItAssignment(models.Model):
             'sedes': sedes,
             'assignments': self,
             'equipos': equipos,
-            'otros': otros,
+            'accesorios': accesorios,
+            'servicios': servicios,
             'holder_name': primera.holder_name,
             'is_area': primera.assigned_to == 'area',
             'employee': primera.employee_id,
