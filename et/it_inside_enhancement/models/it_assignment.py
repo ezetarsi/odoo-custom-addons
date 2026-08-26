@@ -696,7 +696,6 @@ class ItAssignment(models.Model):
             'date_assign': primera.date_assign,
             'ticket': primera.ticket_id,
             'notes': primera.notes,
-            'references': ', '.join(self.mapped('name')),
         }
 
     def _send_delivery_mail(self, partners):
