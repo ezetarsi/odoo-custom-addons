@@ -1,6 +1,10 @@
+import logging
+
 from odoo import models, fields, api
 from datetime import datetime
 from odoo.exceptions import ValidationError, UserError
+
+_logger = logging.getLogger(__name__)
 
 class HrEmployee(models.Model):
     _inherit = 'hr.employee'
@@ -8,7 +12,11 @@ class HrEmployee(models.Model):
     ingreso_date = fields.Date(string='Fecha de Ingreso', tracking=True)
     salida_date = fields.Date(string='Fecha de Salida', tracking=True)
     position = fields.Char(string='Puesto', tracking=True)
-    dni = fields.Char(string='DNI', required=True, tracking=True)
+    # Sin `required` a nivel campo: la baja lo vacía para liberarlo. Es
+    # único, y mientras siga ocupado por una ficha vieja el reingreso de esa
+    # persona no se puede volver a cargar. La obligatoriedad mientras el
+    # empleado está en curso la impone `_check_dni_required`.
+    dni = fields.Char(string='DNI', tracking=True)
     dni_photo_front = fields.Binary('Foto DNI frontal', tracking=True)
     dni_photo_back = fields.Binary('Foto DNI Reverso', tracking=True)
     cuil = fields.Char(string='CUIL', tracking=True)
@@ -82,7 +90,19 @@ class HrEmployee(models.Model):
         ('night', 'Turno Noche'),
     ], string='Tipo de Turno', default='day', tracking=True)
 
-    id_lector = fields.Char(string='ID del Lector', tracking=True)
+    reader_ids = fields.One2many(
+        'hr.employee.reader',
+        'employee_id',
+        string='IDs de Lector',
+        help='Una persona puede fichar en más de un establecimiento y cada '
+             'lector la identifica con su propio código. Se vacía al dar de '
+             'baja al empleado.',
+    )
+
+    # Campo viejo, de cuando había un solo lector por persona. Queda definido
+    # para que la función de migración pueda leerlo; una vez movido a
+    # `reader_ids` se vacía y no se vuelve a usar para resolver marcas.
+    id_lector = fields.Char(string='ID del Lector (anterior)', tracking=True)
     #AGREGAR HORARIO LABORAL RELACIONADO
     work_schedule_id = fields.Many2one('hr.work.schedule', string='Horario Laboral', tracking=True)
 
@@ -160,6 +180,20 @@ class HrEmployee(models.Model):
         for employee in self:
             employee.license_count = len(employee.license_ids)
 
+    @api.constrains('dni', 'state')
+    def _check_dni_required(self):
+        """El DNI es obligatorio salvo en los dados de baja.
+
+        La baja lo vacía a propósito para liberar la clave única, así que la
+        obligatoriedad no puede vivir en `required=True` del campo.
+        """
+        for record in self:
+            if record.state != 'inactive' and not record.dni:
+                raise ValidationError(
+                    'El DNI es obligatorio mientras el empleado no esté dado '
+                    'de baja (%s).' % (record.name or 'empleado nuevo')
+                )
+
     @api.constrains('digital_signature', 'digital_signature_filename')
     def _check_signature_is_png(self):
         for rec in self:
@@ -230,6 +264,76 @@ class HrEmployee(models.Model):
                 vals['salida_date'] = departure_date
 
             record.write(vals)
+
+    def write(self, vals):
+        res = super().write(vals)
+
+        # El enganche va en `write` y no en `action_set_inactive` porque la
+        # baja llega por varios caminos: el asistente individual, el de bajas
+        # masivas -que escribe `state` directo- y cualquier llamada por RPC.
+        if vals.get('state') == 'inactive':
+            self._release_identity_on_offboard()
+
+        return res
+
+    def _release_identity_on_offboard(self):
+        """Libera DNI e IDs de lector del empleado dado de baja.
+
+        Los dos son claves únicas. Mientras sigan ocupados por la ficha vieja,
+        el reingreso de esa persona no se puede cargar y una marca del lector
+        sigue cayendo en un empleado que ya no trabaja. Antes de borrarlos se
+        anotan en el chatter, que es el único lugar donde después se pueden
+        consultar.
+        """
+        for record in self:
+            codes = record.reader_ids.mapped('name')
+
+            if record.id_lector:
+                codes.append(record.id_lector)
+
+            if not (record.dni or codes):
+                continue
+
+            record.message_post(body=(
+                'Baja: se liberaron los identificadores. '
+                'DNI: %s | IDs de lector: %s'
+                % (record.dni or 'sin cargar', ', '.join(codes) or 'ninguno')
+            ))
+
+            record.reader_ids.unlink()
+            # `False` y no cadena vacía: la unicidad del DNI se apoya en que
+            # el valor quede NULL, y en Postgres dos NULL no chocan entre sí.
+            record.write({'dni': False, 'id_lector': False})
+
+    @api.model
+    def _migrate_id_lector_to_readers(self):
+        """Pasa el `id_lector` viejo a la lista de lectores.
+
+        La llama un `<function>` del módulo, así que corre en cada
+        actualización. Es de una sola pasada por construcción: después de
+        migrar deja `id_lector` vacío, y en la actualización siguiente ya no
+        encuentra nada que mover.
+        """
+        Reader = self.env['hr.employee.reader']
+
+        employees = self.with_context(active_test=False).search(
+            [('id_lector', '!=', False)])
+
+        for employee in employees:
+            code = (employee.id_lector or '').strip()
+
+            if code and Reader.search_count([('name', '=', code)]):
+                # Hoy no hay unicidad sobre `id_lector`, así que puede haber
+                # dos fichas con el mismo código. Se deja anotado en el log
+                # porque es un dato que RRHH tiene que resolver a mano.
+                _logger.warning(
+                    'ID de lector duplicado al migrar: %s ya estaba asignado, '
+                    'el empleado %s (id %s) queda sin lector.',
+                    code, employee.name, employee.id)
+            elif code:
+                Reader.create({'name': code, 'employee_id': employee.id})
+
+            employee.id_lector = False
 
     def _state_label(self):
         self.ensure_one()

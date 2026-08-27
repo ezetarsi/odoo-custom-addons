@@ -290,10 +290,22 @@
                         </group>
                         <group>
                             <field name="employee_type" widget="selection" />
-                            <field name="id_lector" />  
-                            <field name="type_shift" widget="radio" 
+                            <field name="type_shift" widget="radio"
                                 options="{'horizontal': true}" />
                         </group>
+                    </group>
+                    <!-- Uno por lector donde ficha la persona: quien marca en
+                         Lavalle y en Depósito tiene un código en cada uno.
+                         La baja los borra para liberarlos. -->
+                    <group string="IDs de Lector">
+                        <field name="reader_ids" nolabel="1"
+                               attrs="{'readonly': [('state', '=', 'inactive')]}">
+                            <tree editable="bottom">
+                                <field name="name"/>
+                                <field name="work_site_id" options="{'no_create': True}"/>
+                                <field name="notes"/>
+                            </tree>
+                        </field>
                     </group>
                 </page>
                 <page name="dependiente" string="Dependientes" attrs="{'invisible': [('is_children', '=', False)]}">

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+
+    <!--
+        Pasa el `id_lector` viejo de la ficha a la lista de lectores.
+
+        Va como <function> y no como script de migración para que corra
+        también en las bases que ya están instaladas, sin depender de un
+        cambio de versión del módulo. El método vacía `id_lector` después
+        de mover el código, así que en la actualización siguiente no
+        encuentra nada que hacer.
+    -->
+    <function model="hr.employee" name="_migrate_id_lector_to_readers"/>
+
+</odoo>

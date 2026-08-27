@@ -2,6 +2,7 @@
 
 # Part of Odoo. See LICENSE file for full copyright and licensing details
 from . import hr_employee
+from . import hr_employee_reader
 from . import hr_location
 from . import hr_employee_salary
 from . import hr_license

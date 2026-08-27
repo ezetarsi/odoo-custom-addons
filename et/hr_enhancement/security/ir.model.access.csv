@@ -21,6 +21,7 @@ access_hr_enhancement_hr_report_attendance_wizard,hr_enhancement.hr_report_atten
 access_hr_enhancement_hr_overtime_request,hr_enhancement.hr_overtime_request,model_hr_overtime_request,base.group_user,1,1,1,1
 access_hr_enhancement_hr_work_site,hr_enhancement.hr_work_site,model_hr_work_site,base.group_user,1,1,1,0
 access_hr_enhancement_hr_work_area,hr_enhancement.hr_work_area,model_hr_work_area,base.group_user,1,1,1,0
+access_hr_enhancement_hr_employee_reader,hr_enhancement.hr_employee_reader,model_hr_employee_reader,base.group_user,1,1,1,1
 access_hr_enhancement_hr_manager,hr_enhancement.hr_manager,model_hr_manager,base.group_user,1,1,1,0
 
 access_attendance_self,attendance self,hr_attendance.model_hr_attendance,hr_enhancement.group_hr_self_service,1,0,0,0

@@ -145,7 +145,8 @@
                   sample="1">
                 <field name="name"/>
                 <field name="dni" optional="show"/>
-                <field name="id_lector" string="ID Lector" optional="show"/>
+                <field name="reader_ids" string="IDs Lector"
+                       widget="many2many_tags" optional="show"/>
                 <field name="type_shift" widget="badge"
                        decoration-warning="type_shift == 'day'"
                        decoration-info="type_shift == 'night'"/>
@@ -166,7 +167,8 @@
             <search string="Eventuales">
                 <field name="name"/>
                 <field name="dni"/>
-                <field name="id_lector" string="ID Lector"/>
+                <field name="reader_ids" string="ID Lector"
+                       filter_domain="[('reader_ids.name', 'ilike', self)]"/>
                 <separator/>
                 <filter name="ev_shift_day" string="Turno Día"
                         domain="[('type_shift', '=', 'day')]"/>

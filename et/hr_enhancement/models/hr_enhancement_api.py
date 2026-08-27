@@ -181,11 +181,14 @@ class HrEnhancementApi(models.AbstractModel):
         ignora, el reingreso de alguien que estuvo de baja intenta crear un
         empleado con un DNI que ya existe y choca contra la restricción de
         unicidad, devolviendo un error 500 en vez de un mensaje claro.
+
+        Se busca sobre `reader_ids` porque una persona puede fichar en más de
+        un establecimiento y cada lector la identifica con su propio código.
         """
         Employee = self.env['hr.employee'].sudo().with_context(active_test=False)
 
         employee = Employee.search(
-            [('id_lector', '=', parsed['reader_id'])], limit=1)
+            [('reader_ids.name', '=', parsed['reader_id'])], limit=1)
 
         if employee:
             if employee.state == 'inactive' or not employee.active:
@@ -204,7 +207,7 @@ class HrEnhancementApi(models.AbstractModel):
             )
 
         vals = {
-            'id_lector': parsed['reader_id'],
+            'reader_ids': [(0, 0, {'name': parsed['reader_id']})],
             'dni': parsed['dni'],
             'name': parsed['name'],
             'employee_type': employee_type,

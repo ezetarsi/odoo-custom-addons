@@ -23,7 +23,16 @@ class HrEmployeeOffboardWizard(models.TransientModel):
                 if not emp:
                     continue
 
-                # 1) crear el registro histórico
+                # 1) dar de baja PRIMERO, igual que en el asistente individual.
+                #
+                # Antes se creaba el histórico y después se cambiaba el estado
+                # dentro de un try/except que se tragaba el error: si el write
+                # fallaba quedaba una baja registrada con el empleado activo, y
+                # sin pasar por `action_set_inactive` tampoco se liberaban el
+                # DNI ni los IDs de lector.
+                emp.action_set_inactive(departure_date=line.date)
+
+                # 2) recién ahí, el registro histórico
                 Offboard.create({
                     'employee_id': emp.id,
                     'date': line.date,
@@ -31,14 +40,6 @@ class HrEmployeeOffboardWizard(models.TransientModel):
                     'description': line.description,
                     'user_id': self.env.user.id,
                 })
-
-                # 2) cambiar estado del empleado a inactivo (si existe el campo state)
-                if 'state' in emp._fields:
-                    try:
-                        emp.write({'state': 'inactive'})
-                    except Exception:
-                        # si por algo falla, no reviento el wizard
-                        pass
 
                 # 3) log en chatter del empleado
                 motivo_label = dict(self.env['hr.employee.offboard']._fields['reason'].selection).get(line.reason, line.reason)

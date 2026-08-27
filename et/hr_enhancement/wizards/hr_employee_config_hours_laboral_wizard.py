@@ -13,7 +13,14 @@ class HrEmployeeConfigHoursLaboralWizard(models.TransientModel):
         comodel_name='hr.work.schedule',
         ondelete='restrict',
     )
-    id_lector = fields.Char(string="ID Lector")
+    # El empleado puede tener varios lectores, así que acá se agrega uno; la
+    # lista completa se edita en la ficha.
+    reader_codes = fields.Char(string="IDs de Lector actuales", readonly=True)
+    reader_code = fields.Char(
+        string="Agregar ID de Lector",
+        help='Se suma a los que ya tiene. Para quitar o corregir los que ya '
+             'están cargados, la lista está en la ficha del empleado.',
+    )
     employee_type = fields.Selection(
         string='Tipo de Empleado',
         selection=[('eventual', 'Eventual'),
@@ -34,7 +41,7 @@ class HrEmployeeConfigHoursLaboralWizard(models.TransientModel):
                 'dni': emp.dni,
                 'work_schedule_id': emp.work_schedule_id.id,
                 'type_shift': emp.type_shift,
-                'id_lector': emp.id_lector,
+                'reader_codes': ', '.join(emp.reader_ids.mapped('name')) or 'ninguno',
                 'employee_type': emp.employee_type,
             })
         return res
@@ -48,9 +55,20 @@ class HrEmployeeConfigHoursLaboralWizard(models.TransientModel):
             'dni': self.dni,
             'work_schedule_id': self.work_schedule_id.id,
             'type_shift': self.type_shift,
-            'id_lector': self.id_lector,
             'employee_type': self.employee_type,
         })
+
+        code = (self.reader_code or '').strip()
+
+        # Si el código ya está en otra ficha salta la unicidad del modelo,
+        # que es lo que se quiere: dos empleados con el mismo lector hacen
+        # que la marca entre en el que aparezca primero.
+        if code and code not in emp.reader_ids.mapped('name'):
+            self.env['hr.employee.reader'].create({
+                'name': code,
+                'employee_id': emp.id,
+            })
+
         # Empleado Actualizado correctamente
         return {
             'type': 'ir.actions.client',
