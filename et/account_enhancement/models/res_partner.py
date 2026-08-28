@@ -79,9 +79,18 @@ class ResPartnerInherit(models.Model):
     def update_company_ids(self):
         for record in self:
             if not record.company_ids and record.is_company:
-                #Setear las compañias con el id 1,2,3,4 para los partners que no tengan compañias asignadas y sean empresas
                 company_ids = [1, 2, 3, 4]
+                if record.partner_shipping_id and record.partner_shipping_id.state_id.code == 'N':
+                    company_ids = [2, 3, 4]
                 record.company_ids = self.env['res.company'].sudo().search([('id', 'in', company_ids)])
+
+    @api.onchange('company_ids', 'is_company', 'partner_shipping_id')
+    def _check_company_ids(self):
+        for record in self:
+            if record.company_ids and record.partner_shipping_id and record.partner_shipping_id.state_id.code == 'N':
+                #que no tenga la compañía 1 si es de provincia de Buenos Aires
+                if any(company.id == 1 for company in record.company_ids):
+                    raise ValidationError(_("No se puede asignar la Compañía Producción B a un Cliente cuya dirección de envío esté en la Provincia de Misiones."))
 
     def update_iibb(self):
         """Sugerir diario y cuenta para facturas de proveedor AFIP Import según CUIT."""
@@ -93,9 +102,9 @@ class ResPartnerInherit(models.Model):
             if len(cuit) != 11:
                 raise ValidationError(_("El CUIT debe tener 11 dígitos. Por favor, ingrese un CUIT válido para el partner %s.") % partner.name)
             #ACTUALIZAR AGIP
-            partner.udpdate_iibb_agip_arba()
+            partner.update_iibb_agip_arba()
             
-    def udpdate_iibb_agip_arba(self):
+    def update_iibb_agip_arba(self):
         """ACTUALIZAR EL ALICUOTA DE ARBA Y AGIP SEGUN CUIT."""
     
         date_today = date.today()
@@ -233,9 +242,3 @@ class ResPartnerInherit(models.Model):
             ('vat', 'ilike', cuit_digits[-10:]), # Buscar por los últimos 10 dígitos para evitar problemas de formato
         ], limit=1)
         return bool(existing)
-    
-    def update_company_ids(self):
-        for record in self:
-            if not record.company_ids and record.is_company:
-                company_ids = [1, 2, 3, 4]  # IDs de las compañías a asignar
-                record.company_ids = self.env['res.company'].sudo().search([('id', 'in', company_ids)])
