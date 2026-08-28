@@ -84,10 +84,10 @@ class ResPartnerInherit(models.Model):
                     company_ids = [2, 3, 4]
                 record.company_ids = self.env['res.company'].sudo().search([('id', 'in', company_ids)])
 
-    @api.onchange('company_ids', 'is_company', 'partner_shipping_id')
+    @api.onchange('company_ids', 'is_company')
     def _check_company_ids(self):
         for record in self:
-            if record.company_ids and record.partner_shipping_id and record.partner_shipping_id.state_id.code == 'N':
+            if record.is_company and record.company_ids and record.state_id and record.state_id.code == 'N':
                 #que no tenga la compañía 1 si es de provincia de Buenos Aires
                 if any(company.id == 1 for company in record.company_ids):
                     raise ValidationError(_("No se puede asignar la Compañía Producción B a un Cliente cuya dirección de envío esté en la Provincia de Misiones."))
