@@ -80,7 +80,7 @@ class ResPartnerInherit(models.Model):
         for record in self:
             if not record.company_ids and record.is_company:
                 company_ids = [1, 2, 3, 4]
-                if record.partner_shipping_id and record.partner_shipping_id.state_id.code == 'N':
+                if record.state_id and record.state_id.code == 'N':
                     company_ids = [2, 3, 4]
                 record.company_ids = self.env['res.company'].sudo().search([('id', 'in', company_ids)])
 
