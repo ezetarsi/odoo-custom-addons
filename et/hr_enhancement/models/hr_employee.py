@@ -9,6 +9,10 @@ _logger = logging.getLogger(__name__)
 class HrEmployee(models.Model):
     _inherit = 'hr.employee'
 
+    # Marca de que la migración de `id_lector` a los campos por sede ya se
+    # hizo. Borrar este parámetro es lo que la vuelve a habilitar.
+    ID_LECTOR_MIGRATION_PARAM = 'hr_enhancement.id_lector_migration_done'
+
     ingreso_date = fields.Date(string='Fecha de Ingreso', tracking=True)
     salida_date = fields.Date(string='Fecha de Salida', tracking=True)
     position = fields.Char(string='Puesto', tracking=True)
@@ -340,26 +344,35 @@ class HrEmployee(models.Model):
 
     @api.model
     def _migrate_id_lector_to_sites(self):
-        """Reparte el `id_lector` viejo entre los dos campos por sede.
+        """Copia el `id_lector` viejo al campo de la sede que corresponda.
 
-        La llama un `<function>` del módulo, así que corre en cada
-        actualización. Es de una sola pasada por construcción: después de
-        migrar deja `id_lector` vacío, y en la actualización siguiente ya no
-        encuentra nada que mover.
+        COPIA, no mueve: `id_lector` queda con su valor original. Es el
+        respaldo del dato mientras la migración no esté validada, y sin él no
+        habría con qué rehacerla si el reparto por sede salió mal.
+
+        Por eso el "corre una sola vez" no puede apoyarse en que el origen
+        quede vacío: se marca en `ir.config_parameter` y las actualizaciones
+        siguientes salen sin hacer nada. Para volver a correrla, hay que
+        borrar ese parámetro en Ajustes > Técnico > Parámetros del sistema.
 
         El destino sale del establecimiento del empleado. El que no lo tenga
         cargado va a Depósito: el conector de Lavalle no da de alta empleados
         en Odoo (`"odoo": false` en su configuración), así que los códigos
         que hay hoy vienen de los lectores de Depósito.
         """
-        employees = self.with_context(active_test=False).search(
-            [('id_lector', '!=', False)])
+        params = self.env['ir.config_parameter'].sudo()
 
-        for employee in employees:
+        if params.get_param(self.ID_LECTOR_MIGRATION_PARAM):
+            return
+
+        Employee = self.with_context(active_test=False)
+
+        self._recover_cleared_id_lector(Employee)
+
+        for employee in Employee.search([('id_lector', '!=', False)]):
             code = (employee.id_lector or '').strip()
 
-            if not code:
-                employee.id_lector = False
+            if not code or code in (employee.id_lavalle, employee.id_deposito):
                 continue
 
             field = ('id_lavalle'
@@ -369,22 +382,44 @@ class HrEmployee(models.Model):
             # Hoy no hay unicidad sobre `id_lector`, así que puede haber dos
             # fichas con el mismo código. Se deja anotado en el log en vez de
             # cortar la actualización: es un dato que RRHH tiene que resolver.
-            duplicated = self.with_context(active_test=False).search([
+            duplicated = Employee.search([
                 ('id', '!=', employee.id),
                 '|', ('id_lavalle', '=', code), ('id_deposito', '=', code),
             ], limit=1)
 
             if duplicated:
-                # No se limpia `id_lector`: es el único rastro que queda del
-                # código sin ubicar. El aviso se repite en cada actualización
-                # hasta que RRHH decida de quién es.
                 _logger.warning(
                     'ID de lector duplicado al migrar: %s ya está en %s, '
                     'el empleado %s (id %s) queda sin lector.',
                     code, duplicated.name, employee.name, employee.id)
                 continue
 
-            employee.write({field: code, 'id_lector': False})
+            employee[field] = code
+
+        params.set_param(self.ID_LECTOR_MIGRATION_PARAM, '1')
+
+    @api.model
+    def _recover_cleared_id_lector(self, Employee):
+        """Devuelve el `id_lector` que vació la primera versión de la migración.
+
+        Aquella pasada copiaba el código al campo por sede y después vaciaba
+        el origen, así que el dato no se perdió: sigue en `id_lavalle` o en
+        `id_deposito` y desde ahí se puede reponer. Va acá adentro y no como
+        script aparte porque corre bajo la misma marca de una sola pasada: en
+        una base donde la migración nunca corrió no encuentra nada que hacer.
+        """
+        cleared = Employee.search([
+            ('id_lector', '=', False),
+            '|', ('id_lavalle', '!=', False), ('id_deposito', '!=', False),
+        ])
+
+        for employee in cleared:
+            employee.id_lector = employee.id_lavalle or employee.id_deposito
+
+        if cleared:
+            _logger.info(
+                'Se repuso el ID de lector original en %s empleados.',
+                len(cleared))
 
     def _state_label(self):
         self.ensure_one()
