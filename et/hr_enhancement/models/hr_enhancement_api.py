@@ -166,8 +166,23 @@ class HrEnhancementApi(models.AbstractModel):
             'name': name,
             'type_shift': type_shift,
             'open_method': data.get('openMethod'),
+            'sede': (data.get('sede') or '').strip(),
             'check_utc': self._ar_local_to_utc(check_local),
         }
+
+    def _reader_field(self, parsed):
+        """En qué campo del empleado va el código, según de dónde vino.
+
+        El conector de Lavalle (ZKTeco) manda `sede` en el payload; el de
+        Depósito (Dahua) no manda nada, así que la ausencia se toma como
+        Depósito. Solo se usa para dar de alta: para buscar se miran los dos
+        campos, porque la misma persona puede fichar en los dos lugares con
+        un código distinto en cada uno.
+        """
+        if parsed.get('sede', '').lower().startswith('lav'):
+            return 'id_lavalle'
+
+        return 'id_deposito'
 
     # ==================================================================
     # RESOLUCIÓN DEL EMPLEADO
@@ -182,13 +197,17 @@ class HrEnhancementApi(models.AbstractModel):
         empleado con un DNI que ya existe y choca contra la restricción de
         unicidad, devolviendo un error 500 en vez de un mensaje claro.
 
-        Se busca sobre `reader_ids` porque una persona puede fichar en más de
-        un establecimiento y cada lector la identifica con su propio código.
+        Se buscan los dos campos de lector: la misma persona puede fichar en
+        Lavalle y en Depósito, y cada equipo la identifica con su propio
+        código porque son padrones separados.
         """
         Employee = self.env['hr.employee'].sudo().with_context(active_test=False)
 
-        employee = Employee.search(
-            [('reader_ids.name', '=', parsed['reader_id'])], limit=1)
+        employee = Employee.search([
+            '|',
+            ('id_lavalle', '=', parsed['reader_id']),
+            ('id_deposito', '=', parsed['reader_id']),
+        ], limit=1)
 
         if employee:
             if employee.state == 'inactive' or not employee.active:
@@ -207,7 +226,7 @@ class HrEnhancementApi(models.AbstractModel):
             )
 
         vals = {
-            'reader_ids': [(0, 0, {'name': parsed['reader_id']})],
+            self._reader_field(parsed): parsed['reader_id'],
             'dni': parsed['dni'],
             'name': parsed['name'],
             'employee_type': employee_type,

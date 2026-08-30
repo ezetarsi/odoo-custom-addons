@@ -2,7 +2,8 @@
 <odoo>
 
     <!--
-        Pasa el `id_lector` viejo de la ficha a la lista de lectores.
+        Reparte el `id_lector` viejo de la ficha entre los dos campos por
+        sede, según el establecimiento del empleado.
 
         Va como <function> y no como script de migración para que corra
         también en las bases que ya están instaladas, sin depender de un
@@ -10,6 +11,6 @@
         de mover el código, así que en la actualización siguiente no
         encuentra nada que hacer.
     -->
-    <function model="hr.employee" name="_migrate_id_lector_to_readers"/>
+    <function model="hr.employee" name="_migrate_id_lector_to_sites"/>
 
 </odoo>

@@ -90,18 +90,25 @@ class HrEmployee(models.Model):
         ('night', 'Turno Noche'),
     ], string='Tipo de Turno', default='day', tracking=True)
 
-    reader_ids = fields.One2many(
-        'hr.employee.reader',
-        'employee_id',
-        string='IDs de Lector',
-        help='Una persona puede fichar en más de un establecimiento y cada '
-             'lector la identifica con su propio código. Se vacía al dar de '
-             'baja al empleado.',
+    # Un código por establecimiento: quien ficha en los dos lugares tiene uno
+    # distinto en cada lector, porque son equipos y padrones separados
+    # (Lavalle es ZKTeco y Depósito es Dahua). Los dos se vacían al dar de
+    # baja al empleado.
+    id_lavalle = fields.Char(
+        string='ID Lector Lavalle',
+        tracking=True,
+        help='Código con el que el lector de Lavalle identifica a la persona.',
+    )
+    id_deposito = fields.Char(
+        string='ID Lector Depósito',
+        tracking=True,
+        help='Código con el que el lector de Depósito identifica a la '
+             'persona. Si el turno es noche viene con la N adelante.',
     )
 
     # Campo viejo, de cuando había un solo lector por persona. Queda definido
-    # para que la función de migración pueda leerlo; una vez movido a
-    # `reader_ids` se vacía y no se vuelve a usar para resolver marcas.
+    # para que la función de migración pueda leerlo; una vez repartido entre
+    # los dos campos de arriba se vacía y no se usa más para resolver marcas.
     id_lector = fields.Char(string='ID del Lector (anterior)', tracking=True)
     #AGREGAR HORARIO LABORAL RELACIONADO
     work_schedule_id = fields.Many2one('hr.work.schedule', string='Horario Laboral', tracking=True)
@@ -193,6 +200,30 @@ class HrEmployee(models.Model):
                     'El DNI es obligatorio mientras el empleado no esté dado '
                     'de baja (%s).' % (record.name or 'empleado nuevo')
                 )
+
+    @api.constrains('id_lavalle', 'id_deposito')
+    def _check_reader_code_unique(self):
+        """Un código de lector no puede estar en dos fichas.
+
+        Se chequea acá y no con un `_sql_constraints` porque la unicidad
+        cruza las dos columnas: el mismo código cargado en el Lavalle de uno
+        y en el Depósito de otro deja la marca entrando en el que aparezca
+        primero, y la asistencia queda en la persona equivocada.
+        """
+        for record in self:
+            for code in {record.id_lavalle, record.id_deposito} - {False, ''}:
+                other = self.with_context(active_test=False).search([
+                    ('id', '!=', record.id),
+                    '|', ('id_lavalle', '=', code), ('id_deposito', '=', code),
+                ], limit=1)
+
+                if other:
+                    raise ValidationError(
+                        'El ID de lector %s ya está cargado en la ficha de '
+                        '%s. Un código no puede estar en dos empleados: la '
+                        'marca entraría en el que aparezca primero.'
+                        % (code, other.name)
+                    )
 
     @api.constrains('digital_signature', 'digital_signature_filename')
     def _check_signature_is_png(self):
@@ -286,10 +317,8 @@ class HrEmployee(models.Model):
         consultar.
         """
         for record in self:
-            codes = record.reader_ids.mapped('name')
-
-            if record.id_lector:
-                codes.append(record.id_lector)
+            codes = [c for c in (record.id_lavalle, record.id_deposito,
+                                 record.id_lector) if c]
 
             if not (record.dni or codes):
                 continue
@@ -300,40 +329,62 @@ class HrEmployee(models.Model):
                 % (record.dni or 'sin cargar', ', '.join(codes) or 'ninguno')
             ))
 
-            record.reader_ids.unlink()
-            # `False` y no cadena vacía: la unicidad del DNI se apoya en que
-            # el valor quede NULL, y en Postgres dos NULL no chocan entre sí.
-            record.write({'dni': False, 'id_lector': False})
+            # `False` y no cadena vacía: la unicidad se apoya en que el valor
+            # quede NULL, y en Postgres dos NULL no chocan entre sí.
+            record.write({
+                'dni': False,
+                'id_lavalle': False,
+                'id_deposito': False,
+                'id_lector': False,
+            })
 
     @api.model
-    def _migrate_id_lector_to_readers(self):
-        """Pasa el `id_lector` viejo a la lista de lectores.
+    def _migrate_id_lector_to_sites(self):
+        """Reparte el `id_lector` viejo entre los dos campos por sede.
 
         La llama un `<function>` del módulo, así que corre en cada
         actualización. Es de una sola pasada por construcción: después de
         migrar deja `id_lector` vacío, y en la actualización siguiente ya no
         encuentra nada que mover.
-        """
-        Reader = self.env['hr.employee.reader']
 
+        El destino sale del establecimiento del empleado. El que no lo tenga
+        cargado va a Depósito: el conector de Lavalle no da de alta empleados
+        en Odoo (`"odoo": false` en su configuración), así que los códigos
+        que hay hoy vienen de los lectores de Depósito.
+        """
         employees = self.with_context(active_test=False).search(
             [('id_lector', '!=', False)])
 
         for employee in employees:
             code = (employee.id_lector or '').strip()
 
-            if code and Reader.search_count([('name', '=', code)]):
-                # Hoy no hay unicidad sobre `id_lector`, así que puede haber
-                # dos fichas con el mismo código. Se deja anotado en el log
-                # porque es un dato que RRHH tiene que resolver a mano.
-                _logger.warning(
-                    'ID de lector duplicado al migrar: %s ya estaba asignado, '
-                    'el empleado %s (id %s) queda sin lector.',
-                    code, employee.name, employee.id)
-            elif code:
-                Reader.create({'name': code, 'employee_id': employee.id})
+            if not code:
+                employee.id_lector = False
+                continue
 
-            employee.id_lector = False
+            field = ('id_lavalle'
+                     if (employee.work_site_id.code or '').upper() == 'LV'
+                     else 'id_deposito')
+
+            # Hoy no hay unicidad sobre `id_lector`, así que puede haber dos
+            # fichas con el mismo código. Se deja anotado en el log en vez de
+            # cortar la actualización: es un dato que RRHH tiene que resolver.
+            duplicated = self.with_context(active_test=False).search([
+                ('id', '!=', employee.id),
+                '|', ('id_lavalle', '=', code), ('id_deposito', '=', code),
+            ], limit=1)
+
+            if duplicated:
+                # No se limpia `id_lector`: es el único rastro que queda del
+                # código sin ubicar. El aviso se repite en cada actualización
+                # hasta que RRHH decida de quién es.
+                _logger.warning(
+                    'ID de lector duplicado al migrar: %s ya está en %s, '
+                    'el empleado %s (id %s) queda sin lector.',
+                    code, duplicated.name, employee.name, employee.id)
+                continue
+
+            employee.write({field: code, 'id_lector': False})
 
     def _state_label(self):
         self.ensure_one()

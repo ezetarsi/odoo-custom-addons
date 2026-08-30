@@ -13,8 +13,8 @@
                         </group>
                         <group name="information" string="Informacion Laboral">
                             <field name="type_shift"/>
-                            <field name="reader_codes"/>
-                            <field name="reader_code"/>
+                            <field name="id_lavalle"/>
+                            <field name="id_deposito"/>
                             <field name="work_schedule_id"/>
                         </group>
                     </group>
