@@ -302,6 +302,8 @@
                                attrs="{'readonly': [('state', '=', 'inactive')]}"/>
                         <field name="id_deposito"
                                attrs="{'readonly': [('state', '=', 'inactive')]}"/>
+                        <field name="id_lector"
+                               attrs="{'readonly': [('state', '=', 'inactive')]}"/>
                     </group>
                 </page>
                 <page name="dependiente" string="Dependientes" attrs="{'invisible': [('is_children', '=', False)]}">
