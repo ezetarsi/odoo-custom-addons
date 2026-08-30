@@ -167,22 +167,34 @@ class HrEnhancementApi(models.AbstractModel):
             'type_shift': type_shift,
             'open_method': data.get('openMethod'),
             'sede': (data.get('sede') or '').strip(),
+            'event_type': (data.get('EventType') or '').strip(),
             'check_utc': self._ar_local_to_utc(check_local),
         }
 
     def _reader_field(self, parsed):
-        """En qué campo del empleado va el código, según de dónde vino.
+        """De qué lector llegó la marca -> en qué campo del empleado buscar.
 
-        El conector de Lavalle (ZKTeco) manda `sede` en el payload; el de
-        Depósito (Dahua) no manda nada, así que la ausencia se toma como
-        Depósito. Solo se usa para dar de alta: para buscar se miran los dos
-        campos, porque la misma persona puede fichar en los dos lugares con
-        un código distinto en cada uno.
+        Los dos equipos tienen padrones separados, así que el mismo número
+        puede ser de una persona en Lavalle y de otra en Depósito. Por eso
+        la marca se resuelve contra UN campo, el del lector que la mandó: si
+        se buscara en los dos, un código repetido entre sedes cargaría la
+        asistencia en la persona equivocada.
+
+        Lavalle (ZKTeco) manda `sede` y `EventType: ZKTECO`; Depósito
+        (Dahua) no manda `sede` y su EventType es el del equipo. Se miran
+        las dos señales para no depender de una sola, y la ausencia de ambas
+        se toma como Depósito, que es el conector que no manda `sede`.
         """
         if parsed.get('sede', '').lower().startswith('lav'):
             return 'id_lavalle'
 
+        if parsed.get('event_type', '').upper() == 'ZKTECO':
+            return 'id_lavalle'
+
         return 'id_deposito'
+
+    def _reader_label(self, field):
+        return 'Lavalle' if field == 'id_lavalle' else 'Depósito'
 
     # ==================================================================
     # RESOLUCIÓN DEL EMPLEADO
@@ -197,36 +209,61 @@ class HrEnhancementApi(models.AbstractModel):
         empleado con un DNI que ya existe y choca contra la restricción de
         unicidad, devolviendo un error 500 en vez de un mensaje claro.
 
-        Se buscan los dos campos de lector: la misma persona puede fichar en
-        Lavalle y en Depósito, y cada equipo la identifica con su propio
-        código porque son padrones separados.
+        La búsqueda se hace contra el campo del lector que mandó la marca y
+        no contra los dos: los padrones son independientes y un mismo número
+        puede ser de otra persona en la otra sede.
         """
         Employee = self.env['hr.employee'].sudo().with_context(active_test=False)
 
-        employee = Employee.search([
-            '|',
-            ('id_lavalle', '=', parsed['reader_id']),
-            ('id_deposito', '=', parsed['reader_id']),
-        ], limit=1)
+        field = self._reader_field(parsed)
+        label = self._reader_label(field)
+
+        def de_baja(employee):
+            return (
+                'El empleado %s figura dado de baja. RRHH tiene que '
+                'reactivarlo antes de que pueda volver a fichar.'
+                % employee.name
+            )
+
+        employee = Employee.search(
+            [(field, '=', parsed['reader_id'])], limit=1)
 
         if employee:
             if employee.state == 'inactive' or not employee.active:
-                return employee, False, (
-                    'El empleado %s figura dado de baja. RRHH tiene que '
-                    'reactivarlo antes de que pueda volver a fichar.'
-                    % employee.name
-                )
+                return employee, False, de_baja(employee)
+
+            return employee, False, None
+
+        # La persona puede estar cargada pero sin el código de ESTE lector:
+        # es lo que pasa la primera vez que alguien de una sede ficha en la
+        # otra. Sin este paso se le abriría una ficha nueva y quedaría con
+        # la asistencia partida en dos empleados.
+        employee = Employee.search([('dni', '=', parsed['dni'])], limit=1) \
+            if parsed['dni'] else Employee.browse()
+
+        if employee:
+            if employee.state == 'inactive' or not employee.active:
+                return employee, False, de_baja(employee)
+
+            employee[field] = parsed['reader_id']
+
+            self._create_temp_attendance_record(
+                employee.id,
+                parsed['check_utc'],
+                'Primera marca en el lector de %s. Se guardó el ID %s en su '
+                'ficha, que ya existía por DNI.' % (label, parsed['reader_id']),
+            )
 
             return employee, False, None
 
         if not autocreate:
             return Employee.browse(), False, (
-                'No hay ningún empleado con el identificador %s.'
-                % parsed['reader_id']
+                'No hay ningún empleado con el identificador %s en el lector '
+                'de %s.' % (parsed['reader_id'], label)
             )
 
         vals = {
-            self._reader_field(parsed): parsed['reader_id'],
+            field: parsed['reader_id'],
             'dni': parsed['dni'],
             'name': parsed['name'],
             'employee_type': employee_type,

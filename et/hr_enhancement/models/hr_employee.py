@@ -207,26 +207,36 @@ class HrEmployee(models.Model):
 
     @api.constrains('id_lavalle', 'id_deposito')
     def _check_reader_code_unique(self):
-        """Un código de lector no puede estar en dos fichas.
+        """Un código no puede repetirse dentro del MISMO lector.
 
-        Se chequea acá y no con un `_sql_constraints` porque la unicidad
-        cruza las dos columnas: el mismo código cargado en el Lavalle de uno
-        y en el Depósito de otro deja la marca entrando en el que aparezca
-        primero, y la asistencia queda en la persona equivocada.
+        La unicidad es por columna, no cruzada: Lavalle y Depósito son
+        equipos distintos con padrones propios, así que el mismo número
+        puede identificar a una persona en uno y a otra en el otro. Eso es
+        válido y por eso la marca se resuelve mirando solo el campo del
+        lector del que llegó.
+
+        Lo que no puede pasar es que dos fichas tengan el mismo código en el
+        mismo lector: ahí la marca entra en la que aparezca primero y la
+        asistencia queda en la persona equivocada.
         """
+        labels = {'id_lavalle': 'Lavalle', 'id_deposito': 'Depósito'}
+
         for record in self:
-            for code in {record.id_lavalle, record.id_deposito} - {False, ''}:
-                other = self.with_context(active_test=False).search([
-                    ('id', '!=', record.id),
-                    '|', ('id_lavalle', '=', code), ('id_deposito', '=', code),
-                ], limit=1)
+            for field, label in labels.items():
+                code = record[field]
+
+                if not code:
+                    continue
+
+                other = self.with_context(active_test=False).search(
+                    [('id', '!=', record.id), (field, '=', code)], limit=1)
 
                 if other:
                     raise ValidationError(
-                        'El ID de lector %s ya está cargado en la ficha de '
-                        '%s. Un código no puede estar en dos empleados: la '
-                        'marca entraría en el que aparezca primero.'
-                        % (code, other.name)
+                        'El ID %s del lector de %s ya está cargado en la '
+                        'ficha de %s. Dentro del mismo lector el código no '
+                        'puede repetirse: la marca entraría en el que '
+                        'aparezca primero.' % (code, label, other.name)
                     )
 
     @api.constrains('digital_signature', 'digital_signature_filename')
@@ -372,26 +382,32 @@ class HrEmployee(models.Model):
         for employee in Employee.search([('id_lector', '!=', False)]):
             code = (employee.id_lector or '').strip()
 
-            if not code or code in (employee.id_lavalle, employee.id_deposito):
+            if not code:
                 continue
 
             field = ('id_lavalle'
                      if (employee.work_site_id.code or '').upper() == 'LV'
                      else 'id_deposito')
 
+            if employee[field] == code:
+                continue
+
             # Hoy no hay unicidad sobre `id_lector`, así que puede haber dos
-            # fichas con el mismo código. Se deja anotado en el log en vez de
-            # cortar la actualización: es un dato que RRHH tiene que resolver.
-            duplicated = Employee.search([
-                ('id', '!=', employee.id),
-                '|', ('id_lavalle', '=', code), ('id_deposito', '=', code),
-            ], limit=1)
+            # fichas con el mismo código. Se mira solo el campo de destino,
+            # igual que la validación: que el número esté en el otro lector
+            # no molesta, son padrones separados. Se deja anotado en el log
+            # en vez de cortar la actualización.
+            duplicated = Employee.search(
+                [('id', '!=', employee.id), (field, '=', code)], limit=1)
 
             if duplicated:
                 _logger.warning(
-                    'ID de lector duplicado al migrar: %s ya está en %s, '
-                    'el empleado %s (id %s) queda sin lector.',
-                    code, duplicated.name, employee.name, employee.id)
+                    'ID de lector duplicado al migrar: %s ya está en %s '
+                    'para el lector de %s, el empleado %s (id %s) queda sin '
+                    'lector.',
+                    code, duplicated.name,
+                    'Lavalle' if field == 'id_lavalle' else 'Depósito',
+                    employee.name, employee.id)
                 continue
 
             employee[field] = code
