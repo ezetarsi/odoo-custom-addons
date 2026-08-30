@@ -147,6 +147,7 @@
                 <field name="dni" optional="show"/>
                 <field name="id_lavalle" string="ID Lavalle" optional="show"/>
                 <field name="id_deposito" string="ID Depósito" optional="show"/>
+                <field name="id_lector" string="ID Lector temporal" optional="show"/>
                 <field name="type_shift" widget="badge"
                        decoration-warning="type_shift == 'day'"
                        decoration-info="type_shift == 'night'"/>
