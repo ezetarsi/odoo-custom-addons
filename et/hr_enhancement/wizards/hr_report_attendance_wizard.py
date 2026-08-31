@@ -174,19 +174,25 @@ class HrReportAttendanceWizard(models.TransientModel):
     # ==================================================================
     # ARMADO DEL EXCEL
     # ==================================================================
+    SIN_AREA = 'Sin área asignada'
+
     def _totales(self, attendances):
-        """Totales por empleado y por día, que alimentan hoja y gráficos."""
+        """Totales por empleado y por día, que alimentan hojas y gráficos."""
         por_empleado = {}
         por_dia = {}
 
         for att in attendances:
             emp = att.employee_id
 
-            acumulado = por_empleado.setdefault(
-                emp.id, {'name': emp.name or '—', 'wh': 0.0, 'ot': 0.0, 'hh': 0.0})
+            acumulado = por_empleado.setdefault(emp.id, {
+                'name': emp.name or '—',
+                'area': emp.work_area_id.name or self.SIN_AREA,
+                'wh': 0.0, 'ot': 0.0, 'hh': 0.0, 'marcas': 0,
+            })
             acumulado['wh'] += att.worked_hours or 0.0
             acumulado['ot'] += att.overtime or 0.0
             acumulado['hh'] += att.holiday_hours or 0.0
+            acumulado['marcas'] += 1
 
             if att.check_in_date:
                 dia = por_dia.setdefault(
@@ -208,6 +214,7 @@ class HrReportAttendanceWizard(models.TransientModel):
         por_empleado, por_dia = self._totales(attendances)
 
         self._write_summary_sheet(workbook, por_empleado, por_dia)
+        self._write_area_sheet(workbook, por_empleado)
         self._write_detail_sheet(workbook, attendances, por_empleado)
 
         workbook.close()
@@ -455,6 +462,190 @@ class HrReportAttendanceWizard(models.TransientModel):
 
             sheet.insert_chart(fila_grafico, 0, chart_dia)
 
+    def _agrupar_por_area(self, por_empleado):
+        """Empleados agrupados por su área habitual.
+
+        Devuelve [(area, totales, [empleados])] ordenado por nombre de área,
+        con "Sin área asignada" siempre al final: no es un área más, es una
+        ficha a completar, y mezclada alfabéticamente se pierde de vista.
+        """
+        areas = {}
+
+        for datos in por_empleado.values():
+            area = areas.setdefault(datos['area'], {
+                'wh': 0.0, 'ot': 0.0, 'hh': 0.0, 'marcas': 0, 'empleados': [],
+            })
+
+            for clave in ('wh', 'ot', 'hh', 'marcas'):
+                area[clave] += datos[clave]
+
+            area['empleados'].append(datos)
+
+        for datos in areas.values():
+            datos['empleados'].sort(key=lambda d: d['name'])
+
+        return sorted(
+            areas.items(),
+            key=lambda kv: (kv[0] == self.SIN_AREA, kv[0].lower()))
+
+    def _write_area_sheet(self, workbook, por_empleado):
+        """Totales por área, con el detalle de cada una desplegable.
+
+        Los empleados van en un nivel de esquema debajo de su área, así que
+        en Excel se pliegan y despliegan con los controles del margen: se
+        puede leer solo el total por área y abrir la que interese, sin tener
+        que armar una tabla dinámica.
+        """
+        sheet = workbook.add_worksheet('Por Área')
+        sheet.hide_gridlines(2)
+        # Símbolos del esquema arriba del grupo, que es donde está el área
+        sheet.outline_settings(True, False, False, True)
+        sheet.set_column(0, 0, 38)
+        sheet.set_column(1, 1, 12)
+        sheet.set_column(2, 4, 15)
+        sheet.set_column(5, 5, 11)
+        sheet.set_row(0, 30)
+        sheet.set_row(1, 22)
+
+        fmt = self._formatos_resumen(workbook)
+        fmt_area = workbook.add_format({
+            'bold': True, 'bg_color': excel.PURPURA_SUAVE,
+            'font_color': excel.PURPURA, 'border': 1,
+            'border_color': excel.BORDE, 'align': 'left', 'valign': 'vcenter',
+        })
+        fmt_area_num = workbook.add_format({
+            'bold': True, 'bg_color': excel.PURPURA_SUAVE,
+            'font_color': excel.PURPURA, 'border': 1,
+            'border_color': excel.BORDE, 'align': 'right',
+            'valign': 'vcenter', 'num_format': excel.FORMATO_HORAS,
+        })
+        fmt_area_entero = workbook.add_format({
+            'bold': True, 'bg_color': excel.PURPURA_SUAVE,
+            'font_color': excel.PURPURA, 'border': 1,
+            'border_color': excel.BORDE, 'align': 'right',
+            'valign': 'vcenter', 'num_format': '0',
+        })
+
+        sheet.merge_range(0, 0, 0, 5, 'SEBIGUS SRL', fmt['titulo'])
+        sheet.merge_range(1, 0, 1, 5, 'ASISTENCIAS POR ÁREA', fmt['subtitulo'])
+        sheet.merge_range(
+            2, 0, 2, 5,
+            'Del %s al %s  ·  %s' % (
+                self.date_start.strftime('%d/%m/%Y'),
+                self.date_end.strftime('%d/%m/%Y'),
+                self._scope_label(),
+            ),
+            fmt['rango'])
+
+        areas = self._agrupar_por_area(por_empleado)
+
+        if not areas:
+            sheet.merge_range(
+                4, 0, 4, 5,
+                'No hay asistencias en el rango y el alcance elegidos.',
+                fmt['vacio'])
+            return
+
+        cabeceras = (
+            (0, 'ÁREA', 'cab_texto'), (1, 'EMPLEADOS', 'cab_marcas'),
+            (2, 'H. TRABAJADAS', 'cab_wh'), (3, 'H. 50%', 'cab_ot'),
+            (4, 'H. 100%', 'cab_hh'), (5, 'MARCAS', 'cab_marcas'),
+        )
+
+        # ---------------- Totales por área ----------------
+        fila_cab = 4
+        for col, titulo, estilo in cabeceras:
+            sheet.write(fila_cab, col, titulo, fmt[estilo])
+
+        for i, (area, datos) in enumerate(areas):
+            fila = fila_cab + 1 + i
+            banda = i % 2
+            sheet.write(fila, 0, area, fmt['texto'][banda])
+            sheet.write_number(fila, 1, len(datos['empleados']), fmt['entero'][banda])
+            for col, clave in ((2, 'wh'), (3, 'ot'), (4, 'hh')):
+                sheet.write_number(
+                    fila, col, excel.horas_a_excel(datos[clave]), fmt['horas'][banda])
+            sheet.write_number(fila, 5, datos['marcas'], fmt['entero'][banda])
+
+        fila_total = fila_cab + 1 + len(areas)
+        sheet.write(fila_total, 0, 'TOTAL (%s áreas)' % len(areas), fmt['total_texto'])
+        sheet.write_number(
+            fila_total, 1, sum(len(d['empleados']) for _a, d in areas),
+            fmt['total_entero'])
+        for col, clave, estilo in ((2, 'wh', 'total_wh'), (3, 'ot', 'total_ot'),
+                                   (4, 'hh', 'total_hh')):
+            sheet.write_number(
+                fila_total, col,
+                excel.horas_a_excel(sum(d[clave] for _a, d in areas)), fmt[estilo])
+        sheet.write_number(
+            fila_total, 5, sum(d['marcas'] for _a, d in areas), fmt['total_entero'])
+
+        self._insert_area_chart(workbook, sheet, fila_cab, len(areas))
+
+        # ---------------- Detalle desplegable ----------------
+        # Debajo del gráfico, que mide ~380 px (unos 19 px por fila)
+        fila = fila_total + 24
+
+        sheet.merge_range(fila, 0, fila, 5, 'DETALLE POR ÁREA', fmt['subtitulo'])
+        fila += 1
+
+        for col, titulo, estilo in cabeceras:
+            sheet.write(fila, col, 'EMPLEADO' if col == 0 else titulo,
+                        fmt[estilo])
+        sheet.write(fila, 1, '', fmt['cab_marcas'])
+        fila += 1
+
+        for area, datos in areas:
+            sheet.write(fila, 0, area, fmt_area)
+            sheet.write_number(fila, 1, len(datos['empleados']), fmt_area_entero)
+            for col, clave in ((2, 'wh'), (3, 'ot'), (4, 'hh')):
+                sheet.write_number(
+                    fila, col, excel.horas_a_excel(datos[clave]), fmt_area_num)
+            sheet.write_number(fila, 5, datos['marcas'], fmt_area_entero)
+            fila += 1
+
+            for i, emp in enumerate(datos['empleados']):
+                banda = i % 2
+                # `level: 1` es lo que hace plegable el bloque del área
+                sheet.set_row(fila, None, None, {'level': 1})
+                sheet.write(fila, 0, '    %s' % emp['name'], fmt['texto'][banda])
+                sheet.write(fila, 1, '', fmt['texto'][banda])
+                for col, clave in ((2, 'wh'), (3, 'ot'), (4, 'hh')):
+                    sheet.write_number(
+                        fila, col, excel.horas_a_excel(emp[clave]),
+                        fmt['horas'][banda])
+                sheet.write_number(fila, 5, emp['marcas'], fmt['entero'][banda])
+                fila += 1
+
+    def _insert_area_chart(self, workbook, sheet, fila_cab, n_areas):
+        if not n_areas:
+            return
+
+        chart = workbook.add_chart({'type': 'column', 'subtype': 'stacked'})
+
+        for i, (nombre, color) in enumerate((
+                ('H. Trabajadas', excel.TURQUESA),
+                ('H. 50%', excel.NARANJA),
+                ('H. 100%', excel.ROSA))):
+            chart.add_series({
+                'name': nombre,
+                'categories': ['Por Área', fila_cab + 1, 0, fila_cab + n_areas, 0],
+                'values': ['Por Área', fila_cab + 1, 2 + i, fila_cab + n_areas, 2 + i],
+                'fill': {'color': color},
+                'border': {'none': True},
+            })
+
+        chart.set_title({
+            'name': 'Horas por área',
+            'name_font': {'color': excel.PURPURA, 'size': 13, 'bold': True},
+        })
+        chart.set_y_axis({'name': 'Horas', 'num_format': '[h]:mm'})
+        chart.set_legend({'position': 'bottom'})
+        chart.set_chartarea({'border': {'none': True}})
+        chart.set_size({'width': 900, 'height': 380})
+
+        sheet.insert_chart(fila_cab + n_areas + 3, 0, chart)
+
     def _write_detail_sheet(self, workbook, attendances, totales_por_emp):
         worksheet = workbook.add_worksheet('Asistencias')
         # Agrupados por rangos consecutivos con mismo ancho
@@ -469,6 +660,7 @@ class HrReportAttendanceWizard(models.TransientModel):
         worksheet.set_column(8, 8, 20)   # Tipo de Empleado
         worksheet.set_column(9, 9, 20)   # Turno Asignado
         worksheet.set_column(10, 10, 20)  # Establecimiento
+        worksheet.set_column(11, 11, 24)  # Área
 
         # Misma paleta que el resumen, para que el archivo no quede a dos tonos
         formato_encabezado = workbook.add_format({
@@ -491,10 +683,10 @@ class HrReportAttendanceWizard(models.TransientModel):
         rango_start = self.date_start.strftime('%d/%m/%Y')
         rango_end = self.date_end.strftime('%d/%m/%Y')
 
-        worksheet.merge_range(0, 0, 0, 10, 'SEBIGUS SRL', formato_encabezado)
-        worksheet.merge_range(1, 0, 1, 10, 'REPORTE DE ASISTENCIA', formato_encabezado)
+        worksheet.merge_range(0, 0, 0, 11, 'SEBIGUS SRL', formato_encabezado)
+        worksheet.merge_range(1, 0, 1, 11, 'REPORTE DE ASISTENCIA', formato_encabezado)
         worksheet.merge_range(
-            2, 0, 2, 10,
+            2, 0, 2, 11,
             f'Rango de Fechas: {rango_start} a {rango_end}  ·  {self._scope_label()}',
             formato_encabezado)
 
@@ -502,7 +694,7 @@ class HrReportAttendanceWizard(models.TransientModel):
         for col, titulo in enumerate([
                 'EMPLEADO', 'DÍA TRABAJADO', 'FECHA', 'INGRESO', 'SALIDA',
                 'H. TRABAJADAS', 'H. 50%', 'H. 100%', 'TIPO DE EMPLEADO',
-                'TURNO ASIGNADO', 'ESTABLECIMIENTO']):
+                'TURNO ASIGNADO', 'ESTABLECIMIENTO', 'ÁREA']):
             worksheet.write(header_row, col, titulo, formato_encabezado)
 
         row = header_row + 1
@@ -514,7 +706,7 @@ class HrReportAttendanceWizard(models.TransientModel):
             worksheet.write(fila, 5, excel.float_to_hhmmss(tot['wh']), fmt_total)
             worksheet.write(fila, 6, excel.float_to_hhmmss(tot['ot']), fmt_total)
             worksheet.write(fila, 7, excel.float_to_hhmmss(tot['hh']), fmt_total)
-            worksheet.merge_range(fila, 8, fila, 10, " ", fmt_total)
+            worksheet.merge_range(fila, 8, fila, 11, " ", fmt_total)
 
         for attendance in attendances:
             emp = attendance.employee_id
@@ -522,11 +714,11 @@ class HrReportAttendanceWizard(models.TransientModel):
             if current_emp_id and emp.id != current_emp_id:
                 escribir_subtotal(current_emp_id, row)
                 row += 1  # línea en blanco después del total
-                worksheet.merge_range(row, 0, row, 10, emp.name or '—', fmt_emp)
+                worksheet.merge_range(row, 0, row, 11, emp.name or '—', fmt_emp)
                 row += 1
 
             if not current_emp_id:
-                worksheet.merge_range(row, 0, row, 10, emp.name or '—', fmt_emp)
+                worksheet.merge_range(row, 0, row, 11, emp.name or '—', fmt_emp)
                 row += 1
 
             current_emp_id = emp.id
@@ -554,6 +746,8 @@ class HrReportAttendanceWizard(models.TransientModel):
             worksheet.write(row, 8, tipo_empleado, formato_celdas_izquierda)
             worksheet.write(row, 9, turno_asignado, formato_celdas_izquierda)
             worksheet.write(row, 10, sede, formato_celdas_izquierda)
+            worksheet.write(row, 11, emp.work_area_id.name or self.SIN_AREA,
+                            formato_celdas_izquierda)
             row += 1
 
         if current_emp_id:
