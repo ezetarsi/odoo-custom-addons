@@ -13,6 +13,11 @@ class HrEmployee(models.Model):
     # hizo. Borrar este parámetro es lo que la vuelve a habilitar.
     ID_LECTOR_MIGRATION_PARAM = 'hr_enhancement.id_lector_migration_done'
 
+    # Horario laboral que asigna la acción de Lavalle. Es un ID de base y no
+    # un XML ID: si en producción ese horario tiene otro número, hay que
+    # cambiarlo acá.
+    LAVALLE_SCHEDULE_ID = 6
+
     ingreso_date = fields.Date(string='Fecha de Ingreso', tracking=True)
     salida_date = fields.Date(string='Fecha de Salida', tracking=True)
     position = fields.Char(string='Puesto', tracking=True)
@@ -599,6 +604,42 @@ class HrEmployee(models.Model):
             }
         }
     
+    def action_horario_laboral_lavalle(self):
+        """Asigna el horario laboral de Lavalle a los empleados elegidos.
+
+        Sin `ensure_one()`: se publica como acción de lista, así que tiene
+        que aceptar una selección de varios.
+
+        El ID sale de la constante de arriba. Es un ID de base, no un XML
+        ID, así que en producción puede ser otro registro: por eso el aviso
+        de éxito nombra el horario que quedó asignado, para que se note en
+        el momento si no es el que correspondía.
+        """
+        schedule = self.env['hr.work.schedule'].browse(
+            self.LAVALLE_SCHEDULE_ID).exists()
+
+        if not schedule:
+            raise UserError(
+                'No existe el horario laboral con ID %s, que es el que esta '
+                'acción tiene configurado como el de Lavalle. Revise el '
+                'horario en Recursos Humanos > Horarios Laborales.'
+                % self.LAVALLE_SCHEDULE_ID
+            )
+
+        self.write({'work_schedule_id': schedule.id})
+
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'title': 'Horario Laboral Asignado',
+                'message': 'Se asignó el horario "%s" a %s empleado(s).'
+                           % (schedule.name, len(self)),
+                'type': 'success',
+                'sticky': False,
+            }
+        }
+
     def action_horario_laboral_defecto_all(self):
         # Sale del horario marcado por defecto y no de un ID fijo: ahora se
         # pueden cargar varios horarios por tipo, y el ID 3 que estaba
