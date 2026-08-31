@@ -323,15 +323,11 @@
                     <field name="legajo_ids" nolabel="1"
                            context="{'default_type': 'legajo',
                                      'default_employee_id': active_id}">
-                        <tree decoration-danger="is_expired == True">
+                        <tree>
                             <field name="date"/>
                             <field name="name"/>
                             <field name="category"/>
-                            <field name="date_expiry"/>
                             <field name="attachment_count" string="Archivos"/>
-                            <field name="upload_uid" string="Cargado por" optional="hide"/>
-                            <field name="upload_date" string="Cargado el" optional="hide"/>
-                            <field name="is_expired" invisible="1"/>
                         </tree>
                     </field>
                 </page>

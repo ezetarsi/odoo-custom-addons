@@ -44,8 +44,7 @@ class HrEmployeeDocument(models.Model):
         required=True,
         default=fields.Date.context_today,
         tracking=True,
-        help='Fecha del documento o del hecho. La de carga queda registrada '
-             'aparte, en "Cargado el".',
+        help='Fecha del documento o del hecho.',
     )
     description = fields.Text(string='Descripción')
 
@@ -60,13 +59,8 @@ class HrEmployeeDocument(models.Model):
     attachment_count = fields.Integer(
         string='Archivos', compute='_compute_attachment_count')
 
-    # Se guardan aparte de create_date/create_uid para poder mostrarlos en la
-    # lista: los campos automáticos no se pueden poner en un árbol editable.
-    upload_date = fields.Datetime(
-        string='Cargado el', readonly=True, default=fields.Datetime.now)
-    upload_uid = fields.Many2one(
-        'res.users', string='Cargado por', readonly=True,
-        default=lambda self: self.env.user)
+    # Quién cargó el registro y cuándo no se guardan acá: Odoo ya lo hace solo
+    # en `create_uid` y `create_date`, y el chatter deja el rastro completo.
 
     # ------------------------------------------------------------------
     # Solo legajo
@@ -83,14 +77,6 @@ class HrEmployeeDocument(models.Model):
         string='Categoría',
         default='otros',
     )
-    date_expiry = fields.Date(
-        string='Vence el',
-        tracking=True,
-        help='Para lo que caduca: libreta sanitaria, carnet, ART. Se puede '
-             'filtrar por vencidos y por los que vencen este mes.',
-    )
-    is_expired = fields.Boolean(
-        string='Vencido', compute='_compute_is_expired', search='_search_is_expired')
 
     # ------------------------------------------------------------------
     # Solo conducta disciplinaria
@@ -115,31 +101,6 @@ class HrEmployeeDocument(models.Model):
         for record in self:
             record.attachment_count = len(record.attachment_ids)
 
-    @api.depends('date_expiry')
-    def _compute_is_expired(self):
-        hoy = fields.Date.context_today(self)
-
-        for record in self:
-            record.is_expired = bool(
-                record.date_expiry and record.date_expiry < hoy)
-
-    def _search_is_expired(self, operator, value):
-        """`is_expired` no se almacena: sin esto el filtro no se puede usar."""
-        if operator not in ('=', '!='):
-            raise ValidationError('Filtro no soportado sobre "Vencido".')
-
-        vencidos = [
-            ('date_expiry', '!=', False),
-            ('date_expiry', '<', fields.Date.context_today(self)),
-        ]
-
-        if bool(value) == (operator == '='):
-            return vencidos
-
-        # `!` es unario: sin el `&` explícito negaría solo la primera hoja y
-        # el filtro de "no vencidos" traería cualquier cosa con fecha.
-        return ['!', '&'] + vencidos
-
     @api.onchange('type')
     def _onchange_type(self):
         """Limpia lo que no aplica al tipo elegido.
@@ -155,7 +116,6 @@ class HrEmployeeDocument(models.Model):
             self.signed = False
         else:
             self.category = False
-            self.date_expiry = False
 
     @api.constrains('type', 'severity')
     def _check_severity(self):

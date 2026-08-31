@@ -5,7 +5,7 @@
         <field name="name">hr.employee.document.tree</field>
         <field name="model">hr.employee.document</field>
         <field name="arch" type="xml">
-            <tree string="Documentación" decoration-danger="is_expired == True">
+            <tree string="Documentación">
                 <field name="date"/>
                 <field name="employee_id" optional="show"/>
                 <field name="name"/>
@@ -14,11 +14,7 @@
                        decoration-warning="type == 'disciplina'"/>
                 <field name="category" optional="show"/>
                 <field name="severity" optional="show"/>
-                <field name="date_expiry" optional="show"/>
                 <field name="attachment_count" string="Archivos"/>
-                <field name="upload_uid" string="Cargado por" optional="hide"/>
-                <field name="upload_date" string="Cargado el" optional="hide"/>
-                <field name="is_expired" invisible="1"/>
             </tree>
         </field>
     </record>
@@ -42,8 +38,6 @@
                         <group>
                             <!-- Solo legajo -->
                             <field name="category"
-                                   attrs="{'invisible': [('type', '!=', 'legajo')]}"/>
-                            <field name="date_expiry"
                                    attrs="{'invisible': [('type', '!=', 'legajo')]}"/>
                             <!-- Solo conducta disciplinaria -->
                             <field name="severity"
@@ -71,12 +65,6 @@
                         <field name="attachment_ids" widget="many2many_binary"
                                nolabel="1" colspan="2"/>
                     </group>
-                    <group>
-                        <group>
-                            <field name="upload_uid"/>
-                            <field name="upload_date"/>
-                        </group>
-                    </group>
                 </sheet>
                 <div class="oe_chatter">
                     <field name="message_follower_ids" widget="mail_followers"/>
@@ -99,12 +87,6 @@
                         domain="[('type', '=', 'legajo')]"/>
                 <filter name="tipo_disciplina" string="Conducta disciplinaria"
                         domain="[('type', '=', 'disciplina')]"/>
-                <separator/>
-                <filter name="vencidos" string="Vencidos"
-                        domain="[('is_expired', '=', True)]"/>
-                <filter name="vence_este_mes" string="Vence este mes"
-                        domain="[('date_expiry', '&gt;=', (context_today() + relativedelta(day=1)).strftime('%Y-%m-%d')),
-                                 ('date_expiry', '&lt;', (context_today() + relativedelta(day=1, months=1)).strftime('%Y-%m-%d'))]"/>
                 <separator/>
                 <filter name="sin_notificar" string="Sanciones sin notificar"
                         domain="[('type', '=', 'disciplina'), ('notified', '=', False)]"/>
@@ -132,10 +114,10 @@
                 Todavía no hay documentación cargada.
             </p>
             <p>
-                Acá se ven el legajo y las sanciones de todo el personal.
-                Sirve para revisar qué documentación vence y qué sanciones
-                quedaron sin notificar. Para cargar la de una persona en
-                particular, conviene hacerlo desde su ficha.
+                Acá se ven el legajo y las sanciones de todo el personal,
+                por ejemplo para revisar qué sanciones quedaron sin
+                notificar. Para cargar la de una persona en particular,
+                conviene hacerlo desde su ficha.
             </p>
         </field>
     </record>
