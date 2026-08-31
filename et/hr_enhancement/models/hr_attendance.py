@@ -528,6 +528,13 @@ class HrAttendance(models.Model):
 
     @api.constrains('check_in', 'check_out', 'employee_id')
     def _check_validity(self):
+        """Solo controla que las asistencias no se pisen entre sí.
+
+        A diferencia del nativo, NO exige que haya una sola asistencia
+        abierta por empleado: en los fijos el cierre automático deja la
+        salida vacía a propósito para que RRHH cargue la hora real, así que
+        conviven varias abiertas hasta que alguien las completa.
+        """
         for attendance in self:
             # we take the latest attendance before our check_in time and check it doesn't overlap with ours
             last_attendance_before_check_in = self.env['hr.attendance'].search([
@@ -536,9 +543,21 @@ class HrAttendance(models.Model):
                 ('id', '!=', attendance.id),
             ], order='check_in desc', limit=1)
             if last_attendance_before_check_in and last_attendance_before_check_in.check_out and last_attendance_before_check_in.check_out > attendance.check_in:
-                raise exceptions.ValidationError(_("Cannot create new attendance record for %(empl_name)s, the employee was already checked in on %(datetime)s",
-                                                   empl_name=attendance.employee_id.name,
-                                                   datetime=format_datetime(self.env, attendance.check_in, dt_format=False)))
+                # El mensaje nombra la asistencia CON LA QUE CHOCA. El
+                # nativo repite acá la hora del registro que se está
+                # validando, que es la que la persona ya tiene a la vista y
+                # no dice contra qué se está pisando.
+                raise exceptions.ValidationError(_(
+                    'La asistencia de %(empl_name)s se pisa con otra que ya '
+                    'está cargada, del %(desde)s al %(hasta)s. Corregí esa '
+                    'antes de cargar esta.',
+                    empl_name=attendance.employee_id.name,
+                    desde=format_datetime(
+                        self.env, last_attendance_before_check_in.check_in,
+                        dt_format=False),
+                    hasta=format_datetime(
+                        self.env, last_attendance_before_check_in.check_out,
+                        dt_format=False)))
 
             if attendance.check_out:
                 # we verify that the latest attendance with check_in time before our check_out time

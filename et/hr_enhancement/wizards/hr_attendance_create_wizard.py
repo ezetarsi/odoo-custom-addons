@@ -47,9 +47,25 @@ class HrAttendanceCreateWizard(models.TransientModel):
         emp = self.employee_id
         dt = self.check_date_hour
         attendance = self.env['hr.attendance']
+
+        # Solo se busca una entrada abierta DEL MISMO DÍA.
+        #
+        # Antes se tomaba la última abierta sin mirar la fecha, y como en los
+        # fijos el lector deja la salida vacía a propósito, las abiertas se
+        # acumulan. Resultado: al registrar una asistencia de hoy, el
+        # asistente le ponía la salida de hoy a una entrada de hace tres
+        # días -inventando 70 horas trabajadas- o chocaba contra la
+        # validación de solapamiento y no dejaba cargar nada.
+        #
+        # Con la fecha acotada, una entrada vieja sin salida se queda como
+        # está -aparece en "Sin marcar salida" para que RRHH la corrija- y
+        # la marca de hoy se puede cargar igual.
+        dia_local = attendance._to_local(dt, attendance._work_tz()).date()
+
         open_att = attendance.search([
             ('employee_id', '=', emp.id),
             ('check_out', '=', False),
+            ('check_in_date', '=', dia_local),
         ], order='check_in desc', limit=1)
 
         if open_att:
@@ -73,17 +89,16 @@ class HrAttendanceCreateWizard(models.TransientModel):
                                         "Entrada: %s  -  Salida: %s")
                                       % (fields.Datetime.to_string(overlap.check_in),
                                          fields.Datetime.to_string(overlap.check_out)))
-            # 3) No hay abierta -> crear ENTRADA nueva
-            create_vals = {
+            # 3) No hay abierta del día -> crear ENTRADA nueva
+            #
+            # `employee_type` y `employee_type_shift` no se mandan: son
+            # campos related almacenados sobre el empleado, así que
+            # escribirlos no llena la asistencia, escribe en la FICHA del
+            # empleado. Se completan solos al crear.
+            create_vals = self._set_justification_vals({
                 'employee_id': emp.id,
                 'check_in': dt,
-            }
-            # Completar extras si existen en tu modelo
-            if 'employee_type' in attendance._fields and getattr(emp, 'employee_type', False):
-                create_vals['employee_type'] = emp.employee_type
-            if 'employee_type_shift' in attendance._fields and hasattr(emp, 'employee_type_shift'):
-                create_vals['employee_type_shift'] = getattr(emp, 'employee_type_shift')
-            create_vals = self._set_justification_vals(create_vals)
+            })
             rec = attendance.create(create_vals)
 
         return {
