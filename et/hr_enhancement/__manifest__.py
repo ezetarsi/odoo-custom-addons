@@ -56,6 +56,7 @@
         'views/hr_employee_site_views.xml',
         'views/hr_employee_children_views.xml',
         'views/hr_employee_document_views.xml',
+        'views/hr_employee_sin_marcar_views.xml',
         'views/hr_season_labor_cost_views.xml',
         'views/hr_license_type_views.xml',
         'views/hr_employee_salary_views.xml',

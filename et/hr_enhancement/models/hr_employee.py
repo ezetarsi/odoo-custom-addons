@@ -147,6 +147,14 @@ class HrEmployee(models.Model):
 
     work_area_id = fields.Many2one('hr.work.area', string='Área habitual', tracking=True, ondelete='set null')
 
+    marked_today = fields.Boolean(
+        string='Marcó hoy',
+        compute='_compute_marked_today',
+        search='_search_marked_today',
+        help='Si tiene alguna asistencia con entrada del día de hoy. No se '
+             'almacena: se calcula contra las marcas en el momento.',
+    )
+
     # Dos campos sobre el mismo modelo, cada uno con su dominio: así cada
     # página de la ficha muestra lo suyo sin que se mezclen. Solo los ve el
     # Administrador de RRHH, que es el único con permiso sobre el modelo.
@@ -211,6 +219,34 @@ class HrEmployee(models.Model):
     def _compute_license_count(self):
         for employee in self:
             employee.license_count = len(employee.license_ids)
+
+    def _employees_marked_today(self):
+        """Ids de los que ya tienen una marca de entrada de hoy.
+
+        Se apoya en `check_in_date`, que es el día LOCAL de la entrada. Un
+        filtro sobre `check_in` compararía en UTC y con las 3 horas de
+        diferencia el turno noche caería en el día equivocado.
+        """
+        hoy = fields.Date.context_today(self)
+
+        return self.env['hr.attendance'].sudo().search(
+            [('check_in_date', '=', hoy)]).mapped('employee_id').ids
+
+    @api.depends_context('uid')
+    def _compute_marked_today(self):
+        marcaron = self._employees_marked_today()
+
+        for record in self:
+            record.marked_today = record.id in marcaron
+
+    def _search_marked_today(self, operator, value):
+        if operator not in ('=', '!='):
+            raise ValidationError('Filtro no soportado sobre "Marcó hoy".')
+
+        marcaron = self._employees_marked_today()
+        positivo = (operator == '=') == bool(value)
+
+        return [('id', 'in' if positivo else 'not in', marcaron)]
 
     @api.constrains('dni', 'state')
     def _check_dni_required(self):

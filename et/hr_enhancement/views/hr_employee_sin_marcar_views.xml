@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!--
+        "Sin registro" del resumen: a quién le falta marcar hoy.
+
+        El dominio se apoya en `marked_today`, que es un campo calculado con
+        método de búsqueda: la lista se arma sola cada vez que se abre, sin
+        depender de una fecha escrita en la acción.
+
+        El estado se filtra con `!= inactive`, el mismo criterio que usan los
+        listados de asistencia. Con `= active` quedaban afuera los empleados
+        en Borrador y Confirmado, y el resumen mostraba plantel 0 en sedes
+        donde había gente marcando.
+    -->
+
+    <record id="view_hr_employee_tree_sin_marcar" model="ir.ui.view">
+        <field name="name">hr.employee.tree.sin.marcar</field>
+        <field name="model">hr.employee</field>
+        <field name="arch" type="xml">
+            <tree string="Sin marcar hoy" create="false"
+                  decoration-muted="state == 'inactive'"
+                  decoration-info="state == 'draft'"
+                  sample="1">
+                <field name="name"/>
+                <field name="dni" optional="show"/>
+                <field name="work_area_id" string="Área" optional="show"/>
+                <field name="work_site_id" string="Establecimiento" optional="show"/>
+                <field name="type_shift" widget="badge"
+                       decoration-warning="type_shift == 'day'"
+                       decoration-info="type_shift == 'night'"/>
+                <field name="celular" optional="show"/>
+                <field name="state" widget="badge"
+                       decoration-info="state == 'draft'"
+                       decoration-warning="state == 'confirmed'"
+                       decoration-success="state == 'active'"
+                       decoration-danger="state == 'inactive'"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="action_sin_marcar_fijos" model="ir.actions.act_window">
+        <field name="name">Sin marcar hoy · Personal fijo</field>
+        <field name="res_model">hr.employee</field>
+        <field name="view_mode">tree,form</field>
+        <field name="view_id" ref="view_hr_employee_tree_sin_marcar"/>
+        <field name="domain">[('employee_type', '=', 'employee'),
+                             ('state', '!=', 'inactive'),
+                             ('marked_today', '=', False)]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Marcaron todos.
+            </p>
+            <p>
+                Acá aparece el personal fijo que todavía no registró una
+                entrada el día de hoy.
+            </p>
+        </field>
+    </record>
+
+    <record id="action_sin_marcar_lavalle" model="ir.actions.act_window">
+        <field name="name">Sin marcar hoy · Lavalle</field>
+        <field name="res_model">hr.employee</field>
+        <field name="view_mode">tree,form</field>
+        <field name="view_id" ref="view_hr_employee_tree_sin_marcar"/>
+        <field name="domain">[('employee_type', '=', 'employee'),
+                             ('work_site_id.code', '=ilike', 'LV'),
+                             ('state', '!=', 'inactive'),
+                             ('marked_today', '=', False)]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Marcaron todos en Lavalle.
+            </p>
+        </field>
+    </record>
+
+    <record id="action_sin_marcar_deposito" model="ir.actions.act_window">
+        <field name="name">Sin marcar hoy · Depósito</field>
+        <field name="res_model">hr.employee</field>
+        <field name="view_mode">tree,form</field>
+        <field name="view_id" ref="view_hr_employee_tree_sin_marcar"/>
+        <field name="domain">[('employee_type', '=', 'employee'),
+                             ('work_site_id.code', '=ilike', 'DEP'),
+                             ('state', '!=', 'inactive'),
+                             ('marked_today', '=', False)]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Marcaron todos en Depósito.
+            </p>
+        </field>
+    </record>
+
+    <record id="action_sin_marcar_eventual" model="ir.actions.act_window">
+        <field name="name">Sin marcar hoy · Eventuales</field>
+        <field name="res_model">hr.employee</field>
+        <field name="view_mode">tree,form</field>
+        <field name="view_id" ref="view_hr_employee_tree_sin_marcar"/>
+        <field name="domain">[('employee_type', '=', 'eventual'),
+                             ('state', '!=', 'inactive'),
+                             ('marked_today', '=', False)]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Marcaron todos los eventuales.
+            </p>
+        </field>
+    </record>
+
+</odoo>

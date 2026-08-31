@@ -10,14 +10,8 @@ tiene su propia vista con su ruta: si todas compartieran una, el resumen
 mezclaría Lavalle, Depósito y eventuales en un solo número.
 """
 
-from datetime import datetime, time
-
-import pytz
-
 from odoo import http, fields
 from odoo.http import request
-
-DEFAULT_TZ = 'America/Argentina/Buenos_Aires'
 
 # Alcance -> (etiqueta, filtro sobre hr.employee)
 SCOPES = {
@@ -41,33 +35,18 @@ SCOPES = {
     ),
 }
 
+# A qué listado lleva el bloque "Sin registro" de cada alcance. Son acciones
+# sobre hr.employee con el mismo dominio que usa el conteo, así que lo que se
+# abre coincide con el número que se clickeó.
+SIN_MARCAR_ACTIONS = {
+    'FIJOS': 'hr_enhancement.action_sin_marcar_fijos',
+    'LV': 'hr_enhancement.action_sin_marcar_lavalle',
+    'DEP': 'hr_enhancement.action_sin_marcar_deposito',
+    'EVENTUAL': 'hr_enhancement.action_sin_marcar_eventual',
+}
+
 
 class AttendanceBanner(http.Controller):
-
-    def _tz(self):
-        tz_name = (
-            request.env.company.partner_id.tz
-            or request.env.user.tz
-            or DEFAULT_TZ
-        )
-
-        try:
-            return pytz.timezone(tz_name)
-        except pytz.UnknownTimeZoneError:
-            return pytz.timezone(DEFAULT_TZ)
-
-    def _today_bounds_utc(self):
-        tz = self._tz()
-        today = fields.Date.context_today(request.env.user)
-
-        start = tz.localize(datetime.combine(today, time.min))
-        end = tz.localize(datetime.combine(today, time.max))
-
-        return (
-            start.astimezone(pytz.utc).replace(tzinfo=None),
-            end.astimezone(pytz.utc).replace(tzinfo=None),
-            today,
-        )
 
     @http.route('/hr_enhancement/attendance_banner', type='json', auth='user')
     def attendance_banner(self, **kwargs):
@@ -76,12 +55,14 @@ class AttendanceBanner(http.Controller):
         scope = (request.httprequest.args.get('scope') or 'FIJOS').upper()
         label, employee_domain = SCOPES.get(scope, SCOPES['FIJOS'])
 
-        start, end, today = self._today_bounds_utc()
+        today = fields.Date.context_today(request.env.user)
 
-        # El mismo filtro, aplicado a las asistencias del día
+        # El mismo filtro, aplicado a las asistencias del día. Se usa
+        # `check_in_date`, que es el día LOCAL de la entrada: comparar
+        # `check_in` contra un rango en UTC es lo que hacía que una entrada
+        # nocturna cayera en el día equivocado.
         attendance_domain = [
-            ('check_in', '>=', start),
-            ('check_in', '<=', end),
+            ('check_in_date', '=', today),
         ] + [('employee_id.%s' % campo, op, val)
              for campo, op, val in employee_domain]
 
@@ -106,26 +87,47 @@ class AttendanceBanner(http.Controller):
             lambda a: a.type_income != 'F' and not a.check_out
         ).mapped('employee_id')
 
-        # Quién todavía no apareció, dentro del mismo alcance
+        # Quién todavía no apareció, dentro del mismo alcance.
+        #
+        # `!= inactive` y no `= active`: es el mismo criterio que usan los
+        # listados de asistencia (`filter_employee_active`). Con `= active`
+        # quedaban afuera los empleados en Borrador y Confirmado, y en las
+        # sedes donde nadie completó el circuito de estados el resumen
+        # mostraba "Plantel 0" con decenas de personas marcando.
         activos = request.env['hr.employee'].search(
-            employee_domain + [('state', '=', 'active')])
+            employee_domain + [('state', '!=', 'inactive')])
         sin_marcar = activos - marcas.mapped('employee_id')
 
         return {'html': self._render(
             today, label, len(activos), len(presentes), len(tarde),
-            len(faltas), len(sin_salida), len(sin_marcar))}
+            len(faltas), len(sin_salida), len(sin_marcar),
+            SIN_MARCAR_ACTIONS.get(scope, SIN_MARCAR_ACTIONS['FIJOS']))}
 
     def _render(self, today, label, plantel, presentes, tarde, faltas,
-                sin_salida, sin_marcar):
+                sin_salida, sin_marcar, accion_sin_marcar):
         dias = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes',
                 'sábado', 'domingo']
 
-        def bloque(valor, etiqueta, clase=''):
-            return (
-                '<div class="o_att_banner_stat %s">'
+        def bloque(valor, etiqueta, clase='', accion=None):
+            cuerpo = (
                 '<span class="o_att_banner_value">%s</span>'
                 '<span class="o_att_banner_label">%s</span>'
-                '</div>' % (clase, valor, etiqueta)
+                % (valor, etiqueta)
+            )
+
+            if not accion:
+                return ('<div class="o_att_banner_stat %s">%s</div>'
+                        % (clase, cuerpo))
+
+            # Un ancla al hash del cliente web y no un botón con JS: el
+            # banner llega como HTML suelto, sin widget que le enganche
+            # eventos. Odoo escucha el cambio de hash y abre la acción sin
+            # recargar la página.
+            return (
+                '<a class="o_att_banner_stat %s o_att_banner_link" '
+                'href="/web#action=%s&amp;model=hr.employee&amp;view_type=list" '
+                'title="Ver quiénes son">%s</a>'
+                % (clase, accion, cuerpo)
             )
 
         return """
@@ -134,7 +136,7 @@ class AttendanceBanner(http.Controller):
     <span class="o_att_banner_today">Hoy</span>
     <span class="o_att_banner_date">%(dia)s %(fecha)s</span>
     <span class="o_att_banner_scope">%(alcance)s</span>
-    <span class="o_att_banner_chip">Plantel activo <b>%(plantel)s</b></span>
+    <span class="o_att_banner_chip">Plantel <b>%(plantel)s</b></span>
   </div>
   <div class="o_att_banner_stats">
     %(presentes)s
@@ -153,5 +155,6 @@ class AttendanceBanner(http.Controller):
             'tarde': bloque(tarde, 'Llegaron tarde', 'o_att_late'),
             'faltas': bloque(faltas, 'Faltas', 'o_att_absent'),
             'sin_salida': bloque(sin_salida, 'Sin marcar salida', 'o_att_open'),
-            'sin_marcar': bloque(sin_marcar, 'Sin registro', 'o_att_none'),
+            'sin_marcar': bloque(sin_marcar, 'Sin registro', 'o_att_none',
+                                 accion=accion_sin_marcar),
         }

@@ -249,6 +249,25 @@ $o-att-muted: #6c757d;
         color: $o-att-muted;
     }
 
+    // El bloque que lleva al listado de quién no marcó. Es un <a>, así que
+    // hay que apagarle el subrayado y el color de enlace del tema.
+    .o_att_banner_link {
+        cursor: pointer;
+        text-decoration: none;
+        transition: box-shadow .12s ease, transform .12s ease;
+
+        &:hover, &:focus {
+            text-decoration: none;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, .12);
+            transform: translateY(-1px);
+        }
+
+        .o_att_banner_label::after {
+            content: " ›";
+            font-weight: 700;
+        }
+    }
+
     .o_att_ok     { border-left-color: $o-att-turquoise; .o_att_banner_value { color: #0b6b69; } }
     .o_att_late   { border-left-color: $o-att-red;       .o_att_banner_value { color: #8f2b20; } }
     .o_att_absent { border-left-color: #6c757d;          .o_att_banner_value { color: #444; } }
