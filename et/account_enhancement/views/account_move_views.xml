@@ -54,6 +54,19 @@
                 <attribute name="widget">monetary_expr</attribute>
             </xpath>
 
+            <!-- Aviso de Precio Especial (solo facturas/notas de crédito de cliente) -->
+            <xpath expr="//sheet/notebook" position="before">
+                <field name="special_price" invisible="1"/>
+                <div class="alert alert-warning mb-2" role="alert"
+                     attrs="{'invisible': ['|', ('special_price', '=', False), ('move_type', 'not in', ('out_invoice', 'out_refund'))]}">
+                    <strong>Precio Especial:</strong>
+                    esta factura proviene de un pedido con <strong>precios especiales acordados con el cliente</strong>.
+                    Por ese motivo las líneas <strong>no llevan descuento</strong>: el descuento ya está incluido en el
+                    precio unitario y los importes no se recalculan con la lista de precios.
+                    Verifique los importes antes de confirmar.
+                </div>
+            </xpath>
+
             <!-- modificar el atributo de product_id en la factura -->
             <xpath expr="//field[@name='invoice_line_ids']/tree//field[@name='product_id']" position="attributes">
                 <attribute name="attrs">{'column_invisible': [('parent.move_type', 'in', ('out_invoice', 'out_refund')), ('parent.state', '!=', 'draft')]}</attribute>
