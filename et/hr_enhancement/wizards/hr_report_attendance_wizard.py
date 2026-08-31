@@ -215,74 +215,166 @@ class HrReportAttendanceWizard(models.TransientModel):
 
         return output.read()
 
-    def _write_summary_sheet(self, workbook, por_empleado, por_dia):
-        """Hoja de resumen con los dos gráficos.
+    def _formatos_resumen(self, workbook):
+        """Formatos de la hoja de resumen, con la paleta de la marca.
 
-        Las horas van en decimal y no en HH:MM:SS: los gráficos de Excel
-        necesitan números, con el texto quedarían todas las barras en cero.
-        El detalle sigue en HH:MM:SS, que es como se venía leyendo.
+        Las horas se guardan como fracción de día y se muestran con
+        `[h]:mm:ss`: son números, así que los gráficos las leen, y en
+        pantalla se ven como 08:30:00. Escribirlas como texto dejaría todas
+        las series del gráfico en cero.
         """
+        def celda(bg=None, **extra):
+            base = {'border': 1, 'border_color': excel.BORDE,
+                    'valign': 'vcenter'}
+            if bg:
+                base['bg_color'] = bg
+            base.update(extra)
+            return workbook.add_format(base)
+
+        def cabecera(bg):
+            return workbook.add_format({
+                'bold': True, 'font_color': '#FFFFFF', 'bg_color': bg,
+                'border': 1, 'border_color': excel.BORDE,
+                'align': 'center', 'valign': 'vcenter', 'text_wrap': True,
+            })
+
+        return {
+            'titulo': workbook.add_format({
+                'bold': True, 'font_size': 16, 'font_color': '#FFFFFF',
+                'bg_color': excel.PURPURA, 'align': 'center',
+                'valign': 'vcenter',
+            }),
+            'subtitulo': workbook.add_format({
+                'bold': True, 'font_size': 12, 'font_color': excel.PURPURA,
+                'bg_color': excel.PURPURA_SUAVE, 'align': 'center',
+                'valign': 'vcenter',
+            }),
+            'rango': workbook.add_format({
+                'italic': True, 'font_color': '#555555',
+                'bg_color': excel.GRIS_BANDA, 'align': 'center',
+                'valign': 'vcenter',
+            }),
+            'cab_texto': cabecera(excel.PURPURA),
+            'cab_wh': cabecera(excel.TURQUESA),
+            'cab_ot': cabecera(excel.NARANJA),
+            'cab_hh': cabecera(excel.ROSA),
+            'cab_marcas': cabecera(excel.PURPURA),
+            'texto': [celda(align='left'), celda(excel.GRIS_BANDA, align='left')],
+            'fecha': [celda(num_format='dddd dd/mm/yyyy', align='left'),
+                      celda(excel.GRIS_BANDA, num_format='dddd dd/mm/yyyy', align='left')],
+            'horas': [celda(num_format=excel.FORMATO_HORAS, align='right'),
+                      celda(excel.GRIS_BANDA, num_format=excel.FORMATO_HORAS, align='right')],
+            # Cantidad de marcas: entero, sin decimales
+            'entero': [celda(num_format='0', align='right'),
+                       celda(excel.GRIS_BANDA, num_format='0', align='right')],
+            'total_texto': celda(excel.PURPURA_SUAVE, bold=True, align='left',
+                                 font_color=excel.PURPURA),
+            'total_wh': celda(excel.TURQUESA_SUAVE, bold=True, align='right',
+                              num_format=excel.FORMATO_HORAS),
+            'total_ot': celda(excel.NARANJA_SUAVE, bold=True, align='right',
+                              num_format=excel.FORMATO_HORAS),
+            'total_hh': celda(excel.ROSA_SUAVE, bold=True, align='right',
+                              num_format=excel.FORMATO_HORAS),
+            'total_entero': celda(excel.PURPURA_SUAVE, bold=True, align='right',
+                                  num_format='0', font_color=excel.PURPURA),
+            'vacio': celda(align='center', italic=True, font_color='#888888'),
+        }
+
+    def _write_summary_sheet(self, workbook, por_empleado, por_dia):
+        """Hoja de resumen con los dos gráficos."""
         sheet = workbook.add_worksheet('Resumen')
+        sheet.hide_gridlines(2)
         sheet.set_column(0, 0, 34)
-        sheet.set_column(1, 3, 16)
-        sheet.set_column(5, 5, 16)
-        sheet.set_column(6, 8, 16)
+        sheet.set_column(1, 3, 15)
+        sheet.set_column(4, 4, 3)
+        sheet.set_column(5, 5, 24)
+        sheet.set_column(6, 8, 15)
+        sheet.set_column(9, 9, 11)
+        sheet.set_row(0, 30)
+        sheet.set_row(1, 22)
 
-        encabezado = excel.formato_encabezado(workbook)
-        izquierda = excel.formato_celda_izquierda(workbook)
-        decimal = excel.formato_celda_decimal(workbook)
-        fecha_fmt = workbook.add_format({
-            'border': 1, 'align': 'right', 'valign': 'vcenter',
-            'num_format': 'dd/mm/yyyy',
-        })
+        fmt = self._formatos_resumen(workbook)
 
-        sheet.merge_range(0, 0, 0, 8, 'SEBIGUS SRL', encabezado)
-        sheet.merge_range(1, 0, 1, 8, 'RESUMEN DE ASISTENCIAS', encabezado)
+        sheet.merge_range(0, 0, 0, 9, 'SEBIGUS SRL', fmt['titulo'])
+        sheet.merge_range(1, 0, 1, 9, 'RESUMEN DE ASISTENCIAS', fmt['subtitulo'])
         sheet.merge_range(
-            2, 0, 2, 8,
+            2, 0, 2, 9,
             'Del %s al %s  ·  %s' % (
                 self.date_start.strftime('%d/%m/%Y'),
                 self.date_end.strftime('%d/%m/%Y'),
                 self._scope_label(),
             ),
-            encabezado)
+            fmt['rango'])
 
-        # ---------------- Totales por empleado ----------------
         fila_cab = 4
-        for col, titulo in enumerate(
-                ['EMPLEADO', 'H. TRABAJADAS', 'H. 50%', 'H. 100%']):
-            sheet.write(fila_cab, col, titulo, encabezado)
-
         empleados = sorted(por_empleado.values(), key=lambda d: d['name'])
-
-        for i, datos in enumerate(empleados):
-            fila = fila_cab + 1 + i
-            sheet.write(fila, 0, datos['name'], izquierda)
-            sheet.write_number(fila, 1, round(datos['wh'], 2), decimal)
-            sheet.write_number(fila, 2, round(datos['ot'], 2), decimal)
-            sheet.write_number(fila, 3, round(datos['hh'], 2), decimal)
-
-        # ---------------- Totales por día ----------------
-        for col, titulo in enumerate(
-                ['FECHA', 'H. TRABAJADAS', 'H. 50%', 'H. 100%', 'MARCAS'], start=5):
-            sheet.write(fila_cab, col, titulo, encabezado)
-
         dias = sorted(por_dia.items())
-
-        for i, (dia, datos) in enumerate(dias):
-            fila = fila_cab + 1 + i
-            sheet.write_datetime(fila, 5, dia, fecha_fmt)
-            sheet.write_number(fila, 6, round(datos['wh'], 2), decimal)
-            sheet.write_number(fila, 7, round(datos['ot'], 2), decimal)
-            sheet.write_number(fila, 8, round(datos['hh'], 2), decimal)
-            sheet.write_number(fila, 9, datos['marcas'], decimal)
 
         if not empleados and not dias:
             sheet.merge_range(
-                fila_cab + 1, 0, fila_cab + 1, 8,
+                fila_cab, 0, fila_cab, 9,
                 'No hay asistencias en el rango y el alcance elegidos.',
-                izquierda)
+                fmt['vacio'])
             return
+
+        # ---------------- Totales por empleado ----------------
+        sheet.write(fila_cab, 0, 'EMPLEADO', fmt['cab_texto'])
+        sheet.write(fila_cab, 1, 'H. TRABAJADAS', fmt['cab_wh'])
+        sheet.write(fila_cab, 2, 'H. 50%', fmt['cab_ot'])
+        sheet.write(fila_cab, 3, 'H. 100%', fmt['cab_hh'])
+
+        for i, datos in enumerate(empleados):
+            fila = fila_cab + 1 + i
+            banda = i % 2
+            sheet.write(fila, 0, datos['name'], fmt['texto'][banda])
+            for col, clave in ((1, 'wh'), (2, 'ot'), (3, 'hh')):
+                sheet.write_number(
+                    fila, col, excel.horas_a_excel(datos[clave]),
+                    fmt['horas'][banda])
+
+        if empleados:
+            fila = fila_cab + 1 + len(empleados)
+            sheet.write(fila, 0, 'TOTAL (%s empleados)' % len(empleados),
+                        fmt['total_texto'])
+            for col, clave, estilo in ((1, 'wh', 'total_wh'),
+                                       (2, 'ot', 'total_ot'),
+                                       (3, 'hh', 'total_hh')):
+                sheet.write_number(
+                    fila, col,
+                    excel.horas_a_excel(sum(d[clave] for d in empleados)),
+                    fmt[estilo])
+
+        # ---------------- Totales por día ----------------
+        sheet.write(fila_cab, 5, 'FECHA', fmt['cab_texto'])
+        sheet.write(fila_cab, 6, 'H. TRABAJADAS', fmt['cab_wh'])
+        sheet.write(fila_cab, 7, 'H. 50%', fmt['cab_ot'])
+        sheet.write(fila_cab, 8, 'H. 100%', fmt['cab_hh'])
+        sheet.write(fila_cab, 9, 'MARCAS', fmt['cab_marcas'])
+
+        for i, (dia, datos) in enumerate(dias):
+            fila = fila_cab + 1 + i
+            banda = i % 2
+            sheet.write_datetime(fila, 5, dia, fmt['fecha'][banda])
+            for col, clave in ((6, 'wh'), (7, 'ot'), (8, 'hh')):
+                sheet.write_number(
+                    fila, col, excel.horas_a_excel(datos[clave]),
+                    fmt['horas'][banda])
+            sheet.write_number(fila, 9, datos['marcas'], fmt['entero'][banda])
+
+        if dias:
+            fila = fila_cab + 1 + len(dias)
+            sheet.write(fila, 5, 'TOTAL (%s días)' % len(dias), fmt['total_texto'])
+            for col, clave, estilo in ((6, 'wh', 'total_wh'),
+                                       (7, 'ot', 'total_ot'),
+                                       (8, 'hh', 'total_hh')):
+                sheet.write_number(
+                    fila, col,
+                    excel.horas_a_excel(sum(d[clave] for _f, d in dias)),
+                    fmt[estilo])
+            sheet.write_number(
+                fila, 9, sum(d['marcas'] for _f, d in dias), fmt['total_entero'])
+
+        sheet.freeze_panes(fila_cab + 1, 0)
 
         self._insert_charts(workbook, sheet, fila_cab, len(empleados), len(dias))
 
@@ -291,52 +383,75 @@ class HrReportAttendanceWizard(models.TransientModel):
 
         Se arman con referencias a las celdas de esta misma hoja, así que
         siguen siendo legibles y se recalculan si alguien edita el archivo.
+        Los colores de las series son los mismos que los de las cabeceras de
+        cada columna, para poder leer tabla y gráfico sin buscar la leyenda.
         """
         primera = fila_cab + 1
+        series = (
+            ('H. Trabajadas', excel.TURQUESA),
+            ('H. 50%', excel.NARANJA),
+            ('H. 100%', excel.ROSA),
+        )
+        # El eje muestra las horas como hora y no como fracción de día, que
+        # es como están guardadas para que el gráfico pueda leerlas.
+        eje_horas = {'name': 'Horas', 'num_format': '[h]:mm'}
+
+        # Deja lugar debajo de la tabla más larga y de su fila de totales
+        fila_grafico = fila_cab + max(n_empleados, n_dias) + 4
 
         if n_empleados:
             ultima = fila_cab + n_empleados
+            alto = max(320, 22 * n_empleados)
 
             chart_emp = workbook.add_chart({'type': 'column', 'subtype': 'stacked'})
 
-            for col, nombre in ((1, 'H. Trabajadas'), (2, 'H. 50%'), (3, 'H. 100%')):
+            for i, (nombre, color) in enumerate(series):
                 chart_emp.add_series({
                     'name': nombre,
                     'categories': ['Resumen', primera, 0, ultima, 0],
-                    'values': ['Resumen', primera, col, ultima, col],
+                    'values': ['Resumen', primera, 1 + i, ultima, 1 + i],
+                    'fill': {'color': color},
+                    'border': {'none': True},
                 })
 
-            chart_emp.set_title({'name': 'Horas por empleado'})
-            chart_emp.set_y_axis({'name': 'Horas'})
+            chart_emp.set_title({
+                'name': 'Horas por empleado',
+                'name_font': {'color': excel.PURPURA, 'size': 13, 'bold': True},
+            })
+            chart_emp.set_y_axis(eje_horas)
             chart_emp.set_legend({'position': 'bottom'})
+            chart_emp.set_chartarea({'border': {'none': True}})
             # Alto proporcional a la cantidad de empleados, con un piso: con
             # 40 personas un gráfico de tamaño fijo deja los nombres ilegibles.
-            chart_emp.set_size({'width': 900, 'height': max(320, 22 * n_empleados)})
+            chart_emp.set_size({'width': 900, 'height': alto})
 
-            sheet.insert_chart(fila_cab + max(n_empleados, n_dias) + 3, 0, chart_emp)
+            sheet.insert_chart(fila_grafico, 0, chart_emp)
+
+            # Debajo del anterior, que tiene alto variable (~20 px por fila)
+            fila_grafico += alto // 20 + 2
 
         if n_dias:
             ultima = fila_cab + n_dias
 
             chart_dia = workbook.add_chart({'type': 'column', 'subtype': 'stacked'})
 
-            for col, nombre in ((6, 'H. Trabajadas'), (7, 'H. 50%'), (8, 'H. 100%')):
+            for i, (nombre, color) in enumerate(series):
                 chart_dia.add_series({
                     'name': nombre,
                     'categories': ['Resumen', primera, 5, ultima, 5],
-                    'values': ['Resumen', primera, col, ultima, col],
+                    'values': ['Resumen', primera, 6 + i, ultima, 6 + i],
+                    'fill': {'color': color},
+                    'border': {'none': True},
                 })
 
-            chart_dia.set_title({'name': 'Horas por día'})
-            chart_dia.set_y_axis({'name': 'Horas'})
+            chart_dia.set_title({
+                'name': 'Horas por día',
+                'name_font': {'color': excel.PURPURA, 'size': 13, 'bold': True},
+            })
+            chart_dia.set_y_axis(eje_horas)
             chart_dia.set_legend({'position': 'bottom'})
+            chart_dia.set_chartarea({'border': {'none': True}})
             chart_dia.set_size({'width': 900, 'height': 380})
-
-            fila_grafico = fila_cab + max(n_empleados, n_dias) + 3
-
-            if n_empleados:
-                # Debajo del de empleados, que tiene alto variable
-                fila_grafico += max(320, 22 * n_empleados) // 20 + 2
 
             sheet.insert_chart(fila_grafico, 0, chart_dia)
 
@@ -355,11 +470,23 @@ class HrReportAttendanceWizard(models.TransientModel):
         worksheet.set_column(9, 9, 20)   # Turno Asignado
         worksheet.set_column(10, 10, 20)  # Establecimiento
 
-        formato_encabezado = excel.formato_encabezado(workbook)
+        # Misma paleta que el resumen, para que el archivo no quede a dos tonos
+        formato_encabezado = workbook.add_format({
+            'bold': True, 'font_color': '#FFFFFF', 'bg_color': excel.PURPURA,
+            'border': 1, 'border_color': excel.BORDE,
+            'align': 'center', 'valign': 'vcenter', 'text_wrap': True,
+        })
         formato_celdas_izquierda = excel.formato_celda_izquierda(workbook)
         formato_celdas_derecha = excel.formato_celda_derecha(workbook)
-        fmt_emp = workbook.add_format({'bold': True, 'bg_color': "#5384AF", 'border': 1, 'align': 'left'})
-        fmt_total = workbook.add_format({'bold': True, 'bg_color': '#DDEBF7', 'border': 1, 'align': 'left'})
+        fmt_emp = workbook.add_format({
+            'bold': True, 'font_color': '#FFFFFF', 'bg_color': excel.PURPURA,
+            'border': 1, 'border_color': excel.BORDE, 'align': 'left',
+        })
+        fmt_total = workbook.add_format({
+            'bold': True, 'bg_color': excel.PURPURA_SUAVE,
+            'font_color': excel.PURPURA, 'border': 1,
+            'border_color': excel.BORDE, 'align': 'left',
+        })
 
         rango_start = self.date_start.strftime('%d/%m/%Y')
         rango_end = self.date_end.strftime('%d/%m/%Y')
