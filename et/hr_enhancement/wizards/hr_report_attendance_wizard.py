@@ -337,6 +337,10 @@ class HrReportAttendanceWizard(models.TransientModel):
         sheet.write(fila_cab, 1, 'H. TRABAJADAS', fmt['cab_wh'])
         sheet.write(fila_cab, 2, 'H. 50%', fmt['cab_ot'])
         sheet.write(fila_cab, 3, 'H. 100%', fmt['cab_hh'])
+        # Alto propio para la cabecera: tiene `text_wrap` y con una sola
+        # línea los títulos largos salen cortados ("H." en vez de "H.
+        # TRABAJADAS").
+        sheet.set_row(fila_cab, 30)
 
         for i, datos in enumerate(empleados):
             fila = fila_cab + 1 + i
@@ -560,6 +564,10 @@ class HrReportAttendanceWizard(models.TransientModel):
                 (4, 'H. 50%', 'cab_ot'), (5, 'H. 100%', 'cab_hh')):
             sheet.write(fila_cab, col, titulo, fmt[estilo])
 
+        # Las cabeceras tienen `text_wrap`: sin alto propio, la fila mide
+        # una línea y los títulos largos salen cortados ("H.", "EMPLEAD").
+        sheet.set_row(fila_cab, 30)
+
         for i, (area, datos) in enumerate(areas):
             fila = fila_cab + 1 + i
             banda = i % 2
@@ -601,6 +609,7 @@ class HrReportAttendanceWizard(models.TransientModel):
                 (7, 'TIPO', 'cab_texto'), (8, 'TURNO', 'cab_texto'),
                 (9, 'ESTABLECIMIENTO', 'cab_texto')):
             sheet.write(fila, col, titulo, fmt[estilo])
+        sheet.set_row(fila, 30)
         fila += 1
 
         estados = dict(
@@ -661,7 +670,12 @@ class HrReportAttendanceWizard(models.TransientModel):
                         sheet.write_blank(fila, col, None, fmt['texto'][banda])
                     fila += 1
 
-        sheet.freeze_panes(fila_cab_detalle + 1, 0)
+        # Sin `freeze_panes`: la hoja tiene el resumen, el gráfico y el
+        # detalle apilados, así que congelar la cabecera del detalle dejaba
+        # fijas las ~43 filas de arriba y una franja mínima para scrollear.
+        # Para que las cabeceras se repitan al imprimir se usa `repeat_rows`,
+        # que no ocupa pantalla.
+        sheet.repeat_rows(fila_cab_detalle)
 
     def _etiqueta_dia(self, attendance):
         """Viernes 28/08/2026, para la fila de una marca."""
