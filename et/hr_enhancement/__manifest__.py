@@ -38,6 +38,7 @@
         'data/action_hr_payroll_salary.xml',
         #Migraciones de datos (idempotentes, corren en cada actualización)
         'data/hr_employee_reader_migration.xml',
+        'data/hr_work_schedule_defaults.xml',
         #Vistas
         'views/hr_gerente_views.xml',
         'views/hr_org_chart_views.xml',

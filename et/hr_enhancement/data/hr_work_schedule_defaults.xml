@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+
+    <!--
+        Marca el horario laboral por defecto de cada tipo donde no haya
+        ninguno marcado.
+
+        Hace falta porque la regla vieja era "un solo horario activo por
+        tipo": el respaldo era el único que había y nadie tuvo que elegirlo.
+        Ahora que se pueden cargar varios, el que aplica tiene que estar
+        marcado, y sin esto las bases existentes quedarían sin ninguno.
+
+        Es idempotente: solo toca un tipo que tenga activos y ninguno
+        marcado, así que correrla de nuevo no pisa lo que elija RRHH.
+    -->
+    <function model="hr.work.schedule" name="_mark_missing_default_schedules"/>
+
+</odoo>

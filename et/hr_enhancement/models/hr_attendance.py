@@ -149,17 +149,17 @@ class HrAttendance(models.Model):
         """Horario laboral que le aplica a esta asistencia.
 
         Los fijos usan el horario cargado en su ficha; los eventuales (y
-        cualquier fijo sin horario propio) usan el horario activo del tipo.
+        cualquier fijo sin horario propio) usan el marcado por defecto para
+        el tipo. Puede haber varios horarios activos a la vez, así que el
+        respaldo no puede ser "el primero que aparezca".
         """
         self.ensure_one()
         employee = self.employee_id
         if employee.employee_type != 'eventual' and employee.work_schedule_id:
             return employee.work_schedule_id
 
-        return self.env['hr.work.schedule'].search([
-            ('type', '=', employee.employee_type),
-            ('state', '=', 'active'),
-        ], limit=1)
+        return self.env['hr.work.schedule']._get_default_for_type(
+            employee.employee_type)
 
     # ===================== CÁLCULOS =====================
     @api.depends('check_in')

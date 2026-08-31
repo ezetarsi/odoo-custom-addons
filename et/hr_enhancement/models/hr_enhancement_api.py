@@ -321,13 +321,12 @@ class HrEnhancementApi(models.AbstractModel):
         """Registro de empleados fijos.
 
         A diferencia del eventual, el fijo se da de alta con el horario
-        laboral activo de su tipo, que es el que después usa el cálculo de
-        horas y de llegadas tarde.
+        laboral por defecto de su tipo, que es el que después usa el cálculo
+        de horas y de llegadas tarde. Si tiene que ser otro, RRHH se lo
+        cambia en la ficha: puede haber varios horarios cargados.
         """
-        schedule = self.env['hr.work.schedule'].sudo().search([
-            ('type', '=', 'employee'),
-            ('state', '=', 'active'),
-        ], limit=1)
+        schedule = self.env['hr.work.schedule'].sudo()._get_default_for_type(
+            'employee')
 
         employee, created, error = self._resolve_employee(
             parsed,
@@ -619,10 +618,8 @@ class HrEnhancementApi(models.AbstractModel):
         if employee.employee_type != 'eventual' and employee.work_schedule_id:
             return employee.work_schedule_id
 
-        return self.env['hr.work.schedule'].sudo().search([
-            ('type', '=', employee.employee_type),
-            ('state', '=', 'active'),
-        ], limit=1)
+        return self.env['hr.work.schedule'].sudo()._get_default_for_type(
+            employee.employee_type)
 
     def _scheduled_checkout_utc(self, employee, check_in_utc):
         """Hora de salida pautada para la jornada de esa entrada.

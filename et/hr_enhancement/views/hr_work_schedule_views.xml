@@ -5,12 +5,14 @@
         <field name="model">hr.work.schedule</field>
         <field name="arch" type="xml">
             <tree>
+                <field name="sequence" widget="handle"/>
                 <field name="name"/>
                 <field name="type"/>
                 <field name="hour_start" widget="float_time"/>
                 <field name="hour_end" widget="float_time"/>
                 <field name="hour_start_night" widget="float_time" />
                 <field name="hour_end_night" widget="float_time" />
+                <field name="is_default" widget="boolean_toggle"/>
                 <field name="state" widget="badge" decoration-success="state == 'active'" decoration-danger="state == 'inactive'"/>
             </tree>
         </field>
@@ -29,10 +31,21 @@
                             <field name="hour_start" widget="float_time"/>
                             <field name="hour_end" widget="float_time"/>
                             <field name="state"/>
+                            <!-- El que se usa cuando la asistencia no tiene
+                                 horario propio. Uno por tipo. -->
+                            <field name="is_default"
+                                   attrs="{'invisible': [('state', '!=', 'active')]}"/>
                         </group>
                         <group string="Horario Nocturno">
                             <field name="hour_start_night" widget="float_time"/>
                             <field name="hour_end_night" widget="float_time"/>
+                        </group>
+                        <group string="Sábado">
+                            <field name="saturday_start_delay" widget="float_time"/>
+                            <field name="saturday_end_hour" widget="float_time"/>
+                        </group>
+                        <group string="Tolerancia">
+                            <field name="tolerance_minutes"/>
                         </group>
                     </group>
                 </sheet>

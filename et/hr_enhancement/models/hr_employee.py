@@ -599,11 +599,24 @@ class HrEmployee(models.Model):
             }
         }
     
-    def action_horario_laboral_defecto_all(self):   
-        employees = self.search([('employee_type', '=', 'employee'), ('state', '!=', 'inactive')]) # Obtener todos los empleados
-        for emp in employees:
-            if emp.employee_type == 'employee' and not emp.work_schedule_id:
-                emp.work_schedule_id = 3 # Asignar el horario laboral por defecto (ID 3)
+    def action_horario_laboral_defecto_all(self):
+        # Sale del horario marcado por defecto y no de un ID fijo: ahora se
+        # pueden cargar varios horarios por tipo, y el ID 3 que estaba
+        # escrito acá podía no ser el que correspondía -o no existir.
+        schedule = self.env['hr.work.schedule']._get_default_for_type('employee')
+
+        if not schedule:
+            raise UserError(
+                'No hay ningún horario laboral activo para el tipo Empleado. '
+                'Cargue uno y márquelo como horario por defecto.'
+            )
+
+        employees = self.search([
+            ('employee_type', '=', 'employee'),
+            ('state', '!=', 'inactive'),
+            ('work_schedule_id', '=', False),
+        ])
+        employees.write({'work_schedule_id': schedule.id})
 
         return {
             'type': 'ir.actions.client',

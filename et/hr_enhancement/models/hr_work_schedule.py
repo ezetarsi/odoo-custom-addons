@@ -1,12 +1,19 @@
 # hr_enhancement/models/hr_work_schedule.py
+import logging
+
 from odoo import models, fields, api
 from odoo.exceptions import ValidationError
+
+_logger = logging.getLogger(__name__)
+
 
 class HrWorkSchedule(models.Model):
     _name = 'hr.work.schedule'
     _description = 'Rango de Horario Laboral'
     _inherit = ['mail.thread', 'mail.activity.mixin']
+    _order = 'sequence, id'
 
+    sequence = fields.Integer(string="Secuencia", default=10)
     name = fields.Char(string="Nombre", required=True, tracking=True)
     type = fields.Selection([
         ('employee', 'Empleado'),
@@ -47,30 +54,81 @@ class HrWorkSchedule(models.Model):
         ('inactive', 'Inactivo')
     ], string="Estado", default="inactive", required=True, tracking=True)
 
-    @api.constrains('type', 'state')
-    def _check_unique_active_per_type(self):
-        """Un solo horario activo por tipo de empleado.
+    is_default = fields.Boolean(
+        string="Horario por defecto",
+        tracking=True,
+        help="El que se aplica cuando la asistencia no tiene un horario "
+             "propio: siempre en los eventuales, y en los fijos que no "
+             "tienen uno cargado en la ficha. Uno solo por tipo."
+    )
 
-        Antes esto era un _sql_constraints sobre la columna `tipo`, que no
-        existe: PostgreSQL nunca llegó a crear el índice y la regla no se
-        aplicaba. Se valida desde Python, que además da un mensaje claro.
+    @api.constrains('type', 'state', 'is_default')
+    def _check_unique_default_per_type(self):
+        """Un solo horario POR DEFECTO por tipo. Activos, los que hagan falta.
+
+        Antes la regla era "un solo activo por tipo", que impedía tener
+        varios horarios cargados a la vez. Lo que no puede estar duplicado
+        es el que se usa como respaldo: si hubiera dos marcados, cuál aplica
+        saldría del orden de la tabla.
         """
         for schedule in self:
-            if schedule.state != 'active':
+            if not (schedule.is_default and schedule.state == 'active'):
                 continue
 
             duplicated = self.search_count([
                 ('id', '!=', schedule.id),
                 ('type', '=', schedule.type),
                 ('state', '=', 'active'),
+                ('is_default', '=', True),
             ])
 
             if duplicated:
                 raise ValidationError(
-                    'Ya existe un horario laboral activo para el tipo "%s". '
-                    'Desactive el anterior antes de activar este.'
+                    'Ya hay un horario laboral por defecto para el tipo "%s". '
+                    'Desmarque el anterior antes de marcar este. Activos '
+                    'puede haber todos los que necesite.'
                     % dict(self._fields['type'].selection).get(schedule.type)
                 )
+
+    @api.model
+    def _get_default_for_type(self, employee_type):
+        """Horario que aplica cuando la asistencia no tiene uno propio.
+
+        Prefiere el marcado por defecto. Si no hay ninguno marcado -porque
+        alguien lo desmarcó- cae en el primer activo del tipo por secuencia,
+        que es lo que hacía antes de que se pudieran cargar varios. Sin este
+        respaldo, sacar la marca dejaría a los eventuales sin horario y sin
+        cálculo de horas.
+        """
+        domain = [('type', '=', employee_type), ('state', '=', 'active')]
+
+        return (
+            self.search(domain + [('is_default', '=', True)], limit=1)
+            or self.search(domain, limit=1)
+        )
+
+    @api.model
+    def _mark_missing_default_schedules(self):
+        """Marca el horario por defecto en los tipos donde no haya ninguno.
+
+        Es lo que ordena las bases que venían de la regla vieja, donde el
+        respaldo era "el único activo" y no hacía falta marcarlo. Corre en
+        cada actualización y es idempotente: solo toca un tipo que tenga
+        horarios activos y ninguno marcado.
+        """
+        for employee_type, label in self._fields['type'].selection:
+            domain = [('type', '=', employee_type), ('state', '=', 'active')]
+
+            if self.search_count(domain + [('is_default', '=', True)]):
+                continue
+
+            first = self.search(domain, limit=1)
+
+            if first:
+                first.is_default = True
+                _logger.info(
+                    'Horario laboral por defecto del tipo %s: %s.',
+                    label, first.name)
 
     @api.constrains('hour_start', 'hour_end', 'hour_start_night', 'hour_end_night',
                     'saturday_end_hour', 'saturday_start_delay')
