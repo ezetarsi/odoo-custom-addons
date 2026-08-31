@@ -66,6 +66,16 @@ class HrAttendance(models.Model):
         string='Hora de salida', compute='_compute_display_times')
     check_in_day = fields.Char(
         string='Día', compute='_compute_display_times')
+    check_in_date = fields.Date(
+        string='Fecha de entrada',
+        store=True,
+        index=True,
+        compute='_compute_check_in_date',
+        help='Día local de la entrada. Es un campo propio y no un filtro '
+             'sobre `check_in` porque ese compara en UTC: con las 3 horas '
+             'de diferencia, "hoy" arrancaría a las 21:00 del día anterior '
+             'y una entrada nocturna caería en el día equivocado.'
+    )
     check_in_fortnight = fields.Char(
         string='Quincena',
         store=True,
@@ -203,6 +213,14 @@ class HrAttendance(models.Model):
                 rec.check_out_time = ''
 
     @api.depends('check_in', 'employee_id')
+    def _compute_check_in_date(self):
+        for rec in self:
+            rec.check_in_date = (
+                rec._to_local(rec.check_in, rec._work_tz()).date()
+                if rec.check_in else False
+            )
+
+    @api.depends('check_in', 'employee_id')
     def _compute_check_in_fortnight(self):
         """Quincena calendario de la entrada: 1-15 y 16-fin de mes.
 
@@ -313,7 +331,7 @@ class HrAttendance(models.Model):
         if groupby_list and not orderby:
             first_field = groupby_list[0].split(':')[0]
 
-            if first_field in ('check_in_fortnight', 'check_in'):
+            if first_field in ('check_in_fortnight', 'check_in', 'check_in_date'):
                 orderby = '%s desc' % groupby_list[0]
 
         return super().read_group(
@@ -635,13 +653,21 @@ class HrAttendance(models.Model):
         return len(ausentes)
 
     def action_recompute_marks(self):
-        """Recalcula retraso y tipo de ingreso de las asistencias elegidas.
+        """Recalcula horas, retraso y tipo de ingreso de las elegidas.
 
-        `hours_late` es un campo calculado ALMACENADO: los registros que ya
-        existen conservan el valor con el que se guardaron. Después de
-        corregir la zona horaria o de cambiar la tolerancia del horario
-        laboral hay que forzar el recálculo, o los "Presente Tarde" viejos
-        siguen mal aunque la regla ya esté bien.
+        `worked_hours`, `overtime`, `holiday_hours` y `hours_late` son campos
+        calculados ALMACENADOS, y ninguno depende del horario laboral: solo
+        de `check_in`, `check_out` y el empleado. O sea que los registros que
+        ya existen conservan los valores con los que se guardaron.
+
+        Hay que correr esto después de:
+        * asignarle a un empleado un horario laboral distinto del que tenía
+          -o de cargarle uno cuando venía usando el horario por defecto-,
+        * cambiar las horas o la tolerancia de un horario laboral,
+        * corregir la zona horaria.
+
+        Es deliberadamente manual y sobre una selección: recalcular un
+        período ya liquidado le cambiaría las horas a algo que ya se pagó.
         """
         registros = self or self.search([])
 

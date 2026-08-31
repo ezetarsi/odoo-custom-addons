@@ -23,6 +23,7 @@
             </xpath>
             <xpath expr="//field[@name='worked_hours']" position="before">
                 <field name="create_lector" optional="hide" />
+                <field name="check_in_date" optional="hide"/>
                 <field name="day_of_week" sum="Día Trabajado"  optional="show"/>
                 <field name="justification" attrs="{'required': [('create_lector', '=', False)]}" widget="text" class="o_field_text" optional="show"/>
             </xpath>
@@ -61,7 +62,10 @@
         <field name="view_mode">tree</field>
         <field name="view_id" ref="hr_enhancement.view_hr_attendance_tree_readonly_self"/>
         <field name="domain">[('employee_id.user_id', '=', uid)]</field>
-        <field name="context">{'search_default_today': 1}</field>
+        <!-- Sin filtro por día: acá el empleado viene a mirar su quincena,
+             no el día de hoy. Antes decía `search_default_today`, que no es
+             un filtro que exista, así que tampoco hacía nada. -->
+        <field name="context">{}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_empty_folder">
                 No se encontraron asistencias.
@@ -79,6 +83,17 @@
         <field name="inherit_id" ref="hr_attendance.hr_attendance_view_filter"/>
         <field name="arch" type="xml">
             <xpath expr="//filter[@name='myattendances']" position="after">
+                <!-- Sobre `check_in_date`, que es el día local. El filtro
+                     nativo `check_in_filter` va contra `check_in`, que se
+                     compara en UTC: "hoy" empezaría a las 21:00 de ayer. -->
+                <separator/>
+                <filter name="check_in_today" string="Hoy"
+                        domain="[('check_in_date', '=', context_today().strftime('%Y-%m-%d'))]"/>
+                <filter name="check_in_yesterday" string="Ayer"
+                        domain="[('check_in_date', '=', (context_today() - relativedelta(days=1)).strftime('%Y-%m-%d'))]"/>
+                <filter name="check_in_last_week" string="Últimos 7 días"
+                        domain="[('check_in_date', '&gt;=', (context_today() - relativedelta(days=6)).strftime('%Y-%m-%d'))]"/>
+                <separator/>
                 <filter name="type_shift_day" string="Turno Día" domain="[('employee_id.type_shift', '=', 'day')]"/>
                 <filter name="type_shift_night" string="Turno Noche" domain="[('employee_id.type_shift', '=', 'night')]"/>
                 <separator/>
@@ -108,6 +123,9 @@
                                  ('check_in', '&lt;', ((context_today() - relativedelta(days=20)) + relativedelta(day=21)).strftime('%Y-%m-%d'))]"/>
             </xpath>
             <xpath expr="//filter[@name='employee']" position="after">
+                <!-- `:day` explícito: al agrupar por un campo de fecha sin
+                     granularidad, Odoo agrupa por MES. -->
+                <filter name="groupby_check_in_day" string="Día de entrada" context="{'group_by': 'check_in_date:day'}"/>
                 <filter name="employee_type_shift" string="Turno Asignado" context="{'group_by': 'employee_type_shift'}"/>
                 <filter name="groupby_fortnight" string="Quincena" context="{'group_by': 'check_in_fortnight'}"/>
                 <separator/>
@@ -371,7 +389,11 @@
                     'view_id': ref('hr_enhancement.view_hr_attendance_tree_lavalle')}),
             (0, 0, {'sequence': 3, 'view_mode': 'form', 'view_id': False}),
         ]"/>
-        <field name="context">{'search_default_filter_employee_active': 1}</field>
+        <!-- Abre agrupado por día de entrada: el listado plano son miles de
+             filas de todas las fechas mezcladas. Agrupado, cada día es una
+             línea que se despliega. -->
+        <field name="context">{'search_default_filter_employee_active': 1,
+                               'search_default_groupby_check_in_day': 1}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
                 No hay asistencias de personal fijo de Lavalle.
@@ -397,7 +419,8 @@
                     'view_id': ref('hr_enhancement.view_hr_attendance_tree_deposito')}),
             (0, 0, {'sequence': 3, 'view_mode': 'form', 'view_id': False}),
         ]"/>
-        <field name="context">{'search_default_filter_employee_active': 1}</field>
+        <field name="context">{'search_default_filter_employee_active': 1,
+                               'search_default_groupby_check_in_day': 1}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
                 No hay asistencias de personal fijo de Depósito.
@@ -420,6 +443,7 @@
                 <field name="check_in" optional="show"/>
                 <field name="check_out" optional="show"/>
                 <field name="create_lector" optional="hide" invisible="1"/>
+                <field name="check_in_date" optional="hide"/>
                 <field name="day_of_week" sum="Día Trabajado" optional="show"/>
                 <field name="justification" attrs="{'required': [('create_lector', '=', False)]}" widget="text" class="o_field_text" optional="show"/>
                 <field name="worked_hours" optional="show" digits="[16, 0]" sum="Horas Trabajadas"/>
@@ -442,6 +466,15 @@
                 <field name="check_in"/>
                 <field name="employee_id" domain="[('employee_type', '=', 'eventual')]"/>
                 <separator/>
+                <!-- Mismo criterio que en fijos: se filtra por el día local
+                     de `check_in_date`, no por `check_in` en UTC. -->
+                <filter name="check_in_today" string="Hoy"
+                        domain="[('check_in_date', '=', context_today().strftime('%Y-%m-%d'))]"/>
+                <filter name="check_in_yesterday" string="Ayer"
+                        domain="[('check_in_date', '=', (context_today() - relativedelta(days=1)).strftime('%Y-%m-%d'))]"/>
+                <filter name="check_in_last_week" string="Últimos 7 días"
+                        domain="[('check_in_date', '&gt;=', (context_today() - relativedelta(days=6)).strftime('%Y-%m-%d'))]"/>
+                <separator/>
                 <filter name="check_out_false" string="No tiene registro de salida" domain="[('check_out', '=', False)]"/>
                 <filter name="filter_late_eventual" string="Llegadas tarde" domain="[('hours_late', '>', 0)]"/>
                 <separator/>
@@ -456,6 +489,9 @@
                         domain="[('check_in', '>=', (context_today() - relativedelta(months=3)))]"/>
                 <group expand="0" string="Agrupar Por">
                     <filter string="Empleado" name="employee" context="{'group_by': 'employee_id'}"/>
+                    <!-- `:day` explícito: al agrupar por un campo de fecha
+                         sin granularidad, Odoo agrupa por MES. -->
+                    <filter name="groupby_check_in_day" string="Día de entrada" context="{'group_by': 'check_in_date:day'}"/>
                     <filter name="groupby_checkin_month" string="Fecha" context="{'group_by': 'check_in:month'}"/>
                     <filter name="groupby_fortnight_eventual" string="Quincena" context="{'group_by': 'check_in_fortnight'}"/>
                     <filter name="employee_type_shift" string="Turno Asignado" context="{'group_by': 'employee_type_shift'}"/>
@@ -470,7 +506,11 @@
         <field name="res_model">hr.attendance</field>
         <field name="view_mode">kanban,tree,form</field>
         <field name="domain">[('employee_id.employee_type', '=', 'eventual')] </field>
-        <field name="context">{'search_default_today': 1, 'search_default_filter_employee_active': 1}</field>
+        <!-- Decía `search_default_today`, que no existe en este buscador, así
+             que nunca hizo nada y la lista siempre abrió con el histórico
+             entero. Se deja sin filtro de día para no cambiarle la vista a
+             quien la viene usando; los filtros Hoy/Ayer están disponibles. -->
+        <field name="context">{'search_default_filter_employee_active': 1}</field>
         <!-- El formulario se deja en False para que use el nativo. -->
         <field name="view_ids" eval="[
             (5, 0, 0),
@@ -497,7 +537,7 @@
          cambiar la tolerancia o la zona horaria, lo ya guardado no se
          actualiza solo. -->
     <record id="action_server_recompute_marks" model="ir.actions.server">
-        <field name="name">Recalcular retraso y tipo de ingreso</field>
+        <field name="name">Recalcular horas, retraso y tipo de ingreso</field>
         <field name="model_id" ref="hr_attendance.model_hr_attendance"/>
         <field name="binding_model_id" ref="hr_attendance.model_hr_attendance"/>
         <field name="binding_view_types">list</field>
