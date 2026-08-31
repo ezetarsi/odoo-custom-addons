@@ -97,6 +97,28 @@
                             <field name="portal_seb_password" placeholder="••••••••"/>
                         </div>
                     </div>
+                    <!-- Reporte semanal de asistencias -->
+                    <div class="col-12 col-lg-6 o_setting_box" name="setting_attendance_report_email"
+                        title="Envío automático del reporte de asistencias.">
+                        <div class="o_setting_left_pane">
+                        </div>
+                        <div class="o_setting_right_pane">
+                            <label for="attendance_report_email" string="Reporte semanal de asistencias"/>
+                            <div class="text-muted">
+                                Todos los lunes a la mañana se manda a este correo el Excel
+                                de la semana anterior, de lunes a viernes, con el detalle y
+                                los gráficos. Para varios destinatarios, separalos con coma.
+                            </div>
+                            <field name="attendance_report_email" placeholder="rrhh@sebigus.com.ar"/>
+                            <div class="mt8">
+                                <button name="action_send_weekly_attendance_report"
+                                        type="object"
+                                        string="Enviar ahora el de la semana pasada"
+                                        class="btn-link"
+                                        icon="fa-paper-plane"/>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </xpath>
         </field>

@@ -1,15 +1,36 @@
-from odoo import models, fields, api
-from odoo.exceptions import ValidationError
-from odoo.tools import float_round
-from datetime import date
+"""Reporte de asistencias en Excel: descarga manual y envío semanal.
+
+El mismo armado sirve para las dos puntas. El cron no duplica nada: crea un
+registro del asistente con el rango de la semana pasada y llama a los mismos
+métodos que usa el botón, así lo que se manda por correo es exactamente lo
+que se ve al descargarlo a mano.
+"""
+
 import base64
 import io
+import logging
+
+from datetime import timedelta
+
+import pytz
 import xlsxwriter
+
+from odoo import models, fields, api
+from odoo.exceptions import ValidationError, UserError
+
 from . import excel
+
+_logger = logging.getLogger(__name__)
+
+DEFAULT_TZ = 'America/Argentina/Buenos_Aires'
+
 
 class HrReportAttendanceWizard(models.TransientModel):
     _name = 'hr.report.attendance.wizard'
     _description = 'Wizard para Exportar Asistencias a Excel'
+
+    EMAIL_PARAM = 'hr_enhancement.attendance_report_email'
+    DEFAULT_EMAIL = 'rrhh@sebigus.com.ar'
 
     date_start = fields.Date('Fecha inicio', required=True, default=fields.Date.context_today)
     date_end = fields.Date('Fecha fin', required=True, default=fields.Date.context_today)
@@ -25,22 +46,301 @@ class HrReportAttendanceWizard(models.TransientModel):
         string='Turno Asignado',
         selection=[('day', 'Día'), ('night', 'Noche'), ('all', 'Todos')], default='all'
     )
+    work_site = fields.Selection(
+        string='Establecimiento',
+        selection=[('all', 'Ambos'), ('LV', 'Lavalle'), ('DEP', 'Depósito')],
+        default='all',
+        help='Solo aplica a los fijos. Los eventuales son siempre de '
+             'Depósito: no hay lectores de eventuales en Lavalle.'
+    )
 
     # si selecciona employe_type debe limpiar el employee_ids
     @api.onchange('employee_type', 'employee_type_shift')
     def _onchange_employee_type(self):
         if self.employee_type != 'all':
-            self.employee_ids = False   
+            self.employee_ids = False
+
+        # En Lavalle no hay eventuales: dejar el filtro en LV con el tipo en
+        # Eventual daría un reporte vacío sin explicar por qué.
+        if self.employee_type == 'eventual':
+            self.work_site = 'all'
+
+    # ==================================================================
+    # ZONA HORARIA
+    # ==================================================================
+    def _report_tz(self):
+        """Zona con la que se muestran las horas del reporte.
+
+        Es la de la EMPRESA y no la del usuario: el cron corre como OdooBot,
+        que normalmente no tiene zona cargada, y las horas del reporte
+        semanal saldrían en UTC —tres horas corridas— mientras que las del
+        mismo reporte bajado a mano saldrían bien.
+        """
+        tz_name = self.env.company.partner_id.tz or DEFAULT_TZ
+
+        try:
+            return pytz.timezone(tz_name)
+        except pytz.UnknownTimeZoneError:
+            return pytz.timezone(DEFAULT_TZ)
 
     def _to_local(self, dt):
-        return fields.Datetime.context_timestamp(self, dt) if dt else None
+        if not dt:
+            return None
 
-    # Generar el reporte en Excel
-    def action_generar_excel(self):
-        # Crear un buffer en memoria
+        return pytz.utc.localize(dt).astimezone(self._report_tz())
+
+    # ==================================================================
+    # SELECCIÓN DE REGISTROS
+    # ==================================================================
+    def _site_domain(self):
+        """Filtro por establecimiento.
+
+        A los eventuales no se les aplica: son todos de Depósito y su ficha
+        puede no tener establecimiento cargado, así que filtrarlos por sede
+        los dejaría afuera del reporte.
+
+        Con "Depósito" y el tipo en Todos entran los fijos de Depósito MÁS
+        los eventuales. Con "Lavalle" entran solo fijos, porque eventuales
+        de Lavalle no hay.
+        """
+        if self.work_site == 'all' or self.employee_type == 'eventual':
+            return []
+
+        fijos_de_la_sede = [
+            ('employee_type', '=', 'employee'),
+            ('employee_id.work_site_id.code', '=ilike', self.work_site),
+        ]
+
+        if self.work_site == 'LV' or self.employee_type == 'employee':
+            return fijos_de_la_sede
+
+        # Depósito con el tipo en Todos: fijos de la sede o cualquier eventual
+        return ['|', ('employee_type', '=', 'eventual')] + \
+               ['&'] + fijos_de_la_sede
+
+    def _build_domain(self):
+        self.ensure_one()
+
+        if not self.date_start or not self.date_end:
+            raise ValidationError("La Fecha de Inicio y Final es Requerido")
+
+        if self.date_end < self.date_start:
+            raise ValidationError(
+                "La Fecha Final del reporte no puede ser menor a la Fecha de Inicio")
+
+        # Se acota por `check_in_date`, el día local de la entrada. Antes se
+        # comparaba `check_in` -que es UTC- contra una fecha, y Odoo la lee
+        # como medianoche: el último día del rango entraba solo si la marca
+        # era a las 00:00:00, o sea que en la práctica quedaba afuera.
+        domain = [
+            ('check_in_date', '>=', self.date_start),
+            ('check_in_date', '<=', self.date_end),
+        ]
+
+        if self.employee_ids:
+            domain.append(('employee_id', 'in', self.employee_ids.ids))
+
+        if self.employee_type != 'all':
+            domain.append(('employee_type', '=', self.employee_type))
+
+        if self.employee_type_shift != 'all':
+            domain.append(('employee_type_shift', '=', self.employee_type_shift))
+
+        return domain + self._site_domain()
+
+    def _fetch_attendances(self):
+        return self.env['hr.attendance'].search(
+            self._build_domain(), order="employee_id asc, check_in desc")
+
+    def _scope_label(self):
+        """Texto del alcance elegido, para el título y el asunto del correo."""
+        self.ensure_one()
+
+        tipos = dict(self._fields['employee_type'].selection)
+        sedes = dict(self._fields['work_site'].selection)
+
+        partes = [tipos.get(self.employee_type, 'Todos')]
+
+        if self.employee_type != 'eventual' and self.work_site != 'all':
+            partes.append(sedes.get(self.work_site))
+
+        if self.employee_type_shift != 'all':
+            partes.append('Turno %s' % dict(
+                self._fields['employee_type_shift'].selection
+            ).get(self.employee_type_shift))
+
+        return ' · '.join(partes)
+
+    # ==================================================================
+    # ARMADO DEL EXCEL
+    # ==================================================================
+    def _totales(self, attendances):
+        """Totales por empleado y por día, que alimentan hoja y gráficos."""
+        por_empleado = {}
+        por_dia = {}
+
+        for att in attendances:
+            emp = att.employee_id
+
+            acumulado = por_empleado.setdefault(
+                emp.id, {'name': emp.name or '—', 'wh': 0.0, 'ot': 0.0, 'hh': 0.0})
+            acumulado['wh'] += att.worked_hours or 0.0
+            acumulado['ot'] += att.overtime or 0.0
+            acumulado['hh'] += att.holiday_hours or 0.0
+
+            if att.check_in_date:
+                dia = por_dia.setdefault(
+                    att.check_in_date, {'wh': 0.0, 'ot': 0.0, 'hh': 0.0, 'marcas': 0})
+                dia['wh'] += att.worked_hours or 0.0
+                dia['ot'] += att.overtime or 0.0
+                dia['hh'] += att.holiday_hours or 0.0
+                dia['marcas'] += 1
+
+        return por_empleado, por_dia
+
+    def _build_workbook(self, attendances):
+        """Devuelve el xlsx en bytes."""
+        self.ensure_one()
+
         output = io.BytesIO()
-        # Crear el archivo Excel
         workbook = xlsxwriter.Workbook(output, {'in_memory': True})
+
+        por_empleado, por_dia = self._totales(attendances)
+
+        self._write_summary_sheet(workbook, por_empleado, por_dia)
+        self._write_detail_sheet(workbook, attendances, por_empleado)
+
+        workbook.close()
+        output.seek(0)
+
+        return output.read()
+
+    def _write_summary_sheet(self, workbook, por_empleado, por_dia):
+        """Hoja de resumen con los dos gráficos.
+
+        Las horas van en decimal y no en HH:MM:SS: los gráficos de Excel
+        necesitan números, con el texto quedarían todas las barras en cero.
+        El detalle sigue en HH:MM:SS, que es como se venía leyendo.
+        """
+        sheet = workbook.add_worksheet('Resumen')
+        sheet.set_column(0, 0, 34)
+        sheet.set_column(1, 3, 16)
+        sheet.set_column(5, 5, 16)
+        sheet.set_column(6, 8, 16)
+
+        encabezado = excel.formato_encabezado(workbook)
+        izquierda = excel.formato_celda_izquierda(workbook)
+        decimal = excel.formato_celda_decimal(workbook)
+        fecha_fmt = workbook.add_format({
+            'border': 1, 'align': 'right', 'valign': 'vcenter',
+            'num_format': 'dd/mm/yyyy',
+        })
+
+        sheet.merge_range(0, 0, 0, 8, 'SEBIGUS SRL', encabezado)
+        sheet.merge_range(1, 0, 1, 8, 'RESUMEN DE ASISTENCIAS', encabezado)
+        sheet.merge_range(
+            2, 0, 2, 8,
+            'Del %s al %s  ·  %s' % (
+                self.date_start.strftime('%d/%m/%Y'),
+                self.date_end.strftime('%d/%m/%Y'),
+                self._scope_label(),
+            ),
+            encabezado)
+
+        # ---------------- Totales por empleado ----------------
+        fila_cab = 4
+        for col, titulo in enumerate(
+                ['EMPLEADO', 'H. TRABAJADAS', 'H. 50%', 'H. 100%']):
+            sheet.write(fila_cab, col, titulo, encabezado)
+
+        empleados = sorted(por_empleado.values(), key=lambda d: d['name'])
+
+        for i, datos in enumerate(empleados):
+            fila = fila_cab + 1 + i
+            sheet.write(fila, 0, datos['name'], izquierda)
+            sheet.write_number(fila, 1, round(datos['wh'], 2), decimal)
+            sheet.write_number(fila, 2, round(datos['ot'], 2), decimal)
+            sheet.write_number(fila, 3, round(datos['hh'], 2), decimal)
+
+        # ---------------- Totales por día ----------------
+        for col, titulo in enumerate(
+                ['FECHA', 'H. TRABAJADAS', 'H. 50%', 'H. 100%', 'MARCAS'], start=5):
+            sheet.write(fila_cab, col, titulo, encabezado)
+
+        dias = sorted(por_dia.items())
+
+        for i, (dia, datos) in enumerate(dias):
+            fila = fila_cab + 1 + i
+            sheet.write_datetime(fila, 5, dia, fecha_fmt)
+            sheet.write_number(fila, 6, round(datos['wh'], 2), decimal)
+            sheet.write_number(fila, 7, round(datos['ot'], 2), decimal)
+            sheet.write_number(fila, 8, round(datos['hh'], 2), decimal)
+            sheet.write_number(fila, 9, datos['marcas'], decimal)
+
+        if not empleados and not dias:
+            sheet.merge_range(
+                fila_cab + 1, 0, fila_cab + 1, 8,
+                'No hay asistencias en el rango y el alcance elegidos.',
+                izquierda)
+            return
+
+        self._insert_charts(workbook, sheet, fila_cab, len(empleados), len(dias))
+
+    def _insert_charts(self, workbook, sheet, fila_cab, n_empleados, n_dias):
+        """Gráficos nativos de Excel, no imágenes.
+
+        Se arman con referencias a las celdas de esta misma hoja, así que
+        siguen siendo legibles y se recalculan si alguien edita el archivo.
+        """
+        primera = fila_cab + 1
+
+        if n_empleados:
+            ultima = fila_cab + n_empleados
+
+            chart_emp = workbook.add_chart({'type': 'column', 'subtype': 'stacked'})
+
+            for col, nombre in ((1, 'H. Trabajadas'), (2, 'H. 50%'), (3, 'H. 100%')):
+                chart_emp.add_series({
+                    'name': nombre,
+                    'categories': ['Resumen', primera, 0, ultima, 0],
+                    'values': ['Resumen', primera, col, ultima, col],
+                })
+
+            chart_emp.set_title({'name': 'Horas por empleado'})
+            chart_emp.set_y_axis({'name': 'Horas'})
+            chart_emp.set_legend({'position': 'bottom'})
+            # Alto proporcional a la cantidad de empleados, con un piso: con
+            # 40 personas un gráfico de tamaño fijo deja los nombres ilegibles.
+            chart_emp.set_size({'width': 900, 'height': max(320, 22 * n_empleados)})
+
+            sheet.insert_chart(fila_cab + max(n_empleados, n_dias) + 3, 0, chart_emp)
+
+        if n_dias:
+            ultima = fila_cab + n_dias
+
+            chart_dia = workbook.add_chart({'type': 'column', 'subtype': 'stacked'})
+
+            for col, nombre in ((6, 'H. Trabajadas'), (7, 'H. 50%'), (8, 'H. 100%')):
+                chart_dia.add_series({
+                    'name': nombre,
+                    'categories': ['Resumen', primera, 5, ultima, 5],
+                    'values': ['Resumen', primera, col, ultima, col],
+                })
+
+            chart_dia.set_title({'name': 'Horas por día'})
+            chart_dia.set_y_axis({'name': 'Horas'})
+            chart_dia.set_legend({'position': 'bottom'})
+            chart_dia.set_size({'width': 900, 'height': 380})
+
+            fila_grafico = fila_cab + max(n_empleados, n_dias) + 3
+
+            if n_empleados:
+                # Debajo del de empleados, que tiene alto variable
+                fila_grafico += max(320, 22 * n_empleados) // 20 + 2
+
+            sheet.insert_chart(fila_grafico, 0, chart_dia)
+
+    def _write_detail_sheet(self, workbook, attendances, totales_por_emp):
         worksheet = workbook.add_worksheet('Asistencias')
         # Agrupados por rangos consecutivos con mismo ancho
         worksheet.set_column(0, 0, 30)   # Empleado
@@ -53,141 +353,246 @@ class HrReportAttendanceWizard(models.TransientModel):
         worksheet.set_column(7, 7, 15)   # Horas Feriado
         worksheet.set_column(8, 8, 20)   # Tipo de Empleado
         worksheet.set_column(9, 9, 20)   # Turno Asignado
+        worksheet.set_column(10, 10, 20)  # Establecimiento
 
-        #formato de celdas
         formato_encabezado = excel.formato_encabezado(workbook)
         formato_celdas_izquierda = excel.formato_celda_izquierda(workbook)
         formato_celdas_derecha = excel.formato_celda_derecha(workbook)
-        formato_celdas_decimal = excel.formato_celda_decimal(workbook)
         fmt_emp = workbook.add_format({'bold': True, 'bg_color': "#5384AF", 'border': 1, 'align': 'left'})
         fmt_total = workbook.add_format({'bold': True, 'bg_color': '#DDEBF7', 'border': 1, 'align': 'left'})
-            
-        # Escribir datos
+
         rango_start = self.date_start.strftime('%d/%m/%Y')
         rango_end = self.date_end.strftime('%d/%m/%Y')
-        #colocar un titulo que diga SEBIGUS SRL en la primera fila centrado y en negrita de la a columna A a la E
-        worksheet.merge_range(0, 0, 0, 9, 'SEBIGUS SRL', formato_encabezado)
-        #colocar un subtitulo que diga REPORTE DE ASISTENCIA en la segunda fila centrado y en negrita de la a columna A a la E
-        worksheet.merge_range(1, 0, 1, 9, 'REPORTE DE ASISTENCIA', formato_encabezado)
-        #colocar un subtitulo que diga el rango de fechas en la tercera fila centrado y en negrita de la a columna A a la E
-        worksheet.merge_range(2, 0, 2, 9, f'Rango de Fechas: {rango_start} a {rango_end}', formato_encabezado)
-        # Escribir encabezados
+
+        worksheet.merge_range(0, 0, 0, 10, 'SEBIGUS SRL', formato_encabezado)
+        worksheet.merge_range(1, 0, 1, 10, 'REPORTE DE ASISTENCIA', formato_encabezado)
+        worksheet.merge_range(
+            2, 0, 2, 10,
+            f'Rango de Fechas: {rango_start} a {rango_end}  ·  {self._scope_label()}',
+            formato_encabezado)
+
         header_row = 4
-        worksheet.write(header_row, 0, 'EMPLEADO', formato_encabezado)
-        worksheet.write(header_row, 1, 'DÍA TRABAJADO', formato_encabezado)
-        worksheet.write(header_row, 2, 'FECHA', formato_encabezado)
-        worksheet.write(header_row, 3, 'INGRESO', formato_encabezado)
-        worksheet.write(header_row, 4, 'SALIDA', formato_encabezado)
-        worksheet.write(header_row, 5, 'H. TRABAJADAS', formato_encabezado)
-        worksheet.write(header_row, 6, 'H. 50%', formato_encabezado)
-        worksheet.write(header_row, 7, 'H. 100%', formato_encabezado)
-        worksheet.write(header_row, 8, 'TIPO DE EMPLEADO', formato_encabezado)
-        worksheet.write(header_row, 9, 'TURNO ASIGNADO', formato_encabezado)
-        # Buscar facturas en el rango de fechas
-        domain = [
-            ('check_in', '>=', self.date_start),
-            ('check_in', '<=', self.date_end),
-            '|', ('check_out', '=', False), ('check_out', '<=', self.date_end),
-        ]
-        if not self.date_start or not self.date_end:
-            raise ValidationError("La Fecha de Inicio y Final es Requerido")
-        if self.date_end < self.date_start:
-            raise ValidationError("La Fecha Final del reporte de facturas, no puede ser menor a la Fecha de Inicio")
-        
-        # Recolectar los tipos seleccionados en una lista
-        if self.employee_ids:
-            domain.append(('employee_id', 'in', self.employee_ids.ids))
-        if self.employee_type != 'all':
-            domain.append(('employee_type', '=', self.employee_type))
-        if self.employee_type_shift != 'all':
-            domain.append(('employee_type_shift', '=', self.employee_type_shift))
-        attendances = self.env['hr.attendance'].search(domain, order="employee_id asc, check_in desc")
+        for col, titulo in enumerate([
+                'EMPLEADO', 'DÍA TRABAJADO', 'FECHA', 'INGRESO', 'SALIDA',
+                'H. TRABAJADAS', 'H. 50%', 'H. 100%', 'TIPO DE EMPLEADO',
+                'TURNO ASIGNADO', 'ESTABLECIMIENTO']):
+            worksheet.write(header_row, col, titulo, formato_encabezado)
+
         row = header_row + 1
         current_emp_id = False
 
-        # --- acumular totales en Python por empleado ---
-        totales_por_emp = {}
-        for att in attendances:
-            emp_id = att.employee_id.id
-            if emp_id not in totales_por_emp:
-                totales_por_emp[emp_id] = {'wh': 0.0, 'ot': 0.0, 'hh': 0.0}
-            totales_por_emp[emp_id]['wh'] += (att.worked_hours or 0.0)
-            totales_por_emp[emp_id]['ot'] += (att.overtime or 0.0)
-            totales_por_emp[emp_id]['hh'] += (att.holiday_hours or 0.0)
+        def escribir_subtotal(emp_id, fila):
+            tot = totales_por_emp[emp_id]
+            worksheet.merge_range(fila, 0, fila, 4, " ", fmt_total)
+            worksheet.write(fila, 5, excel.float_to_hhmmss(tot['wh']), fmt_total)
+            worksheet.write(fila, 6, excel.float_to_hhmmss(tot['ot']), fmt_total)
+            worksheet.write(fila, 7, excel.float_to_hhmmss(tot['hh']), fmt_total)
+            worksheet.merge_range(fila, 8, fila, 10, " ", fmt_total)
 
         for attendance in attendances:
             emp = attendance.employee_id
-            emp_id = emp.id
-            # 2) cuando cambia de empleado, escribo la "cabecera" con los totales
+
             if current_emp_id and emp.id != current_emp_id:
-                tot_prev = totales_por_emp[current_emp_id]
-                worksheet.merge_range(row, 0, row, 4, " ", fmt_total)
-                worksheet.write(row, 5, excel.float_to_hhmmss(tot_prev['wh']), fmt_total)
-                worksheet.write(row, 6, excel.float_to_hhmmss(tot_prev['ot']), fmt_total)
-                worksheet.write(row, 7, excel.float_to_hhmmss(tot_prev['hh']), fmt_total)
-                worksheet.merge_range(row, 8, row, 9, " ", fmt_total)
+                escribir_subtotal(current_emp_id, row)
                 row += 1  # línea en blanco después del total
-                # encabezado del nuevo empleado
-                worksheet.merge_range(row, 0, row, 9, emp.name or '—', fmt_emp)
+                worksheet.merge_range(row, 0, row, 10, emp.name or '—', fmt_emp)
                 row += 1
-            # --- primer registro de un empleado (no hay bloque previo) ---
+
             if not current_emp_id:
-                worksheet.merge_range(row, 0, row, 9, emp.name or '—', fmt_emp)
+                worksheet.merge_range(row, 0, row, 10, emp.name or '—', fmt_emp)
                 row += 1
-            current_emp_id = emp_id
-            
+
+            current_emp_id = emp.id
+
             weekday_label = dict(attendance._fields['day_of_week'].selection).get(
                 attendance.day_of_week, ''
             )
-            # dentro del loop
             ci_local = self._to_local(attendance.check_in)
             co_local = self._to_local(attendance.check_out)
-            # si querés también la fecha local: 
             fecha = ci_local.strftime('%d/%m/%Y') if ci_local else ''
-            # horas en la tz del usuario de Odoo (o la del contexto)
             ingreso = ci_local.strftime('%H:%M:%S') if ci_local else ''
-            salida  = co_local.strftime('%H:%M:%S') if co_local else ''
+            salida = co_local.strftime('%H:%M:%S') if co_local else ''
             tipo_empleado = 'Empleado' if attendance.employee_type == 'employee' else 'Eventual' if attendance.employee_type == 'eventual' else ''
             turno_asignado = 'Día' if attendance.employee_type_shift == 'day' else 'Noche' if attendance.employee_type_shift == 'night' else ''
-            #formatear attendance.worked_hours  a hh:mm:ss
-            worked_hours = excel.float_to_hhmmss(attendance.worked_hours or 0.0)
-            overtime = excel.float_to_hhmmss(attendance.overtime or 0.0)
-            holiday_hours = excel.float_to_hhmmss(attendance.holiday_hours or 0.0)
-            #como colocar una linea separacion entre empleados
-            worksheet.write(row, 0, attendance.employee_id.name, formato_celdas_izquierda)
+            sede = emp.work_site_id.name or ('Depósito' if emp.employee_type == 'eventual' else '')
+
+            worksheet.write(row, 0, emp.name, formato_celdas_izquierda)
             worksheet.write(row, 1, weekday_label, formato_celdas_izquierda)
             worksheet.write(row, 2, fecha, formato_celdas_derecha)
             worksheet.write(row, 3, ingreso, formato_celdas_derecha)
             worksheet.write(row, 4, salida, formato_celdas_derecha)
-            worksheet.write(row, 5, worked_hours, formato_celdas_derecha)
-            worksheet.write(row, 6, overtime, formato_celdas_derecha)
-            worksheet.write(row, 7, holiday_hours, formato_celdas_derecha)
+            worksheet.write(row, 5, excel.float_to_hhmmss(attendance.worked_hours or 0.0), formato_celdas_derecha)
+            worksheet.write(row, 6, excel.float_to_hhmmss(attendance.overtime or 0.0), formato_celdas_derecha)
+            worksheet.write(row, 7, excel.float_to_hhmmss(attendance.holiday_hours or 0.0), formato_celdas_derecha)
             worksheet.write(row, 8, tipo_empleado, formato_celdas_izquierda)
             worksheet.write(row, 9, turno_asignado, formato_celdas_izquierda)
+            worksheet.write(row, 10, sede, formato_celdas_izquierda)
             row += 1
-        # --- SUBTOTAL para el último empleado ---
+
         if current_emp_id:
-            tot_prev = totales_por_emp[current_emp_id]
-            worksheet.merge_range(row, 0, row, 4, " ", fmt_total)
-            worksheet.write(row, 5, excel.float_to_hhmmss(tot_prev['wh']), fmt_total)
-            worksheet.write(row, 6, excel.float_to_hhmmss(tot_prev['ot']), fmt_total)
-            worksheet.write(row, 7, excel.float_to_hhmmss(tot_prev['hh']), fmt_total)
-            worksheet.merge_range(row, 8, row, 9, " ", fmt_total)
-            row += 1
-        
-        workbook.close()
-        output.seek(0)
-        archivo_excel = base64.b64encode(output.read())
-        attachment = self.env['ir.attachment'].create({
-            'name': f'reporte_asistencia.xlsx',
+            escribir_subtotal(current_emp_id, row)
+
+    def _crear_adjunto(self, contenido, nombre):
+        return self.env['ir.attachment'].create({
+            'name': nombre,
             'type': 'binary',
-            'datas': archivo_excel,
-            'store_fname': f'reporte_asistencia.xlsx',
-            'mimetype': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+            'datas': base64.b64encode(contenido),
+            'store_fname': nombre,
+            'mimetype': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         })
-        # Retornar acción para descargar el archivo
+
+    def _nombre_archivo(self):
+        return 'reporte_asistencia_%s_%s.xlsx' % (
+            self.date_start.strftime('%Y%m%d'),
+            self.date_end.strftime('%Y%m%d'),
+        )
+
+    # ==================================================================
+    # ACCIONES
+    # ==================================================================
+    def action_generar_excel(self):
+        self.ensure_one()
+
+        attendances = self._fetch_attendances()
+        attachment = self._crear_adjunto(
+            self._build_workbook(attendances), self._nombre_archivo())
+
         return {
             'type': 'ir.actions.act_url',
             'url': f'/web/content/{attachment.id}?download=true',
             'target': 'self'
         }
+
+    def action_enviar_email(self):
+        """Manda por correo el reporte del rango y alcance elegidos."""
+        self.ensure_one()
+
+        destinatario = self._destinatario()
+        enviados = self._enviar_reporte(destinatario)
+
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'title': 'Reporte enviado',
+                'message': 'Se envió el reporte a %s con %s asistencias.'
+                           % (destinatario, enviados),
+                'type': 'success',
+                'sticky': False,
+                'next': {'type': 'ir.actions.act_window_close'},
+            },
+        }
+
+    def _destinatario(self):
+        correo = (self.env['ir.config_parameter'].sudo().get_param(
+            self.EMAIL_PARAM) or self.DEFAULT_EMAIL).strip()
+
+        if not correo:
+            raise UserError(
+                'No hay un correo configurado para el reporte de asistencias. '
+                'Se carga en Ajustes > RRHH.'
+            )
+
+        return correo
+
+    def _enviar_reporte(self, destinatario):
+        """Arma el Excel y lo manda. Devuelve cuántas asistencias entraron."""
+        self.ensure_one()
+
+        attendances = self._fetch_attendances()
+        attachment = self._crear_adjunto(
+            self._build_workbook(attendances), self._nombre_archivo())
+
+        por_empleado, por_dia = self._totales(attendances)
+
+        totales = {
+            'wh': sum(d['wh'] for d in por_empleado.values()),
+            'ot': sum(d['ot'] for d in por_empleado.values()),
+            'hh': sum(d['hh'] for d in por_empleado.values()),
+        }
+
+        asunto = 'Reporte de asistencias %s a %s (%s)' % (
+            self.date_start.strftime('%d/%m/%Y'),
+            self.date_end.strftime('%d/%m/%Y'),
+            self._scope_label(),
+        )
+
+        cuerpo = """
+<div style="font-family:Arial,sans-serif;font-size:13px;">
+  <p>Reporte de asistencias del <b>%(desde)s</b> al <b>%(hasta)s</b>.</p>
+  <p>Alcance: %(alcance)s</p>
+  <table cellpadding="6" cellspacing="0"
+         style="border-collapse:collapse;border:1px solid #ccc;">
+    <tr style="background:#DDEBF7;">
+      <th style="border:1px solid #ccc;text-align:left;">Empleados</th>
+      <th style="border:1px solid #ccc;text-align:left;">Marcas</th>
+      <th style="border:1px solid #ccc;text-align:left;">H. trabajadas</th>
+      <th style="border:1px solid #ccc;text-align:left;">H. 50%%</th>
+      <th style="border:1px solid #ccc;text-align:left;">H. 100%%</th>
+    </tr>
+    <tr>
+      <td style="border:1px solid #ccc;">%(empleados)s</td>
+      <td style="border:1px solid #ccc;">%(marcas)s</td>
+      <td style="border:1px solid #ccc;">%(wh)s</td>
+      <td style="border:1px solid #ccc;">%(ot)s</td>
+      <td style="border:1px solid #ccc;">%(hh)s</td>
+    </tr>
+  </table>
+  <p>El detalle y los gráficos van en el Excel adjunto.</p>
+</div>
+        """ % {
+            'desde': self.date_start.strftime('%d/%m/%Y'),
+            'hasta': self.date_end.strftime('%d/%m/%Y'),
+            'alcance': self._scope_label(),
+            'empleados': len(por_empleado),
+            'marcas': len(attendances),
+            'wh': excel.float_to_hhmmss(totales['wh']),
+            'ot': excel.float_to_hhmmss(totales['ot']),
+            'hh': excel.float_to_hhmmss(totales['hh']),
+        }
+
+        self.env['mail.mail'].sudo().create({
+            'subject': asunto,
+            'body_html': cuerpo,
+            'email_to': destinatario,
+            'attachment_ids': [(4, attachment.id)],
+            'auto_delete': False,
+        }).send()
+
+        _logger.info(
+            'Reporte de asistencias %s a %s enviado a %s (%s asistencias).',
+            self.date_start, self.date_end, destinatario, len(attendances))
+
+        return len(attendances)
+
+    # ==================================================================
+    # ENVÍO SEMANAL AUTOMÁTICO
+    # ==================================================================
+    @api.model
+    def _semana_anterior(self):
+        """Lunes a viernes de la semana pasada.
+
+        Se calcula desde hoy y no desde "hace 7 días" para que dé lo mismo
+        aunque el cron se atrase: si corre un martes porque el servidor
+        estuvo caído el lunes, sigue mandando la misma semana.
+        """
+        hoy = fields.Date.context_today(self)
+        lunes_de_esta_semana = hoy - timedelta(days=hoy.weekday())
+        lunes = lunes_de_esta_semana - timedelta(days=7)
+
+        return lunes, lunes + timedelta(days=4)
+
+    @api.model
+    def _cron_send_weekly_report(self):
+        """Manda el reporte de la semana pasada al correo configurado."""
+        desde, hasta = self._semana_anterior()
+
+        wizard = self.create({
+            'date_start': desde,
+            'date_end': hasta,
+            'employee_type': 'all',
+            'employee_type_shift': 'all',
+            'work_site': 'all',
+        })
+
+        return wizard._enviar_reporte(wizard._destinatario())
