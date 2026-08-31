@@ -15,6 +15,8 @@ _logger = logging.getLogger(__name__)
 
 
 COMPANY_IDS = [2, 3, 4] # Reemplazar con los IDs reales de las compañías a actualizar
+COMPANY_PRODUCCION_B_ID = 1 # Compañía Producción B: no puede operar con clientes de Misiones
+MISIONES_STATE_CODE = 'N' # Código AFIP de la Provincia de Misiones
 USUARIO_ARBA = "30708077034"
 CONTRASENA_ARBA = "Funtoys0205"
 ARBA_PROD_URL = "https://dfe.arba.gov.ar/DomicilioElectronico/SeguridadCliente/dfeServicioConsulta.do"
@@ -36,6 +38,35 @@ class ResPartnerInherit(models.Model):
         help='Compañías que pueden usar este partner.',
         copy=False
     )
+    is_misiones = fields.Boolean(
+        string='Provincia de Misiones',
+        compute='_compute_is_misiones',
+        help='La provincia del partner es Misiones, por lo que no se permite la Compañía Producción B.'
+    )
+    available_company_ids = fields.Many2many(
+        'res.company',
+        relation='res_partner_available_company_rel',
+        column1='partner_id',
+        column2='company_id',
+        string='Compañías Disponibles',
+        compute='_compute_available_company_ids',
+        store=False,
+        help='Compañías asignables según la provincia del partner. Acota el dominio de "Compañías Permitidas".'
+    )
+
+    @api.depends('state_id')
+    def _compute_is_misiones(self):
+        for record in self:
+            record.is_misiones = bool(record.state_id) and record.state_id.code == MISIONES_STATE_CODE
+
+    @api.depends('state_id')
+    def _compute_available_company_ids(self):
+        companies = self.env['res.company'].sudo().search([])
+        for record in self:
+            if record.is_misiones:
+                record.available_company_ids = companies.filtered(lambda c: c.id != COMPANY_PRODUCCION_B_ID)
+            else:
+                record.available_company_ids = companies
 
     def action_resumen_composicion(self):
         """Abrir facturas del cliente (y contactos hijos) en vista tree personalizada."""
@@ -84,13 +115,34 @@ class ResPartnerInherit(models.Model):
                     company_ids = [2, 3, 4]
                 record.company_ids = self.env['res.company'].sudo().search([('id', 'in', company_ids)])
 
-    @api.onchange('company_ids', 'is_company')
-    def _check_company_ids(self):
+    def _misiones_company_error(self):
+        return _(
+            "No se puede asignar la Compañía Producción B a un Cliente cuya dirección esté "
+            "en la Provincia de Misiones. Quite la compañía de 'Compañías Permitidas' o "
+            "corrija la provincia del cliente."
+        )
+
+    @api.constrains('company_ids', 'is_company', 'state_id')
+    def _check_company_ids_misiones(self):
+        """Bloquea el guardado (alta y edición) de un cliente de Misiones con la Compañía Producción B."""
         for record in self:
-            if record.is_company and record.company_ids and record.state_id and record.state_id.code == 'N':
-                #que no tenga la compañía 1 si es de provincia de Buenos Aires
-                if any(company.id == 1 for company in record.company_ids):
-                    raise ValidationError(_("No se puede asignar la Compañía Producción B a un Cliente cuya dirección de envío esté en la Provincia de Misiones."))
+            if not record.is_company or not record.company_ids:
+                continue
+            if record.is_misiones and COMPANY_PRODUCCION_B_ID in record.company_ids.ids:
+                raise ValidationError(record._misiones_company_error())
+
+    @api.onchange('company_ids', 'is_company', 'state_id')
+    def _check_company_ids(self):
+        """Aviso inmediato en el formulario: quita la Compañía Producción B si el cliente es de Misiones."""
+        for record in self:
+            if not record.is_company or not record.company_ids:
+                continue
+            if record.is_misiones and COMPANY_PRODUCCION_B_ID in record.company_ids.ids:
+                record.company_ids -= self.env['res.company'].browse(COMPANY_PRODUCCION_B_ID)
+                return {'warning': {
+                    'title': _("Compañía no permitida"),
+                    'message': record._misiones_company_error(),
+                }}
 
     def update_iibb(self):
         """Sugerir diario y cuenta para facturas de proveedor AFIP Import según CUIT."""

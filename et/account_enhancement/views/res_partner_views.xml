@@ -42,7 +42,14 @@
             <xpath expr="//page[@name='sales_purchases']" position="after" attrs="{'invisible': [('is_company', '=', False)]}">
                 <page string="Compañías Permitidas" name="company_ids">
                     <group>
-                        <field name="company_ids" widget="many2many_tags" option="{'no_create': True, 'no_edit': True}"/>
+                        <field name="is_misiones" invisible="1"/>
+                        <field name="available_company_ids" invisible="1"/>
+                        <field name="company_ids" widget="many2many_tags"
+                               options="{'no_create': True, 'no_create_edit': True}"
+                               domain="[('id', 'in', available_company_ids)]"/>
+                        <div class="text-muted" attrs="{'invisible': [('is_misiones', '=', False)]}">
+                            Cliente en la Provincia de Misiones: no se puede asignar la Compañía Producción B.
+                        </div>
                     </group>
                 </page>
             </xpath>
