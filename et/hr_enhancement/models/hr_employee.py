@@ -146,6 +146,22 @@ class HrEmployee(models.Model):
     )
 
     work_area_id = fields.Many2one('hr.work.area', string='Área habitual', tracking=True, ondelete='set null')
+
+    # Dos campos sobre el mismo modelo, cada uno con su dominio: así cada
+    # página de la ficha muestra lo suyo sin que se mezclen. Solo los ve el
+    # Administrador de RRHH, que es el único con permiso sobre el modelo.
+    legajo_ids = fields.One2many(
+        'hr.employee.document',
+        'employee_id',
+        string='Legajo',
+        domain=[('type', '=', 'legajo')],
+    )
+    disciplina_ids = fields.One2many(
+        'hr.employee.document',
+        'employee_id',
+        string='Conducta disciplinaria',
+        domain=[('type', '=', 'disciplina')],
+    )
     manager_area_id = fields.Many2one('hr.employee', string='Jefe de Área', tracking=True, ondelete='set null')
     hr_manager_id = fields.Many2one('hr.manager', string='Gerente', tracking=True, ondelete='set null')
 

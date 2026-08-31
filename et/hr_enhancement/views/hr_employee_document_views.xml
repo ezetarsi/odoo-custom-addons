@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_hr_employee_document_tree" model="ir.ui.view">
+        <field name="name">hr.employee.document.tree</field>
+        <field name="model">hr.employee.document</field>
+        <field name="arch" type="xml">
+            <tree string="Documentación" decoration-danger="is_expired == True">
+                <field name="date"/>
+                <field name="employee_id" optional="show"/>
+                <field name="name"/>
+                <field name="type" widget="badge"
+                       decoration-info="type == 'legajo'"
+                       decoration-warning="type == 'disciplina'"/>
+                <field name="category" optional="show"/>
+                <field name="severity" optional="show"/>
+                <field name="date_expiry" optional="show"/>
+                <field name="attachment_count" string="Archivos"/>
+                <field name="upload_uid" string="Cargado por" optional="hide"/>
+                <field name="upload_date" string="Cargado el" optional="hide"/>
+                <field name="is_expired" invisible="1"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_hr_employee_document_form" model="ir.ui.view">
+        <field name="name">hr.employee.document.form</field>
+        <field name="model">hr.employee.document</field>
+        <field name="arch" type="xml">
+            <form string="Documento">
+                <sheet>
+                    <div class="oe_title">
+                        <label for="name"/>
+                        <h1><field name="name" placeholder="Ej: Contrato de trabajo firmado"/></h1>
+                    </div>
+                    <group>
+                        <group>
+                            <field name="employee_id" options="{'no_create': True}"/>
+                            <field name="type"/>
+                            <field name="date"/>
+                        </group>
+                        <group>
+                            <!-- Solo legajo -->
+                            <field name="category"
+                                   attrs="{'invisible': [('type', '!=', 'legajo')]}"/>
+                            <field name="date_expiry"
+                                   attrs="{'invisible': [('type', '!=', 'legajo')]}"/>
+                            <!-- Solo conducta disciplinaria -->
+                            <field name="severity"
+                                   attrs="{'invisible': [('type', '!=', 'disciplina')],
+                                           'required': [('type', '=', 'disciplina')]}"/>
+                            <field name="date_from"
+                                   attrs="{'invisible': ['|', ('type', '!=', 'disciplina'),
+                                                              ('severity', '!=', 'suspension')]}"/>
+                            <field name="date_to"
+                                   attrs="{'invisible': ['|', ('type', '!=', 'disciplina'),
+                                                              ('severity', '!=', 'suspension')]}"/>
+                            <field name="notified"
+                                   attrs="{'invisible': [('type', '!=', 'disciplina')]}"/>
+                            <field name="signed"
+                                   attrs="{'invisible': [('type', '!=', 'disciplina')]}"/>
+                        </group>
+                    </group>
+                    <group string="Descripción">
+                        <field name="description" nolabel="1"
+                               placeholder="Qué es, de qué se trata, qué se acordó..."/>
+                    </group>
+                    <!-- `many2many_binary` acepta varios archivos por vez en
+                         el diálogo de selección. -->
+                    <group string="Archivos">
+                        <field name="attachment_ids" widget="many2many_binary"
+                               nolabel="1" colspan="2"/>
+                    </group>
+                    <group>
+                        <group>
+                            <field name="upload_uid"/>
+                            <field name="upload_date"/>
+                        </group>
+                    </group>
+                </sheet>
+                <div class="oe_chatter">
+                    <field name="message_follower_ids" widget="mail_followers"/>
+                    <field name="message_ids" widget="mail_thread"/>
+                </div>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_hr_employee_document_search" model="ir.ui.view">
+        <field name="name">hr.employee.document.search</field>
+        <field name="model">hr.employee.document</field>
+        <field name="arch" type="xml">
+            <search string="Documentación">
+                <field name="employee_id"/>
+                <field name="name"/>
+                <field name="description"/>
+                <separator/>
+                <filter name="tipo_legajo" string="Legajo"
+                        domain="[('type', '=', 'legajo')]"/>
+                <filter name="tipo_disciplina" string="Conducta disciplinaria"
+                        domain="[('type', '=', 'disciplina')]"/>
+                <separator/>
+                <filter name="vencidos" string="Vencidos"
+                        domain="[('is_expired', '=', True)]"/>
+                <filter name="vence_este_mes" string="Vence este mes"
+                        domain="[('date_expiry', '&gt;=', (context_today() + relativedelta(day=1)).strftime('%Y-%m-%d')),
+                                 ('date_expiry', '&lt;', (context_today() + relativedelta(day=1, months=1)).strftime('%Y-%m-%d'))]"/>
+                <separator/>
+                <filter name="sin_notificar" string="Sanciones sin notificar"
+                        domain="[('type', '=', 'disciplina'), ('notified', '=', False)]"/>
+                <group expand="0" string="Agrupar Por">
+                    <filter name="group_employee" string="Empleado"
+                            context="{'group_by': 'employee_id'}"/>
+                    <filter name="group_type" string="Tipo"
+                            context="{'group_by': 'type'}"/>
+                    <filter name="group_category" string="Categoría"
+                            context="{'group_by': 'category'}"/>
+                    <filter name="group_date" string="Fecha"
+                            context="{'group_by': 'date:month'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_hr_employee_document" model="ir.actions.act_window">
+        <field name="name">Legajo y Sanciones</field>
+        <field name="res_model">hr.employee.document</field>
+        <field name="view_mode">tree,form</field>
+        <field name="search_view_id" ref="view_hr_employee_document_search"/>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Todavía no hay documentación cargada.
+            </p>
+            <p>
+                Acá se ven el legajo y las sanciones de todo el personal.
+                Sirve para revisar qué documentación vence y qué sanciones
+                quedaron sin notificar. Para cargar la de una persona en
+                particular, conviene hacerlo desde su ficha.
+            </p>
+        </field>
+    </record>
+
+</odoo>

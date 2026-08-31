@@ -308,10 +308,52 @@
                 </page>
                 <page name="dependiente" string="Dependientes" attrs="{'invisible': [('is_children', '=', False)]}">
                     <group>
-                        <field name="children_ids" widget="one2many_list" 
+                        <field name="children_ids" widget="one2many_list"
                             attrs="{'required': [('is_children', '=', True)],
                                     'readonly': [('state', '!=', 'draft'), ('employee_type', '=', 'employee')]}" />
                     </group>
+                </page>
+
+                <!-- Legajo y sanciones: las dos páginas van sobre el mismo
+                     modelo, cada campo con su dominio. El `groups` esconde la
+                     pestaña entera; el permiso de verdad está en el ACL del
+                     modelo, que solo tiene el Administrador de RRHH. -->
+                <page name="legajo" string="Legajo"
+                      groups="hr_enhancement.group_hr_administrador">
+                    <field name="legajo_ids" nolabel="1"
+                           context="{'default_type': 'legajo',
+                                     'default_employee_id': active_id}">
+                        <tree decoration-danger="is_expired == True">
+                            <field name="date"/>
+                            <field name="name"/>
+                            <field name="category"/>
+                            <field name="date_expiry"/>
+                            <field name="attachment_count" string="Archivos"/>
+                            <field name="upload_uid" string="Cargado por" optional="hide"/>
+                            <field name="upload_date" string="Cargado el" optional="hide"/>
+                            <field name="is_expired" invisible="1"/>
+                        </tree>
+                    </field>
+                </page>
+
+                <page name="disciplina" string="Conducta Disciplinaria"
+                      groups="hr_enhancement.group_hr_administrador">
+                    <field name="disciplina_ids" nolabel="1"
+                           context="{'default_type': 'disciplina',
+                                     'default_employee_id': active_id}">
+                        <tree decoration-warning="notified == False">
+                            <field name="date"/>
+                            <field name="name"/>
+                            <field name="severity" widget="badge"
+                                   decoration-warning="severity == 'apercibimiento'"
+                                   decoration-danger="severity == 'suspension'"/>
+                            <field name="date_from" optional="show"/>
+                            <field name="date_to" optional="show"/>
+                            <field name="notified" widget="boolean_toggle"/>
+                            <field name="signed" widget="boolean_toggle"/>
+                            <field name="attachment_count" string="Archivos"/>
+                        </tree>
+                    </field>
                 </page>
             </xpath>
             

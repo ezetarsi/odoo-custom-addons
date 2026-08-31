@@ -122,6 +122,13 @@
         sequence="4"
         groups="hr_enhancement.group_hr_administrador"/>
 
+    <menuitem id="hr_enhancement.menu_hr_employee_document"
+        name="Legajo y Sanciones"
+        parent="hr_enhancement.menu_hr_employee_by_site"
+        action="hr_enhancement.action_hr_employee_document"
+        sequence="5"
+        groups="hr_enhancement.group_hr_administrador"/>
+
     <!-- ===== Solicitudes ===== -->
     <menuitem 
         id="hr_enhancement.menu_hr_requests"
