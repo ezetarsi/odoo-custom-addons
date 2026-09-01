@@ -4,25 +4,18 @@
 Se invoca por RPC sobre el modelo `hr.enhancement.api`, método
 `attendance_webhook`, así que la autenticación la resuelve el login de Odoo.
 
-El circuito es uno solo, y las reglas de eventual o de fijo se eligen según
-el `employee_type` de la FICHA del empleado:
+El circuito está partido en dos por tipo de empleado, para que las reglas de
+uno no arrastren al otro:
 
     attendance_webhook
-        └── _register_attendance
-                ├── busca al empleado por el ID del lector
-                └── aplica los parámetros de su tipo (eventual o fijo)
+        ├── _register_eventual_attendance   huella  -> employee_type='eventual'
+        └── _register_employee_attendance   rostro  -> employee_type='employee'
 
-Hasta agosto de 2026 el ruteo lo hacía el método biométrico -huella para
-eventuales, rostro para fijos-. Cuando todos pasaron a fichar con rostro ese
-dato dejó de distinguir a nadie, así que se pasó a decidir por la ficha. El
-método de apertura se sigue guardando en `checkin_origin`, pero solo como
-dato de trazabilidad.
-
-La mecánica de abrir y cerrar la asistencia (`_process_day_shift` /
-`_process_night_shift`) es compartida; lo que cambia por tipo son el mínimo
-entre entrada y salida, el plazo de salida y cómo se resuelve una jornada sin
-salida. Para tocar una regla de eventuales sin afectar a los fijos, alcanza
-con editar las constantes de su bloque.
+Las dos comparten la mecánica de abrir y cerrar la asistencia
+(`_process_day_shift` / `_process_night_shift`), pero cada una entra con sus
+propios parámetros: mínimo entre entrada y salida, plazo de salida y si puede
+dar de alta al empleado. Para cambiar una regla de eventuales sin tocar la de
+fijos, alcanza con editar las constantes de su bloque.
 """
 
 import logging
@@ -62,26 +55,17 @@ class HrEnhancementApi(models.AbstractModel):
     # ==================================================================
     # PARÁMETROS POR TIPO DE EMPLEADO
     # ==================================================================
-    # --- EVENTUALES ---
+    # --- EVENTUALES (huella) ---
     EVENTUAL_MIN_MINUTES = 60
     EVENTUAL_DAY_CHECKOUT_LIMIT = time(23, 59, 59)
     EVENTUAL_NIGHT_CHECKOUT_LIMIT = time(9, 0, 0)
+    EVENTUAL_AUTOCREATE = True
 
-    # --- FIJOS ---
+    # --- FIJOS (rostro) ---
     EMPLOYEE_MIN_MINUTES = 60
     EMPLOYEE_DAY_CHECKOUT_LIMIT = time(23, 59, 59)
     EMPLOYEE_NIGHT_CHECKOUT_LIMIT = time(9, 0, 0)
-
-    # Dar de alta al empleado solo (desactivado).
-    # Se apagó cuando todos pasaron a marcar con rostro: antes el método
-    # biométrico decía de qué tipo era el desconocido -huella eventual,
-    # rostro fijo- y ahora ya no dice nada. Adivinar el tipo deja la ficha
-    # con el horario equivocado, y el DNI queda con el número del lector.
-    # Hoy no hace falta: el panel de RRHH crea al empleado en Odoo al darlo
-    # de alta, así que para cuando marca ya tiene ficha. Si igual llega una
-    # marca de alguien sin ficha, se rechaza y queda en la bitácora.
-    AUTOCREATE = False
-    AUTOCREATE_TYPE = 'employee'   # solo se usa si se vuelve a activar
+    EMPLOYEE_AUTOCREATE = True
 
     # ==================================================================
     # HELPERS DE ZONA HORARIA
@@ -137,7 +121,14 @@ class HrEnhancementApi(models.AbstractModel):
         try:
             parsed = self._parse_webhook_payload(data)
 
-            return self._register_attendance(parsed, data)
+            if parsed['open_method'] == 'FINGERPRINT':
+                return self._register_eventual_attendance(parsed, data)
+
+            if parsed['open_method'] == 'FACE_RECOGNITION':
+                return self._register_employee_attendance(parsed, data)
+
+            return self._error(
+                data, 'openMethod no soportado: %s' % parsed['open_method'])
 
         except ValueError as error:
             return self._error(data, str(error))
@@ -208,7 +199,7 @@ class HrEnhancementApi(models.AbstractModel):
     # ==================================================================
     # RESOLUCIÓN DEL EMPLEADO
     # ==================================================================
-    def _resolve_employee(self, parsed, autocreate=False):
+    def _resolve_employee(self, parsed, employee_type, autocreate, extra_vals=None):
         """Busca el empleado del lector y, si corresponde, lo da de alta.
 
         Devuelve (empleado, recien_creado, error).
@@ -268,15 +259,8 @@ class HrEnhancementApi(models.AbstractModel):
         if not autocreate:
             return Employee.browse(), False, (
                 'No hay ningún empleado con el identificador %s en el lector '
-                'de %s. RRHH tiene que darlo de alta antes de que pueda '
-                'fichar.' % (parsed['reader_id'], label)
+                'de %s.' % (parsed['reader_id'], label)
             )
-
-        # El tipo ya no se puede deducir de la marca: todos fichan con rostro.
-        # Se usa el configurado y queda anotado para que RRHH lo revise.
-        employee_type = self.AUTOCREATE_TYPE
-        schedule = self.env['hr.work.schedule'].sudo()._get_default_for_type(
-            employee_type)
 
         vals = {
             field: parsed['reader_id'],
@@ -286,32 +270,26 @@ class HrEnhancementApi(models.AbstractModel):
             'type_shift': parsed['type_shift'],
             'state': 'active',
         }
-
-        if schedule:
-            vals['work_schedule_id'] = schedule.id
+        vals.update(extra_vals or {})
 
         return Employee.create(vals), True, None
 
     # ==================================================================
-    # REGISTRO DE LA MARCA
+    # EVENTUALES  (huella)
     # ==================================================================
-    def _register_attendance(self, parsed, data):
-        """Registra la marca, sea de un fijo o de un eventual.
+    def _register_eventual_attendance(self, parsed, data):
+        """Registro de eventuales.
 
-        El tipo sale de la FICHA del empleado, no del método biométrico.
-
-        Antes se ruteaba por `openMethod`: huella significaba eventual y
-        rostro significaba fijo. Desde que todos fichan con rostro ese dato
-        dejó de distinguir a nadie, y un eventual habría terminado procesado
-        como fijo: con el horario laboral equivocado y, sobre todo, con el
-        cierre de jornada equivocado -al eventual se le cierra con la salida
-        pautada y al fijo se le deja la salida vacía para que RRHH la cargue-.
-
-        El método de apertura se sigue guardando en `checkin_origin`, pero
-        solo como dato de trazabilidad.
+        El turno sale del prefijo del identificador: N12345678 es noche,
+        12345678 es día. Los eventuales rotan mucho, así que la primera
+        marca de un desconocido da de alta al empleado y queda anotada en
+        la bitácora para que RRHH complete su ficha.
         """
         employee, created, error = self._resolve_employee(
-            parsed, autocreate=self.AUTOCREATE)
+            parsed,
+            employee_type='eventual',
+            autocreate=self.EVENTUAL_AUTOCREATE,
+        )
 
         if error:
             if employee:
@@ -324,38 +302,61 @@ class HrEnhancementApi(models.AbstractModel):
             self._create_temp_attendance_record(
                 employee.id,
                 parsed['check_utc'],
-                'Alta automática desde el lector como %s. Turno: %s. '
-                'Falta completar la ficha.'
-                % (employee.employee_type, parsed['type_shift']),
+                'Primera marcación de empleado eventual. Turno: %s'
+                % parsed['type_shift'],
             )
-
-        if employee.employee_type == 'eventual':
-            min_minutes = self.EVENTUAL_MIN_MINUTES
-            day_limit = self.EVENTUAL_DAY_CHECKOUT_LIMIT
-            night_limit = self.EVENTUAL_NIGHT_CHECKOUT_LIMIT
-        else:
-            min_minutes = self.EMPLOYEE_MIN_MINUTES
-            day_limit = self.EMPLOYEE_DAY_CHECKOUT_LIMIT
-            night_limit = self.EMPLOYEE_NIGHT_CHECKOUT_LIMIT
 
         return self._dispatch_by_shift(
             employee, parsed['check_utc'], data,
-            origin=self._checkin_origin(parsed),
-            min_minutes=min_minutes,
-            day_limit=day_limit,
-            night_limit=night_limit,
+            origin='reader_finger',
+            min_minutes=self.EVENTUAL_MIN_MINUTES,
+            day_limit=self.EVENTUAL_DAY_CHECKOUT_LIMIT,
+            night_limit=self.EVENTUAL_NIGHT_CHECKOUT_LIMIT,
         )
 
-    def _checkin_origin(self, parsed):
-        """Con qué fichó, solo para trazabilidad.
+    # ==================================================================
+    # FIJOS  (rostro)
+    # ==================================================================
+    def _register_employee_attendance(self, parsed, data):
+        """Registro de empleados fijos.
 
-        No se rechaza un método desconocido: la marca ocurrió igual y
-        perderla sería peor que guardarla con el origen genérico.
+        A diferencia del eventual, el fijo se da de alta con el horario
+        laboral por defecto de su tipo, que es el que después usa el cálculo
+        de horas y de llegadas tarde. Si tiene que ser otro, RRHH se lo
+        cambia en la ficha: puede haber varios horarios cargados.
         """
-        return {
-            'FACE_RECOGNITION': 'reader_face',
-            'FINGERPRINT': 'reader_finger',
-        }.get(parsed['open_method'], 'reader_face')
+        schedule = self.env['hr.work.schedule'].sudo()._get_default_for_type(
+            'employee')
+
+        employee, created, error = self._resolve_employee(
+            parsed,
+            employee_type='employee',
+            autocreate=self.EMPLOYEE_AUTOCREATE,
+            extra_vals={'work_schedule_id': schedule.id},
+        )
+
+        if error:
+            if employee:
+                self._create_temp_attendance_record(
+                    employee.id, parsed['check_utc'], error)
+
+            return self._error(data, error)
+
+        if created:
+            self._create_temp_attendance_record(
+                employee.id,
+                parsed['check_utc'],
+                'Alta automática de empleado fijo desde el lector facial. '
+                'Turno: %s. Falta completar la ficha.' % parsed['type_shift'],
+            )
+
+        return self._dispatch_by_shift(
+            employee, parsed['check_utc'], data,
+            origin='reader_face',
+            min_minutes=self.EMPLOYEE_MIN_MINUTES,
+            day_limit=self.EMPLOYEE_DAY_CHECKOUT_LIMIT,
+            night_limit=self.EMPLOYEE_NIGHT_CHECKOUT_LIMIT,
+        )
 
     # ==================================================================
     # MECÁNICA COMPARTIDA
