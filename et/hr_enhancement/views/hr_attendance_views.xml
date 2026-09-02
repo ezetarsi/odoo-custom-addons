@@ -94,8 +94,8 @@
                 <filter name="check_in_last_week" string="Últimos 7 días"
                         domain="[('check_in_date', '&gt;=', (context_today() - relativedelta(days=6)).strftime('%Y-%m-%d'))]"/>
                 <separator/>
-                <filter name="type_shift_day" string="Turno Día" domain="[('employee_id.type_shift', '=', 'day')]"/>
-                <filter name="type_shift_night" string="Turno Noche" domain="[('employee_id.type_shift', '=', 'night')]"/>
+                <filter name="type_shift_day" string="Turno Día" domain="[('employee_type_shift', '=', 'day')]"/>
+                <filter name="type_shift_night" string="Turno Noche" domain="[('employee_type_shift', '=', 'night')]"/>
                 <separator/>
                 <filter name="filter_late" string="Llegadas tarde" domain="[('hours_late', '>', 0)]"/>
                 <filter name="filter_open" string="Sin marcar salida" domain="[('check_out', '=', False)]"/>

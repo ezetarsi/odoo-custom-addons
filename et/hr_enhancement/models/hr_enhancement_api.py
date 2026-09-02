@@ -392,7 +392,10 @@ class HrEnhancementApi(models.AbstractModel):
         ], order='check_in asc')
 
         for attendance in open_atts:
-            if employee.type_shift == 'night':
+            # El turno de la marca y no el actual del empleado: si
+            # cambió de día a noche, el plazo de salida de una entrada
+            # vieja tiene que seguir siendo el del turno que hacía.
+            if attendance.employee_type_shift == 'night':
                 deadline = self._night_checkout_deadline_utc(
                     attendance.check_in, night_limit)
             else:
@@ -621,7 +624,7 @@ class HrEnhancementApi(models.AbstractModel):
         return self.env['hr.work.schedule'].sudo()._get_default_for_type(
             employee.employee_type)
 
-    def _scheduled_checkout_utc(self, employee, check_in_utc):
+    def _scheduled_checkout_utc(self, employee, check_in_utc, type_shift=None):
         """Hora de salida pautada para la jornada de esa entrada.
 
         Sale del horario laboral, no de un número fijo: si mañana cambian
@@ -634,7 +637,10 @@ class HrEnhancementApi(models.AbstractModel):
 
         local_date = self._utc_to_ar_local(check_in_utc).date()
 
-        if employee.type_shift == 'night':
+        # `type_shift` llega desde la asistencia que se está cerrando.
+        # Sin eso, cerrar una marca vieja de alguien que cambió de
+        # turno le calcularía la salida con el horario del turno nuevo.
+        if (type_shift or employee.type_shift) == 'night':
             # La salida del turno noche cae al día siguiente
             base_date = local_date + timedelta(days=1)
             hour_end = schedule.hour_end_night
@@ -664,7 +670,8 @@ class HrEnhancementApi(models.AbstractModel):
           inventa un horario a un mensualizado.
         """
         if employee.employee_type == 'eventual':
-            checkout = self._scheduled_checkout_utc(employee, attendance.check_in)
+            checkout = self._scheduled_checkout_utc(
+                employee, attendance.check_in, attendance.employee_type_shift)
 
             if not checkout or checkout < attendance.check_in:
                 checkout = attendance.check_in

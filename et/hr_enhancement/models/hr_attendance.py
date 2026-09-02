@@ -40,8 +40,34 @@ class HrAttendance(models.Model):
         help='Horas de retraso contra la hora de entrada del horario laboral, '
              'descontando la tolerancia configurada.'
     )
-    employee_type = fields.Selection(related='employee_id.employee_type', string='Tipo de Empleado', store=True)
-    employee_type_shift = fields.Selection(related='employee_id.type_shift', string='Turno Asignado', store=True)
+    # Foto del empleado al momento de la marca, NO campos `related`.
+    #
+    # Como related almacenados, cambiarle el turno a alguien reescribía el
+    # valor en TODAS sus asistencias viejas: una marca de cuando hacía el
+    # turno día pasaba a figurar como noche. Y como el cálculo de horas leía
+    # el turno actual del empleado, el primer "Recalcular" evaluaba esas
+    # marcas contra el horario equivocado.
+    #
+    # Se copian una vez, al crear, y no se vuelven a tocar. El turno vigente
+    # sigue estando en la ficha (`employee_id.type_shift`); acá queda el que
+    # tenía cuando fichó.
+    employee_type = fields.Selection(
+        # Se toma la del empleado: es el campo nativo con `selection_add`, y
+        # si acá se listaran solo empleado/eventual, copiar el tipo de una
+        # ficha con otro valor nativo reventaría al guardar.
+        selection=lambda self: self.env['hr.employee']._fields[
+            'employee_type']._description_selection(self.env),
+        string='Tipo de Empleado',
+        index=True,
+        help='El que tenía el empleado cuando se registró esta marca.',
+    )
+    employee_type_shift = fields.Selection(
+        selection=[('day', 'Turno Día'), ('night', 'Turno Noche')],
+        string='Turno Asignado',
+        index=True,
+        help='El turno que tenía el empleado cuando se registró esta marca. '
+             'Si después cambia de turno, esto no se modifica.',
+    )
     blocked = fields.Boolean(string='Bloqueado', default=False)
     create_lector = fields.Boolean(string='Creado por Lector', default=False)
     justification = fields.Text(string='Justificación')
@@ -165,11 +191,15 @@ class HrAttendance(models.Model):
         """
         self.ensure_one()
         employee = self.employee_id
-        if employee.employee_type != 'eventual' and employee.work_schedule_id:
+
+        # El TIPO sale de la foto de la marca; el horario en sí se lee
+        # vigente a propósito: si RRHH corrige las horas de un horario
+        # laboral y recalcula, la corrección tiene que aplicarse.
+        if self.employee_type != 'eventual' and employee.work_schedule_id:
             return employee.work_schedule_id
 
         return self.env['hr.work.schedule']._get_default_for_type(
-            employee.employee_type)
+            self.employee_type)
 
     # ===================== CÁLCULOS =====================
     @api.depends('check_in')
@@ -211,6 +241,19 @@ class HrAttendance(models.Model):
                     rec.check_out, tz).strftime('%H:%M')
             else:
                 rec.check_out_time = ''
+
+    @api.onchange('employee_id')
+    def _onchange_employee_id_snapshot(self):
+        """Muestra el tipo y el turno al elegir el empleado en el formulario.
+
+        El valor definitivo lo fija `create`; esto es para que quien carga
+        una asistencia a mano vea contra qué turno se va a calcular antes de
+        guardar.
+        """
+        for record in self:
+            if record.employee_id:
+                record.employee_type = record.employee_id.employee_type
+                record.employee_type_shift = record.employee_id.type_shift
 
     @api.depends('check_in', 'employee_id')
     def _compute_check_in_date(self):
@@ -258,7 +301,10 @@ class HrAttendance(models.Model):
             local_date = att._to_local(att.check_in, tz).date()
             dow = local_date.weekday()
 
-            if att.employee_id.type_shift == 'night':
+            # El turno de la marca, no el que el empleado tenga hoy: si
+            # cambió de día a noche, sus asistencias viejas se siguen
+            # midiendo contra el turno que hacía entonces.
+            if att.employee_type_shift == 'night':
                 # La jornada nocturna puede haber arrancado el día anterior.
                 # Se toma el inicio de turno más cercano a la marca: así una
                 # entrada de madrugada se compara contra el turno que empezó
@@ -304,7 +350,22 @@ class HrAttendance(models.Model):
 
         Solo se toca cuando nadie lo mandó explícitamente, para no pisar las
         faltas ni lo que carga el asistente de importación.
+
+        Acá también se toma la foto del tipo y del turno del empleado: son
+        los que van a quedar en esta marca para siempre, aunque después la
+        persona cambie de turno.
         """
+        for vals in vals_list:
+            if not vals.get('employee_id'):
+                continue
+
+            employee = self.env['hr.employee'].browse(vals['employee_id'])
+
+            # `setdefault` y no asignación directa: el asistente de
+            # importación puede traer el turno del archivo, y ese manda.
+            vals.setdefault('employee_type', employee.employee_type)
+            vals.setdefault('employee_type_shift', employee.type_shift)
+
         attendances = super().create(vals_list)
 
         for attendance, vals in zip(attendances, vals_list):
@@ -377,7 +438,7 @@ class HrAttendance(models.Model):
                 _logger.warning(
                     'Sin horario laboral activo para el tipo "%s" (empleado %s). '
                     'La asistencia %s se calcula sin repartir horas extras.',
-                    att.employee_id.employee_type,
+                    att.employee_type,
                     att.employee_id.display_name,
                     att.id,
                 )
@@ -385,7 +446,7 @@ class HrAttendance(models.Model):
 
             att._compute_shift_hours(
                 schedule,
-                is_eventual=att.employee_id.employee_type == 'eventual',
+                is_eventual=att.employee_type == 'eventual',
             )
 
     def _compute_shift_hours(self, schedule, is_eventual):
@@ -409,7 +470,7 @@ class HrAttendance(models.Model):
         ci_floor = att.check_in.replace(minute=0, second=0, microsecond=0)
 
         # ---------------- Turno noche ----------------
-        if att.employee_id.type_shift == 'night':
+        if att.employee_type_shift == 'night':
             start_dt = att._schedule_dt(day, schedule.hour_start_night, tz)
             end_dt = att._schedule_dt(day, schedule.hour_end_night, tz)
 
