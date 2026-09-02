@@ -194,6 +194,14 @@
         action="action_wms_preselection"
     />
 
+    <menuitem id="wms_menu_sale_cancel_pending_massive"
+        name="Cancelar Pendientes Masivo"
+        parent="sale.sale_order_menu"
+        sequence="3"
+        action="action_sale_order_cancel_pending_massive_wizard"
+        groups="wms_enhancement.group_wms_cancel_sale_line_admin"
+    />
+
     <menuitem id="wms_stock_erp_menu_root"
         name="Stock"
         parent="sale.sale_menu_root"

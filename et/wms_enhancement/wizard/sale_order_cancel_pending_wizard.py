@@ -12,15 +12,78 @@ class SaleOrderCancelPendingWizard(models.TransientModel):
     _name = 'sale.order.cancel.pending.wizard'
     _description = 'Wizard para cancelar pedidos de venta pendientes'
 
-    partner_id = fields.Many2one('res.partner', string='Cliente', required=True)
-    sale_order_ids = fields.Many2many('sale.order', string='Pedidos de Venta', required=True, 
-        domain="[('partner_id', '=', partner_id), ('state', 'not in', ['draft', 'cancel'])]"
+    partner_ids = fields.Many2many('res.partner', string='Clientes', required=True)
+    sale_order_ids = fields.Many2many('sale.order', string='Pedidos de Venta',
+        domain="[('partner_id', 'in', partner_ids), ('state', 'not in', ['draft', 'cancel'])]"
     )
     is_cancelled_total = fields.Boolean(string='Cancelar todas las lineas de los pedidos', default=False)
     sale_line_ids = fields.Many2many('sale.order.line', string='Lineas de Pedido de Venta', required=False,
         domain="[('order_id', 'in', sale_order_ids), ('state', 'not in', ['cancel', 'draft']), ('wms_line_state', '=', 'active')]"
     )
 
+
+    @api.onchange('partner_ids')
+    def _onchange_partner_ids(self):
+        """Al cambiar los clientes se limpia lo seleccionado abajo."""
+        for wizard in self:
+            orders = wizard.sale_order_ids.filtered(
+                lambda o: o.partner_id in wizard.partner_ids
+            )
+            wizard.sale_order_ids = [(6, 0, orders.ids)]
+            wizard.sale_line_ids = [(6, 0, wizard.sale_line_ids.filtered(
+                lambda l: l.order_id in orders
+            ).ids)]
+
+    def action_load_orders_from_partners(self):
+        """
+        Trae todos los pedidos confirmados de los clientes seleccionados.
+        Pensado para el uso masivo desde el menu de Ventas.
+        """
+        self.ensure_one()
+
+        if not self.partner_ids:
+            raise ValidationError("Debe seleccionar al menos un cliente.")
+
+        orders = self.env['sale.order'].search([
+            ('partner_id', 'in', self.partner_ids.ids),
+            ('state', 'not in', ['draft', 'cancel']),
+        ])
+
+        if not orders:
+            raise ValidationError("Los clientes seleccionados no tienen pedidos confirmados.")
+
+        self.write({
+            'sale_order_ids': [(6, 0, orders.ids)],
+            'sale_line_ids': [(5, 0, 0)],
+        })
+
+        return self._reopen_wizard()
+
+    def _reopen_wizard(self):
+        """
+        Vuelve a abrir el wizard sin perder la vista en uso: las dos vistas
+        tienen la misma prioridad, asi que sin view_id explicito Odoo elegiria
+        siempre la primera y sacaria al usuario del modal masivo.
+        """
+        self.ensure_one()
+
+        if self.env.context.get('wms_cancel_pending_massive'):
+            view_xmlid = 'wms_enhancement.view_sale_order_cancel_pending_massive_wizard_form'
+            name = 'Cancelar Pendientes Masivo'
+        else:
+            view_xmlid = 'wms_enhancement.view_sale_order_cancel_pending_wizard_form'
+            name = 'Cancelar Pedidos de Venta Pendientes'
+
+        return {
+            'type': 'ir.actions.act_window',
+            'name': name,
+            'res_model': self._name,
+            'view_mode': 'form',
+            'view_id': self.env.ref(view_xmlid).id,
+            'res_id': self.id,
+            'target': 'new',
+            'context': dict(self.env.context),
+        }
 
     def _get_pending_sale_lines(self):
         """
@@ -70,15 +133,7 @@ class SaleOrderCancelPendingWizard(models.TransientModel):
             'sale_line_ids': [(6, 0, sale_line_ids.ids)]
         })
 
-        return {
-            'type': 'ir.actions.act_window',
-            'name': 'Cancelar Pedidos de Venta Pendientes',
-            'res_model': self._name,
-            'view_mode': 'form',
-            'res_id': self.id,
-            'target': 'new',
-            'context': dict(self.env.context),
-        }
+        return self._reopen_wizard()
 
     def action_cancel_pending_orders(self):
         """
@@ -87,6 +142,9 @@ class SaleOrderCancelPendingWizard(models.TransientModel):
         Si no, usa las seleccionadas manualmente.
         """
         self.ensure_one()
+
+        if not self.sale_order_ids:
+            raise ValidationError("Debe seleccionar al menos un pedido de venta.")
 
         if self.is_cancelled_total:
             sale_line_ids = self._get_pending_sale_lines()

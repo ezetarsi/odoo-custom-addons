@@ -143,7 +143,7 @@ class SaleOrderInherit(models.Model):
     def action_open_sale_order_cancel_pending_wizard(self):
         self.ensure_one()
         wizard = self.env['sale.order.cancel.pending.wizard'].create({
-            'partner_id': self.partner_id.id,
+            'partner_ids': [(6, 0, [self.partner_id.id])],
             'sale_order_ids': [(6, 0, [self.id])],
         })
         return {
@@ -151,6 +151,9 @@ class SaleOrderInherit(models.Model):
             'type': 'ir.actions.act_window',
             'res_model': 'sale.order.cancel.pending.wizard',
             'view_mode': 'form',
+            'view_id': self.env.ref(
+                'wms_enhancement.view_sale_order_cancel_pending_wizard_form'
+            ).id,
             'res_id': wizard.id,
             'target': 'new',
         }
