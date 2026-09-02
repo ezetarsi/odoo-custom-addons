@@ -2394,12 +2394,6 @@ class WMSTask(models.Model):
         )
 
         tasks._validate_same_task_field(
-            field_name='partner_address_id',
-            error_message=_("Todas las tareas deben tener la misma dirección de entrega."),
-            required=True,
-        )
-
-        tasks._validate_same_task_field(
             field_name='company_id',
             error_message=_("Todas las tareas deben tener la misma compañía."),
             required=True,
@@ -2565,7 +2559,7 @@ class WMSTask(models.Model):
             'partner_shipping_id': base_sale.partner_shipping_id.id,
             'invoice_line_ids': invoice_lines,
             'partner_bank_id': False,
-            'narration': self._stract_note_sales(),
+            'narration': base_task._stract_note_sales(),
         })
 
         if 'wms_code' in self.env['account.move']._fields:
@@ -3034,12 +3028,6 @@ class WMSTask(models.Model):
         tasks._validate_same_task_field(
             field_name='partner_id',
             error_message=_("Todas las tareas deben tener el mismo cliente."),
-            required=True,
-        )
-
-        tasks._validate_same_task_field(
-            field_name='partner_address_id',
-            error_message=_("Todas las tareas deben tener la misma dirección de entrega."),
             required=True,
         )
 
