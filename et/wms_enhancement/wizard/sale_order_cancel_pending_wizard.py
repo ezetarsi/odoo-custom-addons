@@ -157,4 +157,21 @@ class SaleOrderCancelPendingWizard(models.TransientModel):
         for line in sale_line_ids:
             line.action_cancel_line()
 
-        return {'type': 'ir.actions.act_window_close'}
+        orders_count = len(sale_line_ids.mapped('order_id'))
+
+        #'next' cierra el modal después de mostrar el aviso: sin eso la
+        #notificación reemplaza a la acción de cierre y el wizard queda abierto.
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'title': 'Cancelación de pendientes',
+                'message': 'Cancelación pendiente realizada: %s línea(s) en %s pedido(s).' % (
+                    len(sale_line_ids),
+                    orders_count,
+                ),
+                'type': 'success',
+                'sticky': False,
+                'next': {'type': 'ir.actions.act_window_close'},
+            },
+        }
