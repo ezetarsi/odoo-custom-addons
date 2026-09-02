@@ -126,7 +126,34 @@ class PurchaseOrderInherit(models.Model):
 
             if created_lines:
                 created_lines.update_qty_pending_done_invoiced_batch()
-                
+
+    def action_update_wms_qty_received(self):
+        """
+            Recalcula qty_received desde las tareas WMS.
+            Util para pedidos ya confirmados antes de este cambio, donde
+            qty_received_method quedo en 'stock_moves' y nunca se actualizo.
+        """
+        for record in self:
+            lines = record.order_line.filtered(lambda l: not l.display_type)
+            if not lines:
+                continue
+            #FORZAR EL RECALCULO DEL METODO: es un campo almacenado y las lineas
+            #viejas quedaron con 'stock_moves'.
+            lines._compute_qty_received_method()
+            lines.flush(['qty_received_method'])
+            lines._recompute_wms_qtys_from_tasks()
+
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'title': _('Cantidades WMS'),
+                'message': _('Se recalcularon las cantidades recibidas.'),
+                'type': 'success',
+                'sticky': False,
+            }
+        }
+
 class PurchaseOrderLineInherit(models.Model):
     _inherit = 'purchase.order.line'
     
@@ -385,77 +412,67 @@ class PurchaseOrderLineInherit(models.Model):
                 task.message_post(body=_("La tarea '%s' fue cancelada automáticamente porque la línea de pedido asociada fue cancelada.") % task.name)
         return True
     
+    @api.depends('product_id.purchase_method', 'product_id.type', 'order_id.transfer_id')
+    def _compute_qty_received_method(self):
+        """
+            `_create_picking` esta anulado en este modulo, por lo que las lineas
+            gestionadas por una transferencia WMS nunca generan stock.move y el
+            metodo 'stock_moves' dejaria qty_received siempre en 0.
+            Se fuerza 'manual' para que la recepcion WMS pueda escribir el valor.
+        """
+        super()._compute_qty_received_method()
+        for line in self.filtered(lambda l: not l.display_type):
+            if line.order_id.transfer_id:
+                line.qty_received_method = 'manual'
+
     def _recompute_wms_qtys_from_tasks(self):
         """
-        Recalcula cantidades WMS desde wms.task.line.
-        No suma incrementalmente para evitar duplicados.
+            Recalcula qty_received de la linea de compra a partir de lo
+            efectivamente pickeado en las tareas WMS de recepcion.
+            No suma incrementalmente: siempre recalcula el total desde
+            wms.task.line para evitar duplicados si se ejecuta mas de una vez.
         """
-        if not self:
+        lines = self.filtered(lambda l: not l.display_type)
+        if not lines:
             return True
 
-        Task = self.env['wms.task']
         TaskLine = self.env['wms.task.line']
-
         done_states = ('received', 'remitido', 'completed')
         inactive_states = ('cancel', 'undone')
 
-        sale_line_ids = self.ids
-
-        delivered_by_line = dict.fromkeys(sale_line_ids, 0.0)
-        invoiced_by_line = dict.fromkeys(sale_line_ids, 0.0)
+        received_by_line = dict.fromkeys(lines.ids, 0.0)
 
         # -----------------------------
-        # ENTREGADO
+        # RECIBIDO
         # -----------------------------
-        delivered_data = TaskLine.read_group(
+        received_data = TaskLine.read_group(
             domain=[
-                ('sale_line_id', 'in', sale_line_ids),
+                ('purchase_line_id', 'in', lines.ids),
                 ('task_id.state_preparation', 'not in', inactive_states),
                 ('task_id.digip_state', 'in', done_states),
             ],
-            fields=['sale_line_id', 'quantity_picked:sum'],
-            groupby=['sale_line_id'],
+            fields=['purchase_line_id', 'quantity_picked:sum'],
+            groupby=['purchase_line_id'],
             lazy=False,
         )
 
-        for row in delivered_data:
-            sale_line = row.get('sale_line_id')
-            if sale_line:
-                delivered_by_line[sale_line[0]] = row.get('quantity_picked', 0.0) or 0.0
+        for row in received_data:
+            group = row.get('purchase_line_id')
+            if group:
+                received_by_line[group[0]] = row.get('quantity_picked') or 0.0
 
-        # -----------------------------
-        # FACTURADO
-        # -----------------------------
-        # Buscamos tareas facturadas primero para evitar duplicar por TIPO 2 / TIPO 4,
-        # donde puede haber 2 facturas para la misma tarea.
-        invoiced_tasks = Task.search([
-            ('state_preparation', 'not in', inactive_states),
-            ('digip_state', 'in', done_states),
-            '|',
-                ('invoice_state', '=', 'invoiced'),
-                ('invoice_ids.state', '!=', 'cancel'),
-        ])
+        precision = self.env['decimal.precision'].precision_get('Product Unit of Measure')
+        for line in lines:
+            # Las tareas WMS trabajan en la UoM del producto (qty_demand se carga
+            # desde product_uom_qty), pero qty_received esta expresado en la UoM
+            # de compra.
+            qty = received_by_line.get(line.id, 0.0)
+            if line.product_id and line.product_uom and line.product_id.uom_id != line.product_uom:
+                qty = line.product_id.uom_id._compute_quantity(qty, line.product_uom)
 
-        if invoiced_tasks:
-            invoiced_data = TaskLine.read_group(
-                domain=[
-                    ('sale_line_id', 'in', sale_line_ids),
-                    ('task_id', 'in', invoiced_tasks.ids),
-                ],
-                fields=['sale_line_id', 'quantity_picked:sum'],
-                groupby=['sale_line_id'],
-                lazy=False,
-            )
+            if float_compare(line.qty_received, qty, precision_digits=precision) == 0:
+                continue
 
-            for row in invoiced_data:
-                sale_line = row.get('sale_line_id')
-                if sale_line:
-                    invoiced_by_line[sale_line[0]] = row.get('quantity_picked', 0.0) or 0.0
-
-        for line in self:
-            line.write({
-                'wms_qty_delivered': delivered_by_line.get(line.id, 0.0),
-                'wms_qty_invoiced': invoiced_by_line.get(line.id, 0.0),
-            })
+            line.qty_received = qty
 
         return True

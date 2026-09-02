@@ -352,6 +352,17 @@ class WMSTask(models.Model):
             sale_lines._recompute_wms_qtys_from_tasks()
 
         return True
+
+    def _sync_purchase_lines_wms_qtys(self):
+        """
+        Actualiza qty_received en las lineas de compra afectadas por esta tarea.
+        """
+        purchase_lines = self.mapped('task_line_ids.purchase_line_id').filtered(lambda l: l)
+
+        if purchase_lines:
+            purchase_lines._recompute_wms_qtys_from_tasks()
+
+        return True
     
     def _fmt_dt_local(self, dt):
         """datetime -> string en zona del usuario."""
@@ -1125,6 +1136,7 @@ class WMSTask(models.Model):
                 #SOLO SUMA LO PICKEADO DE TAREAS YA RECIBIDAS
                 task.mapped('task_line_ids.transfer_line_id') \
                     .update_qty_pending_done_invoiced_batch()
+                task._sync_purchase_lines_wms_qtys()
         return True
 
     def get_digip_state(self):
@@ -1973,6 +1985,7 @@ class WMSTask(models.Model):
             transfer_lines = record.task_line_ids.mapped('transfer_line_id')
             transfer_lines.update_qty_pending_done_invoiced_batch()
             record._sync_sale_lines_wms_qtys()
+            record._sync_purchase_lines_wms_qtys()
         return {
             'name': "Tarea cancelada", 
             'type': 'ir.actions.act_window',
@@ -2035,6 +2048,7 @@ class WMSTask(models.Model):
                     stock_move_erp.write({'task_ids': [(3, record.id)]})
             record.mapped('task_line_ids.transfer_line_id').update_qty_pending_done_invoiced_batch()
             record._sync_sale_lines_wms_qtys()
+            record._sync_purchase_lines_wms_qtys()
 
         return {
             'name': "Tarea anulada", 
@@ -3090,6 +3104,7 @@ class WMSTask(models.Model):
             record.receive_supplies_stock()
             record.mapped('task_line_ids.transfer_line_id') \
                 .update_qty_pending_done_invoiced_batch()
+            record._sync_purchase_lines_wms_qtys()
             record._post_manual_reception_note()
 
     def _post_manual_reception_note(self):
