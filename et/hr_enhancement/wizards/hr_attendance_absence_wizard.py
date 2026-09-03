@@ -108,17 +108,32 @@ class HrAttendanceAbsenceWizard(models.TransientModel):
             ('check_in', '<=', end),
         ]).mapped('employee_id')
 
+    def _employees_on_leave(self, employees):
+        """Quiénes tienen una licencia aprobada que cubre ese día.
+
+        Una licencia aprobada ya genera su propia ausencia justificada, así
+        que cargarles además una falta sería contarles dos veces el mismo
+        día y, encima, como injustificado.
+        """
+        return self.env['hr.attendance']._absence_employees_on_leave(
+            employees, self.date)
+
     # ------------------------------------------------------------------
     # Acciones
     # ------------------------------------------------------------------
     def action_load_absent(self):
-        """Trae a los que no registraron ninguna marca ese día."""
+        """Trae a los que no registraron ninguna marca ese día.
+
+        Los que están de licencia aprobada quedan afuera: su día ya está
+        justificado y no corresponde marcarles falta.
+        """
         self.ensure_one()
 
         employees = self.env['hr.employee'].search(self._employee_domain())
         presentes = self._employees_with_attendance(employees)
+        con_licencia = self._employees_on_leave(employees)
 
-        self.employee_ids = employees - presentes
+        self.employee_ids = employees - presentes - con_licencia
 
         return {
             'type': 'ir.actions.act_window',
@@ -143,14 +158,18 @@ class HrAttendanceAbsenceWizard(models.TransientModel):
         Attendance = self.env['hr.attendance']
 
         # Se saltea a quien ya tenga una marca ese día: evita duplicar la
-        # falta si se corre el asistente dos veces.
+        # falta si se corre el asistente dos veces. Y a quien esté de
+        # licencia aprobada, aunque lo hayan agregado a mano: esa ausencia
+        # ya está justificada.
         ya_tienen = self._employees_with_attendance(self.employee_ids)
-        pendientes = self.employee_ids - ya_tienen
+        con_licencia = self._employees_on_leave(self.employee_ids) - ya_tienen
+        pendientes = self.employee_ids - ya_tienen - con_licencia
 
         if not pendientes:
             raise ValidationError(
-                'Todos los empleados seleccionados ya tienen un registro para '
-                'esa fecha.')
+                'No quedó ningún empleado para registrar: todos los '
+                'seleccionados ya tienen un registro para esa fecha o están '
+                'de licencia aprobada.')
 
         moment = self._absence_moment_utc()
 
@@ -167,13 +186,16 @@ class HrAttendanceAbsenceWizard(models.TransientModel):
                 'justification': justificacion,
             })
 
-        salteados = len(ya_tienen)
         mensaje = 'Se registraron %s faltas del %s.' % (
             len(creados), self.date.strftime('%d/%m/%Y'))
 
-        if salteados:
+        if ya_tienen:
             mensaje += (' %s empleados quedaron afuera porque ya tenían una '
-                        'marca ese día.' % salteados)
+                        'marca ese día.' % len(ya_tienen))
+
+        if con_licencia:
+            mensaje += (' %s quedaron afuera porque tienen una licencia '
+                        'aprobada para esa fecha.' % len(con_licencia))
 
         return {
             'type': 'ir.actions.client',

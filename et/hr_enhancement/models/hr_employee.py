@@ -155,6 +155,27 @@ class HrEmployee(models.Model):
              'almacena: se calcula contra las marcas en el momento.',
     )
 
+    # Estado de licencia del día. Sirve para que el resumen de asistencias y
+    # los listados de "Sin marcar hoy" no reclamen a quien está de licencia,
+    # y para mostrar el motivo al lado del nombre.
+    on_leave_today = fields.Boolean(
+        string='De licencia hoy',
+        compute='_compute_current_license',
+        search='_search_on_leave_today',
+        help='Si tiene una licencia APROBADA que cubre el día de hoy.',
+    )
+    current_license_id = fields.Many2one(
+        'hr.license',
+        string='Licencia vigente',
+        compute='_compute_current_license',
+    )
+    absence_reason_today = fields.Char(
+        string='Motivo de ausencia',
+        compute='_compute_current_license',
+        help='Tipo de licencia y motivo cargado, para saber de un vistazo '
+             'por qué la persona no está.',
+    )
+
     # Dos campos sobre el mismo modelo, cada uno con su dominio: así cada
     # página de la ficha muestra lo suyo sin que se mezclen. Solo los ve el
     # Administrador de RRHH, que es el único con permiso sobre el modelo.
@@ -247,6 +268,56 @@ class HrEmployee(models.Model):
         positivo = (operator == '=') == bool(value)
 
         return [('id', 'in' if positivo else 'not in', marcaron)]
+
+    # ------------------------------------------------------------------
+    # Licencia vigente
+    # ------------------------------------------------------------------
+    @api.model
+    def _licenses_covering(self, local_date, employee_ids=None):
+        """Empleado -> licencia aprobada que le cubre ese día.
+
+        Si hay más de una vigente se queda con la que arrancó último, que
+        es la que se cargó sabiendo de la anterior.
+        """
+        domain = [
+            ('employee_id', '!=', False),
+            ('state', '=', 'approved'),
+            ('start_date', '<=', local_date),
+            ('end_date', '>=', local_date),
+        ]
+
+        if employee_ids is not None:
+            domain.append(('employee_id', 'in', list(employee_ids)))
+
+        licencias = self.env['hr.license'].sudo().search(
+            domain, order='start_date asc, id asc')
+
+        return {lic.employee_id.id: lic for lic in licencias}
+
+    @api.depends_context('uid')
+    def _compute_current_license(self):
+        hoy = fields.Date.context_today(self)
+        vigentes = self._licenses_covering(hoy, employee_ids=self.ids)
+
+        for record in self:
+            licencia = vigentes.get(record.id)
+
+            record.current_license_id = licencia or False
+            record.on_leave_today = bool(licencia)
+
+            record.absence_reason_today = (
+                licencia._absence_label() if licencia else False)
+
+    def _search_on_leave_today(self, operator, value):
+        if operator not in ('=', '!='):
+            raise ValidationError(
+                'Filtro no soportado sobre "De licencia hoy".')
+
+        con_licencia = list(
+            self._licenses_covering(fields.Date.context_today(self)))
+        positivo = (operator == '=') == bool(value)
+
+        return [('id', 'in' if positivo else 'not in', con_licencia)]
 
     @api.constrains('dni', 'state')
     def _check_dni_required(self):

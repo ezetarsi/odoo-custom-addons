@@ -45,6 +45,15 @@ SIN_MARCAR_ACTIONS = {
     'EVENTUAL': 'hr_enhancement.action_sin_marcar_eventual',
 }
 
+# Ídem para el bloque "De licencia": abre el mismo alcance, pero mostrando
+# el motivo al lado de cada nombre.
+LICENCIA_ACTIONS = {
+    'FIJOS': 'hr_enhancement.action_con_licencia_fijos',
+    'LV': 'hr_enhancement.action_con_licencia_lavalle',
+    'DEP': 'hr_enhancement.action_con_licencia_deposito',
+    'EVENTUAL': 'hr_enhancement.action_con_licencia_eventual',
+}
+
 
 class AttendanceBanner(http.Controller):
 
@@ -72,8 +81,11 @@ class AttendanceBanner(http.Controller):
         # día (turno partido, o una corrección cargada a mano) tiene dos
         # registros y antes sumaba dos veces. Así el resumen cierra contra
         # el plantel en vez de dar más presentes que empleados.
+        # Los días de licencia entran como asistencias con `type_income='L'`
+        # y entrada = salida. No son presentes ni faltas: son ausencias
+        # justificadas, así que se cuentan aparte.
         presentes = marcas.filtered(
-            lambda a: a.type_income != 'F').mapped('employee_id')
+            lambda a: a.type_income not in ('F', 'L')).mapped('employee_id')
         tarde = marcas.filtered(
             lambda a: a.type_income == 'PT').mapped('employee_id')
         faltas = marcas.filtered(
@@ -84,7 +96,7 @@ class AttendanceBanner(http.Controller):
         faltas = faltas - presentes
 
         sin_salida = marcas.filtered(
-            lambda a: a.type_income != 'F' and not a.check_out
+            lambda a: a.type_income not in ('F', 'L') and not a.check_out
         ).mapped('employee_id')
 
         # Quién todavía no apareció, dentro del mismo alcance.
@@ -96,15 +108,24 @@ class AttendanceBanner(http.Controller):
         # mostraba "Plantel 0" con decenas de personas marcando.
         activos = request.env['hr.employee'].search(
             employee_domain + [('state', '!=', 'inactive')])
-        sin_marcar = activos - marcas.mapped('employee_id')
+
+        # Se mira la licencia del empleado y no solo la marca generada: si
+        # la licencia se aprobó hoy a la tarde, o cae en un día que la
+        # generación no cubre, la persona igual tiene que salir de "Sin
+        # registro". Estar de licencia y haber venido igual manda la marca.
+        con_licencia = activos.filtered('on_leave_today') - presentes
+
+        sin_marcar = activos - marcas.mapped('employee_id') - con_licencia
 
         return {'html': self._render(
             today, label, len(activos), len(presentes), len(tarde),
-            len(faltas), len(sin_salida), len(sin_marcar),
+            len(faltas), len(con_licencia), len(sin_salida), len(sin_marcar),
+            LICENCIA_ACTIONS.get(scope, LICENCIA_ACTIONS['FIJOS']),
             SIN_MARCAR_ACTIONS.get(scope, SIN_MARCAR_ACTIONS['FIJOS']))}
 
     def _render(self, today, label, plantel, presentes, tarde, faltas,
-                sin_salida, sin_marcar, accion_sin_marcar):
+                con_licencia, sin_salida, sin_marcar, accion_licencia,
+                accion_sin_marcar):
         dias = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes',
                 'sábado', 'domingo']
 
@@ -142,6 +163,7 @@ class AttendanceBanner(http.Controller):
     %(presentes)s
     %(tarde)s
     %(faltas)s
+    %(licencia)s
     %(sin_salida)s
     %(sin_marcar)s
   </div>
@@ -154,6 +176,8 @@ class AttendanceBanner(http.Controller):
             'presentes': bloque(presentes, 'Asistieron', 'o_att_ok'),
             'tarde': bloque(tarde, 'Llegaron tarde', 'o_att_late'),
             'faltas': bloque(faltas, 'Faltas', 'o_att_absent'),
+            'licencia': bloque(con_licencia, 'De licencia', 'o_att_leave',
+                               accion=accion_licencia),
             'sin_salida': bloque(sin_salida, 'Sin marcar salida', 'o_att_open'),
             'sin_marcar': bloque(sin_marcar, 'Sin registro', 'o_att_none',
                                  accion=accion_sin_marcar),

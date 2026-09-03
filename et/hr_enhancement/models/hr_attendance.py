@@ -114,13 +114,44 @@ class HrAttendance(models.Model):
         selection=[
             ('P', 'Presente'),
             ('PT', 'Presente Tarde'),
-            ('F', 'Falta')],
+            ('F', 'Falta'),
+            ('L', 'Licencia')],
         string='Tipo de Ingreso',
         default='P',
         index=True,
         help='Se marca solo como "Presente Tarde" al registrar la entrada '
              'cuando supera la tolerancia del horario laboral. Se puede '
-             'corregir a mano y las faltas cargadas nunca se pisan.')
+             'corregir a mano y las faltas cargadas nunca se pisan. '
+             '"Licencia" lo pone el sistema al aprobar una licencia: es una '
+             'ausencia justificada, no cuenta como día trabajado ni como '
+             'falta.')
+
+    # Licencia que justifica esta ausencia. La escribe `hr.license` al
+    # aprobarse; `cascade` hace que borrar la licencia se lleve sus días.
+    license_id = fields.Many2one(
+        'hr.license',
+        string='Licencia',
+        ondelete='cascade',
+        index=True,
+        readonly=True,
+        help='Licencia aprobada que justifica la ausencia de este día.')
+    license_type_id = fields.Many2one(
+        related='license_id.license_type_id',
+        string='Tipo de Licencia',
+        store=True,
+        readonly=True)
+    absence_before_license = fields.Boolean(
+        string='Era una falta',
+        default=False,
+        readonly=True,
+        help='Marca las faltas que una licencia aprobada después justificó. '
+             'Si esa licencia se rechaza o se borra, el día vuelve a ser una '
+             'falta en vez de desaparecer.')
+    absence_reason = fields.Char(
+        string='Motivo de la ausencia',
+        compute='_compute_absence_reason',
+        help='Por qué la persona no está: el tipo y el motivo de la licencia '
+             'si la hay, o la justificación cargada en la falta.')
     no_checkout = fields.Boolean(string='No Marcó Salida', default=False, tracking=True)
     auto_checkout = fields.Boolean(string='Salida Automática', default=False, tracking=True)
     checkin_origin = fields.Selection([
@@ -414,6 +445,27 @@ class HrAttendance(models.Model):
                     f'(actual: {len(words)}).'
                 )
 
+    @api.depends('type_income', 'justification', 'license_id.license_type_id',
+                 'license_id.reason', 'license_id.description')
+    def _compute_absence_reason(self):
+        """Una sola columna para leer de un vistazo por qué no está.
+
+        Con licencia se arma con el tipo y el motivo cargados en ella; en
+        una falta se muestra la justificación. En un día presente queda
+        vacío a propósito: la columna es para los que no vinieron.
+        """
+        for att in self:
+            att.absence_reason = False
+
+            if att.license_id:
+                # `sudo`: el motivo se muestra en el listado de asistencias,
+                # que ve el supervisor; leer la licencia con los permisos del
+                # usuario rompería la lista para quien no las tiene a la vista.
+                att.absence_reason = att.license_id.sudo()._absence_label()
+
+            elif att.type_income == 'F':
+                att.absence_reason = (att.justification or '').strip() or False
+
     @api.depends('check_in', 'check_out', 'employee_id')
     def _compute_worked_hours(self):
         for att in self:
@@ -637,15 +689,33 @@ class HrAttendance(models.Model):
     # REGISTRO AUTOMÁTICO DE FALTAS
     # ==================================================================
     @api.model
-    def _absence_is_working_day(self, local_date):
+    def _absence_holidays(self, date_from, date_to):
+        """Fechas no laborables cargadas dentro del rango.
+
+        Sirve para recorrer un período sin ir a la base día por día: una
+        licencia larga son cientos de consultas idénticas.
+        """
+        return set(self.env['hr.holiday.custom'].sudo().search([
+            ('date', '>=', date_from),
+            ('date', '<=', date_to),
+        ]).mapped('date'))
+
+    @api.model
+    def _absence_is_working_day(self, local_date, holidays=None):
         """El día era laborable para la empresa.
 
         Mismo criterio que usa el cálculo de horas: el domingo y los días
         cargados en Días No Laborales no cuentan. El sábado sí, porque el
         horario laboral tiene su propia hora de entrada y salida.
+
+        `holidays` es el conjunto de fechas ya traído con
+        `_absence_holidays`; si no se pasa, se consulta ese solo día.
         """
         if local_date.weekday() == 6:
             return False
+
+        if holidays is not None:
+            return local_date not in holidays
 
         return not self.env['hr.holiday.custom'].sudo().search_count(
             [('date', '=', local_date)])
@@ -755,10 +825,11 @@ class HrAttendance(models.Model):
         registros.recompute()
 
         # `type_income` no es calculado: se marca al crear, así que hay que
-        # rehacerlo a mano con el retraso ya corregido. Las faltas no se tocan.
+        # rehacerlo a mano con el retraso ya corregido. Las faltas y las
+        # licencias no se tocan: no son marcas reales, son días justificados.
         corregidos = 0
         for attendance in registros:
-            if attendance.type_income == 'F':
+            if attendance.type_income in ('F', 'L'):
                 continue
 
             esperado = 'PT' if (attendance.hours_late or 0.0) > 0.0 else 'P'

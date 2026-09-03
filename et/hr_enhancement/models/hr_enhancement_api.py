@@ -422,11 +422,16 @@ class HrEnhancementApi(models.AbstractModel):
         day_end = self._ar_local_to_utc(
             datetime.combine(local_day, time(23, 59, 59)))
 
+        # Las ausencias (faltas y licencias) se guardan como una asistencia
+        # con entrada = salida a la medianoche. No son marcas: si entraran
+        # acá, la primera marca real del día se tomaría como la SALIDA de
+        # esa ausencia y la entrada de la persona no quedaría registrada.
         attendance = Attendance.search([
             ('employee_id', '=', employee.id),
             ('check_in', '>=', day_start),
             ('check_in', '<=', day_end),
             ('blocked', '=', False),
+            ('type_income', 'not in', ('F', 'L')),
         ], limit=1, order='check_in desc')
 
         if not attendance:
@@ -543,12 +548,15 @@ class HrEnhancementApi(models.AbstractModel):
         night_end = self._ar_local_to_utc(
             datetime.combine(entry_day, time(23, 59, 59)))
 
+        # Ídem turno día: una falta o una licencia tiene salida cargada,
+        # así que sin este filtro la marca nocturna se aplicaría sobre ella.
         attendance = Attendance.search([
             ('employee_id', '=', employee.id),
             ('check_in', '>=', night_start),
             ('check_in', '<=', night_end),
             ('check_out', '!=', False),
             ('blocked', '=', False),
+            ('type_income', 'not in', ('F', 'L')),
         ], limit=1, order='check_in desc')
 
         if attendance:

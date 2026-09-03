@@ -1,11 +1,32 @@
+import logging
+
+from datetime import datetime, time, timedelta
+
 from odoo import models, fields, api, _
 from odoo.exceptions import ValidationError, UserError
-from datetime import timedelta
+
+_logger = logging.getLogger(__name__)
+
+# Quién puede cargar una licencia a nombre de OTRA persona y aprobarla.
+# Un empleado común solo puede pedir la suya.
+LICENSE_MANAGER_GROUPS = (
+    'hr_enhancement.group_hr_supervisor',
+    'hr_enhancement.group_hr_administrador',
+)
+
+# Campos que, si cambian, obligan a rehacer las ausencias generadas: son los
+# que definen a quién, cuándo y por qué se le justificaron los días.
+ABSENCE_TRIGGER_FIELDS = {
+    'state', 'employee_id', 'start_date', 'end_date', 'license_type_id',
+    'reason',
+}
+
 
 class hrLicense(models.Model):
     _name = 'hr.license'
-    _inherit = ['mail.thread', 'mail.activity.mixin'] 
+    _inherit = ['mail.thread', 'mail.activity.mixin']
     _description = 'Licencia del Empleado'
+    _order = 'start_date desc, id desc'
 
     description = fields.Text('Descripción', tracking=True)
     employee_id = fields.Many2one('hr.employee', string="Empleado", tracking=True)
@@ -30,7 +51,23 @@ class hrLicense(models.Model):
     reject_date = fields.Datetime('Fecha de Rechazo')
     document = fields.Binary('Documento de Licencia', tracking=True)
     document_name = fields.Char('Nombre del Documento', tracking=True)
-    
+
+    # Ausencias generadas por esta licencia. Se crean al aprobar y se borran
+    # solas si la licencia se rechaza o se elimina (ondelete='cascade').
+    attendance_ids = fields.One2many(
+        'hr.attendance', 'license_id', string='Ausencias generadas')
+    attendance_count = fields.Integer(
+        string='Días justificados', compute='_compute_attendance_count')
+
+    # Solo para los `attrs` de la vista: decide si el campo Empleado se puede
+    # tocar. La restricción de verdad la aplican `_check_employee_allowed` y
+    # las reglas de registro, porque los attrs son interfaz y cualquiera con
+    # acceso puede llamar al modelo por RPC.
+    can_manage_others = fields.Boolean(
+        string='Puede cargar para otros',
+        compute='_compute_can_manage_others')
+
+
     #CAMPOS PARA UNA LICENCIA DE TIPO LICENCIA POR ART
     art_case_number = fields.Char('N° Siniestro ART')
     art_type = fields.Selection([
@@ -64,7 +101,67 @@ class hrLicense(models.Model):
                 raise ValidationError(
                     'Debe seleccionar un empleado o ingresar su nombre.'
                 )
-        
+
+    # ==================================================================
+    # QUIÉN PUEDE CARGAR Y APROBAR
+    #
+    # Supervisor de RR.HH. para arriba: para sí mismo y para cualquiera.
+    # El resto: solo la propia.
+    # ==================================================================
+    @api.model
+    def _is_license_manager(self):
+        """El usuario conectado puede manejar licencias de terceros."""
+        return self.env.su or any(
+            self.env.user.has_group(group)
+            for group in LICENSE_MANAGER_GROUPS
+        )
+
+    @api.depends_context('uid')
+    def _compute_can_manage_others(self):
+        puede = self._is_license_manager()
+
+        for record in self:
+            record.can_manage_others = puede
+
+    @api.model
+    def _own_employee(self):
+        return self.env['hr.employee'].sudo().search(
+            [('user_id', '=', self.env.uid)], limit=1)
+
+    def _check_employee_allowed(self, employee_id):
+        """Un empleado común solo puede cargar la licencia propia."""
+        if self._is_license_manager() or not employee_id:
+            return
+
+        propio = self._own_employee()
+
+        if not propio:
+            raise UserError(
+                'Tu usuario no tiene una ficha de empleado asociada, así que '
+                'no podés cargar licencias. Avisale a RR.HH.'
+            )
+
+        if employee_id != propio.id:
+            raise UserError(
+                'Solo podés cargar licencias a tu nombre. Para hacerlo por '
+                'otra persona hace falta ser Supervisor o Administrador de '
+                'RR.HH.'
+            )
+
+    def _check_can_decide(self):
+        """Aprobar o rechazar es potestad de Supervisor/Administrador."""
+        if not self._is_license_manager():
+            raise UserError(
+                'Solo un Supervisor o un Administrador de RR.HH. puede '
+                'aprobar o rechazar una licencia.'
+            )
+
+    @api.depends('attendance_ids')
+    def _compute_attendance_count(self):
+        for record in self:
+            record.attendance_count = len(record.attendance_ids)
+
+
     # ============NOTIFICACIONES=============
     def _get_notification_partners(self):
         """Destinatarios del aviso de la licencia.
@@ -144,9 +241,12 @@ class hrLicense(models.Model):
             record._notify_license_managers(subject, body)
 
     def action_approve(self):
+        self._check_can_decide()
+
         for record in self:
             if record.state != 'pending':
                 raise ValidationError('Solo se puede aprobar una licencia en estado Pendiente.')
+            # Al pasar a 'approved', `write` genera las ausencias del período.
             record.state = 'approved'
             record.approver_id = self.env.user.id
             record.approver_date = fields.Datetime.now()
@@ -168,6 +268,8 @@ class hrLicense(models.Model):
             record._notify_employee(subject, body)
 
     def action_reject(self):
+        self._check_can_decide()
+
         for record in self:
             if record.state != 'pending':
                 raise UserError('Solo se puede rechazar una licencia en estado Pendiente.')
@@ -224,6 +326,10 @@ class hrLicense(models.Model):
         for vals in vals_list:
             employee_id = vals.get('employee_id')
 
+            # El campo Empleado llega readonly en la vista para quien no es
+            # Supervisor, pero eso es solo la interfaz: acá se valida de verdad.
+            self._check_employee_allowed(employee_id)
+
             if employee_id:
                 employee = self.env['hr.employee'].browse(employee_id).exists()
 
@@ -242,5 +348,244 @@ class hrLicense(models.Model):
                 # Solicitud cargada desde el portal sin empleado vinculado
                 vals['employee_name'] = vals['employee_name'].strip()
 
-        return super().create(vals_list)
-                
+        licenses = super().create(vals_list)
+
+        # Una licencia normalmente nace en Borrador, pero una migración o una
+        # carga masiva puede traerla ya aprobada.
+        licenses.filtered(lambda l: l.state == 'approved')._generate_absences()
+
+        return licenses
+
+    def write(self, vals):
+        if 'employee_id' in vals:
+            self._check_employee_allowed(vals['employee_id'])
+
+        res = super().write(vals)
+
+        # Las ausencias son un reflejo de la licencia: si cambia el período,
+        # la persona, el tipo o el estado, se rehacen. Se pasa por acá y no
+        # por cada botón porque el estado también se toca por RPC y desde
+        # los asistentes.
+        if ABSENCE_TRIGGER_FIELDS & set(vals):
+            aprobadas = self.filtered(lambda l: l.state == 'approved')
+            (self - aprobadas)._remove_absences()
+            aprobadas._generate_absences()
+
+        return res
+
+    # ==================================================================
+    # AUSENCIAS GENERADAS POR LA LICENCIA
+    #
+    # Una licencia aprobada deja una ausencia por cada día laborable que
+    # cubre, con `type_income = 'L'`. Así el día no queda como un hueco:
+    # el panel de asistencias deja de contarlo en "Sin registro", el cron
+    # de faltas no lo pisa con una falta y el motivo queda a la vista en
+    # el listado.
+    # ==================================================================
+    def _motive_text(self):
+        """Motivo legible en una línea.
+
+        Se usa el campo Motivo y, si está vacío, la Descripción: las
+        licencias cargadas antes de que Motivo estuviera en el formulario
+        tienen el porqué escrito ahí.
+        """
+        self.ensure_one()
+
+        texto = ' '.join((self.reason or self.description or '').split())
+
+        return texto[:150]
+
+    def _absence_label(self):
+        """Tipo · motivo. Es el texto que se muestra en los listados."""
+        self.ensure_one()
+
+        partes = [self.license_type_id.name or 'Licencia']
+        motivo = self._motive_text()
+
+        if motivo:
+            partes.append(motivo)
+
+        return ' · '.join(partes)
+
+    def _absence_justification(self):
+        """Texto que queda en la ausencia. Mínimo 3 palabras: lo exige
+        `_check_justification_min_words` de hr.attendance."""
+        self.ensure_one()
+
+        return 'Licencia aprobada: %s' % self._absence_label()
+
+    def _absence_days(self):
+        """Días laborables que cubre la licencia.
+
+        Se descartan domingos y feriados con el mismo criterio que usa el
+        registro automático de faltas: si ese día no se trabajaba, no hay
+        nada que justificar.
+        """
+        self.ensure_one()
+
+        if not (self.start_date and self.end_date
+                and self.end_date >= self.start_date):
+            return []
+
+        Attendance = self.env['hr.attendance'].sudo()
+        feriados = Attendance._absence_holidays(self.start_date, self.end_date)
+
+        dias = []
+        dia = self.start_date
+
+        while dia <= self.end_date:
+            if Attendance._absence_is_working_day(dia, holidays=feriados):
+                dias.append(dia)
+
+            dia += timedelta(days=1)
+
+        return dias
+
+    def _remove_absences(self):
+        """Deshace lo que había hecho esta licencia en asistencias."""
+        if not self.ids:
+            return
+
+        ausencias = self.env['hr.attendance'].sudo().search(
+            [('license_id', 'in', self.ids)])
+
+        # Las que ya eran una falta antes de la licencia vuelven a serlo: la
+        # licencia solo las había justificado. Borrarlas sería perder el
+        # registro de un día que la persona efectivamente no vino.
+        convertidas = ausencias.filtered('absence_before_license')
+        creadas = ausencias - convertidas
+
+        convertidas.write({
+            'type_income': 'F',
+            'license_id': False,
+            'absence_before_license': False,
+        })
+        creadas.unlink()
+
+    def _generate_absences(self):
+        """Rehace las ausencias del período. Es idempotente."""
+        Attendance = self.env['hr.attendance'].sudo()
+        tz = Attendance._work_tz()
+
+        for record in self:
+            record._remove_absences()
+
+            if record.state != 'approved' or not record.employee_id:
+                continue
+
+            dias = record._absence_days()
+
+            if not dias:
+                continue
+
+            # Las marcas del período, en una sola consulta y agrupadas por
+            # día: recorrer día por día contra la base hace cientos de
+            # consultas iguales en una licencia larga.
+            por_dia = {}
+
+            for marca in Attendance.search([
+                    ('employee_id', '=', record.employee_id.id),
+                    ('check_in_date', '>=', dias[0]),
+                    ('check_in_date', '<=', dias[-1]),
+            ]):
+                por_dia[marca.check_in_date] = (
+                    por_dia.get(marca.check_in_date, Attendance) | marca)
+
+            creadas = justificadas = 0
+            nuevas_vals = []
+
+            for dia in dias:
+                existentes = por_dia.get(dia)
+
+                if existentes:
+                    # Caso típico: el certificado llega días después y el
+                    # cron ya había cargado la falta. Se convierte en día
+                    # justificado en vez de quedar como ausente sin aviso.
+                    #
+                    # Solo si TODO el día son faltas: si además hay una
+                    # marca real, la persona vino y esa marca manda.
+                    faltas = existentes.filtered(
+                        lambda a: a.type_income == 'F')
+
+                    if faltas and faltas == existentes:
+                        # La justificación original no se pisa: si la
+                        # licencia después se cae, el texto de la falta
+                        # sigue estando. El motivo de la licencia se lee
+                        # por `absence_reason`.
+                        faltas.write({
+                            'type_income': 'L',
+                            'license_id': record.id,
+                            'absence_before_license': True,
+                        })
+                        justificadas += len(faltas)
+
+                    continue
+
+                momento = Attendance._local_to_utc(
+                    datetime.combine(dia, time.min), tz)
+
+                nuevas_vals.append({
+                    'employee_id': record.employee_id.id,
+                    'check_in': momento,
+                    'check_out': momento,
+                    'type_income': 'L',
+                    'license_id': record.id,
+                    'justification': record._absence_justification(),
+                })
+
+            if nuevas_vals:
+                creadas = len(Attendance.create(nuevas_vals))
+
+            _logger.info(
+                'Licencia %s (%s), %s al %s: %s ausencias creadas, %s faltas '
+                'previas justificadas.',
+                record.id, record.employee_id.name, record.start_date,
+                record.end_date, creadas, justificadas)
+
+    def action_regenerate_absences(self):
+        """Rehace a mano los días justificados de licencias ya aprobadas.
+
+        Es deliberadamente manual: las licencias aprobadas antes de que
+        existiera esta generación no se tocan solas al actualizar el
+        módulo, porque cargarían días en períodos que ya se liquidaron.
+        RRHH decide cuáles vale la pena completar.
+        """
+        self._check_can_decide()
+
+        licencias = self.filtered(lambda l: l.state == 'approved')
+
+        if not licencias:
+            raise UserError(
+                'Solo se pueden regenerar los días de una licencia aprobada.')
+
+        licencias._generate_absences()
+
+        # Se cuenta con una consulta y no con `attendance_count`: el One2many
+        # quedó en caché desde antes de generar.
+        dias = self.env['hr.attendance'].sudo().search_count(
+            [('license_id', 'in', licencias.ids)])
+
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'title': 'Días justificados',
+                'message': '%s licencias regeneradas: %s días en asistencias.'
+                           % (len(licencias), dias),
+                'type': 'success',
+                'sticky': False,
+            },
+        }
+
+    def action_view_absences(self):
+        """Botón inteligente: abre los días justificados por la licencia."""
+        self.ensure_one()
+
+        return {
+            'type': 'ir.actions.act_window',
+            'name': 'Días justificados',
+            'res_model': 'hr.attendance',
+            'view_mode': 'tree,form',
+            'domain': [('license_id', '=', self.id)],
+            'context': {'create': False},
+        }

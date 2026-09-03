@@ -8,6 +8,10 @@
         método de búsqueda: la lista se arma sola cada vez que se abre, sin
         depender de una fecha escrita en la acción.
 
+        Se excluye a quien está de licencia aprobada (`on_leave_today`): esa
+        ausencia ya está justificada y reclamarle la marca es ruido. Los que
+        sí quedan traen a la vista el motivo por si hay algo cargado.
+
         El estado se filtra con `!= inactive`, el mismo criterio que usan los
         listados de asistencia. Con `= active` quedaban afuera los empleados
         en Borrador y Confirmado, y el resumen mostraba plantel 0 en sedes
@@ -23,6 +27,7 @@
                   decoration-info="state == 'draft'"
                   sample="1">
                 <field name="name"/>
+                <field name="absence_reason_today" string="Motivo" optional="show"/>
                 <field name="dni" optional="show"/>
                 <field name="work_area_id" string="Área" optional="show"/>
                 <field name="work_site_id" string="Establecimiento" optional="show"/>
@@ -39,6 +44,27 @@
         </field>
     </record>
 
+    <!--
+        "De licencia" del resumen: quiénes están afuera con motivo.
+
+        Misma lógica de alcances que "Sin marcar hoy", con el motivo como
+        segunda columna: la idea es abrir el listado y entender en un
+        vistazo por qué falta cada uno.
+    -->
+    <record id="view_hr_employee_tree_con_licencia" model="ir.ui.view">
+        <field name="name">hr.employee.tree.con.licencia</field>
+        <field name="model">hr.employee</field>
+        <field name="arch" type="xml">
+            <tree string="De licencia hoy" create="false" sample="1">
+                <field name="name"/>
+                <field name="absence_reason_today" string="Motivo"/>
+                <field name="work_area_id" string="Área" optional="show"/>
+                <field name="work_site_id" string="Establecimiento" optional="show"/>
+                <field name="celular" optional="hide"/>
+            </tree>
+        </field>
+    </record>
+
     <record id="action_sin_marcar_fijos" model="ir.actions.act_window">
         <field name="name">Sin marcar hoy · Personal fijo</field>
         <field name="res_model">hr.employee</field>
@@ -46,6 +72,7 @@
         <field name="view_id" ref="view_hr_employee_tree_sin_marcar"/>
         <field name="domain">[('employee_type', '=', 'employee'),
                              ('state', '!=', 'inactive'),
+                             ('on_leave_today', '=', False),
                              ('marked_today', '=', False)]</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
@@ -66,6 +93,7 @@
         <field name="domain">[('employee_type', '=', 'employee'),
                              ('work_site_id.code', '=ilike', 'LV'),
                              ('state', '!=', 'inactive'),
+                             ('on_leave_today', '=', False),
                              ('marked_today', '=', False)]</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
@@ -82,6 +110,7 @@
         <field name="domain">[('employee_type', '=', 'employee'),
                              ('work_site_id.code', '=ilike', 'DEP'),
                              ('state', '!=', 'inactive'),
+                             ('on_leave_today', '=', False),
                              ('marked_today', '=', False)]</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
@@ -97,10 +126,75 @@
         <field name="view_id" ref="view_hr_employee_tree_sin_marcar"/>
         <field name="domain">[('employee_type', '=', 'eventual'),
                              ('state', '!=', 'inactive'),
+                             ('on_leave_today', '=', False),
                              ('marked_today', '=', False)]</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
                 Marcaron todos los eventuales.
+            </p>
+        </field>
+    </record>
+
+    <!-- ===== De licencia hoy, por alcance ===== -->
+
+    <record id="action_con_licencia_fijos" model="ir.actions.act_window">
+        <field name="name">De licencia hoy · Personal fijo</field>
+        <field name="res_model">hr.employee</field>
+        <field name="view_mode">tree,form</field>
+        <field name="view_id" ref="view_hr_employee_tree_con_licencia"/>
+        <field name="domain">[('employee_type', '=', 'employee'),
+                             ('state', '!=', 'inactive'),
+                             ('on_leave_today', '=', True)]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Hoy no hay nadie de licencia.
+            </p>
+        </field>
+    </record>
+
+    <record id="action_con_licencia_lavalle" model="ir.actions.act_window">
+        <field name="name">De licencia hoy · Lavalle</field>
+        <field name="res_model">hr.employee</field>
+        <field name="view_mode">tree,form</field>
+        <field name="view_id" ref="view_hr_employee_tree_con_licencia"/>
+        <field name="domain">[('employee_type', '=', 'employee'),
+                             ('work_site_id.code', '=ilike', 'LV'),
+                             ('state', '!=', 'inactive'),
+                             ('on_leave_today', '=', True)]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Hoy no hay nadie de licencia en Lavalle.
+            </p>
+        </field>
+    </record>
+
+    <record id="action_con_licencia_deposito" model="ir.actions.act_window">
+        <field name="name">De licencia hoy · Depósito</field>
+        <field name="res_model">hr.employee</field>
+        <field name="view_mode">tree,form</field>
+        <field name="view_id" ref="view_hr_employee_tree_con_licencia"/>
+        <field name="domain">[('employee_type', '=', 'employee'),
+                             ('work_site_id.code', '=ilike', 'DEP'),
+                             ('state', '!=', 'inactive'),
+                             ('on_leave_today', '=', True)]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Hoy no hay nadie de licencia en Depósito.
+            </p>
+        </field>
+    </record>
+
+    <record id="action_con_licencia_eventual" model="ir.actions.act_window">
+        <field name="name">De licencia hoy · Eventuales</field>
+        <field name="res_model">hr.employee</field>
+        <field name="view_mode">tree,form</field>
+        <field name="view_id" ref="view_hr_employee_tree_con_licencia"/>
+        <field name="domain">[('employee_type', '=', 'eventual'),
+                             ('state', '!=', 'inactive'),
+                             ('on_leave_today', '=', True)]</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Hoy no hay eventuales de licencia.
             </p>
         </field>
     </record>

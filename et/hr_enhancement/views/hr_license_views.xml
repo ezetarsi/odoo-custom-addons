@@ -24,13 +24,43 @@
                             string="Rechazar"
                             icon="fa-times"
                             attrs="{'invisible': [('state', '!=', 'pending')]}"/>
+                    <!-- Para licencias aprobadas antes de que existiera la
+                         generación automática de días. -->
+                    <button name="action_regenerate_absences"
+                            type="object"
+                            string="Regenerar días"
+                            icon="fa-refresh"
+                            class="btn-secondary"
+                            confirm="Se van a rehacer los días justificados de esta licencia en asistencias. ¿Confirmás?"
+                            attrs="{'invisible': [('state', '!=', 'approved')]}"
+                            groups="hr_enhancement.group_hr_supervisor"/>
                 </header>
                 <sheet>
+                    <div class="oe_button_box" name="button_box">
+                        <button name="action_view_absences"
+                                type="object"
+                                class="oe_stat_button"
+                                icon="fa-calendar-times-o"
+                                attrs="{'invisible': [('attendance_count', '=', 0)]}">
+                            <field name="attendance_count" widget="statinfo" string="Días justificados"/>
+                        </button>
+                    </div>
+
+                    <!-- Solo para los attrs: dice si el usuario conectado es
+                         Supervisor/Administrador de RR.HH. -->
+                    <field name="can_manage_others" invisible="1"/>
+
                     <group>
                         <group name="group_location_info" string="Información de Licencia">
-                            <!-- Las solicitudes del portal pueden llegar sin empleado vinculado:
-                                 queda editable hasta que RRHH lo asigna. -->
-                            <field name="employee_id" string="Empleado" required="True" attrs="{'readonly': [('employee_id', '!=', False)]}"/>
+                            <!-- Un Supervisor puede cambiar el empleado mientras la licencia
+                                 no esté resuelta: es lo que le permite cargarla por otro.
+                                 Un empleado común lo tiene fijo en sí mismo.
+                                 Las solicitudes del portal llegan sin empleado vinculado:
+                                 quedan editables hasta que RRHH lo asigna. -->
+                            <field name="employee_id" string="Empleado" required="True"
+                                   attrs="{'readonly': ['&amp;', ('employee_id', '!=', False),
+                                                        '|', ('can_manage_others', '=', False),
+                                                             ('state', 'not in', ['draft', 'pending'])]}"/>
                             <field name="employee_name" string="Nombre informado" attrs="{'invisible': [('employee_id', '!=', False)]}"/>
                             <field name="work_site_id" string="Establecimiento" options="{'no_create': True}" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                             <field name="work_area_id" string="Área de Trabajo" options="{'no_create': True}" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
@@ -38,12 +68,33 @@
                             <field name="start_date" string="Fecha de Inicio" required="True" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                             <field name="end_date" string="Fecha de Fin" required="True" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                             <field name="days_qty" string="Cantidad de Días" required="True" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                            <!-- El Motivo es lo que después se ve en el listado de
+                                 asistencias y en el resumen del día: conviene una línea
+                                 corta y clara. -->
+                            <field name="reason" string="Motivo"
+                                   placeholder="Ej: Cirugía programada, reposo indicado por el médico."
+                                   attrs="{'readonly': [('state', 'in', ['approved', 'rejected'])]}"/>
                             <!-- Obligatorios solo en la carga manual (borrador); las solicitudes
                                  del portal entran directo en Pendiente y sin adjunto. -->
                             <field name="document" filename="document_name" string="Documento de Licencia" widget="binary" attrs="{'readonly': [('state', '!=', 'draft')], 'required': [('state', '=', 'draft')]}"/>
                             <field name="description" string="Descripción" attrs="{'readonly': [('state', '!=', 'draft')], 'required': [('state', '=', 'draft')]}"/>
                         </group>
+                        <group name="group_approval_info" string="Resolución"
+                               attrs="{'invisible': [('state', 'in', ['draft', 'pending'])]}">
+                            <field name="approver_id" attrs="{'invisible': [('state', '!=', 'approved')]}"/>
+                            <field name="approver_date" attrs="{'invisible': [('state', '!=', 'approved')]}"/>
+                            <field name="reject_id" attrs="{'invisible': [('state', '!=', 'rejected')]}"/>
+                            <field name="reject_date" attrs="{'invisible': [('state', '!=', 'rejected')]}"/>
+                        </group>
                     </group>
+
+                    <div class="alert alert-info" role="alert"
+                         attrs="{'invisible': [('state', '!=', 'approved')]}">
+                        <i class="fa fa-info-circle mr-1"/>
+                        Al aprobarse, cada día laborable del período queda cargado como
+                        ausencia justificada en asistencias. Esos días no figuran como
+                        "Sin registro" ni se les marca falta, y muestran este motivo.
+                    </div>
                 </sheet>
                 <!--DETALLE QUIEN  -->
                 <div class="oe_chatter">
@@ -60,6 +111,17 @@
         <field name="model">hr.license</field>
         <field name="arch" type="xml">
             <search string="Licencias">
+                <field name="employee_id"/>
+                <field name="license_type_id"/>
+                <field name="reason" string="Motivo"/>
+                <!-- Quién está de licencia HOY: es la pregunta del día cuando
+                     alguien no aparece en el listado de asistencias. -->
+                <filter name="filter_current" string="Vigentes hoy"
+                        domain="[('state', '=', 'approved'),
+                                 ('start_date', '&lt;=', context_today().strftime('%Y-%m-%d')),
+                                 ('end_date', '&gt;=', context_today().strftime('%Y-%m-%d'))]"
+                        help="Licencias aprobadas que cubren el día de hoy."/>
+                <separator/>
                 <!-- Filtro por estado 'pending' -->
                 <filter name="filter_pending" string="Pendientes" domain="[('state', '=', 'pending')]"
                         help="Filtrar las licencias que están pendientes." />
@@ -75,6 +137,9 @@
                 <!-- Filtro por empleado  agrupado-->
                 <filter name="filter_by_employee" string="Agrupar por Empleado"
                         context="{'group_by': 'employee_id'}" />
+                <!-- Filtro por tipo de licencia agrupado -->
+                <filter name="filter_by_type" string="Agrupar por Tipo"
+                        context="{'group_by': 'license_type_id'}" />
                 <!-- Filtro por establecimiento agrupado -->
                 <filter name="filter_by_work_site" string="Agrupar por Establecimiento"
                         context="{'group_by': 'work_site_id'}" />
@@ -94,12 +159,16 @@
                 <field name="employee_id"/>
                 <field name="employee_name" string="Nombre informado" optional="show"/>
                 <field name="work_site_id" optional="show"/>
-                <field name="work_area_id" optional="show"/>
+                <field name="work_area_id" optional="hide"/>
                 <field name="license_type_id"/>
+                <!-- El motivo va en la lista y no solo en el formulario: es lo
+                     primero que se pregunta al ver que alguien no está. -->
+                <field name="reason" string="Motivo" optional="show"/>
                 <field name="start_date"/>
                 <field name="end_date"/>
                 <field name="days_qty"/>
-                <field name="approver_id"/>
+                <field name="attendance_count" string="Días justificados" optional="hide"/>
+                <field name="approver_id" optional="show"/>
                 <field name="state" widget="badge" decoration-success="state == 'approved'" decoration-danger="state == 'rejected'"
                                     decoration-info="state == 'draft'" decoration-warning="state == 'pending'"/>
             </tree>
@@ -122,4 +191,47 @@
         <field name="view_mode">tree,form</field>
         <field name="view_id" ref="hr_enhancement.view_hr_license_tree"/>
     </record>
+
+    <!-- Misma regeneración, pero sobre varias licencias a la vez desde el
+         menú "Acción" de la lista. Sirve para poner al día las licencias
+         vigentes después de instalar esta versión. -->
+    <record id="action_server_regenerate_license_absences" model="ir.actions.server">
+        <field name="name">Regenerar días justificados</field>
+        <field name="model_id" ref="hr_enhancement.model_hr_license"/>
+        <field name="binding_model_id" ref="hr_enhancement.model_hr_license"/>
+        <field name="binding_view_types">list</field>
+        <field name="groups_id" eval="[(4, ref('hr_enhancement.group_hr_supervisor'))]"/>
+        <field name="state">code</field>
+        <field name="code">action = records.action_regenerate_absences()</field>
+    </record>
+
+    <!--
+        Licencias del equipo.
+
+        Es la puerta de entrada del Supervisor/Administrador para cargar una
+        licencia a nombre de otra persona: sin dominio por usuario y con el
+        formulario en blanco, así el campo Empleado arranca editable.
+
+        Que efectivamente pueda hacerlo lo deciden `rule_license_all_supervisor`
+        y `_check_employee_allowed`, no esta acción.
+    -->
+    <record id="action_team_licenses" model="ir.actions.act_window">
+        <field name="name">Licencias del equipo</field>
+        <field name="res_model">hr.license</field>
+        <field name="view_mode">tree,form</field>
+        <field name="view_id" ref="hr_enhancement.view_hr_license_tree"/>
+        <field name="search_view_id" ref="hr_enhancement.view_hr_license_approval_search"/>
+        <field name="context">{'search_default_filter_current': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Cargá una licencia para vos o para cualquier persona del equipo.
+            </p>
+            <p>
+                Al aprobarse, los días laborables del período quedan como
+                ausencia justificada: no aparecen en "Sin registro" y el
+                motivo se ve en el listado de asistencias.
+            </p>
+        </field>
+    </record>
+
 </odoo>

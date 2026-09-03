@@ -24,6 +24,12 @@ $o-att-muted: #6c757d;
         border-left-color: $o-att-red;
     }
 
+    // Ausencia justificada por una licencia aprobada
+    .o_hr_att_leave {
+        border-left-color: $o-att-purple;
+        background-color: rgba($o-att-purple, .04);
+    }
+
     // ---------------- Encabezado ----------------
     .o_hr_att_head {
         display: flex;
@@ -77,6 +83,19 @@ $o-att-muted: #6c757d;
     .o_hr_att_pill_open   { background: rgba($o-att-orange, .16);    color: #8a4b00; }
     .o_hr_att_pill_late   { background: rgba($o-att-red, .13);       color: #8f2b20; }
     .o_hr_att_pill_absent { background: rgba(0, 0, 0, .1);           color: #444; }
+    .o_hr_att_pill_leave  { background: rgba($o-att-purple, .16);    color: #5b3c53; }
+
+    // ---------------- Motivo de la ausencia ----------------
+    // Una línea corta con el porqué, para no tener que abrir la ficha.
+    .o_hr_att_reason {
+        display: block;
+        margin-bottom: 8px;
+        padding: 6px 10px;
+        border-radius: 8px;
+        background: rgba($o-att-purple, .07);
+        font-size: 11.5px;
+        color: #5b3c53;
+    }
 
     // ---------------- Entrada -> salida ----------------
     .o_hr_att_times {
@@ -271,6 +290,7 @@ $o-att-muted: #6c757d;
     .o_att_ok     { border-left-color: $o-att-turquoise; .o_att_banner_value { color: #0b6b69; } }
     .o_att_late   { border-left-color: $o-att-red;       .o_att_banner_value { color: #8f2b20; } }
     .o_att_absent { border-left-color: #6c757d;          .o_att_banner_value { color: #444; } }
+    .o_att_leave  { border-left-color: $o-att-purple;    .o_att_banner_value { color: #5b3c53; } }
     .o_att_open   { border-left-color: $o-att-orange;    .o_att_banner_value { color: #8a4b00; } }
     .o_att_none   { border-left-color: #adb5bd; }
 }

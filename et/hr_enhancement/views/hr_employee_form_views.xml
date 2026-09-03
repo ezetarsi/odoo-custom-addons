@@ -90,6 +90,17 @@
                     </div>
                 </button>
             </xpath>
+            <!-- De licencia hoy: se avisa arriba de todo, para no tener que
+                 abrir el historial de licencias para enterarse. -->
+            <xpath expr="//div[@name='button_box']" position="after">
+                <field name="on_leave_today" invisible="1"/>
+                <div class="alert alert-warning mb-0" role="alert"
+                     attrs="{'invisible': [('on_leave_today', '=', False)]}">
+                    <i class="fa fa-calendar-times-o mr-1"/>
+                    <b>Hoy está de licencia.</b>
+                    <field name="absence_reason_today" class="oe_inline"/>
+                </div>
+            </xpath>
             <xpath expr="//header" position="inside">
                 <button name="action_request_edit"
                         string="Solicitar Edición"

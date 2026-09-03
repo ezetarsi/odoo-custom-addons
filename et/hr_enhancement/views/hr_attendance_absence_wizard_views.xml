@@ -10,6 +10,8 @@
                     <i class="fa fa-info-circle mr-1"/>
                     La falta se guarda como una asistencia sin horas, así queda
                     en el historial del empleado y la liquidación no la cuenta.
+                    Los que tienen una licencia aprobada para esa fecha quedan
+                    afuera: su ausencia ya está justificada.
                 </div>
 
                 <group>

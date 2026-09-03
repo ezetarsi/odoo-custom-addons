@@ -74,4 +74,40 @@
         <field name="perm_create" eval="True"/>
         <field name="perm_unlink" eval="True"/>
     </record>
+
+    <!-- ==================================================================
+         LICENCIAS
+
+         Hasta ahora hr.license no tenía ninguna regla: cualquier empleado
+         veía y editaba las licencias de todo el plantel, incluidos los
+         motivos médicos.
+
+         Las reglas por grupo se combinan con OR entre los grupos que tiene
+         el usuario. Por eso la restrictiva va sobre `base.group_user` —que
+         los alcanza a todos— y la permisiva sobre Supervisor: el supervisor
+         está en los dos, así que le queda "las propias O todas" = todas.
+         ================================================================== -->
+    <record id="rule_license_self" model="ir.rule">
+        <field name="name">Licencias propias</field>
+        <field name="model_id" ref="hr_enhancement.model_hr_license"/>
+        <field name="domain_force">[('employee_id.user_id', '=', user.id)]</field>
+        <field name="groups" eval="[(4, ref('base.group_user'))]"/>
+        <field name="perm_read" eval="True"/>
+        <field name="perm_write" eval="True"/>
+        <field name="perm_create" eval="True"/>
+        <field name="perm_unlink" eval="True"/>
+    </record>
+
+    <!-- Supervisor para arriba: ve y carga las de cualquiera. Es lo que
+         habilita cargar una licencia a nombre de otra persona. -->
+    <record id="rule_license_all_supervisor" model="ir.rule">
+        <field name="name">Licencias todas (Supervisor)</field>
+        <field name="model_id" ref="hr_enhancement.model_hr_license"/>
+        <field name="domain_force">[(1,'=',1)]</field>
+        <field name="groups" eval="[(4, ref('hr_enhancement.group_hr_supervisor'))]"/>
+        <field name="perm_read" eval="True"/>
+        <field name="perm_write" eval="True"/>
+        <field name="perm_create" eval="True"/>
+        <field name="perm_unlink" eval="True"/>
+    </record>
 </odoo>
