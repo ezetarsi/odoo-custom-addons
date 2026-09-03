@@ -291,6 +291,7 @@ $o-att-muted: #6c757d;
     .o_att_late   { border-left-color: $o-att-red;       .o_att_banner_value { color: #8f2b20; } }
     .o_att_absent { border-left-color: #6c757d;          .o_att_banner_value { color: #444; } }
     .o_att_leave  { border-left-color: $o-att-purple;    .o_att_banner_value { color: #5b3c53; } }
+    .o_att_permit { border-left-color: #4a7fb5;          .o_att_banner_value { color: #2f5a85; } }
     .o_att_open   { border-left-color: $o-att-orange;    .o_att_banner_value { color: #8a4b00; } }
     .o_att_none   { border-left-color: #adb5bd; }
 }

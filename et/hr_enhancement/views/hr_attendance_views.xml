@@ -32,12 +32,14 @@
                 <field name="holiday_hours" widget="float_time" sum="Horas Feriado" optional="show"/>
                 <field name="hours_late" widget="float_time" sum="Horas de Retraso" optional="show"/>
                 <field name="check_in_fortnight" optional="hide"/>
-                <field name="type_income" widget="badge" decoration-success="type_income == 'P'" decoration-warning="type_income == 'PT'" decoration-danger="type_income == 'F'" decoration-info="type_income == 'L'" optional="show"/>
+                <field name="type_income" widget="badge" decoration-success="type_income == 'P'" decoration-warning="type_income == 'PT'" decoration-danger="type_income == 'F'" decoration-info="type_income == 'L' or type_income == 'J'" optional="show"/>
                 <!-- Por qué no está: el tipo y motivo de la licencia, o la
                      justificación de la falta. Vacío en los días presentes. -->
                 <field name="absence_reason" string="Motivo de ausencia" optional="show"/>
+                <field name="late_justified" string="Tarde justificado" optional="hide"/>
                 <field name="license_id" optional="hide"/>
                 <field name="license_type_id" string="Tipo de Licencia" optional="hide"/>
+                <field name="absence_id" string="Permiso" optional="hide"/>
                 <field name="employee_type_shift" widget="badge" decoration-warning="employee_type_shift == 'day'" decoration-info="employee_type_shift == 'night'" optional="show"/>
             </xpath>
         </field>
@@ -174,12 +176,14 @@
                 <field name="auto_checkout"/>
                 <field name="justification"/>
                 <field name="absence_reason"/>
+                <field name="late_justified"/>
                 <templates>
                     <t t-name="kanban-box">
                         <div t-attf-class="oe_kanban_global_click o_hr_att_card
                                            #{!record.check_out.raw_value ? 'o_hr_att_open' : ''}
                                            #{record.type_income.raw_value == 'PT' ? 'o_hr_att_late' : ''}
-                                           #{record.type_income.raw_value == 'L' ? 'o_hr_att_leave' : ''}">
+                                           #{record.type_income.raw_value == 'L' ? 'o_hr_att_leave' : ''}
+                                           #{record.type_income.raw_value == 'J' ? 'o_hr_att_leave' : ''}">
 
                             <div class="o_hr_att_head">
                                 <img t-att-src="kanban_image('hr.employee', 'avatar_128', record.employee_id.raw_value)"
@@ -192,8 +196,12 @@
                                 </div>
                                 <span t-if="record.type_income.raw_value == 'L'"
                                       class="o_hr_att_pill o_hr_att_pill_leave">Licencia</span>
+                                <span t-elif="record.type_income.raw_value == 'J'"
+                                      class="o_hr_att_pill o_hr_att_pill_leave">Justificada</span>
                                 <span t-elif="!record.check_out.raw_value"
                                       class="o_hr_att_pill o_hr_att_pill_open">Sin salida</span>
+                                <span t-elif="record.type_income.raw_value == 'PT' and record.late_justified.raw_value"
+                                      class="o_hr_att_pill o_hr_att_pill_leave">Tarde justificado</span>
                                 <span t-elif="record.type_income.raw_value == 'PT'"
                                       class="o_hr_att_pill o_hr_att_pill_late">Tarde</span>
                                 <span t-elif="record.type_income.raw_value == 'F'"
@@ -212,7 +220,7 @@
                             </span>
 
                             <div class="o_hr_att_times"
-                                 t-if="record.type_income.raw_value != 'L' and record.type_income.raw_value != 'F'">
+                                 t-if="record.type_income.raw_value != 'L' and record.type_income.raw_value != 'F' and record.type_income.raw_value != 'J'">
                                 <div class="o_hr_att_time">
                                     <span class="o_hr_att_time_label">Entrada</span>
                                     <span class="o_hr_att_time_value">
@@ -471,7 +479,7 @@
                 <field name="hours_late" optional="hide" widget="float_time" sum="Horas de Retraso"/>
                 <field name="check_in_fortnight" optional="hide"/>
                 <field name="employee_type_shift" widget="badge" decoration-warning="employee_type_shift == 'day'" decoration-info="employee_type_shift == 'night'" optional="show"/>
-                <field name="type_income" widget="badge" decoration-success="type_income == 'P'" decoration-warning="type_income == 'PT'" decoration-danger="type_income == 'F'" decoration-info="type_income == 'L'" optional="show"/>
+                <field name="type_income" widget="badge" decoration-success="type_income == 'P'" decoration-warning="type_income == 'PT'" decoration-danger="type_income == 'F'" decoration-info="type_income == 'L' or type_income == 'J'" optional="show"/>
             </tree>
         </field>
     </record>

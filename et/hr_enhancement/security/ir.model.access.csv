@@ -2,6 +2,9 @@ id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
 access_hr_enhancement_hr_location,hr_enhancement.hr_location,model_hr_location,base.group_user,1,1,1,1
 access_hr_enhancement_hr_license,hr_enhancement.hr_license,model_hr_license,base.group_user,1,1,1,0
 access_hr_enhancement_hr_license_admin,hr_enhancement.hr_license.admin,model_hr_license,hr_enhancement.group_hr_administrador,1,1,1,1
+access_hr_enhancement_hr_absence,hr_enhancement.hr_absence,model_hr_absence,base.group_user,1,0,0,0
+access_hr_enhancement_hr_absence_supervisor,hr_enhancement.hr_absence.supervisor,model_hr_absence,hr_enhancement.group_hr_supervisor,1,1,1,0
+access_hr_enhancement_hr_absence_admin,hr_enhancement.hr_absence.admin,model_hr_absence,hr_enhancement.group_hr_administrador,1,1,1,1
 access_hr_enhancement_hr_license_type,hr_enhancement.hr_license_type,model_hr_license_type,base.group_user,1,0,0,0
 access_hr_enhancement_hr_license_type_admin,hr_enhancement.hr_license_type.admin,model_hr_license_type,hr_enhancement.group_hr_administrador,1,1,1,1
 access_hr_enhancement_hr_employee_children,hr_enhancement.hr_employee_children,model_hr_employee_children,base.group_user,1,1,1,1

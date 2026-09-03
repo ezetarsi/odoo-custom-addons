@@ -81,11 +81,12 @@ class AttendanceBanner(http.Controller):
         # día (turno partido, o una corrección cargada a mano) tiene dos
         # registros y antes sumaba dos veces. Así el resumen cierra contra
         # el plantel en vez de dar más presentes que empleados.
-        # Los días de licencia entran como asistencias con `type_income='L'`
-        # y entrada = salida. No son presentes ni faltas: son ausencias
-        # justificadas, así que se cuentan aparte.
+        # Las ausencias entran como asistencias con entrada = salida. No son
+        # presentes ni faltas: son días sin jornada, y se cuentan aparte.
+        ausencias = request.env['hr.attendance'].ABSENCE_INCOME_TYPES
+
         presentes = marcas.filtered(
-            lambda a: a.type_income not in ('F', 'L')).mapped('employee_id')
+            lambda a: a.type_income not in ausencias).mapped('employee_id')
         tarde = marcas.filtered(
             lambda a: a.type_income == 'PT').mapped('employee_id')
         faltas = marcas.filtered(
@@ -96,7 +97,7 @@ class AttendanceBanner(http.Controller):
         faltas = faltas - presentes
 
         sin_salida = marcas.filtered(
-            lambda a: a.type_income not in ('F', 'L') and not a.check_out
+            lambda a: a.type_income not in ausencias and not a.check_out
         ).mapped('employee_id')
 
         # Quién todavía no apareció, dentro del mismo alcance.
@@ -115,17 +116,38 @@ class AttendanceBanner(http.Controller):
         # registro". Estar de licencia y haber venido igual manda la marca.
         con_licencia = activos.filtered('on_leave_today') - presentes
 
-        sin_marcar = activos - marcas.mapped('employee_id') - con_licencia
+        # Permisos del día. Los parciales cuentan aunque la persona esté
+        # presente -justamente vino, pero no la jornada completa-, así que
+        # no se restan de `presentes`.
+        permisos = request.env['hr.absence'].sudo().search([
+            ('date', '=', today),
+            ('employee_id', 'in', activos.ids),
+        ])
+        con_permiso = permisos.mapped('employee_id')
+
+        # Una llegada tarde autorizada no es una llegada tarde: si se
+        # cuenta igual, el indicador deja de servir para detectar problemas.
+        tarde = tarde - permisos.filtered(
+            lambda p: p.absence_type == 'late').mapped('employee_id')
+
+        # A quien no se espera hoy no se le reclama la marca: licencia
+        # vigente o permiso de día completo.
+        sin_marcar = (
+            activos
+            - marcas.mapped('employee_id')
+            - activos.filtered('absent_all_day_today')
+        )
 
         return {'html': self._render(
             today, label, len(activos), len(presentes), len(tarde),
-            len(faltas), len(con_licencia), len(sin_salida), len(sin_marcar),
+            len(faltas), len(con_licencia), len(con_permiso),
+            len(sin_salida), len(sin_marcar),
             LICENCIA_ACTIONS.get(scope, LICENCIA_ACTIONS['FIJOS']),
             SIN_MARCAR_ACTIONS.get(scope, SIN_MARCAR_ACTIONS['FIJOS']))}
 
     def _render(self, today, label, plantel, presentes, tarde, faltas,
-                con_licencia, sin_salida, sin_marcar, accion_licencia,
-                accion_sin_marcar):
+                con_licencia, con_permiso, sin_salida, sin_marcar,
+                accion_licencia, accion_sin_marcar):
         dias = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes',
                 'sábado', 'domingo']
 
@@ -164,6 +186,7 @@ class AttendanceBanner(http.Controller):
     %(tarde)s
     %(faltas)s
     %(licencia)s
+    %(permiso)s
     %(sin_salida)s
     %(sin_marcar)s
   </div>
@@ -178,6 +201,10 @@ class AttendanceBanner(http.Controller):
             'faltas': bloque(faltas, 'Faltas', 'o_att_absent'),
             'licencia': bloque(con_licencia, 'De licencia', 'o_att_leave',
                                accion=accion_licencia),
+            # Sin enlace a propósito: el listado de permisos no se puede
+            # acotar al alcance del resumen, y un número que al abrirlo
+            # muestra otra cosa confunde más de lo que ayuda.
+            'permiso': bloque(con_permiso, 'Con permiso', 'o_att_permit'),
             'sin_salida': bloque(sin_salida, 'Sin marcar salida', 'o_att_open'),
             'sin_marcar': bloque(sin_marcar, 'Sin registro', 'o_att_none',
                                  accion=accion_sin_marcar),

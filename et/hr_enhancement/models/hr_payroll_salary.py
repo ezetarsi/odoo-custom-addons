@@ -700,10 +700,11 @@ class HrPayrollSalaryLine(models.Model):
                 ('check_in', '>=', rec.payroll_id.date_start),
                 ('check_in', '<=', rec.payroll_id.date_end),
                 ('check_out', '!=', False),
-                # Ni las faltas ni los días de licencia son días trabajados.
-                # La licencia entra acá con entrada = salida, así que sin
-                # este filtro sumaba un día con cero horas.
-                ('type_income', 'not in', ('F', 'L')),
+                # Ninguna ausencia es día trabajado: faltas, licencias y
+                # permisos de día completo entran con entrada = salida, así
+                # que sin este filtro sumaban un día con cero horas.
+                ('type_income', 'not in',
+                 self.env['hr.attendance'].ABSENCE_INCOME_TYPES),
             ])
 
             rec.worked_hours = sum(attendances.mapped('worked_hours'))

@@ -48,6 +48,7 @@
         'views/it_category_portal_views.xml',
         'views/hr_work_site_views.xml',
         'views/hr_license_views.xml',
+        'views/hr_absence_views.xml',
         'views/hr_request_views.xml',
         'views/hr_location_views.xml',
         'views/hr_employee_config_hours_laboral_wizard_views.xml',

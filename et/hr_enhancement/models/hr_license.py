@@ -38,6 +38,12 @@ class hrLicense(models.Model):
     end_date = fields.Date('Fecha Fin', store=True, default=fields.Date.today, tracking=True)
     days_qty = fields.Integer('Cantidad de días', default=0, compute='_compute_days_qty', required=True, readonly=True, tracking=True, store=True)
     license_type_id = fields.Many2one('hr.license.type', string='Tipo de Licencia', domain="[('active', '=', True)]", required=True, tracking=True)
+    # Lo define el tipo: hay licencias que sin el certificado no existen
+    # (enfermedad, ART) y otras que no necesitan papel (vacaciones).
+    document_required = fields.Boolean(
+        related='license_type_id.document_required',
+        string='Requiere documento',
+        readonly=True)
     reason = fields.Char('Motivo', tracking=True)
     state = fields.Selection(selection=[
         ('draft', 'Borrador'),
@@ -206,6 +212,23 @@ class hrLicense(models.Model):
                 'aprobar o rechazar una licencia.'
             )
 
+    def _check_document(self):
+        """El respaldo, cuando el tipo de licencia lo exige.
+
+        Se valida en los botones y no con un `constrains`: una solicitud del
+        portal puede entrar sin adjunto -la persona lo trae en papel al día
+        siguiente- y tiene que poder quedar registrada igual. Lo que no
+        puede es confirmarse ni aprobarse sin el papel.
+        """
+        for record in self:
+            if record.document_required and not record.document:
+                raise UserError(
+                    'La licencia de tipo "%s" necesita el documento de '
+                    'respaldo adjunto (certificado, acta, constancia). '
+                    'Adjuntalo antes de continuar.'
+                    % (record.license_type_id.name or '')
+                )
+
     @api.depends('attendance_ids')
     def _compute_attendance_count(self):
         for record in self:
@@ -263,6 +286,9 @@ class hrLicense(models.Model):
         for record in self:
             if record.state != 'draft':
                 raise ValidationError('Solo se puede confirmar una licencia en estado Borrador.')
+
+            record._check_document()
+
             record.state = 'pending'
             
             # Notificar a RRHH
@@ -296,6 +322,11 @@ class hrLicense(models.Model):
         for record in self:
             if record.state != 'pending':
                 raise ValidationError('Solo se puede aprobar una licencia en estado Pendiente.')
+
+            # Vale también para las solicitudes del portal, que entran
+            # directo en Pendiente: acá es donde el papel se vuelve exigible.
+            record._check_document()
+
             # Al pasar a 'approved', `write` genera las ausencias del período.
             record.state = 'approved'
             record.approver_id = self.env.user.id
@@ -502,13 +533,13 @@ class hrLicense(models.Model):
         # Las que ya eran una falta antes de la licencia vuelven a serlo: la
         # licencia solo las había justificado. Borrarlas sería perder el
         # registro de un día que la persona efectivamente no vino.
-        convertidas = ausencias.filtered('absence_before_license')
+        convertidas = ausencias.filtered('was_unjustified')
         creadas = ausencias - convertidas
 
         convertidas.write({
             'type_income': 'F',
             'license_id': False,
-            'absence_before_license': False,
+            'was_unjustified': False,
         })
         creadas.unlink()
 
@@ -565,7 +596,7 @@ class hrLicense(models.Model):
                         faltas.write({
                             'type_income': 'L',
                             'license_id': record.id,
-                            'absence_before_license': True,
+                            'was_unjustified': True,
                         })
                         justificadas += len(faltas)
 

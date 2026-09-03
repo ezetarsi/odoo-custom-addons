@@ -172,8 +172,26 @@ class HrEmployee(models.Model):
     absence_reason_today = fields.Char(
         string='Motivo de ausencia',
         compute='_compute_current_license',
-        help='Tipo de licencia y motivo cargado, para saber de un vistazo '
-             'por qué la persona no está.',
+        help='Licencia o permiso del día con su motivo, para saber de un '
+             'vistazo por qué la persona no está o por qué no cumple la '
+             'jornada completa.',
+    )
+
+    # Permiso del día: llegada tarde justificada, salida anticipada, salida
+    # y regreso, o día completo justificado. Se separa de la licencia porque
+    # en los parciales la persona SÍ vino.
+    on_permit_today = fields.Boolean(
+        string='Con permiso hoy',
+        compute='_compute_current_license',
+        search='_search_on_permit_today',
+        help='Si tiene algún permiso cargado para el día de hoy.',
+    )
+    absent_all_day_today = fields.Boolean(
+        string='Ausente todo el día',
+        compute='_compute_current_license',
+        search='_search_absent_all_day_today',
+        help='Licencia aprobada vigente o permiso de día completo: hoy no '
+             'se lo espera, no corresponde reclamarle la marca.',
     )
 
     # Dos campos sobre el mismo modelo, cada uno con su dominio: así cada
@@ -294,19 +312,52 @@ class HrEmployee(models.Model):
 
         return {lic.employee_id.id: lic for lic in licencias}
 
+    @api.model
+    def _permits_by_employee(self, local_date, employee_ids=None):
+        """Empleado -> permisos cargados para ese día."""
+        domain = [('date', '=', local_date)]
+
+        if employee_ids is not None:
+            domain.append(('employee_id', 'in', list(employee_ids)))
+
+        Absence = self.env['hr.absence'].sudo()
+        resultado = {}
+
+        for permiso in Absence.search(domain, order='id asc'):
+            clave = permiso.employee_id.id
+            resultado[clave] = resultado.get(clave, Absence) | permiso
+
+        return resultado
+
     @api.depends_context('uid')
     def _compute_current_license(self):
         hoy = fields.Date.context_today(self)
         vigentes = self._licenses_covering(hoy, employee_ids=self.ids)
+        permisos = self._permits_by_employee(hoy, employee_ids=self.ids)
 
         for record in self:
             licencia = vigentes.get(record.id)
+            del_dia = permisos.get(record.id)
 
             record.current_license_id = licencia or False
             record.on_leave_today = bool(licencia)
+            record.on_permit_today = bool(del_dia)
 
-            record.absence_reason_today = (
-                licencia._absence_label() if licencia else False)
+            # No se lo espera si tiene licencia vigente o si el permiso es
+            # de día completo. Con un permiso parcial sí viene a trabajar.
+            record.absent_all_day_today = bool(licencia) or any(
+                p.absence_type == 'full_day' for p in del_dia or []
+            )
+
+            motivos = []
+
+            if licencia:
+                motivos.append(licencia._absence_label())
+
+            if del_dia:
+                motivos.extend(del_dia.mapped('absence_label'))
+
+            record.absence_reason_today = ' | '.join(motivos) or False
 
     def _search_on_leave_today(self, operator, value):
         if operator not in ('=', '!='):
@@ -318,6 +369,35 @@ class HrEmployee(models.Model):
         positivo = (operator == '=') == bool(value)
 
         return [('id', 'in' if positivo else 'not in', con_licencia)]
+
+    def _search_on_permit_today(self, operator, value):
+        if operator not in ('=', '!='):
+            raise ValidationError(
+                'Filtro no soportado sobre "Con permiso hoy".')
+
+        con_permiso = list(
+            self._permits_by_employee(fields.Date.context_today(self)))
+        positivo = (operator == '=') == bool(value)
+
+        return [('id', 'in' if positivo else 'not in', con_permiso)]
+
+    def _search_absent_all_day_today(self, operator, value):
+        if operator not in ('=', '!='):
+            raise ValidationError(
+                'Filtro no soportado sobre "Ausente todo el día".')
+
+        hoy = fields.Date.context_today(self)
+
+        ausentes = set(self._licenses_covering(hoy))
+        ausentes.update(
+            empleado
+            for empleado, permisos in self._permits_by_employee(hoy).items()
+            if any(p.absence_type == 'full_day' for p in permisos)
+        )
+
+        positivo = (operator == '=') == bool(value)
+
+        return [('id', 'in' if positivo else 'not in', list(ausentes))]
 
     @api.constrains('dni', 'state')
     def _check_dni_required(self):

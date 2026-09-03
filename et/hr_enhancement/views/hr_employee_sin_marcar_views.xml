@@ -8,9 +8,10 @@
         método de búsqueda: la lista se arma sola cada vez que se abre, sin
         depender de una fecha escrita en la acción.
 
-        Se excluye a quien está de licencia aprobada (`on_leave_today`): esa
-        ausencia ya está justificada y reclamarle la marca es ruido. Los que
-        sí quedan traen a la vista el motivo por si hay algo cargado.
+        Se excluye a quien hoy no se espera (`absent_all_day_today`): licencia
+        aprobada vigente o permiso de día completo. Esa ausencia ya está
+        justificada y reclamarle la marca es ruido. Los que sí quedan traen a
+        la vista el motivo por si hay algo cargado.
 
         El estado se filtra con `!= inactive`, el mismo criterio que usan los
         listados de asistencia. Con `= active` quedaban afuera los empleados
@@ -72,7 +73,7 @@
         <field name="view_id" ref="view_hr_employee_tree_sin_marcar"/>
         <field name="domain">[('employee_type', '=', 'employee'),
                              ('state', '!=', 'inactive'),
-                             ('on_leave_today', '=', False),
+                             ('absent_all_day_today', '=', False),
                              ('marked_today', '=', False)]</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
@@ -93,7 +94,7 @@
         <field name="domain">[('employee_type', '=', 'employee'),
                              ('work_site_id.code', '=ilike', 'LV'),
                              ('state', '!=', 'inactive'),
-                             ('on_leave_today', '=', False),
+                             ('absent_all_day_today', '=', False),
                              ('marked_today', '=', False)]</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
@@ -110,7 +111,7 @@
         <field name="domain">[('employee_type', '=', 'employee'),
                              ('work_site_id.code', '=ilike', 'DEP'),
                              ('state', '!=', 'inactive'),
-                             ('on_leave_today', '=', False),
+                             ('absent_all_day_today', '=', False),
                              ('marked_today', '=', False)]</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
@@ -126,7 +127,7 @@
         <field name="view_id" ref="view_hr_employee_tree_sin_marcar"/>
         <field name="domain">[('employee_type', '=', 'eventual'),
                              ('state', '!=', 'inactive'),
-                             ('on_leave_today', '=', False),
+                             ('absent_all_day_today', '=', False),
                              ('marked_today', '=', False)]</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">

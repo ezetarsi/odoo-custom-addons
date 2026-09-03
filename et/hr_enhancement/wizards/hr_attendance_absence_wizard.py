@@ -127,14 +127,19 @@ class HrAttendanceAbsenceWizard(models.TransientModel):
         ]).mapped('employee_id')
 
     def _employees_on_leave(self, employees):
-        """Quiénes tienen una licencia aprobada que cubre ese día.
+        """Quiénes tienen la ausencia de ese día ya justificada.
 
-        Una licencia aprobada ya genera su propia ausencia justificada, así
-        que cargarles además una falta sería contarles dos veces el mismo
-        día y, encima, como injustificado.
+        Una licencia aprobada o un permiso de día completo generan su
+        propia ausencia justificada, así que cargarles además una falta
+        sería contarles dos veces el mismo día y, encima, como
+        injustificado.
         """
-        return self.env['hr.attendance']._absence_employees_on_leave(
-            employees, self.date)
+        Attendance = self.env['hr.attendance']
+
+        return (
+            Attendance._absence_employees_on_leave(employees, self.date)
+            | Attendance._absence_employees_with_permit(employees, self.date)
+        )
 
     # ------------------------------------------------------------------
     # Acciones
@@ -298,8 +303,8 @@ class HrAttendanceAbsenceWizard(models.TransientModel):
                         'marca ese día.' % len(ya_tienen))
 
         if con_licencia:
-            mensaje += (' %s quedaron afuera porque tienen una licencia '
-                        'aprobada para esa fecha.' % len(con_licencia))
+            mensaje += (' %s quedaron afuera porque ya tienen la ausencia '
+                        'justificada (licencia o permiso).' % len(con_licencia))
 
         return {
             'type': 'ir.actions.client',

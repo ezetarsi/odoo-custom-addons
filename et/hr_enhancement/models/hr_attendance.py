@@ -17,9 +17,19 @@ DEFAULT_TZ = 'America/Argentina/Buenos_Aires'
 # Etiquetas cortas para las tarjetas del kanban
 DAY_LABELS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
 
+# Tipos de ingreso que NO son una marca real: se guardan con entrada igual
+# a salida y cero horas para que el día no quede como un hueco. Ninguno
+# cuenta como jornada trabajada, ninguno se recalcula y ninguno puede
+# recibir la marca del lector como si fuera su salida.
+ABSENCE_INCOME_TYPES = ('F', 'L', 'J')
+
 
 class HrAttendance(models.Model):
     _inherit = 'hr.attendance'
+
+    # Alias de clase para que el resto del módulo lo lea sin importar este
+    # archivo: `self.env['hr.attendance'].ABSENCE_INCOME_TYPES`.
+    ABSENCE_INCOME_TYPES = ABSENCE_INCOME_TYPES
 
     overtime = fields.Float(
         string='Horas al 50%/Extra',
@@ -115,16 +125,17 @@ class HrAttendance(models.Model):
             ('P', 'Presente'),
             ('PT', 'Presente Tarde'),
             ('F', 'Falta'),
-            ('L', 'Licencia')],
+            ('L', 'Licencia'),
+            ('J', 'Ausencia Justificada')],
         string='Tipo de Ingreso',
         default='P',
         index=True,
         help='Se marca solo como "Presente Tarde" al registrar la entrada '
              'cuando supera la tolerancia del horario laboral. Se puede '
-             'corregir a mano y las faltas cargadas nunca se pisan. '
-             '"Licencia" lo pone el sistema al aprobar una licencia: es una '
-             'ausencia justificada, no cuenta como día trabajado ni como '
-             'falta.')
+             'corregir a mano y las faltas cargadas nunca se pisan.\n'
+             '"Licencia" lo pone el sistema al aprobar una licencia.\n'
+             '"Ausencia Justificada" lo pone un permiso de día completo. '
+             'Ninguna de las dos cuenta como día trabajado ni como falta.')
 
     # Licencia que justifica esta ausencia. La escribe `hr.license` al
     # aprobarse; `cascade` hace que borrar la licencia se lleve sus días.
@@ -140,18 +151,42 @@ class HrAttendance(models.Model):
         string='Tipo de Licencia',
         store=True,
         readonly=True)
-    absence_before_license = fields.Boolean(
+    # Permiso de día completo que justifica esta ausencia. Mismo mecanismo
+    # que `license_id`, pero del lado de hr.absence.
+    absence_id = fields.Many2one(
+        'hr.absence',
+        string='Permiso',
+        ondelete='cascade',
+        index=True,
+        readonly=True,
+        help='Permiso de día completo que justifica la ausencia de este día.')
+    was_unjustified = fields.Boolean(
         string='Era una falta',
         default=False,
         readonly=True,
-        help='Marca las faltas que una licencia aprobada después justificó. '
-             'Si esa licencia se rechaza o se borra, el día vuelve a ser una '
-             'falta en vez de desaparecer.')
+        help='Marca las faltas que una licencia o un permiso cargados '
+             'después justificaron. Si esa licencia o permiso se cae, el día '
+             'vuelve a ser una falta en vez de desaparecer.')
+
+    # Permisos parciales del día. No es una relación guardada: se resuelve
+    # por empleado y fecha, así el permiso y la marca se encuentran sin
+    # importar cuál de los dos se cargó primero.
+    absence_ids = fields.Many2many(
+        'hr.absence',
+        string='Permisos del día',
+        compute='_compute_absence_ids')
+    late_justified = fields.Boolean(
+        string='Tarde justificado',
+        compute='_compute_absence_ids',
+        help='Tiene un permiso de llegada tarde para ese día, así que el '
+             'retraso no se le computa como llegada tarde.')
+
     absence_reason = fields.Char(
         string='Motivo de la ausencia',
         compute='_compute_absence_reason',
-        help='Por qué la persona no está: el tipo y el motivo de la licencia '
-             'si la hay, o la justificación cargada en la falta.')
+        help='Por qué la persona no está o por qué no cumplió la jornada '
+             'completa: el motivo de la licencia, del permiso, o la '
+             'justificación cargada en la falta.')
     no_checkout = fields.Boolean(string='No Marcó Salida', default=False, tracking=True)
     auto_checkout = fields.Boolean(string='Salida Automática', default=False, tracking=True)
     checkin_origin = fields.Selection([
@@ -445,25 +480,70 @@ class HrAttendance(models.Model):
                     f'(actual: {len(words)}).'
                 )
 
-    @api.depends('type_income', 'justification', 'license_id.license_type_id',
-                 'license_id.reason', 'license_id.description')
-    def _compute_absence_reason(self):
-        """Una sola columna para leer de un vistazo por qué no está.
+    @api.depends('employee_id', 'check_in_date')
+    def _compute_absence_ids(self):
+        """Permisos cargados para el empleado y el día de esta marca.
 
-        Con licencia se arma con el tipo y el motivo cargados en ella; en
-        una falta se muestra la justificación. En un día presente queda
-        vacío a propósito: la columna es para los que no vinieron.
+        Se resuelve por (empleado, fecha) y no con una relación guardada
+        porque el permiso se puede cargar antes o después de que la persona
+        marque, y las dos puntas tienen que encontrarse igual.
+
+        Una sola consulta por lote: se traen los permisos de todos los
+        empleados y todas las fechas del recordset y después se cruzan en
+        memoria. Ir de a un registro convertía cada listado de asistencias
+        en cientos de consultas.
+        """
+        Absence = self.env['hr.absence'].sudo()
+
+        empleados = self.mapped('employee_id').ids
+        fechas = [f for f in set(self.mapped('check_in_date')) if f]
+
+        por_clave = {}
+
+        if empleados and fechas:
+            for permiso in Absence.search([
+                    ('employee_id', 'in', empleados),
+                    ('date', 'in', fechas),
+            ]):
+                clave = (permiso.employee_id.id, permiso.date)
+                por_clave[clave] = por_clave.get(clave, Absence) | permiso
+
+        for att in self:
+            permisos = por_clave.get(
+                (att.employee_id.id, att.check_in_date), Absence)
+
+            att.absence_ids = permisos
+            att.late_justified = any(
+                p.absence_type == 'late' for p in permisos)
+
+    @api.depends('type_income', 'justification', 'license_id.license_type_id',
+                 'license_id.reason', 'license_id.description',
+                 'absence_ids.absence_label')
+    def _compute_absence_reason(self):
+        """Una sola columna para leer de un vistazo qué pasó ese día.
+
+        Con licencia se arma con el tipo y el motivo cargados en ella; con
+        permiso, con el tipo, el tramo y el motivo; en una falta se muestra
+        la justificación. En un día presente completo queda vacío a
+        propósito: la columna es para los días que no fueron normales.
         """
         for att in self:
             att.absence_reason = False
 
+            # `sudo`: el motivo se muestra en el listado de asistencias, que
+            # ve el supervisor; leer la licencia o el permiso con los
+            # permisos del usuario rompería la lista para quien no los tiene
+            # a la vista.
             if att.license_id:
-                # `sudo`: el motivo se muestra en el listado de asistencias,
-                # que ve el supervisor; leer la licencia con los permisos del
-                # usuario rompería la lista para quien no las tiene a la vista.
                 att.absence_reason = att.license_id.sudo()._absence_label()
+                continue
 
-            elif att.type_income == 'F':
+            if att.absence_ids:
+                att.absence_reason = ' | '.join(
+                    att.absence_ids.sudo().mapped('absence_label'))
+                continue
+
+            if att.type_income in ('F', 'J'):
                 att.absence_reason = (att.justification or '').strip() or False
 
     @api.depends('check_in', 'check_out', 'employee_id')
@@ -731,6 +811,18 @@ class HrAttendance(models.Model):
         ]).mapped('employee_id')
 
     @api.model
+    def _absence_employees_with_permit(self, employees, local_date):
+        """Quiénes tienen un permiso de día completo para ese día.
+
+        No entran los permisos parciales: esa gente vino, solo que no la
+        jornada entera, así que tiene su marca real y no corresponde
+        marcarle falta.
+        """
+        return self.env['hr.absence']._permits_for_day(
+            employees, local_date, absence_types=['full_day']
+        ).mapped('employee_id')
+
+    @api.model
     def _register_absences_for_day(self, local_date, employee_types=None,
                                    work_site_id=None):
         """Marca como falta a quien no registró ninguna marca ese día.
@@ -788,13 +880,17 @@ class HrAttendance(models.Model):
             ('check_in', '<=', end),
         ]).mapped('employee_id')
 
-        con_licencia = self._absence_employees_on_leave(
-            employees, local_date) - con_marca
+        # Licencia aprobada o permiso de día completo: la ausencia ya está
+        # justificada, cargarle una falta encima sería contarla dos veces.
+        justificados = (
+            self._absence_employees_on_leave(employees, local_date)
+            | self._absence_employees_with_permit(employees, local_date)
+        ) - con_marca
 
-        ausentes = employees - con_marca - con_licencia
+        ausentes = employees - con_marca - justificados
 
         resumen['marked'] = len(con_marca)
-        resumen['on_leave'] = len(con_licencia)
+        resumen['on_leave'] = len(justificados)
 
         if not ausentes:
             _logger.info(
@@ -863,11 +959,11 @@ class HrAttendance(models.Model):
         registros.recompute()
 
         # `type_income` no es calculado: se marca al crear, así que hay que
-        # rehacerlo a mano con el retraso ya corregido. Las faltas y las
-        # licencias no se tocan: no son marcas reales, son días justificados.
+        # rehacerlo a mano con el retraso ya corregido. Las ausencias no se
+        # tocan: no son marcas reales, son días sin jornada.
         corregidos = 0
         for attendance in registros:
-            if attendance.type_income in ('F', 'L'):
+            if attendance.type_income in ABSENCE_INCOME_TYPES:
                 continue
 
             esperado = 'PT' if (attendance.hours_late or 0.0) > 0.0 else 'P'

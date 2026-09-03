@@ -74,9 +74,15 @@
                             <field name="reason" string="Motivo"
                                    placeholder="Ej: Cirugía programada, reposo indicado por el médico."
                                    attrs="{'readonly': [('state', 'in', ['approved', 'rejected'])]}"/>
-                            <!-- Obligatorios solo en la carga manual (borrador); las solicitudes
-                                 del portal entran directo en Pendiente y sin adjunto. -->
-                            <field name="document" filename="document_name" string="Documento de Licencia" widget="binary" attrs="{'readonly': [('state', '!=', 'draft')], 'required': [('state', '=', 'draft')]}"/>
+                            <!-- El adjunto es obligatorio solo si el TIPO lo exige
+                                 (certificado médico, acta). Y queda editable en
+                                 Pendiente a propósito: una solicitud del portal puede
+                                 entrar sin papel y RRHH lo adjunta antes de aprobar. -->
+                            <field name="document_required" invisible="1"/>
+                            <field name="document" filename="document_name" string="Documento de Licencia" widget="binary"
+                                   attrs="{'readonly': [('state', 'in', ['approved', 'rejected'])],
+                                           'required': ['&amp;', ('document_required', '=', True),
+                                                             ('state', 'in', ['draft', 'pending'])]}"/>
                             <field name="description" string="Descripción" attrs="{'readonly': [('state', '!=', 'draft')], 'required': [('state', '=', 'draft')]}"/>
                         </group>
                         <group name="group_approval_info" string="Resolución"

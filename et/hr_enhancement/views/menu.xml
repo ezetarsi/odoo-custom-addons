@@ -87,6 +87,16 @@
         groups="hr_enhancement.group_hr_administrador"
         sequence="5"/>
 
+    <!-- Permisos y ausencias parciales: lo que no es falta ni licencia.
+         Va acá y no en hr_absence_views.xml porque este archivo se carga
+         al final, cuando el menú padre "Asistencia" ya existe. -->
+    <menuitem id="hr_enhancement.menu_hr_absence"
+        name="Permisos"
+        parent="hr_enhancement.menu_hr_attendance"
+        action="hr_enhancement.action_hr_absence"
+        sequence="7"
+        groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
+
     <!-- ==================== MENÚS ==================== -->
     <menuitem id="hr_enhancement.menu_hr_employee_by_site"
         name="Empleados"

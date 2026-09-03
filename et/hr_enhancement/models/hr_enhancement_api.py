@@ -431,7 +431,7 @@ class HrEnhancementApi(models.AbstractModel):
             ('check_in', '>=', day_start),
             ('check_in', '<=', day_end),
             ('blocked', '=', False),
-            ('type_income', 'not in', ('F', 'L')),
+            ('type_income', 'not in', Attendance.ABSENCE_INCOME_TYPES),
         ], limit=1, order='check_in desc')
 
         if not attendance:
@@ -556,7 +556,7 @@ class HrEnhancementApi(models.AbstractModel):
             ('check_in', '<=', night_end),
             ('check_out', '!=', False),
             ('blocked', '=', False),
-            ('type_income', 'not in', ('F', 'L')),
+            ('type_income', 'not in', Attendance.ABSENCE_INCOME_TYPES),
         ], limit=1, order='check_in desc')
 
         if attendance:

@@ -4,9 +4,10 @@
         <field name="name">hr.license.type.tree</field>
         <field name="model">hr.license.type</field>
         <field name="arch" type="xml">
-            <tree>
+            <tree editable="bottom">
                 <field name="name"/>
                 <field name="description"/>
+                <field name="document_required" string="Requiere documento"/>
                 <field name="active"/>
             </tree>
         </field>
@@ -21,6 +22,7 @@
                     <group>
                         <field name="name"/>
                         <field name="description"/>
+                        <field name="document_required"/>
                         <field name="active"/>
                     </group>
                 </sheet>
