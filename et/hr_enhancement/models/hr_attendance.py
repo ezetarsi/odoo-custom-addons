@@ -731,31 +731,47 @@ class HrAttendance(models.Model):
         ]).mapped('employee_id')
 
     @api.model
-    def _cron_register_absences(self, days_ago=1, employee_types=None):
-        """Marca como falta a quien no registró ninguna marca.
+    def _register_absences_for_day(self, local_date, employee_types=None,
+                                   work_site_id=None):
+        """Marca como falta a quien no registró ninguna marca ese día.
 
-        Se procesa el día ANTERIOR y no el de hoy: el turno noche entra a
-        las 22:00 y sale a la mañana siguiente, así que recién al día
-        siguiente se sabe con certeza quién no vino.
+        Es el motor que usan tanto el cron como el botón manual del
+        asistente, así que los dos caminos dejan exactamente el mismo
+        resultado.
 
-        Por defecto alcanza solo a los fijos. Un eventual no tiene jornada
-        comprometida —se lo convoca cuando hace falta—, así que marcarle
-        falta por no venir generaría cientos de registros falsos.
+        Devuelve un resumen —no un número— para que quien lo llama a mano
+        pueda explicar por qué no se creó nada: no era día laborable, no
+        había ausentes, o estaban todos de licencia.
         """
-        Employee = self.env['hr.employee'].sudo()
-        local_date = fields.Date.subtract(fields.Date.context_today(self.env.user), days=days_ago)
+        resumen = {
+            'date': local_date,
+            'working_day': True,
+            'created': 0,
+            'on_leave': 0,
+            'marked': 0,
+            'total': 0,
+        }
 
         if not self._absence_is_working_day(local_date):
+            resumen['working_day'] = False
             _logger.info(
                 'Faltas automáticas: %s no es día laborable, no se hace nada.',
                 local_date)
-            return 0
+            return resumen
 
-        domain = [('state', '=', 'active')]
-        domain.append(('employee_type', 'in', employee_types or ['employee']))
-        employees = Employee.search(domain)
+        domain = [
+            ('state', '=', 'active'),
+            ('employee_type', 'in', employee_types or ['employee']),
+        ]
+
+        if work_site_id:
+            domain.append(('work_site_id', '=', work_site_id))
+
+        employees = self.env['hr.employee'].sudo().search(domain)
+        resumen['total'] = len(employees)
+
         if not employees:
-            return 0
+            return resumen
 
         # Franja del día en UTC, con la zona de la empresa
         tz = pytz.timezone(self.env.company.partner_id.tz or DEFAULT_TZ)
@@ -772,35 +788,57 @@ class HrAttendance(models.Model):
             ('check_in', '<=', end),
         ]).mapped('employee_id')
 
-        con_licencia = self._absence_employees_on_leave(employees, local_date)
+        con_licencia = self._absence_employees_on_leave(
+            employees, local_date) - con_marca
 
         ausentes = employees - con_marca - con_licencia
+
+        resumen['marked'] = len(con_marca)
+        resumen['on_leave'] = len(con_licencia)
 
         if not ausentes:
             _logger.info(
                 'Faltas automáticas del %s: no hubo ausentes.', local_date)
-            return 0
+            return resumen
 
-        moment = start
         justificacion = (
             'Falta registrada automáticamente: no hubo ninguna marca el %s.'
             % local_date.strftime('%d/%m/%Y'))
 
-        for employee in ausentes:
-            self.sudo().create({
-                'employee_id': employee.id,
-                'check_in': moment,
-                'check_out': moment,
-                'type_income': 'F',
-                'justification': justificacion,
-            })
+        self.sudo().create([{
+            'employee_id': employee.id,
+            'check_in': start,
+            'check_out': start,
+            'type_income': 'F',
+            'justification': justificacion,
+        } for employee in ausentes])
+
+        resumen['created'] = len(ausentes)
 
         _logger.info(
             'Faltas automáticas del %s: se registraron %s (%s con licencia '
             'quedaron afuera).',
             local_date, len(ausentes), len(con_licencia))
 
-        return len(ausentes)
+        return resumen
+
+    @api.model
+    def _cron_register_absences(self, days_ago=1, employee_types=None):
+        """Registro automático diario de faltas.
+
+        Se procesa el día ANTERIOR y no el de hoy: el turno noche entra a
+        las 22:00 y sale a la mañana siguiente, así que recién al día
+        siguiente se sabe con certeza quién no vino.
+
+        Por defecto alcanza solo a los fijos. Un eventual no tiene jornada
+        comprometida —se lo convoca cuando hace falta—, así que marcarle
+        falta por no venir generaría cientos de registros falsos.
+        """
+        local_date = fields.Date.subtract(
+            fields.Date.context_today(self.env.user), days=days_ago)
+
+        return self._register_absences_for_day(
+            local_date, employee_types=employee_types)['created']
 
     def action_recompute_marks(self):
         """Recalcula horas, retraso y tipo de ingreso de las elegidas.

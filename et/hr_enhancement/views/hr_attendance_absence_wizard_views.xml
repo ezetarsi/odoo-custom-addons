@@ -17,6 +17,7 @@
                 <group>
                     <group string="Qué día">
                         <field name="date"/>
+                        <field name="date_end"/>
                     </group>
                     <group string="A quiénes buscar">
                         <field name="employee_type"/>
@@ -24,6 +25,26 @@
                     </group>
                 </group>
 
+                <!-- Camino 1: de una. Mismo motor que la acción planificada
+                     diaria, para no depender de que esa haya corrido. -->
+                <separator string="Registro automático"/>
+                <div class="text-muted mb-2">
+                    Carga las faltas de todos los que no marcaron, sin revisar
+                    uno por uno. Procesa hasta el día de ayer y saltea domingos,
+                    feriados y a los que tienen licencia aprobada. Con "Hasta"
+                    cargado se ponen al día varios días de una vez.
+                </div>
+                <div class="text-center mb-3">
+                    <button name="action_register_automatic"
+                            type="object"
+                            string="Registrar faltas automáticamente"
+                            icon="fa-bolt"
+                            class="btn-primary"
+                            confirm="Se van a registrar las faltas de todos los empleados que no marcaron en el período indicado. ¿Confirmás?"/>
+                </div>
+
+                <!-- Camino 2: revisando la lista antes de confirmar. -->
+                <separator string="Registro revisando la lista"/>
                 <div class="text-center mb-3">
                     <button name="action_load_absent"
                             type="object"
