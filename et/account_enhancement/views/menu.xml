@@ -1,4 +1,13 @@
 <odoo>
+    <!-- MENU CONTACTOS -->
+    <!-- Importador de clientes con su dirección de entrega desde Excel -->
+    <menuitem id="menu_res_partner_import_wizard"
+        name="Importar Clientes"
+        parent="contacts.menu_contacts"
+        action="action_res_partner_import_wizard"
+        groups="base.group_partner_manager"
+        sequence="3"/>
+
     <!-- MENU PROVEEDORES -->
     <!-- Submenú de Proveedores -->
     <!--

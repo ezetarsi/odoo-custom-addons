@@ -15,3 +15,4 @@ from . import account_move_rounding_invoice_wizard
 from . import account_move_balance_transfer_wizard
 from . import account_bloqued_period_wizard
 from . import import_invoice_settlement_wizard
+from . import res_partner_import_wizard

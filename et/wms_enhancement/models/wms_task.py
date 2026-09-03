@@ -841,9 +841,6 @@ class WMSTask(models.Model):
         if len(set(sale_ids.mapped('partner_invoice_id').ids)) != 1:
             raise UserError(_("No se puede consolidar porque los pedidos tienen distinto cliente de facturación."))
 
-        if len(set(sale_ids.mapped('partner_shipping_id').ids)) != 1:
-            raise UserError(_("No se puede consolidar porque los pedidos tienen distinta dirección de entrega."))
-
         if len(set(sale_ids.mapped('payment_term_id').ids)) != 1:
             raise UserError(_("No se puede consolidar porque los pedidos tienen distinto plazo de pago."))
 

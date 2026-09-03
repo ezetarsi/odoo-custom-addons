@@ -55,6 +55,7 @@
                     'l10n_ar_ux', 
                     'account_financial_report',
                     'padron_enhancement',
+                    'contacts',
         ],
 
     # always loaded
@@ -76,6 +77,7 @@
         'views/wizard/account_move_balance_transfer_wizard_views.xml',
         'views/wizard/account_bloqued_period_wizard_views.xml',
         'views/wizard/import_invoice_settlement_wizard_views.xml',
+        'views/wizard/res_partner_import_wizard_views.xml',
         #Reportes
         'wizard/generar_factura_wizard_views.xml',
         #Templates
