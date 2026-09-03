@@ -63,9 +63,13 @@ class hrLicense(models.Model):
     # tocar. La restricción de verdad la aplican `_check_employee_allowed` y
     # las reglas de registro, porque los attrs son interfaz y cualquiera con
     # acceso puede llamar al modelo por RPC.
+    # El `default` además del `compute` es a propósito: así el valor ya viaja
+    # en el `default_get` del registro nuevo y el campo Empleado nunca queda
+    # de solo lectura porque el cálculo no llegó a tiempo al cliente.
     can_manage_others = fields.Boolean(
         string='Puede cargar para otros',
-        compute='_compute_can_manage_others')
+        compute='_compute_can_manage_others',
+        default=lambda self: self._is_license_manager())
 
 
     #CAMPOS PARA UNA LICENCIA DE TIPO LICENCIA POR ART
@@ -84,16 +88,56 @@ class hrLicense(models.Model):
 
     @api.model
     def default_get(self, fields):
+        """Prellena el empleado solo cuando la licencia es del que la carga.
+
+        Un Supervisor/Administrador casi siempre está cargando la licencia de
+        OTRA persona -la que se la vino a pedir-, así que prellenar con su
+        propio legajo lo obligaba a corregirlo cada vez y, si no se daba
+        cuenta, la licencia quedaba a su nombre.
+
+        Por eso el campo arranca vacío para ellos, salvo en "Mis Licencias",
+        que pasa `hr_license_self` en el contexto justamente para decir que
+        ahí la licencia sí es propia. Para un empleado común se prellena
+        siempre: es lo único que puede cargar.
+        """
         res = super().default_get(fields)
-        # Buscar el empleado del usuario actual
-        employee = self.env['hr.employee'].search([('user_id', '=', self.env.uid)], limit=1)
+
+        propia = (
+            self.env.context.get('hr_license_self')
+            or not self._is_license_manager()
+        )
+
+        if not propia:
+            return res
+
+        employee = self.env['hr.employee'].search(
+            [('user_id', '=', self.env.uid)], limit=1)
+
         if employee:
             res['employee_id'] = employee.id
             res['employee_name'] = employee.name or ''
             res['work_area_id'] = employee.work_area_id.id or False
             res['work_site_id'] = employee._get_main_work_site().id or False
+
         return res
-    
+
+    @api.onchange('employee_id')
+    def _onchange_employee_id(self):
+        """Al elegir a la persona se traen su área y su establecimiento.
+
+        El establecimiento define a qué grupo se le notifica la solicitud,
+        así que cargando por otro tiene que seguir al empleado elegido y no
+        quedarse con el de quien está cargando.
+        """
+        for record in self:
+            if not record.employee_id:
+                continue
+
+            record.employee_name = record.employee_id.name or ''
+            record.work_area_id = record.employee_id.work_area_id
+            record.work_site_id = record.employee_id._get_main_work_site()
+
+
     @api.constrains('employee_id', 'employee_name')
     def _check_employee_identification(self):
         for record in self:
@@ -116,6 +160,12 @@ class hrLicense(models.Model):
             for group in LICENSE_MANAGER_GROUPS
         )
 
+    # El `depends` sobre `employee_id` no es porque el valor dependa de él:
+    # es para que el onchange del formulario lo devuelva siempre calculado.
+    # Un compute sin ninguna dependencia puede llegar en False al cliente en
+    # un registro nuevo, y ahí el campo Empleado quedaba de solo lectura
+    # justo para quien sí puede cambiarlo.
+    @api.depends('employee_id')
     @api.depends_context('uid')
     def _compute_can_manage_others(self):
         puede = self._is_license_manager()

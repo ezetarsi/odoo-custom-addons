@@ -52,15 +52,15 @@
 
                     <group>
                         <group name="group_location_info" string="Información de Licencia">
-                            <!-- Un Supervisor puede cambiar el empleado mientras la licencia
-                                 no esté resuelta: es lo que le permite cargarla por otro.
-                                 Un empleado común lo tiene fijo en sí mismo.
-                                 Las solicitudes del portal llegan sin empleado vinculado:
-                                 quedan editables hasta que RRHH lo asigna. -->
+                            <!-- Un Supervisor/Administrador lo puede cambiar mientras la
+                                 licencia no esté resuelta: es lo que le permite cargarla
+                                 a nombre de quien se la vino a pedir. Para un empleado
+                                 común queda fijo en sí mismo. -->
                             <field name="employee_id" string="Empleado" required="True"
-                                   attrs="{'readonly': ['&amp;', ('employee_id', '!=', False),
-                                                        '|', ('can_manage_others', '=', False),
-                                                             ('state', 'not in', ['draft', 'pending'])]}"/>
+                                   placeholder="¿Para quién es la licencia?"
+                                   options="{'no_create': True}"
+                                   attrs="{'readonly': ['|', ('can_manage_others', '=', False),
+                                                             ('state', 'in', ['approved', 'rejected'])]}"/>
                             <field name="employee_name" string="Nombre informado" attrs="{'invisible': [('employee_id', '!=', False)]}"/>
                             <field name="work_site_id" string="Establecimiento" options="{'no_create': True}" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                             <field name="work_area_id" string="Área de Trabajo" options="{'no_create': True}" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
@@ -175,12 +175,18 @@
         </field>
     </record>
     
-    <!-- Acción para mostrar solo las licencias del empleado -->
+    <!-- Acción para mostrar solo las licencias del empleado.
+
+         `hr_license_self`: acá la licencia es del que la carga, así que el
+         campo Empleado arranca prellenado con su propio legajo. En las demás
+         acciones un Supervisor lo recibe vacío, porque casi siempre está
+         cargando la de otra persona. -->
     <record id="action_my_licenses" model="ir.actions.act_window">
         <field name="name">Mis Licencias</field>
         <field name="res_model">hr.license</field>
         <field name="view_mode">tree,form</field>
         <field name="domain">[('employee_id.user_id', '=', uid)]</field> <!-- Solo licencias del empleado actual -->
+        <field name="context">{'hr_license_self': 1}</field>
         <field name="view_id" ref="hr_enhancement.view_hr_license_tree"/>
     </record>
 
@@ -221,7 +227,6 @@
         <field name="view_mode">tree,form</field>
         <field name="view_id" ref="hr_enhancement.view_hr_license_tree"/>
         <field name="search_view_id" ref="hr_enhancement.view_hr_license_approval_search"/>
-        <field name="context">{'search_default_filter_current': 1}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
                 Cargá una licencia para vos o para cualquier persona del equipo.
