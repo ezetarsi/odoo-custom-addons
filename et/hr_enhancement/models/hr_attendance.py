@@ -441,7 +441,56 @@ class HrAttendance(models.Model):
             if (attendance.hours_late or 0.0) > 0.0:
                 attendance.type_income = 'PT'
 
+        attendances._drop_generated_absences()
+
         return attendances
+
+    def _drop_generated_absences(self):
+        """La marca real manda: saca la ausencia generada de ese día.
+
+        Una licencia aprobada o un permiso de día completo cargan por
+        adelantado el día como ausencia justificada. Si después la persona
+        aparece y ficha, esa fila dejó de ser cierta: el día se trabajó.
+
+        La generación ya contempla el orden inverso -no crea nada en un día
+        que ya tiene marca-, así que esto cierra la otra mitad y deja un
+        solo registro por día venga como venga.
+
+        Solo se borran las generadas (`license_id` o `absence_id`). Una
+        falta cargada a mano no se toca: que alguien tenga falta y marca el
+        mismo día es justamente lo que RRHH tiene que revisar.
+        """
+        reales = self.filtered(
+            lambda a: a.type_income not in ABSENCE_INCOME_TYPES
+            and a.employee_id and a.check_in_date)
+
+        if not reales:
+            return
+
+        claves = {(a.employee_id.id, a.check_in_date) for a in reales}
+
+        generadas = self.sudo().search([
+            ('employee_id', 'in', reales.mapped('employee_id').ids),
+            ('check_in_date', 'in', list({c[1] for c in claves})),
+            ('id', 'not in', reales.ids),
+            '|',
+            ('license_id', '!=', False),
+            ('absence_id', '!=', False),
+        ]).filtered(
+            lambda a: (a.employee_id.id, a.check_in_date) in claves)
+
+        if not generadas:
+            return
+
+        _logger.info(
+            'Se quitan %s ausencias generadas: llegó la marca real del día '
+            '(%s).',
+            len(generadas),
+            ', '.join(sorted({
+                '%s %s' % (a.employee_id.name, a.check_in_date)
+                for a in generadas})))
+
+        generadas.unlink()
 
     @api.model
     def read_group(self, domain, fields, groupby, offset=0, limit=None,

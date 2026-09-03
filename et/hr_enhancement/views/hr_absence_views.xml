@@ -20,7 +20,6 @@
                             <field name="absence_type" widget="radio"/>
                             <field name="reason"
                                    placeholder="Ej: Trámite en el registro civil."/>
-                            <field name="paid"/>
                         </group>
                         <!-- Cada tipo pide lo suyo y nada más: la llegada
                              tarde solo cuántas horas, la salida y regreso el
@@ -100,7 +99,6 @@
                 <field name="time_from" widget="float_time" optional="hide"/>
                 <field name="time_to" widget="float_time" optional="hide"/>
                 <field name="hours" widget="float_time" sum="Horas ausente" optional="show"/>
-                <field name="paid" optional="show"/>
                 <field name="work_site_id" optional="show"/>
                 <field name="work_area_id" optional="hide"/>
                 <field name="create_uid" string="Cargado por" optional="show"/>
@@ -125,8 +123,6 @@
                 <filter name="filter_early" string="Salidas anticipadas" domain="[('absence_type', '=', 'early_leave')]"/>
                 <filter name="filter_partial" string="Salida y regreso" domain="[('absence_type', '=', 'partial')]"/>
                 <filter name="filter_full_day" string="Día completo" domain="[('absence_type', '=', 'full_day')]"/>
-                <separator/>
-                <filter name="filter_unpaid" string="Sin goce" domain="[('paid', '=', False)]"/>
                 <separator/>
                 <filter name="group_by_employee" string="Agrupar por Empleado" context="{'group_by': 'employee_id'}"/>
                 <filter name="group_by_type" string="Agrupar por Tipo" context="{'group_by': 'absence_type'}"/>

@@ -74,6 +74,13 @@ class HrEmployee(models.Model):
     license_ids = fields.One2many('hr.license', 'employee_id', string='Licencias Asignadas')
     #contador de licencias asignadas
     license_count = fields.Integer(string='Cantidad de Licencias Asignadas', compute='_compute_license_count', store=True)
+
+    # Permisos y ausencias parciales. Sin `store`: el contador se usa solo
+    # en el botón de la ficha y no vale la pena una columna más.
+    absence_ids = fields.One2many(
+        'hr.absence', 'employee_id', string='Permisos')
+    absence_count = fields.Integer(
+        string='Cantidad de Permisos', compute='_compute_absence_count')
     #direccion asignada
     location_id = fields.Many2one('hr.location', string='Ubicación Actual', ondelete='set null', tracking=True)
     #listado de solicitudes de edicion
@@ -258,6 +265,20 @@ class HrEmployee(models.Model):
     def _compute_license_count(self):
         for employee in self:
             employee.license_count = len(employee.license_ids)
+
+    @api.depends('absence_ids')
+    def _compute_absence_count(self):
+        # `read_group` y no `len(absence_ids)`: en un listado de empleados
+        # leer el One2many de cada uno trae todos los permisos de todos.
+        conteo = {
+            grupo['employee_id'][0]: grupo['employee_id_count']
+            for grupo in self.env['hr.absence'].sudo().read_group(
+                [('employee_id', 'in', self.ids)],
+                ['employee_id'], ['employee_id'])
+        }
+
+        for employee in self:
+            employee.absence_count = conteo.get(employee.id, 0)
 
     def _employees_marked_today(self):
         """Ids de los que ya tienen una marca de entrada de hoy.
@@ -706,17 +727,38 @@ class HrEmployee(models.Model):
         return action
 
     def action_view_my_licenses(self):
-        # Obtén las licencias asociadas a este empleado
-        action = self.env.ref('hr_enhancement.action_my_licenses')  # Ajusta el ID de la acción si es necesario
-        result = action.read()[0]
-        
-        # Filtrar para que solo se vean las licencias del empleado actual
-        result['domain'] = [('employee_id.user_id', '=', self.env.user.id)]
+        """Licencias de la ficha que se está mirando.
 
-        # Asegurar que la vista por defecto sea la vista tree
-        result['view_mode'] = 'tree'
+        El filtro va contra ESTE empleado y no contra el usuario conectado:
+        con `user_id = env.user`, RRHH abría la ficha de otra persona y el
+        botón le mostraba sus propias licencias. En la ficha personal el
+        resultado es el mismo, porque ahí el empleado es el usuario.
+        """
+        self.ensure_one()
+
+        result = self.env.ref('hr_enhancement.action_my_licenses').read()[0]
+
+        result['domain'] = [('employee_id', '=', self.id)]
+        result['context'] = {
+            'hr_license_self': self.user_id.id == self.env.uid,
+            'default_employee_id': self.id,
+        }
+        result['view_mode'] = 'tree,form'
+
         return result
-    
+
+    def action_view_absences(self):
+        """Permisos y ausencias parciales de la ficha que se está mirando."""
+        self.ensure_one()
+
+        result = self.env.ref('hr_enhancement.action_hr_absence').read()[0]
+
+        result['domain'] = [('employee_id', '=', self.id)]
+        result['context'] = {'default_employee_id': self.id}
+
+        return result
+
+
     @api.ondelete(at_uninstall=False)
     def _check_employee_records(self):
         """

@@ -105,10 +105,6 @@ class HrAbsence(models.Model):
         string='Motivo', required=True, tracking=True,
         help='Se muestra en el panel de asistencias y al lado del nombre, '
              'así que conviene una línea corta y clara.')
-    paid = fields.Boolean(
-        string='Con goce de sueldo', default=True, tracking=True,
-        help='Sin marcar, el tramo se considera no remunerado. Es '
-             'informativo: las horas trabajadas salen igual de las marcas.')
 
     # Se completan solos desde el empleado. Van almacenados porque el
     # listado agrupa por ellos, y agrupar no funciona sobre un related

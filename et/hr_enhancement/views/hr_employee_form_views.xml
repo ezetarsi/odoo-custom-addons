@@ -76,6 +76,21 @@
                         </span>
                     </div>
                 </button>
+                <!-- Permisos / ausencias parciales, al lado de Licencias y con
+                     el mismo formato que el botón de Ausencias de Odoo. -->
+                <button
+                    type="object"
+                    name="action_view_absences"
+                    class="oe_stat_button"
+                    icon="fa-calendar-times-o"
+                    groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador">
+                    <div class="o_stat_info">
+                        <span class="o_stat_text">Ausencias</span>
+                        <span class="o_stat_value">
+                            <field name="absence_count"/>
+                        </span>
+                    </div>
+                </button>
                 <!-- Botón para mostrar el estado del empleado -->
                 <button
                     type="object"
