@@ -20,16 +20,25 @@
                             <field name="absence_type" widget="radio"/>
                             <field name="reason"
                                    placeholder="Ej: Trámite en el registro civil."/>
+                            <field name="paid"/>
                         </group>
-                        <group string="Tramo ausente"
-                               attrs="{'invisible': [('absence_type', '=', 'full_day')]}">
-                            <!-- Desde/Hasta es el rango en el que NO estuvo:
-                                 si entraba 08:00 y llegó 10:00, va 08:00 a 10:00. -->
+                        <!-- Cada tipo pide lo suyo y nada más: la llegada
+                             tarde solo cuántas horas, la salida y regreso el
+                             tramo. La salida anticipada y el día completo no
+                             llevan cantidad, así que el grupo desaparece. -->
+                        <group string="Cuánto tiempo"
+                               attrs="{'invisible': [('absence_type', 'in', ['early_leave', 'full_day'])]}">
+                            <field name="late_hours"
+                                   attrs="{'invisible': [('absence_type', '!=', 'late')],
+                                           'required': [('absence_type', '=', 'late')]}"/>
                             <field name="time_from" widget="float_time"
-                                   attrs="{'required': [('absence_type', '!=', 'full_day')]}"/>
+                                   attrs="{'invisible': [('absence_type', '!=', 'partial')],
+                                           'required': [('absence_type', '=', 'partial')]}"/>
                             <field name="time_to" widget="float_time"
-                                   attrs="{'required': [('absence_type', '!=', 'full_day')]}"/>
-                            <field name="hours" widget="float_time"/>
+                                   attrs="{'invisible': [('absence_type', '!=', 'partial')],
+                                           'required': [('absence_type', '=', 'partial')]}"/>
+                            <field name="hours" widget="float_time"
+                                   attrs="{'invisible': [('absence_type', '!=', 'partial')]}"/>
                         </group>
                     </group>
 
@@ -37,11 +46,6 @@
                         <group string="Datos del empleado">
                             <field name="work_site_id"/>
                             <field name="work_area_id"/>
-                        </group>
-                        <group string="Respaldo">
-                            <field name="paid"/>
-                            <field name="document" filename="document_name"
-                                   widget="binary" string="Comprobante"/>
                         </group>
                     </group>
 
@@ -57,7 +61,16 @@
                          attrs="{'invisible': [('absence_type', '!=', 'late')]}">
                         <i class="fa fa-info-circle mr-1"/>
                         La llegada tarde deja de contarse como tal en el resumen
-                        del día. La marca real y las horas no se modifican.
+                        del día. La marca real y las horas trabajadas no se
+                        modifican: las horas de tardanza son al solo efecto de
+                        dimensionar la demora.
+                    </div>
+
+                    <div class="alert alert-info" role="alert"
+                         attrs="{'invisible': [('absence_type', '!=', 'early_leave')]}">
+                        <i class="fa fa-info-circle mr-1"/>
+                        La salida anticipada no lleva horario: la hora real de
+                        salida ya está en la marca de asistencia del día.
                     </div>
 
                     <field name="attendance_ids" invisible="1"/>
@@ -83,8 +96,9 @@
                        decoration-muted="absence_type == 'early_leave'"
                        decoration-danger="absence_type == 'full_day'"/>
                 <field name="reason"/>
-                <field name="time_from" widget="float_time" optional="show"/>
-                <field name="time_to" widget="float_time" optional="show"/>
+                <field name="late_hours" string="Horas tarde" optional="hide"/>
+                <field name="time_from" widget="float_time" optional="hide"/>
+                <field name="time_to" widget="float_time" optional="hide"/>
                 <field name="hours" widget="float_time" sum="Horas ausente" optional="show"/>
                 <field name="paid" optional="show"/>
                 <field name="work_site_id" optional="show"/>

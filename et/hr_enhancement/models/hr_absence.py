@@ -35,9 +35,15 @@ ABSENCE_MANAGER_GROUPS = (
     'hr_enhancement.group_hr_administrador',
 )
 
-# Tipos que ocupan solo un tramo del día. En todos ellos "desde/hasta" es
-# el rango en el que la persona NO estuvo.
-PARTIAL_TYPES = ('late', 'early_leave', 'partial')
+# Cada tipo pide lo mínimo para entenderlo, y nada más:
+#
+# * llegada tarde -> cuántas horas llegó tarde, un número y listo.
+# * salida y regreso -> el tramo exacto en que no estuvo, porque es el
+#   único caso donde importa en qué momento del día fue.
+# * salida anticipada y día completo -> ni horario ni cantidad: alcanza
+#   con la fecha y el motivo.
+TYPES_WITH_RANGE = ('partial',)
+TYPES_WITH_LATE_HOURS = ('late',)
 
 # Campos que obligan a rehacer la asistencia generada del día completo.
 SYNC_TRIGGER_FIELDS = {'employee_id', 'date', 'absence_type', 'reason'}
@@ -67,24 +73,33 @@ class HrAbsence(models.Model):
         string='Tipo', required=True, default='late', index=True,
         tracking=True,
         help='Llegada tarde: vino después de hora con motivo autorizado, y '
-             'no se le cuenta como llegada tarde.\n'
-             'Salida anticipada: se fue antes de terminar la jornada.\n'
-             'Salida y regreso: se ausentó un rato en el medio y volvió.\n'
+             'no se le cuenta como llegada tarde. Se carga cuántas horas '
+             'llegó tarde.\n'
+             'Salida anticipada: se fue antes de terminar la jornada. No '
+             'lleva horario.\n'
+             'Salida y regreso: se ausentó un rato en el medio y volvió. Es '
+             'el único que lleva el tramo horario.\n'
              'Día completo: faltó todo el día avisando, sin que corresponda '
              'una licencia formal.')
 
-    # En los tres tipos parciales el rango es el tramo que la persona NO
-    # estuvo: llegó 10:00 cuando entraba 08:00 -> de 08:00 a 10:00.
+    late_hours = fields.Integer(
+        string='Horas de tardanza', tracking=True,
+        help='Cuántas horas llegó tarde. Se carga entero: alcanza para '
+             'saber de qué tamaño fue la demora.')
+
+    # Solo en "salida y regreso": es el tramo en el que NO estuvo. En los
+    # demás tipos el momento del día no aporta nada.
     time_from = fields.Float(
         string='Desde', tracking=True,
-        help='Formato 24h: 8.5 = 08:30. Es el inicio del tramo ausente.')
+        help='Formato 24h: 12.5 = 12:30. Es el inicio del tramo ausente.')
     time_to = fields.Float(
         string='Hasta', tracking=True,
-        help='Formato 24h: 10.25 = 10:15. Es el fin del tramo ausente.')
+        help='Formato 24h: 14.25 = 14:15. Es el fin del tramo ausente.')
     hours = fields.Float(
         string='Horas ausente', compute='_compute_hours', store=True,
-        help='Duración del tramo. En el día completo queda en cero: las '
-             'horas del día salen del horario laboral, no de acá.')
+        help='Las horas de tardanza, o la duración del tramo en la salida '
+             'y regreso. En la salida anticipada y el día completo queda en '
+             'cero: ahí no se registra cantidad.')
 
     reason = fields.Char(
         string='Motivo', required=True, tracking=True,
@@ -94,9 +109,6 @@ class HrAbsence(models.Model):
         string='Con goce de sueldo', default=True, tracking=True,
         help='Sin marcar, el tramo se considera no remunerado. Es '
              'informativo: las horas trabajadas salen igual de las marcas.')
-
-    document = fields.Binary(string='Comprobante')
-    document_name = fields.Char(string='Nombre del comprobante')
 
     # Se completan solos desde el empleado. Van almacenados porque el
     # listado agrupa por ellos, y agrupar no funciona sobre un related
@@ -144,17 +156,19 @@ class HrAbsence(models.Model):
     # ------------------------------------------------------------------
     # Cálculos
     # ------------------------------------------------------------------
-    @api.depends('absence_type', 'time_from', 'time_to')
+    @api.depends('absence_type', 'late_hours', 'time_from', 'time_to')
     def _compute_hours(self):
         for record in self:
-            if record.absence_type == 'full_day':
+            if record.absence_type in TYPES_WITH_LATE_HOURS:
+                record.hours = float(max(0, record.late_hours or 0))
+            elif record.absence_type in TYPES_WITH_RANGE:
+                record.hours = max(
+                    0.0, (record.time_to or 0.0) - (record.time_from or 0.0))
+            else:
                 record.hours = 0.0
-                continue
 
-            record.hours = max(
-                0.0, (record.time_to or 0.0) - (record.time_from or 0.0))
-
-    @api.depends('absence_type', 'time_from', 'time_to', 'reason')
+    @api.depends('absence_type', 'late_hours', 'time_from', 'time_to',
+                 'reason')
     def _compute_absence_label(self):
         etiquetas = dict(self._fields['absence_type']._description_selection(
             self.env))
@@ -162,7 +176,9 @@ class HrAbsence(models.Model):
         for record in self:
             partes = [etiquetas.get(record.absence_type, 'Permiso')]
 
-            if record.absence_type in PARTIAL_TYPES and record.hours:
+            if record.absence_type in TYPES_WITH_LATE_HOURS and record.late_hours:
+                partes.append('%s h' % record.late_hours)
+            elif record.absence_type in TYPES_WITH_RANGE and record.hours:
                 partes.append('%s a %s' % (
                     record._format_hour(record.time_from),
                     record._format_hour(record.time_to)))
@@ -190,16 +206,23 @@ class HrAbsence(models.Model):
     # ------------------------------------------------------------------
     # Validaciones
     # ------------------------------------------------------------------
-    @api.constrains('absence_type', 'time_from', 'time_to')
+    @api.constrains('absence_type', 'late_hours', 'time_from', 'time_to')
     def _check_hours(self):
         for record in self:
-            if record.absence_type == 'full_day':
+            if record.absence_type in TYPES_WITH_LATE_HOURS:
+                if record.late_hours <= 0:
+                    raise ValidationError(
+                        'Indicá cuántas horas llegó tarde.')
+                continue
+
+            if record.absence_type not in TYPES_WITH_RANGE:
+                # Salida anticipada y día completo no llevan horario.
                 continue
 
             if not record.time_to:
                 raise ValidationError(
                     'Indicá el tramo en el que la persona no estuvo '
-                    '(Desde y Hasta). Solo el día completo va sin horario.')
+                    '(Desde y Hasta).')
 
             if record.time_to <= record.time_from:
                 raise ValidationError(
@@ -209,7 +232,7 @@ class HrAbsence(models.Model):
                 if not 0.0 <= valor <= 24.0:
                     raise ValidationError(
                         'Las horas se cargan en formato 24h, entre 0 y 24 '
-                        '(8.5 = 08:30).')
+                        '(12.5 = 12:30).')
 
     @api.constrains('employee_id', 'date', 'absence_type')
     def _check_no_duplicate_full_day(self):
@@ -237,26 +260,21 @@ class HrAbsence(models.Model):
     # ------------------------------------------------------------------
     # Onchange
     # ------------------------------------------------------------------
-    @api.onchange('employee_id', 'absence_type')
-    def _onchange_propose_hours(self):
-        """Propone el tramo a partir del horario laboral del empleado.
+    @api.onchange('absence_type')
+    def _onchange_absence_type(self):
+        """Limpia lo que el tipo elegido ya no usa.
 
-        Es solo una sugerencia para no tipear: RR.HH. la corrige con la
-        hora real. Sin horario cargado no propone nada.
+        Sin esto, cambiar de "salida y regreso" a "salida anticipada"
+        dejaba el tramo cargado en la base aunque el formulario no lo
+        muestre, y después aparecía en la etiqueta y en el total de horas.
         """
         for record in self:
-            if record.absence_type not in PARTIAL_TYPES or not record.employee_id:
-                continue
+            if record.absence_type not in TYPES_WITH_LATE_HOURS:
+                record.late_hours = 0
 
-            schedule = record.employee_id.work_schedule_id
-
-            if not schedule:
-                continue
-
-            if record.absence_type == 'late' and not record.time_from:
-                record.time_from = schedule.hour_start
-            elif record.absence_type == 'early_leave' and not record.time_to:
-                record.time_to = schedule.hour_end
+            if record.absence_type not in TYPES_WITH_RANGE:
+                record.time_from = 0.0
+                record.time_to = 0.0
 
     # ------------------------------------------------------------------
     # Sincronización con asistencias
