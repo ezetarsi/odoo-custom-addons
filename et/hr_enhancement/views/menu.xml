@@ -169,25 +169,12 @@
         sequence="3"
         groups="hr_enhancement.group_hr_self_service,hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
 
-    <!-- Licencias del equipo.
-
-         Es el acceso del Supervisor/Administrador para cargar una licencia
-         a nombre de otra persona (y también la propia). "Mis Licencias"
-         filtra por usuario, así que desde ahí no se puede. -->
-    <menuitem
-        id="hr_enhancement.menu_team_licenses"
-        name="Licencias del equipo"
-        parent="hr_enhancement.menu_hr_requests"
-        action="hr_enhancement.action_team_licenses"
-        sequence="2"
-        groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
-
     <!-- Aprobar solicitudes -->
     <menuitem
         id="hr_enhancement.menu_approve_requests"
         name="Aprobar solicitudes"
         parent="hr_enhancement.menu_hr_requests"
-        sequence="3"
+        sequence="2"
         groups="hr_enhancement.group_hr_administrador"/>
 
     <menuitem 

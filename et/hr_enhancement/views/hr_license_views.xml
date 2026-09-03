@@ -211,32 +211,4 @@
         <field name="code">action = records.action_regenerate_absences()</field>
     </record>
 
-    <!--
-        Licencias del equipo.
-
-        Es la puerta de entrada del Supervisor/Administrador para cargar una
-        licencia a nombre de otra persona: sin dominio por usuario y con el
-        formulario en blanco, así el campo Empleado arranca editable.
-
-        Que efectivamente pueda hacerlo lo deciden `rule_license_all_supervisor`
-        y `_check_employee_allowed`, no esta acción.
-    -->
-    <record id="action_team_licenses" model="ir.actions.act_window">
-        <field name="name">Licencias del equipo</field>
-        <field name="res_model">hr.license</field>
-        <field name="view_mode">tree,form</field>
-        <field name="view_id" ref="hr_enhancement.view_hr_license_tree"/>
-        <field name="search_view_id" ref="hr_enhancement.view_hr_license_approval_search"/>
-        <field name="help" type="html">
-            <p class="o_view_nocontent_smiling_face">
-                Cargá una licencia para vos o para cualquier persona del equipo.
-            </p>
-            <p>
-                Al aprobarse, los días laborables del período quedan como
-                ausencia justificada: no aparecen en "Sin registro" y el
-                motivo se ve en el listado de asistencias.
-            </p>
-        </field>
-    </record>
-
 </odoo>
