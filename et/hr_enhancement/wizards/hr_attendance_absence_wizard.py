@@ -55,8 +55,12 @@ class HrAttendanceAbsenceWizard(models.TransientModel):
 
     work_site_id = fields.Many2one('hr.work.site', string='Establecimiento')
 
+    # `domain` en el campo: la búsqueda automática ya filtra por estado,
+    # pero al elegirlos a mano el desplegable ofrecía también a los dados
+    # de baja, que no tienen jornada que faltar.
     employee_ids = fields.Many2many(
         'hr.employee', string='Empleados ausentes',
+        domain="[('state', '!=', 'inactive')]",
         help='Usá "Buscar quién no marcó" para traer automáticamente a los '
              'que no tienen ninguna marca ese día.')
 

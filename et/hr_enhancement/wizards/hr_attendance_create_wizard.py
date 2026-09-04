@@ -11,7 +11,13 @@ class HrAttendanceCreateWizard(models.TransientModel):
     _name = 'hr.attendance.create.wizard'
     _description = 'Asistente para crear registros de asistencia'
 
-    employee_id = fields.Many2one('hr.employee', string='Empleado', required=True)
+    # El dominio va en el campo y no solo en la vista: la baja NO archiva al
+    # empleado -deja `active` en True y solo le cambia el estado-, así que
+    # sin esto el desplegable seguía ofreciendo a los dados de baja y era
+    # fácil cargarle una asistencia a alguien que ya no trabaja.
+    employee_id = fields.Many2one(
+        'hr.employee', string='Empleado', required=True,
+        domain="[('state', '!=', 'inactive')]")
     check_date_hour = fields.Datetime(string='Ingreso/Salida', default=fields.Datetime.now, required=True)
     justificacion = fields.Text(string='Justificación', required=True)
 

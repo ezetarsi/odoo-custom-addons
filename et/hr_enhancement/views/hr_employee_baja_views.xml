@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!--
+        Personal dado de baja.
+
+        Va en Configuración y no en Empleados a propósito: es una consulta
+        de archivo, no una lista de trabajo. El resto del módulo trabaja con
+        `state != 'inactive'`, así que este es el único lugar donde se los
+        ve juntos.
+
+        El filtro es sobre `state` y no sobre `active`: la baja NO archiva
+        al empleado -deja la ficha visible para consultar el legajo-, solo
+        le cambia el estado. Por eso `active_test` no sirve acá.
+
+        Ojo con lo que NO se muestra: la baja libera el DNI y los IDs de
+        lector, porque son claves únicas y bloquearían el reingreso de esa
+        persona. Quedaron anotados en el chatter de cada ficha.
+    -->
+
+    <record id="view_hr_employee_tree_baja" model="ir.ui.view">
+        <field name="name">hr.employee.tree.baja</field>
+        <field name="model">hr.employee</field>
+        <field name="arch" type="xml">
+            <tree string="Personal dado de baja" create="false" delete="false"
+                  edit="false" sample="1" default_order="salida_date desc">
+                <field name="name"/>
+                <field name="salida_date" string="Fecha de baja"/>
+                <field name="offboard_reason" string="Motivo"/>
+                <field name="offboard_user_id" string="Dado de baja por" optional="show"/>
+                <field name="position" string="Puesto" optional="show"/>
+                <field name="work_site_id" string="Establecimiento" optional="show"/>
+                <field name="work_area_id" string="Área" optional="hide"/>
+                <field name="employee_type" string="Tipo" optional="show"/>
+                <field name="ingreso_date" string="Fecha de ingreso" optional="show"/>
+                <field name="cuil" optional="hide"/>
+                <field name="celular" optional="hide"/>
+                <field name="offboard_note" string="Observaciones" optional="hide"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="view_hr_employee_search_baja" model="ir.ui.view">
+        <field name="name">hr.employee.search.baja</field>
+        <field name="model">hr.employee</field>
+        <field name="arch" type="xml">
+            <search string="Personal dado de baja">
+                <field name="name"/>
+                <field name="cuil"/>
+                <field name="work_site_id"/>
+                <filter name="filter_baja_year" string="Baja este año"
+                        domain="[('salida_date', '&gt;=', (context_today() + relativedelta(month=1, day=1)).strftime('%Y-%m-%d'))]"/>
+                <filter name="filter_baja_90" string="Últimos 90 días"
+                        domain="[('salida_date', '&gt;=', (context_today() - relativedelta(days=90)).strftime('%Y-%m-%d'))]"/>
+                <separator/>
+                <filter name="filter_sin_fecha" string="Sin fecha de baja"
+                        domain="[('salida_date', '=', False)]"
+                        help="Bajas cargadas sin fecha de salida: conviene completarlas."/>
+                <separator/>
+                <filter name="filter_fijos" string="Fijos" domain="[('employee_type', '=', 'employee')]"/>
+                <filter name="filter_eventuales" string="Eventuales" domain="[('employee_type', '=', 'eventual')]"/>
+                <separator/>
+                <filter name="group_by_site" string="Agrupar por Establecimiento"
+                        context="{'group_by': 'work_site_id'}"/>
+                <filter name="group_by_type" string="Agrupar por Tipo"
+                        context="{'group_by': 'employee_type'}"/>
+                <filter name="group_by_month" string="Agrupar por Mes de baja"
+                        context="{'group_by': 'salida_date:month'}"/>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_hr_employee_baja" model="ir.actions.act_window">
+        <field name="name">Personal dado de baja</field>
+        <field name="res_model">hr.employee</field>
+        <field name="view_mode">tree,form</field>
+        <field name="view_id" ref="view_hr_employee_tree_baja"/>
+        <field name="search_view_id" ref="view_hr_employee_search_baja"/>
+        <field name="domain">[('state', '=', 'inactive')]</field>
+        <field name="context">{'active_test': False}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                No hay personal dado de baja.
+            </p>
+            <p>
+                Acá quedan las fichas de quienes ya no trabajan, con la fecha
+                y el motivo de la baja. Se pueden consultar pero no editar:
+                para reincorporar a alguien, se lo reactiva desde su ficha.
+            </p>
+        </field>
+    </record>
+
+    <!-- El histórico en crudo: una fila por baja registrada, con quién la
+         cargó y cuándo. Sirve cuando una misma persona entró y salió más
+         de una vez. -->
+    <record id="view_hr_employee_offboard_tree" model="ir.ui.view">
+        <field name="name">hr.employee.offboard.tree</field>
+        <field name="model">hr.employee.offboard</field>
+        <field name="arch" type="xml">
+            <tree string="Histórico de bajas" create="false" delete="false"
+                  default_order="date desc">
+                <field name="date"/>
+                <field name="employee_id"/>
+                <field name="reason"/>
+                <field name="description" optional="show"/>
+                <field name="user_id" optional="show"/>
+            </tree>
+        </field>
+    </record>
+
+    <record id="action_hr_employee_offboard" model="ir.actions.act_window">
+        <field name="name">Histórico de bajas</field>
+        <field name="res_model">hr.employee.offboard</field>
+        <field name="view_mode">tree,form</field>
+        <field name="view_id" ref="view_hr_employee_offboard_tree"/>
+        <field name="context">{'active_test': False}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Todavía no se registró ninguna baja.
+            </p>
+        </field>
+    </record>
+
+</odoo>

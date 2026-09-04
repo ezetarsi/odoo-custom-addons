@@ -7,7 +7,9 @@ class HrEmployeeSalary(models.Model):
     _inherit = ['mail.thread', 'mail.activity.mixin']
     _description = 'Historial de Sueldos de Empleado'
 
-    employee_id = fields.Many2one('hr.employee', string="Empleado", required=True, tracking=True)
+    employee_id = fields.Many2one(
+        'hr.employee', string="Empleado", required=True,
+        domain="[('state', '!=', 'inactive')]", tracking=True)
     date = fields.Date(string="Fecha", required=True, default=fields.Date.today, tracking=True)
     actual_salary = fields.Float(string="Sueldo Actual", compute="_compute_actual_salary", readonly=True, store=True, tracking=True)
     real_salary = fields.Float(string="Salario Real", store=True, tracking=True)

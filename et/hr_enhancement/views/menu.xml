@@ -305,6 +305,29 @@
         groups="hr_enhancement.group_hr_administrador"/>
 
 
+    <!-- ===== Personal dado de baja =====
+         En Configuración porque es consulta de archivo: el resto del módulo
+         trabaja con los que siguen en curso. -->
+    <menuitem id="hr_enhancement.menu_hr_employee_baja_root"
+        name="Personal dado de baja"
+        parent="hr.menu_human_resources_configuration"
+        sequence="28"
+        groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
+
+    <menuitem id="hr_enhancement.menu_hr_employee_baja"
+        name="Fichas dadas de baja"
+        parent="hr_enhancement.menu_hr_employee_baja_root"
+        action="hr_enhancement.action_hr_employee_baja"
+        sequence="1"
+        groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
+
+    <menuitem id="hr_enhancement.menu_hr_employee_offboard"
+        name="Histórico de bajas"
+        parent="hr_enhancement.menu_hr_employee_baja_root"
+        action="hr_enhancement.action_hr_employee_offboard"
+        sequence="2"
+        groups="hr_enhancement.group_hr_administrador"/>
+
     <!-- ===== Configuración Ubicaciones Laborales ===== -->
     <menuitem id="hr_enhancement.menu_hr_work_location_root"
         name="Ubicaciones Laborales"

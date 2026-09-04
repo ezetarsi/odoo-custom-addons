@@ -83,6 +83,26 @@ class HrEmployee(models.Model):
         string='Cantidad de Permisos', compute='_compute_absence_count')
     #direccion asignada
     location_id = fields.Many2one('hr.location', string='Ubicación Actual', ondelete='set null', tracking=True)
+    # ------------------------------------------------------------------
+    # Datos de la baja.
+    #
+    # Viven en `hr.employee.offboard`, pero se traen acá para que el panel
+    # de personal dado de baja muestre en una sola línea el motivo y quién
+    # la registró, sin tener que abrir cada ficha.
+    #
+    # Sin `store`: es información de consulta de un puñado de registros, y
+    # almacenarla obligaría a mantenerla sincronizada con el histórico.
+    # ------------------------------------------------------------------
+    offboard_ids = fields.One2many(
+        'hr.employee.offboard', 'employee_id', string='Registros de baja')
+    offboard_reason = fields.Char(
+        string='Motivo de la baja', compute='_compute_offboard_info')
+    offboard_user_id = fields.Many2one(
+        'res.users', string='Dado de baja por',
+        compute='_compute_offboard_info')
+    offboard_note = fields.Text(
+        string='Observaciones de la baja', compute='_compute_offboard_info')
+
     #listado de solicitudes de edicion
     edit_request_ids = fields.One2many(
         'hr.employee.edit.request',
@@ -216,7 +236,9 @@ class HrEmployee(models.Model):
         string='Conducta disciplinaria',
         domain=[('type', '=', 'disciplina')],
     )
-    manager_area_id = fields.Many2one('hr.employee', string='Jefe de Área', tracking=True, ondelete='set null')
+    manager_area_id = fields.Many2one(
+        'hr.employee', string='Jefe de Área', tracking=True,
+        domain="[('state', '!=', 'inactive')]", ondelete='set null')
     hr_manager_id = fields.Many2one('hr.manager', string='Gerente', tracking=True, ondelete='set null')
 
     def _get_main_work_site(self):
@@ -265,6 +287,36 @@ class HrEmployee(models.Model):
     def _compute_license_count(self):
         for employee in self:
             employee.license_count = len(employee.license_ids)
+
+    @api.depends('offboard_ids')
+    def _compute_offboard_info(self):
+        """Datos de la última baja registrada de cada empleado.
+
+        Se lee el histórico con `sudo`: el panel de bajas lo mira RRHH, que
+        no necesariamente tiene permiso sobre ese modelo, y sin esto la
+        lista entera fallaría al calcular la columna.
+        """
+        Offboard = self.env['hr.employee.offboard'].sudo()
+
+        etiquetas = dict(
+            Offboard._fields['reason']._description_selection(self.env))
+
+        ultima = {}
+
+        if self.ids:
+            # Ascendente y pisando: queda la más reciente de cada empleado.
+            for baja in Offboard.search(
+                    [('employee_id', 'in', self.ids)],
+                    order='date asc, id asc'):
+                ultima[baja.employee_id.id] = baja
+
+        for record in self:
+            baja = ultima.get(record.id)
+
+            record.offboard_reason = (
+                etiquetas.get(baja.reason, baja.reason) if baja else False)
+            record.offboard_user_id = baja.user_id if baja else False
+            record.offboard_note = baja.description if baja else False
 
     @api.depends('absence_ids')
     def _compute_absence_count(self):

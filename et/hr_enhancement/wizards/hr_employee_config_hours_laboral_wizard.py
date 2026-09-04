@@ -6,7 +6,9 @@ class HrEmployeeConfigHoursLaboralWizard(models.TransientModel):
     _name = 'hr.employee.config.hours.laboral.wizard'
     _description = 'Wizard Configurar Horas Laborales Empleado'
 
-    employee_id = fields.Many2one('hr.employee', string="Empleado", required=True)
+    employee_id = fields.Many2one(
+        'hr.employee', string="Empleado", required=True,
+        domain="[('state', '!=', 'inactive')]")
     dni = fields.Char(string="DNI", required=True)
     work_schedule_id = fields.Many2one(
         string='Horario de Trabajo',

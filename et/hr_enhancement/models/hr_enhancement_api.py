@@ -68,6 +68,23 @@ class HrEnhancementApi(models.AbstractModel):
     EMPLOYEE_AUTOCREATE = True
 
     # ==================================================================
+    # REGLAS PROPIAS DE LAVALLE
+    #
+    # Valen solo para las marcas que llegan del lector de Lavalle, y solo
+    # por esta vía: la carga a mano y la importación siguen igual.
+    #
+    # 1) La jornada que quedó sin salida se cierra sola con la hora de
+    #    salida del horario laboral, en vez de quedar abierta esperando
+    #    que RRHH complete la hora.
+    # 2) Pasada esta hora, una marca de alguien que todavía no tiene
+    #    registro del día se toma como SALIDA y no como entrada: a esa
+    #    altura del día nadie está llegando, no fichó al entrar. La
+    #    entrada queda vacía para que RRHH cargue la hora real.
+    # ==================================================================
+    LAVALLE_AUTO_CHECKOUT = True
+    LAVALLE_CHECKOUT_FROM = time(16, 0, 0)
+
+    # ==================================================================
     # HELPERS DE ZONA HORARIA
     # ==================================================================
     def _utc_to_ar_local(self, dt_utc):
@@ -196,6 +213,28 @@ class HrEnhancementApi(models.AbstractModel):
     def _reader_label(self, field):
         return 'Lavalle' if field == 'id_lavalle' else 'Depósito'
 
+    def _is_lavalle(self, reader_field):
+        """La marca llegó del lector de Lavalle.
+
+        Se mira el lector que mandó la marca y no el establecimiento de la
+        ficha: quien ficha en Lavalle está trabajando en Lavalle ese día,
+        aunque en su legajo figure otra sede.
+        """
+        return reader_field == 'id_lavalle'
+
+    def _is_checkout_only_window(self, reader_field, check_utc):
+        """Una marca a esta hora ya no puede ser una entrada.
+
+        Solo aplica en Lavalle y al turno día: el turno noche recién entra
+        a las 22:00, así que ahí una marca de la tarde sí puede ser una
+        llegada.
+        """
+        if not (self.LAVALLE_AUTO_CHECKOUT and self._is_lavalle(reader_field)):
+            return False
+
+        return (self._utc_to_ar_local(check_utc).time()
+                >= self.LAVALLE_CHECKOUT_FROM)
+
     # ==================================================================
     # RESOLUCIÓN DEL EMPLEADO
     # ==================================================================
@@ -312,6 +351,7 @@ class HrEnhancementApi(models.AbstractModel):
             min_minutes=self.EVENTUAL_MIN_MINUTES,
             day_limit=self.EVENTUAL_DAY_CHECKOUT_LIMIT,
             night_limit=self.EVENTUAL_NIGHT_CHECKOUT_LIMIT,
+            reader_field=self._reader_field(parsed),
         )
 
     # ==================================================================
@@ -356,22 +396,24 @@ class HrEnhancementApi(models.AbstractModel):
             min_minutes=self.EMPLOYEE_MIN_MINUTES,
             day_limit=self.EMPLOYEE_DAY_CHECKOUT_LIMIT,
             night_limit=self.EMPLOYEE_NIGHT_CHECKOUT_LIMIT,
+            reader_field=self._reader_field(parsed),
         )
 
     # ==================================================================
     # MECÁNICA COMPARTIDA
     # ==================================================================
     def _dispatch_by_shift(self, employee, check_utc, data, origin,
-                           min_minutes, day_limit, night_limit):
+                           min_minutes, day_limit, night_limit,
+                           reader_field=None):
         if employee.type_shift == 'night':
             return self._process_night_shift(
                 employee, check_utc, data, origin, min_minutes,
-                day_limit, night_limit)
+                day_limit, night_limit, reader_field)
 
         if employee.type_shift == 'day':
             return self._process_day_shift(
                 employee, check_utc, data, origin, min_minutes,
-                day_limit, night_limit)
+                day_limit, night_limit, reader_field)
 
         return self._error(
             data,
@@ -379,7 +421,8 @@ class HrEnhancementApi(models.AbstractModel):
             % (employee.name, employee.type_shift),
         )
 
-    def _close_expired_attendances(self, employee, check_utc, day_limit, night_limit):
+    def _close_expired_attendances(self, employee, check_utc, day_limit,
+                                   night_limit, reader_field=None):
         """Cierra las entradas sin salida cuyo plazo ya venció.
 
         Sin esto una entrada vieja se comía la marca siguiente: la marca se
@@ -406,35 +449,67 @@ class HrEnhancementApi(models.AbstractModel):
                 self._auto_close_or_flag(
                     employee,
                     attendance,
-                    'Cierre automático: se recibió una marca posterior al '
-                    'plazo de salida.',
+                    'Se recibió una marca posterior al plazo de salida.',
+                    reader_field,
                 )
 
     def _process_day_shift(self, employee, check_utc, data, origin,
-                           min_minutes, day_limit, night_limit):
+                           min_minutes, day_limit, night_limit,
+                           reader_field=None):
         Attendance = self.env['hr.attendance'].sudo()
         message = 'marca %s -- ' % self._fmt(check_utc)
 
-        self._close_expired_attendances(employee, check_utc, day_limit, night_limit)
+        self._close_expired_attendances(
+            employee, check_utc, day_limit, night_limit, reader_field)
 
         local_day = self._utc_to_ar_local(check_utc).date()
-        day_start = self._ar_local_to_utc(datetime.combine(local_day, time.min))
-        day_end = self._ar_local_to_utc(
-            datetime.combine(local_day, time(23, 59, 59)))
 
-        # Las ausencias (faltas y licencias) se guardan como una asistencia
-        # con entrada = salida a la medianoche. No son marcas: si entraran
-        # acá, la primera marca real del día se tomaría como la SALIDA de
-        # esa ausencia y la entrada de la persona no quedaría registrada.
+        # Se busca por `check_in_date`, que es el día local ya calculado.
+        # Un rango sobre `check_in` dejaría afuera la jornada registrada
+        # solo con la salida, que tiene la entrada vacía.
+        #
+        # Las ausencias (faltas, licencias, permisos) se guardan como una
+        # asistencia con entrada = salida a la medianoche. No son marcas: si
+        # entraran acá, la primera marca real del día se tomaría como la
+        # SALIDA de esa ausencia y la entrada no quedaría registrada.
+        #
+        # `id desc` y no `check_in desc`: con la entrada vacía el orden por
+        # `check_in` pone los nulos primero y elegiría la jornada incompleta
+        # aunque haya una marca real posterior.
         attendance = Attendance.search([
             ('employee_id', '=', employee.id),
-            ('check_in', '>=', day_start),
-            ('check_in', '<=', day_end),
+            ('check_in_date', '=', local_day),
             ('blocked', '=', False),
             ('type_income', 'not in', Attendance.ABSENCE_INCOME_TYPES),
-        ], limit=1, order='check_in desc')
+        ], limit=1, order='id desc')
 
         if not attendance:
+            # Lavalle, pasada la hora de corte: a esta altura del día nadie
+            # está llegando. La marca es la SALIDA de alguien que no fichó
+            # al entrar, y la entrada queda vacía a propósito -ponerle una
+            # hora inventada le fabricaría horas trabajadas-.
+            if self._is_checkout_only_window(reader_field, check_utc):
+                new_att = Attendance.create({
+                    'employee_id': employee.id,
+                    'check_in': False,
+                    'check_out': check_utc,
+                    'checkout_origin': origin,
+                    'create_lector': True,
+                    'no_checkin': True,
+                    'justification': (
+                        'Entrada sin registrar: la primera marca del día '
+                        'llegó %s, pasada la hora de corte de %s. RRHH tiene '
+                        'que cargar la hora real de entrada.'
+                        % (self._fmt(check_utc),
+                           self.LAVALLE_CHECKOUT_FROM.strftime('%H:%M'))
+                    ),
+                })
+
+                return self._ok(data, message + (
+                    'salida sin entrada registrada (%s, %s): la entrada queda '
+                    'vacía para que RRHH la complete'
+                    % (new_att.id, employee.name)))
+
             new_att = self.action_create_asistencia(
                 hr_attendance=Attendance,
                 employee=employee,
@@ -445,6 +520,21 @@ class HrEnhancementApi(models.AbstractModel):
             return self._ok(data, message + 'entrada diurna registrada (%s, %s)'
                             % (new_att.id, employee.name))
 
+        if not attendance.check_in:
+            # Ya hay una jornada del día registrada desde la salida. Una
+            # marca posterior corre esa salida en vez de abrir otra jornada:
+            # la entrada sigue siendo la que falta.
+            if check_utc > attendance.check_out:
+                self._write_checkout(attendance, check_utc, origin)
+
+                return self._ok(data, message + (
+                    'salida actualizada (%s, %s); la entrada sigue pendiente '
+                    'de carga' % (attendance.id, self._fmt(check_utc))))
+
+            return self._ok(data, message + (
+                'marca ignorada, la salida registrada ya es posterior (%s)'
+                % self._fmt(attendance.check_out)))
+
         deadline = self._day_checkout_deadline_utc(attendance.check_in, day_limit)
 
         # Marca posterior al plazo: no se toma como salida real. Se resuelve
@@ -454,7 +544,8 @@ class HrEnhancementApi(models.AbstractModel):
             self._auto_close_or_flag(
                 employee, attendance,
                 'Marca de salida recibida fuera del plazo permitido (%s).'
-                % self._fmt(check_utc))
+                % self._fmt(check_utc),
+                reader_field)
 
             return self._ok(data, message + (
                 'marca fuera de plazo: la asistencia %s se resolvió como '
@@ -488,11 +579,13 @@ class HrEnhancementApi(models.AbstractModel):
                         % (attendance.id, self._fmt(checkout_value)))
 
     def _process_night_shift(self, employee, check_utc, data, origin,
-                             min_minutes, day_limit, night_limit):
+                             min_minutes, day_limit, night_limit,
+                             reader_field=None):
         Attendance = self.env['hr.attendance'].sudo()
         message = 'marca %s -- ' % self._fmt(check_utc)
 
-        self._close_expired_attendances(employee, check_utc, day_limit, night_limit)
+        self._close_expired_attendances(
+            employee, check_utc, day_limit, night_limit, reader_field)
 
         check_ar = self._utc_to_ar_local(check_utc)
 
@@ -511,7 +604,8 @@ class HrEnhancementApi(models.AbstractModel):
                 self._auto_close_or_flag(
                     employee, open_att,
                     'Marca de salida nocturna recibida fuera del plazo '
-                    'permitido (%s).' % self._fmt(check_utc))
+                    'permitido (%s).' % self._fmt(check_utc),
+                    reader_field)
 
                 return self._ok(data, message + (
                     'marca fuera de plazo: la asistencia %s se resolvió como '
@@ -667,24 +761,38 @@ class HrEnhancementApi(models.AbstractModel):
 
         return self._ar_local_to_utc(local_naive)
 
-    def _auto_close_or_flag(self, employee, attendance, reason):
+    def _auto_close_or_flag(self, employee, attendance, reason,
+                            reader_field=None):
         """Resuelve una asistencia que quedó sin salida real.
 
         - EVENTUAL: se cierra con la hora de salida pautada del horario
           laboral. Antes se cerraba en el tope de marcación (23:59), que
           le inventaba seis horas extras a alguien que se fue a las 17.
-        - FIJO: la salida queda VACÍA. Se marca "No marcó salida" y se
-          bloquea para que RRHH cargue la hora real; el sistema no le
-          inventa un horario a un mensualizado.
+        - FIJO DE LAVALLE: también se cierra solo, con esa misma hora
+          pautada. Es la regla que pidió la sede: preferir la jornada
+          cerrada con el horario de convenio antes que dejarla abierta.
+        - FIJO DEL RESTO: la salida queda VACÍA. Se marca "No marcó
+          salida" y se bloquea para que RRHH cargue la hora real; el
+          sistema no le inventa un horario a un mensualizado.
         """
-        if employee.employee_type == 'eventual':
+        if not attendance.check_in:
+            # Jornada registrada solo con la salida: no hay entrada que
+            # cerrar y no hay con qué calcular la hora pautada.
+            return False
+
+        if employee.employee_type == 'eventual' or self._is_lavalle(reader_field):
             checkout = self._scheduled_checkout_utc(
                 employee, attendance.check_in, attendance.employee_type_shift)
 
             if not checkout or checkout < attendance.check_in:
                 checkout = attendance.check_in
 
-            self._auto_close_attendance(attendance, checkout, reason)
+            self._auto_close_attendance(
+                attendance, checkout,
+                '%s Cierre automático por falta de fichar la salida: se tomó '
+                'la hora de salida del horario laboral (%s).'
+                % (reason, self._fmt(checkout)))
+
             return True
 
         attendance.write({

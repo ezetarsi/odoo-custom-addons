@@ -6,7 +6,11 @@ class HrEmployeeOffboardWizard(models.TransientModel):
     _name = 'hr.employee.offboard.wizard'
     _description = 'Wizard Dar de Baja Empleado'
 
-    employee_id = fields.Many2one('hr.employee', string="Empleado", required=True)
+    # Solo los que siguen en curso: el que ya está de baja no se puede dar
+    # de baja otra vez.
+    employee_id = fields.Many2one(
+        'hr.employee', string="Empleado", required=True,
+        domain="[('state', '!=', 'inactive')]")
     date = fields.Date(string="Fecha de baja", required=True, default=fields.Date.context_today)
     reason = fields.Selection([
         ('resignation', 'Renuncia'),

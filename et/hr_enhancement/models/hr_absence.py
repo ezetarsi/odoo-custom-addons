@@ -56,9 +56,14 @@ class HrAbsence(models.Model):
     _order = 'date desc, id desc'
     _rec_name = 'employee_id'
 
+    # El dominio deja fuera a los dados de baja: la baja no archiva al
+    # empleado, solo le cambia el estado, así que sin esto el desplegable
+    # los seguía ofreciendo. Los permisos ya cargados de alguien que
+    # después se fue se siguen viendo: el dominio filtra la búsqueda, no
+    # los valores guardados.
     employee_id = fields.Many2one(
         'hr.employee', string='Empleado', required=True, index=True,
-        tracking=True)
+        domain="[('state', '!=', 'inactive')]", tracking=True)
     date = fields.Date(
         string='Fecha', required=True, index=True,
         default=fields.Date.context_today, tracking=True)

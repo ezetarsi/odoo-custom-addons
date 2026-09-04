@@ -12,7 +12,9 @@ class HrLocation(models.Model):
     floor = fields.Char(string='Piso')
     cp_code = fields.Char(string='Código Postal', required=True)
     country_id = fields.Many2one('res.country', string='País', required=True)
-    employee_id = fields.Many2one('hr.employee', string='Empleado', required=True, ondelete='cascade')
+    employee_id = fields.Many2one(
+        'hr.employee', string='Empleado', required=True,
+        domain="[('state', '!=', 'inactive')]", ondelete='cascade')
     latitude = fields.Float(string='Latitud')
     longitude = fields.Float(string='Longitud')
     state = fields.Selection(selection=[

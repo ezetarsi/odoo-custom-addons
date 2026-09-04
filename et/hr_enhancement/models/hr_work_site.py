@@ -60,7 +60,9 @@ class HrWorkArea(models.Model):
     name = fields.Char(string='Nombre', required=True)
     sequence = fields.Integer(string='Secuencia', default=10)
     active = fields.Boolean(string='Activo', default=True)
-    employee_id = fields.Many2one('hr.employee', string='Jefe de Área')
+    employee_id = fields.Many2one(
+        'hr.employee', string='Jefe de Área',
+        domain="[('state', '!=', 'inactive')]")
 
     # El alta y la baja de personal no las pide cualquiera: van marcadas por
     # área y no persona por persona, porque quien las pide es un puesto —el

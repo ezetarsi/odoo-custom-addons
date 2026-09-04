@@ -5,7 +5,9 @@ class HrEmployeeEditRequest(models.Model):
     _name = 'hr.employee.edit.request'
     _description = 'Solicitud de Edición de Empleado'
 
-    employee_id = fields.Many2one('hr.employee', string='Empleado', required=True, ondelete='cascade')
+    employee_id = fields.Many2one(
+        'hr.employee', string='Empleado', required=True,
+        domain="[('state', '!=', 'inactive')]", ondelete='cascade')
     requested_by = fields.Many2one('res.users', string='Solicitado por', default=lambda self: self.env.user)
     request_date = fields.Date(string='Fecha Solicitud', default=fields.Date.today, required=True)
     approved_user_id = fields.Many2one('res.users', string='Aprobado por')

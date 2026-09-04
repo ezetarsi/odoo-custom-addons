@@ -21,8 +21,15 @@
             <xpath expr="//field[@name='worked_hours']" position="attributes">
                 <attribute name="sum">Horas Laborales</attribute>
             </xpath>
+            <!-- El campo dejó de ser obligatorio en el modelo para poder
+                 registrar la jornada de quien no fichó al entrar. En la
+                 carga a mano se sigue exigiendo. -->
+            <xpath expr="//field[@name='check_in']" position="attributes">
+                <attribute name="required">1</attribute>
+            </xpath>
             <xpath expr="//field[@name='worked_hours']" position="before">
                 <field name="create_lector" optional="hide" />
+                <field name="no_checkin" string="Sin entrada" optional="hide"/>
                 <field name="check_in_date" optional="hide"/>
                 <field name="day_of_week" sum="Día Trabajado"  optional="show"/>
                 <field name="justification" attrs="{'required': [('create_lector', '=', False)]}" widget="text" class="o_field_text" optional="show"/>
@@ -172,6 +179,7 @@
                 <field name="type_income"/>
                 <field name="employee_type_shift"/>
                 <field name="day_of_week"/>
+                <field name="no_checkin"/>
                 <field name="no_checkout"/>
                 <field name="auto_checkout"/>
                 <field name="justification"/>
@@ -194,7 +202,9 @@
                                         <field name="check_in_day"/>
                                     </span>
                                 </div>
-                                <span t-if="record.type_income.raw_value == 'L'"
+                                <span t-if="record.no_checkin.raw_value"
+                                      class="o_hr_att_pill o_hr_att_pill_open">Sin entrada</span>
+                                <span t-elif="record.type_income.raw_value == 'L'"
                                       class="o_hr_att_pill o_hr_att_pill_leave">Licencia</span>
                                 <span t-elif="record.type_income.raw_value == 'J'"
                                       class="o_hr_att_pill o_hr_att_pill_leave">Justificada</span>
@@ -224,7 +234,12 @@
                                 <div class="o_hr_att_time">
                                     <span class="o_hr_att_time_label">Entrada</span>
                                     <span class="o_hr_att_time_value">
-                                        <field name="check_in_time"/>
+                                        <t t-if="record.check_in.raw_value">
+                                            <field name="check_in_time"/>
+                                        </t>
+                                        <t t-else="">
+                                            <span class="o_hr_att_missing">— — —</span>
+                                        </t>
                                     </span>
                                 </div>
                                 <span class="o_hr_att_dash">→</span>
@@ -466,9 +481,18 @@
         <field name="model">hr.attendance</field>
         <field name="arch" type="xml">
             <tree string="Asistencias Eventuales" js_class="o_hr_attendance_eventual_tree" banner_route="/hr_enhancement/attendance_banner?scope=EVENTUAL" sample="1" editable="bottom">
-                <field name="employee_id" optional="show" domain="[('employee_type', '=', 'eventual')]"/>
-                <field name="check_in" optional="show"/>
+                <!-- Esta lista es editable, así que acá se cargan asistencias
+                     nuevas: el dado de baja no tiene que aparecer. El campo
+                     equivalente del buscador de abajo SÍ los incluye, porque
+                     ahí se consulta el período final de quien ya se fue. -->
+                <field name="employee_id" optional="show"
+                       domain="[('employee_type', '=', 'eventual'), ('state', '!=', 'inactive')]"/>
+                <!-- `required`: en el modelo la entrada puede quedar vacía
+                     para el que no fichó al llegar, pero esta lista es de
+                     carga a mano y ahí la hora se conoce. -->
+                <field name="check_in" optional="show" required="1"/>
                 <field name="check_out" optional="show"/>
+                <field name="no_checkin" string="Sin entrada" optional="hide"/>
                 <field name="create_lector" optional="hide" invisible="1"/>
                 <field name="check_in_date" optional="hide"/>
                 <field name="day_of_week" sum="Día Trabajado" optional="show"/>

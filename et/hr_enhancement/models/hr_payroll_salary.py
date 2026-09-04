@@ -578,6 +578,9 @@ class HrPayrollSalaryLine(models.Model):
     _inherit = ['mail.thread', 'mail.activity.mixin']
 
     payroll_id = fields.Many2one('hr.payroll.salary', string="Planilla", required=True, ondelete='cascade')
+    # SIN dominio por estado, a diferencia del resto del módulo: hay que
+    # poder liquidar el período final del que se fue a mitad de quincena.
+    # Por eso también existe `employee_state`, para verlo en la planilla.
     employee_id = fields.Many2one('hr.employee', string="Empleado", required=True)
     employee_state = fields.Selection(
         related='employee_id.state', string='Estado Empleado', store=False, readonly=True

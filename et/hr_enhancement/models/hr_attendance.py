@@ -187,6 +187,21 @@ class HrAttendance(models.Model):
         help='Por qué la persona no está o por qué no cumplió la jornada '
              'completa: el motivo de la licencia, del permiso, o la '
              'justificación cargada en la falta.')
+    # La entrada deja de ser obligatoria a nivel modelo.
+    #
+    # Es para el caso de quien no ficha al llegar y su primera marca del día
+    # es la de la salida: inventarle una hora de entrada le fabricaría horas
+    # trabajadas, así que se guarda VACÍA y queda a la vista que hay que
+    # completarla. El `default` nativo (ahora) se conserva, así que solo
+    # queda vacía cuando se manda `check_in=False` explícitamente; y las
+    # vistas la siguen pidiendo obligatoria para la carga a mano.
+    check_in = fields.Datetime(required=False)
+
+    no_checkin = fields.Boolean(
+        string='No Marcó Entrada', default=False, tracking=True,
+        help='La jornada se registró desde la marca de salida porque la '
+             'persona no fichó al entrar. Falta cargar la hora real de '
+             'entrada: hasta entonces no computa horas trabajadas.')
     no_checkout = fields.Boolean(string='No Marcó Salida', default=False, tracking=True)
     auto_checkout = fields.Boolean(string='Salida Automática', default=False, tracking=True)
     checkin_origin = fields.Selection([
@@ -321,15 +336,22 @@ class HrAttendance(models.Model):
                 record.employee_type = record.employee_id.employee_type
                 record.employee_type_shift = record.employee_id.type_shift
 
-    @api.depends('check_in', 'employee_id')
+    @api.depends('check_in', 'check_out', 'employee_id')
     def _compute_check_in_date(self):
         for rec in self:
+            # Sin entrada -la jornada se registró desde la salida porque la
+            # persona no fichó al llegar- el día lo define la salida. Si
+            # quedara vacío, el registro no pertenecería a ninguna fecha y
+            # se caería del resumen del día, de los listados y del registro
+            # automático de faltas, que filtran por este campo.
+            momento = rec.check_in or rec.check_out
+
             rec.check_in_date = (
-                rec._to_local(rec.check_in, rec._work_tz()).date()
-                if rec.check_in else False
+                rec._to_local(momento, rec._work_tz()).date()
+                if momento else False
             )
 
-    @api.depends('check_in', 'employee_id')
+    @api.depends('check_in_date')
     def _compute_check_in_fortnight(self):
         """Quincena calendario de la entrada: 1-15 y 16-fin de mes.
 
@@ -337,13 +359,14 @@ class HrAttendance(models.Model):
         cronológico, ya que Odoo ordena los grupos de un Char alfabéticamente.
         """
         for rec in self:
-            if not rec.check_in:
+            # Se apoya en `check_in_date`, que ya es la fecha local y cubre
+            # el caso de la jornada sin entrada.
+            local_date = rec.check_in_date
+
+            if not local_date:
                 rec.check_in_fortnight = False
                 continue
 
-            # Se usa la fecha local, igual que "Día Trabajado": una entrada
-            # nocturna del día 15 no debe caer en la quincena siguiente.
-            local_date = rec._to_local(rec.check_in, rec._work_tz()).date()
             half = '1ª' if local_date.day <= 15 else '2ª'
 
             rec.check_in_fortnight = '%04d-%02d · %s quincena' % (
@@ -778,6 +801,12 @@ class HrAttendance(models.Model):
         conviven varias abiertas hasta que alguien las completa.
         """
         for attendance in self:
+            # Sin entrada no hay tramo que pueda pisarse con otro: es una
+            # jornada a la que le falta la hora de llegada, y el control de
+            # solapamiento no tiene con qué compararla.
+            if not attendance.check_in:
+                continue
+
             # we take the latest attendance before our check_in time and check it doesn't overlap with ours
             last_attendance_before_check_in = self.env['hr.attendance'].search([
                 ('employee_id', '=', attendance.employee_id.id),
@@ -923,10 +952,12 @@ class HrAttendance(models.Model):
             datetime.combine(local_date, time.max)
         ).astimezone(pytz.utc).replace(tzinfo=None)
 
+        # Por `check_in_date` y no por un rango sobre `check_in`: es el día
+        # local ya calculado, y cubre la jornada que se registró solo con la
+        # salida, que tiene la entrada vacía y quedaría fuera del rango.
         con_marca = self.sudo().search([
             ('employee_id', 'in', employees.ids),
-            ('check_in', '>=', start),
-            ('check_in', '<=', end),
+            ('check_in_date', '=', local_date),
         ]).mapped('employee_id')
 
         # Licencia aprobada o permiso de día completo: la ausencia ya está

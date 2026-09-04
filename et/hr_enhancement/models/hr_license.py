@@ -29,7 +29,13 @@ class hrLicense(models.Model):
     _order = 'start_date desc, id desc'
 
     description = fields.Text('Descripción', tracking=True)
-    employee_id = fields.Many2one('hr.employee', string="Empleado", tracking=True)
+    # Sin el dominio el desplegable listaba también a los dados de baja: la
+    # baja no archiva al empleado, solo le cambia el estado. Las licencias
+    # ya cargadas de quien después se fue se siguen viendo, porque el
+    # dominio filtra la búsqueda y no los valores guardados.
+    employee_id = fields.Many2one(
+        'hr.employee', string="Empleado",
+        domain="[('state', '!=', 'inactive')]", tracking=True)
     employee_name = fields.Char(string="Nombre del Empleado", store=True, readonly=True)
     work_area_id = fields.Many2one('hr.work.area', string='Área de trabajo', ondelete='set null', tracking=True)
     work_site_id = fields.Many2one('hr.work.site', string='Establecimiento', ondelete='set null', tracking=True)

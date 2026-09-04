@@ -75,11 +75,14 @@ class HrEmployeeOffboardWizardLine(models.TransientModel):
         ondelete='cascade',
     )
 
+    # `state` y no `active`: la baja no archiva al empleado, solo le cambia
+    # el estado. Con `active` los dados de baja seguían apareciendo en el
+    # desplegable y se podía intentar darlos de baja de nuevo.
     employee_id = fields.Many2one(
         'hr.employee',
         string="Empleado",
         required=True,
-        domain=[('active', '=', True)],
+        domain=[('state', '!=', 'inactive')],
     )
 
     date = fields.Date(

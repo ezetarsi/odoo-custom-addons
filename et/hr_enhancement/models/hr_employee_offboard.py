@@ -7,6 +7,8 @@ class HrEmployeeOffboard(models.Model):
     _description = 'Registro de Bajas de Empleados'
     _order = 'date desc, id desc'
 
+    # SIN dominio por estado, a diferencia del resto del módulo: acá el
+    # sujeto del registro es justamente el que quedó dado de baja.
     employee_id = fields.Many2one('hr.employee', string="Empleado", required=True, ondelete='restrict', tracking=True)
     user_id = fields.Many2one('res.users', string="Dado de baja por", default=lambda s: s.env.user, readonly=True, tracking=True)
     date = fields.Date(string="Fecha de baja", required=True, default=fields.Date.context_today, tracking=True)
