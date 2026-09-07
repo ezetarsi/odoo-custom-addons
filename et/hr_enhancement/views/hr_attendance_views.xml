@@ -450,8 +450,17 @@
         <!-- Por el establecimiento de LA MARCA y no por el de la ficha: el
              que está asignado a Depósito y un día ficha en Lavalle trabajó
              en Lavalle ese día, y tiene que aparecer acá. Al revés también:
-             el de Lavalle que fue a Depósito ese día sale de esta lista. -->
-        <field name="domain">[('employee_id.employee_type', '=', 'employee'), ('work_site_id.code', '=ilike', 'LV')]</field>
+             el de Lavalle que fue a Depósito ese día sale de esta lista.
+
+             La segunda rama es la red de seguridad: si la marca quedó sin
+             establecimiento -la sede no tiene cargado el código, o el
+             empleado no tiene ninguna asignada- se cae de vuelta al de la
+             ficha. Sin esto una marca sin sede no aparecía en NINGÚN
+             listado por establecimiento, y parecía no haberse registrado. -->
+        <field name="domain">[('employee_id.employee_type', '=', 'employee'),
+                             '|', ('work_site_id.code', '=ilike', 'LV'),
+                                  '&amp;', ('work_site_id', '=', False),
+                                           ('employee_id.work_site_id.code', '=ilike', 'LV')]</field>
         <field name="view_ids" eval="[
             (5, 0, 0),
             (0, 0, {'sequence': 1, 'view_mode': 'kanban',
@@ -481,8 +490,12 @@
         <field name="name">Asistencia Depósito</field>
         <field name="res_model">hr.attendance</field>
         <field name="view_mode">kanban,tree,form</field>
-        <!-- Ídem Lavalle: manda dónde se fichó, no dónde está asignado. -->
-        <field name="domain">[('employee_id.employee_type', '=', 'employee'), ('work_site_id.code', '=ilike', 'DEP')]</field>
+        <!-- Ídem Lavalle: manda dónde se fichó, no dónde está asignado, con
+             la misma red de seguridad para la marca que quedó sin sede. -->
+        <field name="domain">[('employee_id.employee_type', '=', 'employee'),
+                             '|', ('work_site_id.code', '=ilike', 'DEP'),
+                                  '&amp;', ('work_site_id', '=', False),
+                                           ('employee_id.work_site_id.code', '=ilike', 'DEP')]</field>
         <field name="view_ids" eval="[
             (5, 0, 0),
             (0, 0, {'sequence': 1, 'view_mode': 'kanban',

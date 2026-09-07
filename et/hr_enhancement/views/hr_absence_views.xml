@@ -22,14 +22,16 @@
                                    placeholder="Ej: Trámite en el registro civil."/>
                         </group>
                         <!-- Cada tipo pide lo suyo y nada más: la llegada
-                             tarde solo cuántas horas, la salida y regreso el
-                             tramo. La salida anticipada y el día completo no
-                             llevan cantidad, así que el grupo desaparece. -->
+                             tarde y la salida anticipada, cuánto tiempo; la
+                             salida y regreso, el tramo. El día completo no
+                             lleva cantidad, así que el grupo desaparece. -->
                         <group string="Cuánto tiempo"
-                               attrs="{'invisible': [('absence_type', 'in', ['early_leave', 'full_day'])]}">
-                            <field name="late_hours"
-                                   attrs="{'invisible': [('absence_type', '!=', 'late')],
-                                           'required': [('absence_type', '=', 'late')]}"/>
+                               attrs="{'invisible': [('absence_type', '=', 'full_day')]}">
+                            <!-- `float_time`: se carga en horas y minutos
+                                 (1:30 = una hora y media). -->
+                            <field name="permit_hours" widget="float_time"
+                                   attrs="{'invisible': [('absence_type', 'not in', ['late', 'early_leave'])],
+                                           'required': [('absence_type', 'in', ['late', 'early_leave'])]}"/>
                             <field name="time_from" widget="float_time"
                                    attrs="{'invisible': [('absence_type', '!=', 'partial')],
                                            'required': [('absence_type', '=', 'partial')]}"/>
@@ -46,7 +48,28 @@
                             <field name="work_site_id"/>
                             <field name="work_area_id"/>
                         </group>
+                        <!-- El horario del empleado y lo que efectivamente
+                             marcó ese día. Es la referencia para cargar el
+                             permiso y para darse cuenta si después no se
+                             correspondió con lo que pasó. -->
+                        <group string="Ese día"
+                               attrs="{'invisible': [('employee_id', '=', False)]}">
+                            <field name="schedule_start" widget="float_time"/>
+                            <field name="schedule_end" widget="float_time"/>
+                            <field name="attendance_check_in"/>
+                            <field name="attendance_check_out"/>
+                            <field name="mark_contradicts" invisible="1"/>
+                        </group>
                     </group>
+
+                    <div class="alert alert-warning" role="alert"
+                         attrs="{'invisible': [('mark_contradicts', '=', False)]}">
+                        <i class="fa fa-exclamation-triangle mr-1"/>
+                        <b>La marca de ese día no coincide con el permiso.</b>
+                        Avisó que llegaba tarde -o que se iba antes- pero terminó
+                        cumpliendo el horario. Revisá si corresponde corregir el
+                        tiempo cargado o borrar el permiso.
+                    </div>
 
                     <div class="alert alert-info" role="alert"
                          attrs="{'invisible': [('absence_type', '!=', 'full_day')]}">
@@ -68,8 +91,8 @@
                     <div class="alert alert-info" role="alert"
                          attrs="{'invisible': [('absence_type', '!=', 'early_leave')]}">
                         <i class="fa fa-info-circle mr-1"/>
-                        La salida anticipada no lleva horario: la hora real de
-                        salida ya está en la marca de asistencia del día.
+                        Se carga cuánto tiempo se fue antes, no el horario: la
+                        hora real de salida ya está en la marca del día.
                     </div>
 
                     <field name="attendance_ids" invisible="1"/>
@@ -95,10 +118,11 @@
                        decoration-muted="absence_type == 'early_leave'"
                        decoration-danger="absence_type == 'full_day'"/>
                 <field name="reason"/>
-                <field name="late_hours" string="Horas tarde" optional="hide"/>
+                <field name="permit_hours" widget="float_time" string="Tiempo" optional="hide"/>
                 <field name="time_from" widget="float_time" optional="hide"/>
                 <field name="time_to" widget="float_time" optional="hide"/>
                 <field name="hours" widget="float_time" sum="Horas ausente" optional="show"/>
+                <field name="mark_contradicts" string="Marca no coincide" optional="hide"/>
                 <field name="work_site_id" optional="show"/>
                 <field name="work_area_id" optional="hide"/>
                 <field name="create_uid" string="Cargado por" optional="show"/>

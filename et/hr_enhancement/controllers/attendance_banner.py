@@ -38,7 +38,9 @@ SCOPES = {
          '|', ('work_site_id.code', '=ilike', 'LV'),
               ('work_site_ids.code', '=ilike', 'LV')],
         [('employee_id.employee_type', '=', 'employee'),
-         ('work_site_id.code', '=ilike', 'LV')],
+         '|', ('work_site_id.code', '=ilike', 'LV'),
+              '&', ('work_site_id', '=', False),
+                   ('employee_id.work_site_id.code', '=ilike', 'LV')],
     ),
     'DEP': (
         'Depósito',
@@ -46,7 +48,9 @@ SCOPES = {
          '|', ('work_site_id.code', '=ilike', 'DEP'),
               ('work_site_ids.code', '=ilike', 'DEP')],
         [('employee_id.employee_type', '=', 'employee'),
-         ('work_site_id.code', '=ilike', 'DEP')],
+         '|', ('work_site_id.code', '=ilike', 'DEP'),
+              '&', ('work_site_id', '=', False),
+                   ('employee_id.work_site_id.code', '=ilike', 'DEP')],
     ),
     'EVENTUAL': (
         'Eventuales',

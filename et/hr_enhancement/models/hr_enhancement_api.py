@@ -238,8 +238,21 @@ class HrEnhancementApi(models.AbstractModel):
         if not code:
             return self.env['hr.work.site'].browse()
 
-        return self.env['hr.work.site'].sudo().search(
+        site = self.env['hr.work.site'].sudo().search(
             [('code', '=ilike', code)], limit=1)
+
+        if not site:
+            # No frena la marca: la asistencia se registra igual y cae al
+            # establecimiento habitual del empleado. Pero se avisa, porque
+            # sin sede la marca no aparece en los listados por sede y
+            # parece no haberse registrado.
+            _logger.warning(
+                'No hay ninguna sede con el código "%s" (lector %s). La '
+                'marca se registra con el establecimiento habitual del '
+                'empleado. Cargá el código en Configuración > Ubicaciones '
+                'Laborales > Sedes.', code, reader_field)
+
+        return site
 
     def _is_lavalle(self, reader_field):
         """La marca llegó del lector de Lavalle.

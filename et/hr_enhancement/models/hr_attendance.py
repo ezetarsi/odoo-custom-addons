@@ -495,7 +495,22 @@ class HrAttendance(models.Model):
             if (attendance.hours_late or 0.0) > 0.0:
                 attendance.type_income = 'PT'
 
-        attendances._drop_generated_absences()
+        # La marca real es sagrada: se registra pase lo que pase, sin
+        # importar qué permiso o licencia tenga cargado el empleado.
+        #
+        # Limpiar la ausencia generada de ese día es una prolijidad, no
+        # parte del registro, así que va en su propio savepoint: si algo
+        # falla ahí, se revierte SOLO esa limpieza y la asistencia queda.
+        # Sin el savepoint una excepción acá abortaba toda la transacción
+        # -incluida la marca que acababa de llegar del lector-.
+        try:
+            with self.env.cr.savepoint():
+                attendances._drop_generated_absences()
+        except Exception:
+            _logger.exception(
+                'No se pudo quitar la ausencia generada del día para %s. '
+                'La marca queda registrada igual: es el dato real.',
+                ', '.join(attendances.mapped('employee_id.name')))
 
         return attendances
 
@@ -641,9 +656,18 @@ class HrAttendance(models.Model):
             att.late_justified = any(
                 p.absence_type == 'late' for p in permisos)
 
+    # OJO con las dependencias: `absence_ids` es un Many2many calculado, sin
+    # almacenar y sin método de búsqueda, así que NO se puede depender de
+    # `absence_ids.absence_label`. Para invalidar por ese camino, Odoo tiene
+    # que ir del permiso a la asistencia, y la única forma sería buscar sobre
+    # `absence_ids`, que no es buscable: al tocar un permiso reventaba.
+    #
+    # Se depende de lo mismo que `_compute_absence_ids` -empleado y día-,
+    # que es lo que determina qué permisos aplican. Como ninguno de los dos
+    # campos se almacena, se recalculan en cada lectura igual.
     @api.depends('type_income', 'justification', 'license_id.license_type_id',
                  'license_id.reason', 'license_id.description',
-                 'absence_ids.absence_label')
+                 'employee_id', 'check_in_date')
     def _compute_absence_reason(self):
         """Una sola columna para leer de un vistazo qué pasó ese día.
 
