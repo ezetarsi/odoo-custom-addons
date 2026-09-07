@@ -20,7 +20,10 @@
     'version': '0.1',
 
     # any module necessary for this one to work correctly
-    'depends': ['hr', 'base', 'web', 'website', 'hr_attendance', 'mail', 'it_inside_enhancement'],
+    # `purchase` entra por las solicitudes de compra del portal: el menú
+    # donde aterrizan cuelga de la app de Compras y los permisos usan sus
+    # grupos. El modelo es propio, no toca purchase.order.
+    'depends': ['hr', 'base', 'web', 'website', 'hr_attendance', 'mail', 'it_inside_enhancement', 'purchase'],
 
     # always loaded
     'data': [
@@ -78,6 +81,7 @@
         'views/hr_employee_offboard_masive_wizard_views.xml',
         'views/hr_salary_increase_wizard_views.xml',
         'views/hr_overtime_request_views.xml',
+        'views/purchase_internal_request_views.xml',
         'views/res_config_views.xml',
         'views/menu.xml',
     ],

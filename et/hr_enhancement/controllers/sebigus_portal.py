@@ -16,7 +16,7 @@ from odoo.http import request
 _logger = logging.getLogger(__name__)
 
 # Secciones que tienen URL propia dentro del portal interno
-PORTAL_SECTIONS = ('inicio', 'it', 'rrhh')
+PORTAL_SECTIONS = ('inicio', 'it', 'rrhh', 'compras')
 
 # Grupos de soporte que solo se ofrecen para ciertas opciones del portal.
 #
@@ -99,6 +99,13 @@ TICKET_ATTACHMENT_SIGNATURES = {
     '.jpg': (b'\xff\xd8\xff',),
     '.jpeg': (b'\xff\xd8\xff',),
 }
+
+# La solicitud de compra sube fotos: la caja, la etiqueta, el repuesto roto.
+# Solo imágenes, y varias, porque una sola casi nunca alcanza para que
+# Compras entienda qué hay que comprar.
+PURCHASE_PHOTO_EXTENSIONS = ('.png', '.jpg', '.jpeg', '.webp')
+
+MAX_PURCHASE_PHOTOS = 5
 
 # Qué le preguntamos al empleado en castellano llano -> cómo se traduce a un
 # ticket. `ask_severity` marca las opciones donde tiene sentido preguntar
@@ -288,6 +295,82 @@ class SebigusPortal(http.Controller):
 
         return base64.b64encode(content), filename
 
+    def _es_imagen(self, content, extension):
+        """La firma del archivo coincide con lo que dice la extensión.
+
+        Se mira el contenido y no el nombre porque el nombre lo elige quien
+        sube: cualquier cosa se puede renombrar a .jpg.
+        """
+        if extension == '.png':
+            return content.startswith(b'\x89PNG\r\n\x1a\n')
+
+        if extension in ('.jpg', '.jpeg'):
+            return content.startswith(b'\xff\xd8\xff')
+
+        if extension == '.webp':
+            # WebP es un contenedor RIFF: la marca propia está en el byte 8.
+            return content[:4] == b'RIFF' and content[8:12] == b'WEBP'
+
+        return False
+
+    def _read_purchase_photos(self):
+        """Lee y valida las fotos de una solicitud de compra.
+
+        Devuelve una lista de (contenido_base64, nombre). Son opcionales:
+        un pedido con el link de la tienda y una buena descripción se
+        entiende igual.
+        """
+        uploads = [
+            upload
+            for upload in request.httprequest.files.getlist('photos')
+            if upload and upload.filename
+        ]
+
+        if not uploads:
+            return []
+
+        if len(uploads) > MAX_PURCHASE_PHOTOS:
+            raise ValueError(
+                'Se pueden subir hasta %s fotos por solicitud.'
+                % MAX_PURCHASE_PHOTOS
+            )
+
+        photos = []
+
+        for upload in uploads:
+            filename = os.path.basename(
+                upload.filename.replace('\\', '/')
+            ).strip()
+
+            extension = os.path.splitext(filename)[1].lower()
+
+            if extension not in PURCHASE_PHOTO_EXTENSIONS:
+                raise ValueError(
+                    'Las fotos tienen que ser imágenes '
+                    '(.png, .jpg o .webp). «%s» no lo es.' % filename
+                )
+
+            content = upload.read()
+
+            if not content:
+                raise ValueError('La foto «%s» está vacía.' % filename)
+
+            if len(content) > MAX_DOCUMENT_SIZE:
+                raise ValueError(
+                    'La foto «%s» supera los 10 MB. Subí una más liviana.'
+                    % filename
+                )
+
+            if not self._es_imagen(content, extension):
+                raise ValueError(
+                    '«%s» no es una imagen válida. Verificá que no le hayan '
+                    'cambiado la extensión.' % filename
+                )
+
+            photos.append((base64.b64encode(content), filename))
+
+        return photos
+
     def _it_portal_catalog(self):
         """Opciones del formulario de IT.
 
@@ -417,6 +500,7 @@ class SebigusPortal(http.Controller):
             'it_equipment_groups': [],
             'it_software': [],
             'it_teams': [],
+            'max_purchase_photos': MAX_PURCHASE_PHOTOS,
         }
 
         if section == 'rrhh':
@@ -434,6 +518,10 @@ class SebigusPortal(http.Controller):
             form_token = str(uuid.uuid4())
             request.session['sebigus_ticket_form_token'] = form_token
             values.update(self._it_portal_catalog())
+
+        elif section == 'compras':
+            form_token = str(uuid.uuid4())
+            request.session['sebigus_purchase_form_token'] = form_token
 
         values['form_token'] = form_token
 
@@ -1622,3 +1710,139 @@ class SebigusPortal(http.Controller):
         ).action_confirm()
 
         return 'La solicitud fue enviada correctamente a RRHH.'
+
+    # =================================================================
+    # Alta de solicitudes de compra
+    # =================================================================
+    #
+    # Van por su propia ruta y a su propio modelo: no son un pedido a RRHH
+    # ni un ticket de IT, y tampoco una orden de compra. Es el paso previo
+    # —«necesito esto, lo vi acá»— que después Compras resuelve como quiera.
+    @http.route('/sebigus-internal/purchase/create', type='http', auth='public', website=True, methods=['POST'], csrf=True)
+    def sebigus_create_purchase_request(self, **post):
+        if not self._portal_session_is_valid():
+            self._clear_portal_session()
+
+            return request.redirect('/sebigus_portal')
+
+        # Token de un solo uso: doble clic, F5 o el botón «atrás» no
+        # generan una segunda solicitud.
+        expected_token = request.session.get('sebigus_purchase_form_token')
+        posted_token = post.get('form_token') or ''
+
+        if not expected_token or posted_token != expected_token:
+            return request.redirect('/sebigus-internal/inicio')
+
+        request.session.pop('sebigus_purchase_form_token', None)
+
+        try:
+            request.session['sebigus_license_success'] = (
+                self._portal_create_purchase_request(post)
+            )
+        except (ValueError, ValidationError, UserError) as error:
+            request.env.cr.rollback()
+            request.session['sebigus_license_error'] = (
+                getattr(error, 'name', None) or str(error)
+            )
+
+            return request.redirect('/sebigus-internal/compras')
+        except Exception:
+            request.env.cr.rollback()
+            _logger.exception(
+                'Error creando una solicitud de compra desde el portal.'
+            )
+            request.session['sebigus_license_error'] = (
+                'No se pudo registrar la solicitud. Intente nuevamente o '
+                'comuníquese con Compras.'
+            )
+
+            return request.redirect('/sebigus-internal/compras')
+
+        return request.redirect('/sebigus-internal/inicio')
+
+    def _portal_create_purchase_request(self, post):
+        """Alta de una solicitud de compra desde el portal.
+
+        El empleado se elige de la lista y no se escribe a mano: Compras
+        necesita saber a quién entregarle lo que compra y a qué área
+        imputarlo, y un nombre suelto no alcanza para ninguna de las dos.
+        """
+        employee = self._resolve_portal_employee(post)
+
+        asunto = (post.get('subject') or '').strip()
+
+        if not asunto:
+            raise ValueError(
+                'Escribí en una línea qué necesitás comprar.'
+            )
+
+        descripcion = (post.get('description') or '').strip()
+
+        if not descripcion:
+            raise ValueError(
+                'Contá en la descripción qué necesitás: para qué es, y el '
+                'link de dónde lo viste si lo tenés.'
+            )
+
+        # Se leen antes de crear: si una foto no pasa la validación, el
+        # error sale con el formulario todavía a la vista y sin haber
+        # dejado una solicitud a medio cargar.
+        fotos = self._read_purchase_photos()
+
+        # Red de seguridad contra duplicados: mismo empleado, mismo asunto
+        # y misma descripción cargados hace instantes.
+        duplicado = request.env['purchase.internal.request'].sudo().search_count([
+            ('employee_id', '=', employee.id),
+            ('name', '=', asunto[:200]),
+            ('description', '=', descripcion),
+            ('create_date', '>=', fields.Datetime.to_string(
+                fields.Datetime.now() - timedelta(minutes=5)
+            )),
+        ])
+
+        if duplicado:
+            return ('La solicitud ya estaba registrada, no se generó '
+                    'un duplicado.')
+
+        solicitud = request.env['purchase.internal.request'].with_user(
+            SUPERUSER_ID
+        ).create({
+            'employee_id': employee.id,
+            # El área sale de la ficha, no del formulario: es un campo
+            # menos que completar y no se puede equivocar.
+            'work_area_id': employee.work_area_id.id or False,
+            'name': asunto[:200],
+            'description': descripcion,
+        })
+
+        self._attach_purchase_photos(solicitud, fotos)
+
+        solicitud.with_context(
+            mail_notify_force_send=False
+        ).action_confirm()
+
+        return 'La solicitud de compra fue enviada correctamente a Compras.'
+
+    def _attach_purchase_photos(self, solicitud, fotos):
+        """Cuelga las fotos de la solicitud.
+
+        Van como ir.attachment y no como un campo binario porque suelen ser
+        varias, y quedan además en photo_ids para que Compras las vea en el
+        formulario sin tener que bajarlas del chatter.
+        """
+        if not fotos:
+            return
+
+        adjuntos = request.env['ir.attachment'].with_user(SUPERUSER_ID).create([
+            {
+                'name': filename,
+                'datas': content,
+                'res_model': 'purchase.internal.request',
+                'res_id': solicitud.id,
+            }
+            for content, filename in fotos
+        ])
+
+        solicitud.with_user(SUPERUSER_ID).write({
+            'photo_ids': [(6, 0, adjuntos.ids)],
+        })

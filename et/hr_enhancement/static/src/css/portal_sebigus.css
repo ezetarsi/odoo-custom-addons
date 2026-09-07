@@ -53,6 +53,10 @@
     --fondo-menu: url('../img/fondo-menu.jpg');
     --fondo-it:   url('../img/fondo-soporte-it.jpg');
     --fondo-rrhh: url('../img/fondo-rrhh.jpg');
+    /* Compras reusa el recorte del menú: es el único de los cuatro que no
+       tiene foto propia, y con el velo cerrado del formulario encima no se
+       lee como la misma pantalla. */
+    --fondo-compras: url('../img/fondo-menu.jpg');
 }
 
 /* El reset va acotado a la página del portal: el resto del sitio (y la
@@ -155,17 +159,25 @@
         linear-gradient(rgba(19,21,28,.82),rgba(19,21,28,.90)),
         var(--fondo-rrhh);
 }
+#wrap #p-compras{
+    background-image:
+        linear-gradient(rgba(19,21,28,.82),rgba(19,21,28,.90)),
+        var(--fondo-compras);
+}
 
 /* Barra, tarjetas y pie se vuelven translúcidos con desenfoque, igual que el
    panel de acceso: dejan asomar la foto sin perder legibilidad. Si el
    navegador no soporta backdrop-filter, el color de base es lo bastante
    opaco y la pantalla se ve como una tarjeta común. */
 #wrap #p-it .seb-topbar,
-#wrap #p-rrhh .seb-topbar{background:rgba(38,42,54,.82);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+#wrap #p-rrhh .seb-topbar,
+#wrap #p-compras .seb-topbar{background:rgba(38,42,54,.82);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
 #wrap #p-it .seb-ticket-card,
-#wrap #p-rrhh .seb-ticket-card{background:rgba(38,42,54,.88);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-color:rgba(255,255,255,.15)}
+#wrap #p-rrhh .seb-ticket-card,
+#wrap #p-compras .seb-ticket-card{background:rgba(38,42,54,.88);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-color:rgba(255,255,255,.15)}
 #wrap #p-it footer,
-#wrap #p-rrhh footer{background:rgba(27,29,38,.55);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+#wrap #p-rrhh footer,
+#wrap #p-compras footer{background:rgba(27,29,38,.55);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
 #wrap #p-menu .seb-topbar{background:rgba(38,42,54,.80);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
 #wrap #p-menu .seb-app-card{background:rgba(38,42,54,.82);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-color:rgba(255,255,255,.15)}
 #wrap #p-menu footer{background:rgba(27,29,38,.60);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
@@ -183,6 +195,7 @@
 #wrap .seb-app-card:focus-visible{transform:translateY(-6px);border-color:var(--mod);box-shadow:0 20px 46px rgba(0,0,0,.55),0 0 0 1px var(--mod);outline:none}
 #wrap .seb-app-card.seb-mod-it{--mod:var(--accent)}
 #wrap .seb-app-card.seb-mod-rrhh{--mod:var(--accent-lilac)}
+#wrap .seb-app-card.seb-mod-compras{--mod:var(--warning)}
 #wrap .seb-card-top{padding:40px 30px 28px;text-align:center;border-bottom:1px solid var(--line);position:relative}
 #wrap .seb-card-top::before{content:"";position:absolute;top:14px;left:50%;transform:translateX(-50%);width:190px;height:130px;background:var(--mod);opacity:.13;filter:blur(38px);border-radius:50%;pointer-events:none}
 #wrap .seb-app-icon{width:88px;height:88px;display:block;margin:0 auto 22px;position:relative;filter:drop-shadow(0 10px 20px rgba(0,0,0,.45));transition:.25s}
@@ -333,7 +346,8 @@
     #wrap #p-login{background-position:left center}
     #wrap #p-menu,
     #wrap #p-it,
-    #wrap #p-rrhh{background-position:center}
+    #wrap #p-rrhh,
+    #wrap #p-compras{background-position:center}
 }
 
 /* --- 2) Ventana parada (celular de pie) -----------------------------
@@ -351,6 +365,8 @@
         background-image:linear-gradient(rgba(19,21,28,.86),rgba(19,21,28,.93)),var(--fondo-it)}
     #wrap #p-rrhh{background-position:center;
         background-image:linear-gradient(rgba(19,21,28,.86),rgba(19,21,28,.93)),var(--fondo-rrhh)}
+    #wrap #p-compras{background-position:center;
+        background-image:linear-gradient(rgba(19,21,28,.86),rgba(19,21,28,.93)),var(--fondo-compras)}
 }
 
 /* --- 3) ¿El aparato tiene mouse? ------------------------------------

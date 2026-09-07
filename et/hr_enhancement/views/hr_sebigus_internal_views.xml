@@ -10,7 +10,7 @@
             <t t-set="no_footer" t-value="True"/>
             <!-- Etiqueta de la sección activa para el breadcrumb -->
             <t t-set="section_label"
-               t-value="{'it': 'Nuevo Ticket', 'rrhh': 'Nueva Solicitud'}.get(section, 'Inicio')"/>
+               t-value="{'it': 'Nuevo Ticket', 'rrhh': 'Nueva Solicitud', 'compras': 'Nueva Solicitud de Compra'}.get(section, 'Inicio')"/>
 
             <!-- Tipografía del portal. Si no hay salida a internet cae a la
                  del sistema y se ve apenas distinto, no se rompe nada. -->
@@ -36,6 +36,10 @@
                     <linearGradient id="gRH" x1="0%" y1="0%" x2="100%" y2="100%">
                         <stop offset="0%" stop-color="#9a7bd6"/>
                         <stop offset="100%" stop-color="#5b4a8f"/>
+                    </linearGradient>
+                    <linearGradient id="gCO" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#fbb945"/>
+                        <stop offset="100%" stop-color="#a8641b"/>
                     </linearGradient>
                 </defs>
             </svg>
@@ -153,6 +157,24 @@
                                     <span class="seb-card-tag">RRHH</span>
                                 </div>
                                 <div class="seb-card-desc">Solicitá licencias y realiza solicitudes administrativas.</div>
+                                <div class="seb-card-foot"><span class="seb-btn-open">Ingresar</span></div>
+                            </a>
+
+                            <a class="seb-app-card seb-mod-compras" href="/sebigus-internal/compras">
+                                <div class="seb-card-top">
+                                    <svg class="seb-app-icon" viewBox="0 0 96 96" role="img" aria-label="Solicitudes de compra">
+                                        <rect x="2" y="2" width="92" height="92" rx="24" fill="#140d13"/>
+                                        <!-- Carrito: el asa, la canasta y las dos ruedas -->
+                                        <path d="M18 24h9l4 12" fill="none" stroke="#fbb945" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+                                        <path d="M31 36h48l-7 26H39z" fill="#c9188c"/>
+                                        <path d="M55 36h24l-7 26H55z" fill="#12b3ad"/>
+                                        <circle cx="42" cy="74" r="7" fill="#fbb945"/>
+                                        <circle cx="68" cy="74" r="7" fill="#fbb945"/>
+                                    </svg>
+                                    <h2>Solicitudes de Compra</h2>
+                                    <span class="seb-card-tag">Compras</span>
+                                </div>
+                                <div class="seb-card-desc">Pedí lo que necesitás comprar: contá qué es, pegá el link de dónde lo viste y sumá fotos.</div>
                                 <div class="seb-card-foot"><span class="seb-btn-open">Ingresar</span></div>
                             </a>
 
@@ -902,6 +924,143 @@
                                                 Enviar a RRHH
                                             </button>
                                             <span class="seb-foot-note">RRHH te va a responder por correo cuando revise la solicitud.</span>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+
+                        <footer>
+                            <span>© 2026 SEBIGUS. All rights reserved.</span>
+                        </footer>
+
+                    </div>
+                </t>
+
+                <!-- ==================== COMPRAS ==================== -->
+                <t t-if="section == 'compras'">
+                    <div id="p-compras" class="seb-pantalla">
+
+                        <header id="portal-header" class="seb-topbar">
+                            <div class="seb-topbar-left">
+                                <a href="/sebigus-internal/inicio" title="Ir al inicio">
+                                    <svg class="seb-app-tile" viewBox="0 0 96 96" aria-hidden="true">
+                                        <rect x="2" y="2" width="92" height="92" rx="26" fill="#8a5a14"/>
+                                        <path d="M22 26h9l4 12" fill="none" stroke="#fbb945" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+                                        <path d="M33 38h44l-7 24H40z" fill="#fbb945"/>
+                                        <circle cx="44" cy="72" r="6" fill="#fbb945"/>
+                                        <circle cx="66" cy="72" r="6" fill="#fbb945"/>
+                                    </svg>
+                                </a>
+                                <span class="seb-app-name">Compras</span>
+                                <div class="seb-breadcrumb">
+                                    <a class="seb-link" href="/sebigus-internal/inicio">Inicio</a> / <strong><t t-esc="section_label"/></strong>
+                                </div>
+                            </div>
+                            <a class="seb-link" href="/sebigus-internal/inicio">Salir</a>
+                        </header>
+
+                        <div class="seb-form-wrap">
+                            <div class="seb-ticket-card">
+                                <div class="seb-card-head">
+                                    <div class="seb-card-head-left">
+                                        <svg class="seb-head-icon" viewBox="0 0 96 96" aria-hidden="true">
+                                            <rect x="2" y="2" width="92" height="92" rx="26" fill="url(#gCO)"/>
+                                            <path d="M22 26h9l4 12" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+                                            <path d="M33 38h44l-7 24H40z" fill="#fff"/>
+                                            <circle cx="44" cy="72" r="6" fill="#fff"/>
+                                            <circle cx="66" cy="72" r="6" fill="#fff"/>
+                                        </svg>
+                                        <h1>Compras / <strong>Nueva Solicitud</strong></h1>
+                                    </div>
+                                    <a class="seb-btn-discard" href="/sebigus-internal/inicio">Descartar</a>
+                                </div>
+
+                                <div class="seb-card-body">
+                                    <form id="compras-form"
+                                          class="seb-form"
+                                          action="/sebigus-internal/purchase/create"
+                                          method="POST"
+                                          enctype="multipart/form-data">
+                                        <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
+                                        <!-- Token de un solo uso: evita que un segundo envío duplique el pedido -->
+                                        <input type="hidden" name="form_token" t-att-value="form_token"/>
+
+                                        <div class="seb-form-grid">
+                                            <div class="seb-field seb-full">
+                                                <label for="compras_username">
+                                                    Nombre del Usuario (Empleado) <span class="seb-req">*</span>
+                                                </label>
+                                                <input type="text"
+                                                       id="compras_username"
+                                                       name="username"
+                                                       required="required"
+                                                       autocomplete="off"
+                                                       placeholder="Escribí al menos 2 letras, por ejemplo José..."/>
+                                                <!-- El id real de hr.employee: Compras necesita saber
+                                                     a quién entregarle lo que compra. -->
+                                                <input type="hidden" id="compras_employee_id" name="employee_id"/>
+                                                <div id="compras_employee_results" class="seb-suggestions hidden-section"></div>
+                                                <p class="seb-hint">
+                                                    Elegite de la lista: así Compras sabe a quién entregarle
+                                                    lo que se compre.
+                                                </p>
+                                            </div>
+
+                                            <div class="seb-field seb-full">
+                                                <label for="compras_subject">Asunto <span class="seb-req">*</span></label>
+                                                <input type="text"
+                                                       id="compras_subject"
+                                                       name="subject"
+                                                       required="required"
+                                                       maxlength="200"
+                                                       placeholder="Ej. Silla de escritorio para el depósito"/>
+                                                <p class="seb-hint">
+                                                    En una línea, qué necesitás comprar.
+                                                </p>
+                                            </div>
+
+                                            <div class="seb-field seb-full">
+                                                <label for="compras_description">Descripción <span class="seb-req">*</span></label>
+                                                <textarea id="compras_description"
+                                                          name="description"
+                                                          rows="5"
+                                                          required="required"
+                                                          placeholder="Para qué lo necesitás, cuántos, y el link de dónde lo viste. Ej. https://articulo.mercadolibre.com.ar/..."></textarea>
+                                                <p class="seb-hint">
+                                                    Si lo viste en Mercado Libre o en otra tienda, pegá acá
+                                                    el link: es lo que más rápido resuelve el pedido.
+                                                </p>
+                                            </div>
+
+                                            <div class="seb-field seb-full">
+                                                <label for="compras_photos">
+                                                    Fotos <span class="seb-opt">(opcional)</span>
+                                                </label>
+                                                <!-- data-max: el tope lo fija el controlador y viaja
+                                                     hasta acá. El script vive dentro de un CDATA,
+                                                     donde QWeb ya no interpola, así que este atributo
+                                                     es la única forma de no repetir el número. -->
+                                                <input type="file"
+                                                       id="compras_photos"
+                                                       name="photos"
+                                                       class="seb-file-input"
+                                                       multiple="multiple"
+                                                       t-att-data-max="max_purchase_photos"
+                                                       accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"/>
+                                                <p id="compras_photos_help" class="seb-hint">
+                                                    Una foto de lo que necesitás —o de lo que se rompió—
+                                                    ahorra media conversación. PNG, JPG o WEBP, hasta
+                                                    <t t-esc="max_purchase_photos"/> fotos de 10 MB cada una.
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        <div class="seb-form-foot">
+                                            <button type="submit" id="compras-submit-button" class="seb-btn-save">
+                                                Enviar a Compras
+                                            </button>
+                                            <span class="seb-foot-note">Compras te va a responder cuando revise el pedido.</span>
                                         </div>
                                     </form>
                                 </div>
@@ -2225,12 +2384,190 @@
 
 
                 /*
+                * ===============================================================
+                * Formulario de compras
+                * ===============================================================
+                * El más corto de los tres: quién pide, qué necesita, el detalle
+                * con el link, y las fotos. No hay bloques que aparezcan y
+                * desaparezcan porque no hay nada que ramificar.
+                */
+                const comprasForm =
+                    document.getElementById('compras-form');
+
+                const comprasUsername =
+                    document.getElementById('compras_username');
+
+                const comprasEmployeeId =
+                    document.getElementById('compras_employee_id');
+
+                const comprasSubmitButton =
+                    document.getElementById('compras-submit-button');
+
+                const comprasPhotos =
+                    document.getElementById('compras_photos');
+
+                const comprasPhotosHelp =
+                    document.getElementById('compras_photos_help');
+
+
+                /* El mismo buscador de personas que usan IT y RRHH */
+                conectarBuscadorEmpleados({
+                    input: comprasUsername,
+                    hidden: comprasEmployeeId,
+                    results: document.getElementById('compras_employee_results'),
+                });
+
+
+                /* ---------------- Fotos ---------------- */
+
+                const COMPRAS_PHOTO_EXTENSIONS =
+                    ['.png', '.jpg', '.jpeg', '.webp'];
+
+                const COMPRAS_MAX_PHOTO_SIZE = 10 * 1024 * 1024;
+
+                /* El tope lo pone el servidor y llega en data-max */
+                const COMPRAS_MAX_PHOTOS = comprasPhotos
+                    ? parseInt(comprasPhotos.dataset.max || '5', 10)
+                    : 5;
+
+                /* El texto de ayuda original, para reponerlo al corregir */
+                const COMPRAS_PHOTOS_HELP = comprasPhotosHelp
+                    ? comprasPhotosHelp.textContent.trim()
+                    : '';
+
+
+                if (comprasPhotos && comprasPhotosHelp) {
+                    comprasPhotos.addEventListener('change', function () {
+                        const files = Array.from(comprasPhotos.files || []);
+
+                        const marcarError = function (mensaje) {
+                            comprasPhotos.value = '';
+                            comprasPhotos.setCustomValidity(mensaje);
+                            comprasPhotosHelp.textContent = mensaje;
+                            comprasPhotosHelp.className = 'seb-hint seb-error';
+                        };
+
+                        if (!files.length) {
+                            comprasPhotos.setCustomValidity('');
+                            comprasPhotosHelp.textContent = COMPRAS_PHOTOS_HELP;
+                            comprasPhotosHelp.className = 'seb-hint';
+                            return;
+                        }
+
+                        if (files.length > COMPRAS_MAX_PHOTOS) {
+                            marcarError(
+                                'Se pueden subir hasta ' + COMPRAS_MAX_PHOTOS +
+                                ' fotos por solicitud.'
+                            );
+                            return;
+                        }
+
+                        const invalida = files.find(function (file) {
+                            const name = file.name.toLowerCase();
+
+                            return !COMPRAS_PHOTO_EXTENSIONS.some(
+                                function (extension) {
+                                    return name.endsWith(extension);
+                                }
+                            );
+                        });
+
+                        if (invalida) {
+                            marcarError(
+                                'Solo se aceptan imágenes PNG, JPG o WEBP. «' +
+                                invalida.name + '» no lo es.'
+                            );
+                            return;
+                        }
+
+                        const pesada = files.find(function (file) {
+                            return file.size > COMPRAS_MAX_PHOTO_SIZE;
+                        });
+
+                        if (pesada) {
+                            marcarError(
+                                'La foto «' + pesada.name + '» supera los ' +
+                                '10 MB. Subí una más liviana.'
+                            );
+                            return;
+                        }
+
+                        const total = files.reduce(function (suma, file) {
+                            return suma + file.size;
+                        }, 0);
+
+                        comprasPhotos.setCustomValidity('');
+
+                        comprasPhotosHelp.textContent =
+                            files.length +
+                            (files.length === 1 ? ' foto lista' : ' fotos listas') +
+                            ' (' + (total / (1024 * 1024)).toFixed(1) +
+                            ' MB en total)';
+
+                        comprasPhotosHelp.className = 'seb-hint';
+                    });
+                }
+
+
+                /* ---------------- Envío ---------------- */
+
+                function unlockComprasForm() {
+                    if (!comprasForm) {
+                        return;
+                    }
+
+                    comprasForm.dataset.submitted = '';
+
+                    if (comprasSubmitButton) {
+                        comprasSubmitButton.disabled = false;
+                        comprasSubmitButton.textContent = 'Enviar a Compras';
+                    }
+                }
+
+
+                if (comprasForm) {
+                    comprasForm.addEventListener('submit', function (event) {
+                        if (comprasForm.dataset.submitted === '1') {
+                            event.preventDefault();
+                            return;
+                        }
+
+                        /*
+                        * Acá el nombre escrito no alcanza: Compras tiene que
+                        * saber a quién entregarle lo que compra, y eso es el
+                        * campo oculto, que el navegador no valida solo.
+                        */
+                        if (!comprasEmployeeId.value) {
+                            event.preventDefault();
+
+                            comprasUsername.setCustomValidity(
+                                'Elegí tu nombre de la lista que aparece al escribir.'
+                            );
+
+                            comprasUsername.reportValidity();
+                            comprasUsername.focus();
+                            return;
+                        }
+
+                        comprasUsername.setCustomValidity('');
+                        comprasForm.dataset.submitted = '1';
+
+                        if (comprasSubmitButton) {
+                            comprasSubmitButton.disabled = true;
+                            comprasSubmitButton.textContent = 'Enviando...';
+                        }
+                    });
+                }
+
+
+                /*
                 * Al volver con el botón "atrás" el navegador restaura la página
                 * desde caché con el botón deshabilitado: hay que reactivarlo.
                 */
                 window.addEventListener('pageshow', function (event) {
                     if (event.persisted) {
                         unlockLicenseForm();
+                        unlockComprasForm();
 
                         if (itForm) {
                             itForm.dataset.submitted = '';

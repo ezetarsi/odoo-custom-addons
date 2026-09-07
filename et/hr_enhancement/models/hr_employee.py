@@ -98,7 +98,7 @@ class HrEmployee(models.Model):
     # `res.country` no son estables entre bases.
     locality = fields.Many2one(
         'res.country.state',
-        string='Provincia',
+        string='Localidad',
         domain="[('country_id.code', '=', 'AR')]",
         ondelete='set null',
         tracking=True,
@@ -115,7 +115,7 @@ class HrEmployee(models.Model):
         help='Marcado, la relación laboral se rige por convenio colectivo.')
     prepaid_plan_id = fields.Many2one(
         'hr.prepaid.plan',
-        string='Obra Social / Prepaga',
+        string='Prepaga',
         ondelete='set null',
         tracking=True,
         help='Se elige del catálogo para que la misma entidad no quede '
