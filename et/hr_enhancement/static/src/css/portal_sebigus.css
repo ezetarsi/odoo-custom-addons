@@ -36,6 +36,9 @@
        lila en RRHH) porque acá el color no distingue módulos: es el mismo en
        los dos. */
     --verde-odoo:  #00e58f;
+    /* Turquesa de la tarjeta del icono de Compras: es el color con el que
+       se distingue esa sección, como el rosa a IT y el lila a RRHH. */
+    --acento-compras: #19c9c0;
 
     /* ---- Foto de fondo del acceso ---- */
     --foto: url('../img/fondo-login.jpg');
@@ -195,7 +198,7 @@
 #wrap .seb-app-card:focus-visible{transform:translateY(-6px);border-color:var(--mod);box-shadow:0 20px 46px rgba(0,0,0,.55),0 0 0 1px var(--mod);outline:none}
 #wrap .seb-app-card.seb-mod-it{--mod:var(--accent)}
 #wrap .seb-app-card.seb-mod-rrhh{--mod:var(--accent-lilac)}
-#wrap .seb-app-card.seb-mod-compras{--mod:var(--warning)}
+#wrap .seb-app-card.seb-mod-compras{--mod:var(--acento-compras)}
 #wrap .seb-card-top{padding:40px 30px 28px;text-align:center;border-bottom:1px solid var(--line);position:relative}
 #wrap .seb-card-top::before{content:"";position:absolute;top:14px;left:50%;transform:translateX(-50%);width:190px;height:130px;background:var(--mod);opacity:.13;filter:blur(38px);border-radius:50%;pointer-events:none}
 #wrap .seb-app-icon{width:88px;height:88px;display:block;margin:0 auto 22px;position:relative;filter:drop-shadow(0 10px 20px rgba(0,0,0,.45));transition:.25s}
@@ -230,6 +233,7 @@
 #wrap .seb-field input[type=text],
 #wrap .seb-field input[type=email],
 #wrap .seb-field input[type=date],
+#wrap .seb-field input[type=number],
 #wrap .seb-field select,
 #wrap .seb-field textarea{width:100%;padding:13px 16px;background:var(--surface-2);border:1px solid var(--line-strong);border-radius:8px;color:var(--text-white);font-size:14px;outline:none;transition:.2s}
 /* La flecha del desplegable va dibujada acá: el triángulo nativo no se
@@ -262,6 +266,26 @@
 #wrap .seb-subpanel.seb-warning{background:rgba(251,185,69,.07);border-color:rgba(251,185,69,.35)}
 #wrap .seb-subpanel.seb-warning .seb-field label{color:var(--warning)}
 #wrap .hidden-section{display:none !important}
+
+/* =====================================================================
+   FILAS DE PRODUCTOS (solicitud de compra)
+   Un pedido casi nunca es de una sola cosa, y cada ítem lleva su link.
+   Cada fila es una tarjetita: cantidad, producto, link y la cruz para
+   sacarla. La primera hace de molde y el script clona esa para agregar.
+   ===================================================================== */
+#wrap .seb-items{display:flex;flex-direction:column;gap:12px}
+#wrap .seb-item-row{display:grid;grid-template-columns:104px 1fr 1fr 40px;gap:12px;align-items:end;padding:16px;background:#1c1f29;border:1px solid var(--line-strong);border-radius:10px}
+#wrap .seb-item-row .seb-field label{font-size:12px;margin-bottom:7px}
+#wrap .seb-item-row .seb-field input{padding:11px 13px;font-size:13.5px;background-color:#24272f}
+#wrap .seb-item-row .seb-field input:focus{border-color:var(--acento-compras);box-shadow:0 0 0 3px rgba(25,201,192,.2)}
+#wrap .seb-item-del{height:42px;background:none;border:1px solid var(--line-strong);border-radius:8px;color:var(--text-gray);font-size:20px;line-height:1;cursor:pointer;transition:.2s}
+#wrap .seb-item-del:hover:not(:disabled){border-color:var(--danger);color:var(--danger)}
+/* Con una sola fila no hay nada que quitar: el botón queda de adorno
+   apagado en vez de desaparecer, así la grilla no se mueve. */
+#wrap .seb-item-del:disabled{opacity:.3;cursor:not-allowed}
+#wrap .seb-btn-add{margin-top:14px;padding:11px 20px;background:none;border:1px dashed var(--line-strong);border-radius:8px;color:var(--text-white);font-size:13px;font-weight:600;cursor:pointer;transition:.2s}
+#wrap .seb-btn-add:hover:not(:disabled){border-color:var(--acento-compras);color:var(--acento-compras)}
+#wrap .seb-btn-add:disabled{opacity:.45;cursor:not-allowed}
 
 /* Grilla de casillas para pedir equipamiento */
 #wrap .seb-check-group{margin-bottom:20px}
@@ -442,6 +466,12 @@
     #wrap .seb-apps-grid{padding:36px 20px 50px;gap:24px}
     #wrap .seb-subpanel{padding:18px 16px}
     #wrap .seb-check-grid{grid-template-columns:1fr}
+    /* La fila de producto se parte: arriba cantidad y la cruz, debajo el
+       producto y el link, cada uno a lo ancho. */
+    #wrap .seb-item-row{grid-template-columns:104px 1fr}
+    #wrap .seb-item-row .seb-item-name,
+    #wrap .seb-item-row .seb-item-url{grid-column:1/-1}
+    #wrap .seb-item-del{justify-self:end;width:42px}
 }
 @media (prefers-reduced-motion:reduce){
     #wrap *{transition:none !important;animation:none !important}

@@ -107,6 +107,10 @@ PURCHASE_PHOTO_EXTENSIONS = ('.png', '.jpg', '.jpeg', '.webp')
 
 MAX_PURCHASE_PHOTOS = 5
 
+# Tope de ítems por pedido. No hay un motivo de negocio: es para que un
+# envío armado a mano no cargue mil líneas de una.
+MAX_PURCHASE_LINES = 20
+
 # Qué le preguntamos al empleado en castellano llano -> cómo se traduce a un
 # ticket. `ask_severity` marca las opciones donde tiene sentido preguntar
 # impacto y urgencia; en el resto se usan los valores por defecto.
@@ -501,6 +505,7 @@ class SebigusPortal(http.Controller):
             'it_software': [],
             'it_teams': [],
             'max_purchase_photos': MAX_PURCHASE_PHOTOS,
+            'max_purchase_lines': MAX_PURCHASE_LINES,
         }
 
         if section == 'rrhh':
@@ -1760,6 +1765,68 @@ class SebigusPortal(http.Controller):
 
         return request.redirect('/sebigus-internal/inicio')
 
+    def _read_purchase_lines(self):
+        """Los ítems del pedido, tal como los cargó el empleado.
+
+        Los tres campos viajan como listas paralelas —una entrada por fila
+        del formulario— y por eso se recorren juntos. Las filas sin
+        producto se descartan sin chistar: son las que alguien agregó y no
+        llegó a completar.
+        """
+        form = request.httprequest.form
+
+        nombres = form.getlist('item_name')
+        cantidades = form.getlist('item_quantity')
+        urls = form.getlist('item_url')
+
+        lineas = []
+
+        for indice, nombre in enumerate(nombres):
+            nombre = (nombre or '').strip()
+
+            if not nombre:
+                continue
+
+            try:
+                cantidad = int(cantidades[indice])
+            except (IndexError, TypeError, ValueError):
+                cantidad = 1
+
+            if cantidad <= 0:
+                raise ValueError(
+                    'La cantidad de «%s» tiene que ser mayor que cero.'
+                    % nombre
+                )
+
+            url = (urls[indice] if indice < len(urls) else '').strip()
+
+            # Pegar el link de la barra del navegador a veces se lleva el
+            # esquema puesto y a veces no. Sin él el href apunta a una ruta
+            # del propio Odoo y el enlace del correo no lleva a ningún lado.
+            if url and not url.lower().startswith(('http://', 'https://')):
+                url = 'https://%s' % url
+
+            lineas.append({
+                'sequence': (indice + 1) * 10,
+                'quantity': cantidad,
+                'name': nombre[:200],
+                'url': url[:500] or False,
+            })
+
+        if not lineas:
+            raise ValueError(
+                'Cargá al menos un producto: cuántos son, qué es y, si lo '
+                'tenés, el link de dónde lo viste.'
+            )
+
+        if len(lineas) > MAX_PURCHASE_LINES:
+            raise ValueError(
+                'Se pueden pedir hasta %s productos por solicitud. Si '
+                'necesitás más, mandá una segunda.' % MAX_PURCHASE_LINES
+            )
+
+        return lineas
+
     def _portal_create_purchase_request(self, post):
         """Alta de una solicitud de compra desde el portal.
 
@@ -1773,28 +1840,23 @@ class SebigusPortal(http.Controller):
 
         if not asunto:
             raise ValueError(
-                'Escribí en una línea qué necesitás comprar.'
+                'Escribí en una línea de qué se trata el pedido.'
             )
 
-        descripcion = (post.get('description') or '').strip()
-
-        if not descripcion:
-            raise ValueError(
-                'Contá en la descripción qué necesitás: para qué es, y el '
-                'link de dónde lo viste si lo tenés.'
-            )
-
-        # Se leen antes de crear: si una foto no pasa la validación, el
-        # error sale con el formulario todavía a la vista y sin haber
-        # dejado una solicitud a medio cargar.
+        # Todo lo que puede fallar se valida antes de crear: así el error
+        # sale con el formulario todavía a la vista y sin haber dejado una
+        # solicitud a medio cargar.
+        lineas = self._read_purchase_lines()
         fotos = self._read_purchase_photos()
 
-        # Red de seguridad contra duplicados: mismo empleado, mismo asunto
-        # y misma descripción cargados hace instantes.
+        # El comentario es opcional: el pedido lo cargan los ítems.
+        descripcion = (post.get('description') or '').strip()
+
+        # Red de seguridad contra duplicados: mismo empleado y mismo asunto
+        # cargados hace instantes.
         duplicado = request.env['purchase.internal.request'].sudo().search_count([
             ('employee_id', '=', employee.id),
             ('name', '=', asunto[:200]),
-            ('description', '=', descripcion),
             ('create_date', '>=', fields.Datetime.to_string(
                 fields.Datetime.now() - timedelta(minutes=5)
             )),
@@ -1813,6 +1875,7 @@ class SebigusPortal(http.Controller):
             'work_area_id': employee.work_area_id.id or False,
             'name': asunto[:200],
             'description': descripcion,
+            'line_ids': [(0, 0, linea) for linea in lineas],
         })
 
         self._attach_purchase_photos(solicitud, fotos)

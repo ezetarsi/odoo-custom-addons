@@ -13,7 +13,8 @@
                 <field name="employee_id"/>
                 <field name="name"/>
                 <field name="work_area_id" optional="show"/>
-                <field name="photo_count" optional="show"/>
+                <field name="line_count" optional="show"/>
+                <field name="photo_count" optional="hide"/>
                 <field name="state"/>
             </tree>
         </field>
@@ -28,7 +29,7 @@
                     <button name="action_confirm" type="object" string="Enviar a Compras"
                             class="btn-primary"
                             attrs="{'invisible': [('state', '!=', 'draft')]}"/>
-                    <button name="action_approve" type="object" string="Aprobar"
+                    <button name="action_approve" type="object" string="Aprobar y avisar"
                             class="btn-primary"
                             attrs="{'invisible': [('state', '!=', 'pending')]}"/>
                     <button name="action_reject" type="object" string="Rechazar"
@@ -41,12 +42,13 @@
                 <sheet>
                     <field name="active" invisible="1"/>
                     <field name="photo_count" invisible="1"/>
+                    <field name="line_count" invisible="1"/>
 
                     <div class="oe_title">
                         <label for="name" class="oe_edit_only"/>
                         <h1>
                             <field name="name"
-                                   placeholder="Ej. Silla de escritorio para el depósito"/>
+                                   placeholder="Ej. Compras IT"/>
                         </h1>
                     </div>
 
@@ -61,23 +63,55 @@
                         </group>
                     </group>
 
-                    <group string="Descripción">
-                        <!-- El link de la tienda viene dentro de la
-                             descripción: es donde lo pega el empleado en el
-                             portal. -->
-                        <field name="description" nolabel="1" colspan="2"
-                               placeholder="Qué necesita, para qué, y el link de dónde lo vio."/>
-                    </group>
+                    <notebook>
+                        <page string="Productos" name="productos">
+                            <!-- Entrega y Dirección las completa Compras al
+                                 resolver: son las dos columnas que después
+                                 arman el recuadro de envío del aviso. -->
+                            <field name="line_ids" nolabel="1">
+                                <tree editable="bottom">
+                                    <field name="sequence" widget="handle"/>
+                                    <field name="quantity"/>
+                                    <field name="name"/>
+                                    <field name="url" widget="url"/>
+                                    <field name="delivery_info"
+                                           optional="show"
+                                           placeholder="Llega mañana a tu domicilio"/>
+                                    <field name="delivery_address"
+                                           optional="show"
+                                           placeholder="Lavalle 2540, Capital Federal"/>
+                                </tree>
+                            </field>
+                        </page>
 
-                    <group string="Fotos">
-                        <field name="photo_ids" nolabel="1" colspan="2"
-                               widget="many2many_binary"/>
-                    </group>
+                        <page string="Fotos" name="fotos">
+                            <field name="photo_ids" nolabel="1"
+                                   widget="many2many_binary"/>
+                        </page>
 
-                    <group string="Respuesta de Compras"
+                        <page string="Comentario" name="comentario">
+                            <field name="description" nolabel="1"
+                                   placeholder="Aclaraciones generales: para qué es, para cuándo se necesita."/>
+                        </page>
+
+                        <!-- Los datos de entrega se cargan ítem por ítem y
+                             el resultado, si no, recién se ve cuando el
+                             aviso ya salió. Acá se mira antes de aprobar. -->
+                        <page string="Vista previa del aviso" name="previa"
+                              attrs="{'invisible': [('state', '=', 'draft')]}">
+                            <div class="alert alert-info" role="status">
+                                Así le va a llegar el correo a quien pidió
+                                cuando pulses «Aprobar y avisar».
+                                Se actualiza al guardar.
+                            </div>
+                            <field name="preview_html" nolabel="1" readonly="1"/>
+                        </page>
+                    </notebook>
+
+                    <group string="Mensaje de Compras"
                            attrs="{'invisible': [('state', '=', 'draft')]}">
                         <field name="resolution" nolabel="1" colspan="2"
-                               placeholder="Qué se resolvió. Le llega al empleado con el aviso."/>
+                               placeholder="Encabeza el aviso, arriba del detalle. Si lo dejás vacío sale «Hola, buen día. Adjunto el detalle de los elementos requeridos.»"/>
                     </group>
 
                     <group>
@@ -107,6 +141,8 @@
             <search string="Solicitudes de compra">
                 <field name="name"/>
                 <field name="employee_id"/>
+                <field name="line_ids" string="Producto"
+                       filter_domain="[('line_ids.name', 'ilike', self)]"/>
                 <field name="description"/>
                 <field name="work_area_id"/>
 

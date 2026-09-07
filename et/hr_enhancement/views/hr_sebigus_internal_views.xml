@@ -38,8 +38,8 @@
                         <stop offset="100%" stop-color="#5b4a8f"/>
                     </linearGradient>
                     <linearGradient id="gCO" x1="0%" y1="0%" x2="100%" y2="100%">
-                        <stop offset="0%" stop-color="#fbb945"/>
-                        <stop offset="100%" stop-color="#a8641b"/>
+                        <stop offset="0%" stop-color="#19c9c0"/>
+                        <stop offset="100%" stop-color="#7d3f74"/>
                     </linearGradient>
                 </defs>
             </svg>
@@ -164,12 +164,10 @@
                                 <div class="seb-card-top">
                                     <svg class="seb-app-icon" viewBox="0 0 96 96" role="img" aria-label="Solicitudes de compra">
                                         <rect x="2" y="2" width="92" height="92" rx="24" fill="#140d13"/>
-                                        <!-- Carrito: el asa, la canasta y las dos ruedas -->
-                                        <path d="M18 24h9l4 12" fill="none" stroke="#fbb945" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
-                                        <path d="M31 36h48l-7 26H39z" fill="#c9188c"/>
-                                        <path d="M55 36h24l-7 26H55z" fill="#12b3ad"/>
-                                        <circle cx="42" cy="74" r="7" fill="#fbb945"/>
-                                        <circle cx="68" cy="74" r="7" fill="#fbb945"/>
+                                        <!-- Tarjeta: cuerpo, franja superior y banda -->
+                                        <rect x="13" y="27" width="70" height="48" rx="9" fill="#9d4f92"/>
+                                        <path d="M22 27h52a9 9 0 0 1 9 9v5H13v-5a9 9 0 0 1 9-9z" fill="#19c9c0"/>
+                                        <rect x="13" y="41" width="70" height="9" fill="#07657f"/>
                                     </svg>
                                     <h2>Solicitudes de Compra</h2>
                                     <span class="seb-card-tag">Compras</span>
@@ -945,11 +943,10 @@
                             <div class="seb-topbar-left">
                                 <a href="/sebigus-internal/inicio" title="Ir al inicio">
                                     <svg class="seb-app-tile" viewBox="0 0 96 96" aria-hidden="true">
-                                        <rect x="2" y="2" width="92" height="92" rx="26" fill="#8a5a14"/>
-                                        <path d="M22 26h9l4 12" fill="none" stroke="#fbb945" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
-                                        <path d="M33 38h44l-7 24H40z" fill="#fbb945"/>
-                                        <circle cx="44" cy="72" r="6" fill="#fbb945"/>
-                                        <circle cx="66" cy="72" r="6" fill="#fbb945"/>
+                                        <rect x="2" y="2" width="92" height="92" rx="26" fill="#0b5c70"/>
+                                        <rect x="18" y="30" width="60" height="40" rx="8" fill="#9d4f92"/>
+                                        <path d="M26 30h44a8 8 0 0 1 8 8v4H18v-4a8 8 0 0 1 8-8z" fill="#19c9c0"/>
+                                        <rect x="18" y="42" width="60" height="8" fill="#07657f"/>
                                     </svg>
                                 </a>
                                 <span class="seb-app-name">Compras</span>
@@ -966,10 +963,9 @@
                                     <div class="seb-card-head-left">
                                         <svg class="seb-head-icon" viewBox="0 0 96 96" aria-hidden="true">
                                             <rect x="2" y="2" width="92" height="92" rx="26" fill="url(#gCO)"/>
-                                            <path d="M22 26h9l4 12" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
-                                            <path d="M33 38h44l-7 24H40z" fill="#fff"/>
-                                            <circle cx="44" cy="72" r="6" fill="#fff"/>
-                                            <circle cx="66" cy="72" r="6" fill="#fff"/>
+                                            <rect x="15" y="28" width="66" height="44" rx="9" fill="#fff"/>
+                                            <path d="M24 28h48a9 9 0 0 1 9 9v4H15v-4a9 9 0 0 1 9-9z" fill="#19c9c0"/>
+                                            <rect x="15" y="41" width="66" height="9" fill="#07657f"/>
                                         </svg>
                                         <h1>Compras / <strong>Nueva Solicitud</strong></h1>
                                     </div>
@@ -1014,23 +1010,74 @@
                                                        name="subject"
                                                        required="required"
                                                        maxlength="200"
-                                                       placeholder="Ej. Silla de escritorio para el depósito"/>
+                                                       placeholder="Ej. Compras IT"/>
                                                 <p class="seb-hint">
-                                                    En una línea, qué necesitás comprar.
+                                                    En una línea, de qué se trata el pedido.
                                                 </p>
                                             </div>
 
                                             <div class="seb-field seb-full">
-                                                <label for="compras_description">Descripción <span class="seb-req">*</span></label>
+                                                <label>Productos <span class="seb-req">*</span></label>
+                                                <p class="seb-hint" style="margin-bottom:14px">
+                                                    Uno por fila. Si lo viste en Mercado Libre o en otra
+                                                    tienda, pegá el link: es lo que más rápido resuelve
+                                                    el pedido.
+                                                </p>
+
+                                                <!-- data-max: el tope lo fija el controlador. La primera
+                                                     fila hace de molde: el script la clona para agregar
+                                                     las siguientes. -->
+                                                <div id="compras-items"
+                                                     class="seb-items"
+                                                     t-att-data-max="max_purchase_lines">
+                                                    <div class="seb-item-row">
+                                                        <div class="seb-field seb-item-qty">
+                                                            <label>Cantidad</label>
+                                                            <input type="number"
+                                                                   name="item_quantity"
+                                                                   min="1"
+                                                                   step="1"
+                                                                   value="1"/>
+                                                        </div>
+                                                        <div class="seb-field seb-item-name">
+                                                            <label>Producto</label>
+                                                            <input type="text"
+                                                                   name="item_name"
+                                                                   maxlength="200"
+                                                                   placeholder="Ej. placa de puertos SATA"/>
+                                                        </div>
+                                                        <div class="seb-field seb-item-url">
+                                                            <label>Link <span class="seb-opt">(opcional)</span></label>
+                                                            <input type="text"
+                                                                   name="item_url"
+                                                                   maxlength="500"
+                                                                   placeholder="https://articulo.mercadolibre.com.ar/..."/>
+                                                        </div>
+                                                        <button type="button"
+                                                                class="seb-item-del"
+                                                                title="Quitar este producto">
+                                                            &#215;
+                                                        </button>
+                                                    </div>
+                                                </div>
+
+                                                <button type="button"
+                                                        id="compras-add-item"
+                                                        class="seb-btn-add">
+                                                    + Agregar otro producto
+                                                </button>
+
+                                                <p id="compras_items_help" class="seb-hint"></p>
+                                            </div>
+
+                                            <div class="seb-field seb-full">
+                                                <label for="compras_description">
+                                                    Comentario <span class="seb-opt">(opcional)</span>
+                                                </label>
                                                 <textarea id="compras_description"
                                                           name="description"
-                                                          rows="5"
-                                                          required="required"
-                                                          placeholder="Para qué lo necesitás, cuántos, y el link de dónde lo viste. Ej. https://articulo.mercadolibre.com.ar/..."></textarea>
-                                                <p class="seb-hint">
-                                                    Si lo viste en Mercado Libre o en otra tienda, pegá acá
-                                                    el link: es lo que más rápido resuelve el pedido.
-                                                </p>
+                                                          rows="3"
+                                                          placeholder="Para qué es, para cuándo se necesita, cualquier aclaración que no entre arriba."></textarea>
                                             </div>
 
                                             <div class="seb-field seb-full">
@@ -2418,6 +2465,137 @@
                 });
 
 
+                /* ---------------- Filas de productos ---------------- */
+
+                const comprasItems =
+                    document.getElementById('compras-items');
+
+                const comprasAddItem =
+                    document.getElementById('compras-add-item');
+
+                const comprasItemsHelp =
+                    document.getElementById('compras_items_help');
+
+                /* El tope lo pone el servidor y llega en data-max */
+                const COMPRAS_MAX_ITEMS = comprasItems
+                    ? parseInt(comprasItems.dataset.max || '20', 10)
+                    : 20;
+
+
+                function comprasFilas() {
+                    return comprasItems
+                        ? Array.from(
+                            comprasItems.querySelectorAll('.seb-item-row')
+                        )
+                        : [];
+                }
+
+
+                /*
+                * Con una sola fila el botón de quitar no tiene sentido:
+                * dejaría el pedido sin ningún producto.
+                */
+                function comprasActualizarFilas() {
+                    const filas = comprasFilas();
+
+                    filas.forEach(function (fila) {
+                        const boton = fila.querySelector('.seb-item-del');
+
+                        if (boton) {
+                            boton.disabled = filas.length <= 1;
+                        }
+                    });
+
+                    if (comprasAddItem) {
+                        comprasAddItem.disabled =
+                            filas.length >= COMPRAS_MAX_ITEMS;
+                    }
+
+                    if (comprasItemsHelp) {
+                        comprasItemsHelp.textContent =
+                            filas.length >= COMPRAS_MAX_ITEMS
+                                ? 'Llegaste al máximo de ' +
+                                  COMPRAS_MAX_ITEMS + ' productos.'
+                                : '';
+                    }
+                }
+
+
+                if (comprasItems) {
+                    /* Delegado: las filas nuevas todavía no existen cuando
+                       esto corre. */
+                    comprasItems.addEventListener('click', function (event) {
+                        const boton = event.target.closest('.seb-item-del');
+
+                        if (!boton || comprasFilas().length <= 1) {
+                            return;
+                        }
+
+                        boton.closest('.seb-item-row').remove();
+                        comprasActualizarFilas();
+                    });
+
+                    /* El aviso se va apenas empieza a corregir */
+                    comprasItems.addEventListener('input', function (event) {
+                        if (event.target.name === 'item_name') {
+                            event.target.setCustomValidity('');
+                        }
+                    });
+                }
+
+
+                if (comprasAddItem && comprasItems) {
+                    comprasAddItem.addEventListener('click', function () {
+                        const filas = comprasFilas();
+
+                        if (!filas.length ||
+                            filas.length >= COMPRAS_MAX_ITEMS) {
+                            return;
+                        }
+
+                        /* La primera fila es el molde: se clona vacía */
+                        const nueva = filas[0].cloneNode(true);
+
+                        nueva.querySelectorAll('input').forEach(
+                            function (input) {
+                                input.value =
+                                    input.name === 'item_quantity' ? '1' : '';
+
+                                input.setCustomValidity('');
+                            }
+                        );
+
+                        comprasItems.appendChild(nueva);
+                        comprasActualizarFilas();
+
+                        const producto =
+                            nueva.querySelector('[name="item_name"]');
+
+                        if (producto) {
+                            producto.focus();
+                        }
+                    });
+                }
+
+
+                /*
+                * Alcanza con un producto cargado: las filas vacías las
+                * descarta el servidor. No se puede pedir con required
+                * porque el navegador exigiría completarlas todas.
+                */
+                function comprasTieneProductos() {
+                    return comprasFilas().some(function (fila) {
+                        const producto =
+                            fila.querySelector('[name="item_name"]');
+
+                        return producto && producto.value.trim();
+                    });
+                }
+
+
+                comprasActualizarFilas();
+
+
                 /* ---------------- Fotos ---------------- */
 
                 const COMPRAS_PHOTO_EXTENSIONS =
@@ -2550,6 +2728,28 @@
                         }
 
                         comprasUsername.setCustomValidity('');
+
+                        if (!comprasTieneProductos()) {
+                            event.preventDefault();
+
+                            const primera = comprasFilas()[0];
+
+                            const producto = primera
+                                ? primera.querySelector('[name="item_name"]')
+                                : null;
+
+                            if (producto) {
+                                producto.setCustomValidity(
+                                    'Cargá al menos un producto: qué es y cuántos necesitás.'
+                                );
+
+                                producto.reportValidity();
+                                producto.focus();
+                            }
+
+                            return;
+                        }
+
                         comprasForm.dataset.submitted = '1';
 
                         if (comprasSubmitButton) {
