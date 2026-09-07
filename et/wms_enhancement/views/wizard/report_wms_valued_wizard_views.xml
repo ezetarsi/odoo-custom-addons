@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_report_wms_valued_wizard_form" model="ir.ui.view">
+        <field name="name">report.wms.valued.wizard.form</field>
+        <field name="model">report.wms.valued.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Reporte Valorizado de Transferencias" create="false" edit="false">
+                <group name="reporte_wms_valued" string="Reporte Valorizado de Transferencias">
+                    <group>
+                        <field name="partner_ids" options="{'no_create': True}" widget="many2many_tags"/>
+                        <field name="parent_ids" options="{'no_create': True}" widget="many2many_tags"/>
+                        <field name="category_ids" options="{'no_create': True}" widget="many2many_tags"/>
+                        <field name="temporada"/>
+                    </group>
+                    <group>
+                        <field name="type" widget="radio"/>
+                        <field name="option" widget="radio"/>
+                    </group>
+                </group>
+                <footer>
+                    <button name="action_generar_excel" type="object" string="Generar Excel" class="btn-primary"/>
+                    <button string="Cancelar" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_report_wms_valued_wizard" model="ir.actions.act_window">
+        <field name="name">Reporte Valorizado de Transferencias</field>
+        <field name="res_model">report.wms.valued.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_report_wms_valued_wizard_form"/>
+        <field name="target">new</field>
+    </record>
+</odoo>

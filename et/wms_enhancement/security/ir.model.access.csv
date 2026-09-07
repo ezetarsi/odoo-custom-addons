@@ -10,6 +10,7 @@ access_wms_task_cancel_wizard,wms.task.cancel.wizard,model_wms_task_cancel_wizar
 access_wms_task_undo_wizard,wms.task.undo.wizard,model_wms_task_undo_wizard,base.group_user,1,1,1,1
 access_wms_merge_transfers_task_wizard,wms.merge.transfers.task.wizard,model_wms_merge_transfers_task_wizard,base.group_user,1,1,1,1
 access_report_wms_transfer_wizard,report.wms.transfer.wizard,model_report_wms_transfer_wizard,base.group_user,1,1,1,1
+access_report_wms_valued_wizard,report.wms.valued.wizard,model_report_wms_valued_wizard,base.group_user,1,1,1,1
 access_report_wms_transfer_available_wizard,report.wms.transfer.available.wizard,model_report_wms_transfer_available_wizard,base.group_user,1,1,1,1
 access_import_tms_roadmap_line_wizard,import.tms.roadmap.line.wizard,model_import_tms_roadmap_line_wizard,base.group_user,1,1,1,1
 access_report_wms_task_wizard,report.wms.task.wizard,model_report_wms_task_wizard,base.group_user,1,1,1,1

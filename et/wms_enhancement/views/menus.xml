@@ -102,6 +102,12 @@
             parent="wms_menu_reportes_transfers"
             action="action_report_wms_transfer_available_wizard"
             sequence="20"/>
+
+    <menuitem id="wms_menu_reportes_transfers_valued"
+            name="Reporte Valorizado de Transferencias"
+            parent="wms_menu_reportes_transfers"
+            action="action_report_wms_valued_wizard"
+            sequence="25"/>
     <!-- ================================= -->
     <!-- Reportes Tareas -->
     <!-- ================================= -->
