@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!--
+        Lista de arranque con las obras sociales y prepagas más frecuentes.
+        NO es el padrón completo: el oficial son cientos de entidades y se
+        baja de la Superintendencia de Servicios de Salud.
+
+        Los códigos van vacíos a propósito. El interno lo define RR.HH., y
+        el RNOS tiene que salir del padrón oficial: cargarlo de memoria
+        sería peor que dejarlo en blanco, porque un RNOS equivocado termina
+        en una presentación a AFIP.
+
+        noupdate="1": son datos de arranque. Si RR.HH. los renombra, les
+        pone código o archiva los que no usa, una actualización del módulo
+        no se lo pisa.
+    -->
+    <data noupdate="1">
+
+        <!-- ===== Prepagas ===== -->
+        <record id="prepaid_osde" model="hr.prepaid.plan">
+            <field name="name">OSDE</field>
+            <field name="is_prepaid" eval="True"/>
+        </record>
+        <record id="prepaid_swiss_medical" model="hr.prepaid.plan">
+            <field name="name">Swiss Medical</field>
+            <field name="is_prepaid" eval="True"/>
+        </record>
+        <record id="prepaid_galeno" model="hr.prepaid.plan">
+            <field name="name">Galeno</field>
+            <field name="is_prepaid" eval="True"/>
+        </record>
+        <record id="prepaid_medife" model="hr.prepaid.plan">
+            <field name="name">Medifé</field>
+            <field name="is_prepaid" eval="True"/>
+        </record>
+        <record id="prepaid_omint" model="hr.prepaid.plan">
+            <field name="name">OMINT</field>
+            <field name="is_prepaid" eval="True"/>
+        </record>
+        <record id="prepaid_medicus" model="hr.prepaid.plan">
+            <field name="name">Medicus</field>
+            <field name="is_prepaid" eval="True"/>
+        </record>
+        <record id="prepaid_sancor_salud" model="hr.prepaid.plan">
+            <field name="name">Sancor Salud</field>
+            <field name="is_prepaid" eval="True"/>
+        </record>
+        <record id="prepaid_avalian" model="hr.prepaid.plan">
+            <field name="name">Avalian</field>
+            <field name="is_prepaid" eval="True"/>
+        </record>
+        <record id="prepaid_prevencion_salud" model="hr.prepaid.plan">
+            <field name="name">Prevención Salud</field>
+            <field name="is_prepaid" eval="True"/>
+        </record>
+        <record id="prepaid_jerarquicos" model="hr.prepaid.plan">
+            <field name="name">Jerárquicos Salud</field>
+            <field name="is_prepaid" eval="True"/>
+        </record>
+        <record id="prepaid_federada" model="hr.prepaid.plan">
+            <field name="name">Federada Salud</field>
+            <field name="is_prepaid" eval="True"/>
+        </record>
+        <record id="prepaid_accord" model="hr.prepaid.plan">
+            <field name="name">Accord Salud</field>
+            <field name="is_prepaid" eval="True"/>
+        </record>
+        <record id="prepaid_hospital_italiano" model="hr.prepaid.plan">
+            <field name="name">Plan de Salud Hospital Italiano</field>
+            <field name="is_prepaid" eval="True"/>
+        </record>
+        <record id="prepaid_hospital_aleman" model="hr.prepaid.plan">
+            <field name="name">Plan de Salud Hospital Alemán</field>
+            <field name="is_prepaid" eval="True"/>
+        </record>
+
+        <!-- ===== Obras sociales sindicales y estatales ===== -->
+        <record id="prepaid_osprera" model="hr.prepaid.plan">
+            <field name="name">OSPRERA - Trabajadores Rurales</field>
+        </record>
+        <record id="prepaid_osecac" model="hr.prepaid.plan">
+            <field name="name">OSECAC - Empleados de Comercio</field>
+        </record>
+        <record id="prepaid_construir_salud" model="hr.prepaid.plan">
+            <field name="name">Construir Salud - UOCRA</field>
+        </record>
+        <record id="prepaid_osuomra" model="hr.prepaid.plan">
+            <field name="name">OSUOMRA - Metalúrgicos</field>
+        </record>
+        <record id="prepaid_ospe" model="hr.prepaid.plan">
+            <field name="name">OSPE - Petroleros</field>
+        </record>
+        <record id="prepaid_osplad" model="hr.prepaid.plan">
+            <field name="name">OSPLAD - Docentes</field>
+        </record>
+        <record id="prepaid_union_personal" model="hr.prepaid.plan">
+            <field name="name">Unión Personal</field>
+        </record>
+        <record id="prepaid_pami" model="hr.prepaid.plan">
+            <field name="name">PAMI - INSSJP</field>
+        </record>
+        <record id="prepaid_ioma" model="hr.prepaid.plan">
+            <field name="name">IOMA - Provincia de Buenos Aires</field>
+        </record>
+
+        <record id="prepaid_otra" model="hr.prepaid.plan">
+            <field name="name">Otra</field>
+            <field name="notes">Para las que todavía no están cargadas en el catálogo. Conviene reemplazarla por la entidad real.</field>
+        </record>
+
+    </data>
+</odoo>

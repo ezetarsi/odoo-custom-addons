@@ -81,8 +81,48 @@ class HrEmployee(models.Model):
         'hr.absence', 'employee_id', string='Permisos')
     absence_count = fields.Integer(
         string='Cantidad de Permisos', compute='_compute_absence_count')
-    #direccion asignada
-    location_id = fields.Many2one('hr.location', string='Ubicación Actual', ondelete='set null', tracking=True)
+    # ------------------------------------------------------------------
+    # Domicilio.
+    #
+    # Reemplaza a `location_id`, que apuntaba a hr.location y no llegó a
+    # usarse en ninguna vista.
+    # ------------------------------------------------------------------
+    direction = fields.Char(string='Dirección', tracking=True)
+
+    # Many2one y no Char: `res.country.state` es un modelo, y el dominio
+    # por país solo tiene sentido sobre una relación. Como Char, además,
+    # el primer argumento posicional se toma como `string` y chocaba con
+    # el `string='Localidad'` de más adelante: el módulo no cargaba.
+    #
+    # El dominio va por CÓDIGO de país y no por el id 10: los ids de
+    # `res.country` no son estables entre bases.
+    locality = fields.Many2one(
+        'res.country.state',
+        string='Provincia',
+        domain="[('country_id.code', '=', 'AR')]",
+        ondelete='set null',
+        tracking=True,
+        help='En Argentina `res.country.state` son las provincias. Si '
+             'además necesitás la localidad o ciudad, hace falta un campo '
+             'de texto aparte.')
+    zip_code = fields.Char(string='Código Postal', tracking=True)
+
+    # ------------------------------------------------------------------
+    # Cobertura de salud y convenio.
+    # ------------------------------------------------------------------
+    agreement = fields.Boolean(
+        string='Bajo convenio', tracking=True,
+        help='Marcado, la relación laboral se rige por convenio colectivo.')
+    prepaid_plan_id = fields.Many2one(
+        'hr.prepaid.plan',
+        string='Obra Social / Prepaga',
+        ondelete='set null',
+        tracking=True,
+        help='Se elige del catálogo para que la misma entidad no quede '
+             'cargada de cinco formas distintas y se pueda agrupar y '
+             'exportar.')
+
+
     # ------------------------------------------------------------------
     # Datos de la baja.
     #

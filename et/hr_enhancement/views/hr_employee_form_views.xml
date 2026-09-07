@@ -240,7 +240,6 @@
                             <field name="email_personal" string="Email" widget="email" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                             <field name="phone" class="o_force_ltr" groups="hr.group_hr_user" string="Teléfono" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                             <field name="celular" string="Celular" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="location_id" string="Dirección" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                         </group>
                         <group string="Ciudadanía">
                             <field name="country_id" options="{&quot;no_open&quot;: True, &quot;no_create&quot;: True}" attrs="{'readonly': [('state', '!=', 'draft')] }"/>
@@ -248,10 +247,6 @@
                             <field name="cuil" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                             <field name="gender" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                             <field name="birthday" attrs="{'readonly': [('state', '!=', 'draft')] }"/>
-                            <field name="place_of_birth" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="country_of_birth" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="identification_id" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="passport_id" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                         </group>
                         <group string="Estado Civil">
                             <field name="marital" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
@@ -262,6 +257,29 @@
                                                                 'required': [('marital', 'in', ['married', 'cohabitant'])],
                                                                 'readonly': [('state', '!=', 'draft')]}"/>
                             <field name="is_children" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                        </group>
+                        <!-- Domicilio propio, en lugar de la Ubicación que
+                             apuntaba a hr.location y nunca se usó. -->
+                        <group string="Domicilio">
+                            <field name="direction" placeholder="Calle y número, piso, depto."
+                                   attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                            <field name="locality" options="{'no_create': True, 'no_open': True}"
+                                   attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                            <field name="zip_code" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                        </group>
+                        <!-- La fecha de ingreso vive acá y no solo en los
+                             listados: es dato de legajo y se consulta desde
+                             la ficha. -->
+                        <group string="Ingreso">
+                            <field name="ingreso_date" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                            <field name="alta_afip" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                            <field name="salida_date" readonly="1"
+                                   attrs="{'invisible': [('salida_date', '=', False)]}"/>
+                        </group>
+                        <group string="Cobertura y Convenio">
+                            <field name="prepaid_plan_id" options="{'no_quick_create': True}"
+                                   attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                            <field name="agreement" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                         </group>
                         <group string="Emergencia">
                             <field name="emergency_contact" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
