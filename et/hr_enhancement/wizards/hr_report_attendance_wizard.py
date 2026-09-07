@@ -106,9 +106,12 @@ class HrReportAttendanceWizard(models.TransientModel):
         if self.work_site == 'all' or self.employee_type == 'eventual':
             return []
 
+        # Por el establecimiento de LA MARCA y no por el de la ficha, igual
+        # que los listados de asistencia: el de Depósito que ese día fue a
+        # Lavalle trabajó en Lavalle y ahí tiene que salir en el reporte.
         fijos_de_la_sede = [
             ('employee_type', '=', 'employee'),
-            ('employee_id.work_site_id.code', '=ilike', self.work_site),
+            ('work_site_id.code', '=ilike', self.work_site),
         ]
 
         if self.work_site == 'LV' or self.employee_type == 'employee':

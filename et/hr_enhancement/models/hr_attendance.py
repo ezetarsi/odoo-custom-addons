@@ -78,6 +78,32 @@ class HrAttendance(models.Model):
         help='El turno que tenía el empleado cuando se registró esta marca. '
              'Si después cambia de turno, esto no se modifica.',
     )
+    # DÓNDE se fichó, que no siempre es el establecimiento de la ficha: hay
+    # gente de Depósito que un día va a Lavalle y marca ahí. Es una foto del
+    # momento, igual que el tipo y el turno: se completa al crear y no se
+    # vuelve a tocar, así que cambiarle la sede al empleado no reescribe
+    # dónde estuvo el mes pasado.
+    #
+    # Lo llena la API con el lector que mandó la marca. En la carga a mano y
+    # en la importación cae el establecimiento habitual del empleado, que es
+    # lo más probable.
+    work_site_id = fields.Many2one(
+        'hr.work.site',
+        string='Establecimiento de la marca',
+        index=True,
+        ondelete='set null',
+        help='Dónde se registró la marca. Puede no coincidir con el '
+             'establecimiento habitual del empleado.')
+
+    # Sin `store` a propósito: es una comparación contra el establecimiento
+    # ACTUAL de la ficha, así que guardarla obligaría a recalcular todo el
+    # histórico de la persona cada vez que RRHH le cambia la sede.
+    off_site = fields.Boolean(
+        string='Fichó fuera de sus sedes',
+        compute='_compute_off_site',
+        help='La marca se registró en un establecimiento que el empleado no '
+             'tiene asignado, ni como principal ni entre los asignados.')
+
     blocked = fields.Boolean(string='Bloqueado', default=False)
     create_lector = fields.Boolean(string='Creado por Lector', default=False)
     justification = fields.Text(string='Justificación')
@@ -455,6 +481,11 @@ class HrAttendance(models.Model):
             vals.setdefault('employee_type', employee.employee_type)
             vals.setdefault('employee_type_shift', employee.type_shift)
 
+            # La API manda el establecimiento del lector que recibió la
+            # marca, que es el dato bueno. Sin eso se asume el habitual.
+            if not vals.get('work_site_id'):
+                vals['work_site_id'] = employee._get_main_work_site().id
+
         attendances = super().create(vals_list)
 
         for attendance, vals in zip(attendances, vals_list):
@@ -551,6 +582,28 @@ class HrAttendance(models.Model):
                     f'La justificación debe tener al menos 3 palabras '
                     f'(actual: {len(words)}).'
                 )
+
+    @api.depends('work_site_id', 'employee_id.work_site_id',
+                 'employee_id.work_site_ids')
+    def _compute_off_site(self):
+        """Fichó donde no tiene asignado.
+
+        Se miran los DOS campos de la ficha: el establecimiento principal y
+        los establecimientos asignados. Quien tiene Lavalle y Depósito
+        asignados trabaja en los dos, así que marcar en cualquiera de ellos
+        es normal y no hay nada que señalar; la bandera queda para la marca
+        en una sede que la persona no tiene.
+
+        Sin ningún establecimiento cargado no se marca nada: no habría con
+        qué comparar y saldrían señaladas todas las marcas.
+        """
+        for att in self:
+            asignados = (
+                att.employee_id.work_site_ids | att.employee_id.work_site_id)
+
+            att.off_site = bool(
+                att.work_site_id and asignados
+                and att.work_site_id not in asignados)
 
     @api.depends('employee_id', 'check_in_date')
     def _compute_absence_ids(self):
@@ -1015,6 +1068,41 @@ class HrAttendance(models.Model):
 
         return self._register_absences_for_day(
             local_date, employee_types=employee_types)['created']
+
+    @api.model
+    def _migrate_attendance_work_site(self):
+        """Completa el establecimiento de las marcas que ya existían.
+
+        Las asistencias anteriores a este campo quedan en NULL, y con eso
+        se caerían de los listados por sede, que ahora filtran por él. Se
+        les pone el establecimiento habitual del empleado, que es el mejor
+        dato disponible hacia atrás.
+
+        Va en SQL y no con el ORM a propósito: es un UPDATE de una sola
+        pasada sobre una tabla que puede tener cientos de miles de filas, y
+        no dispara ningún cálculo -nada depende de este campo-.
+
+        Es idempotente: solo toca las que están en NULL, así que en las
+        actualizaciones siguientes no hace nada.
+        """
+        self.env.cr.execute("""
+            UPDATE hr_attendance a
+               SET work_site_id = e.work_site_id
+              FROM hr_employee e
+             WHERE a.employee_id = e.id
+               AND a.work_site_id IS NULL
+               AND e.work_site_id IS NOT NULL
+        """)
+
+        filas = self.env.cr.rowcount
+
+        if filas:
+            self.env['hr.attendance'].invalidate_cache(['work_site_id'])
+            _logger.info(
+                'Establecimiento de la marca: se completaron %s asistencias '
+                'con el establecimiento habitual del empleado.', filas)
+
+        return filas
 
     def action_recompute_marks(self):
         """Recalcula horas, retraso y tipo de ingreso de las elegidas.

@@ -42,6 +42,10 @@
                 <field name="type_income" widget="badge" decoration-success="type_income == 'P'" decoration-warning="type_income == 'PT'" decoration-danger="type_income == 'F'" decoration-info="type_income == 'L' or type_income == 'J'" optional="show"/>
                 <!-- Por qué no está: el tipo y motivo de la licencia, o la
                      justificación de la falta. Vacío en los días presentes. -->
+                <!-- Dónde se fichó. Se muestra por defecto porque es lo que
+                     explica que alguien aparezca en el listado de otra sede. -->
+                <field name="work_site_id" string="Establecimiento" optional="show"/>
+                <field name="off_site" string="Fichó fuera de sus sedes" optional="hide"/>
                 <field name="absence_reason" string="Motivo de ausencia" optional="show"/>
                 <field name="late_justified" string="Tarde justificado" optional="hide"/>
                 <field name="license_id" optional="hide"/>
@@ -140,6 +144,7 @@
                 <!-- `:day` explícito: al agrupar por un campo de fecha sin
                      granularidad, Odoo agrupa por MES. -->
                 <filter name="groupby_check_in_day" string="Día de entrada" context="{'group_by': 'check_in_date:day'}"/>
+                <filter name="groupby_work_site" string="Establecimiento de la marca" context="{'group_by': 'work_site_id'}"/>
                 <filter name="employee_type_shift" string="Turno Asignado" context="{'group_by': 'employee_type_shift'}"/>
                 <filter name="groupby_fortnight" string="Quincena" context="{'group_by': 'check_in_fortnight'}"/>
                 <separator/>
@@ -182,6 +187,8 @@
                 <field name="no_checkin"/>
                 <field name="no_checkout"/>
                 <field name="auto_checkout"/>
+                <field name="work_site_id"/>
+                <field name="off_site"/>
                 <field name="justification"/>
                 <field name="absence_reason"/>
                 <field name="late_justified"/>
@@ -275,6 +282,24 @@
                                 <span class="o_hr_att_shift">
                                     <i class="fa fa-clock-o mr-1"/>
                                     <field name="employee_type_shift"/>
+                                </span>
+                                <!-- Dónde se fichó. Se muestra siempre que no
+                                     sea el establecimiento principal, así al
+                                     verlo en el listado de otra sede se
+                                     entiende por qué está ahí. Si además es
+                                     una sede que no tiene asignada, se
+                                     resalta como algo a revisar. -->
+                                <span t-if="record.work_site_id.raw_value and record.off_site.raw_value"
+                                      class="o_hr_att_flag o_hr_att_flag_warn"
+                                      title="La marca se registró en un establecimiento que el empleado no tiene asignado">
+                                    <i class="fa fa-map-marker mr-1"/>
+                                    <field name="work_site_id"/>
+                                </span>
+                                <span t-elif="record.work_site_id.raw_value"
+                                      class="o_hr_att_flag"
+                                      title="Establecimiento donde se registró la marca">
+                                    <i class="fa fa-map-marker mr-1"/>
+                                    <field name="work_site_id"/>
                                 </span>
                                 <span t-if="record.auto_checkout.raw_value"
                                       class="o_hr_att_flag" title="La salida la puso el sistema, no el lector">
@@ -422,7 +447,11 @@
         <field name="name">Asistencia Lavalle</field>
         <field name="res_model">hr.attendance</field>
         <field name="view_mode">kanban,tree,form</field>
-        <field name="domain">[('employee_id.employee_type', '=', 'employee'), ('employee_id.work_site_id.code', '=ilike', 'LV')]</field>
+        <!-- Por el establecimiento de LA MARCA y no por el de la ficha: el
+             que está asignado a Depósito y un día ficha en Lavalle trabajó
+             en Lavalle ese día, y tiene que aparecer acá. Al revés también:
+             el de Lavalle que fue a Depósito ese día sale de esta lista. -->
+        <field name="domain">[('employee_id.employee_type', '=', 'employee'), ('work_site_id.code', '=ilike', 'LV')]</field>
         <field name="view_ids" eval="[
             (5, 0, 0),
             (0, 0, {'sequence': 1, 'view_mode': 'kanban',
@@ -452,7 +481,8 @@
         <field name="name">Asistencia Depósito</field>
         <field name="res_model">hr.attendance</field>
         <field name="view_mode">kanban,tree,form</field>
-        <field name="domain">[('employee_id.employee_type', '=', 'employee'), ('employee_id.work_site_id.code', '=ilike', 'DEP')]</field>
+        <!-- Ídem Lavalle: manda dónde se fichó, no dónde está asignado. -->
+        <field name="domain">[('employee_id.employee_type', '=', 'employee'), ('work_site_id.code', '=ilike', 'DEP')]</field>
         <field name="view_ids" eval="[
             (5, 0, 0),
             (0, 0, {'sequence': 1, 'view_mode': 'kanban',

@@ -13,25 +13,45 @@ mezclaría Lavalle, Depósito y eventuales en un solo número.
 from odoo import http, fields
 from odoo.http import request
 
-# Alcance -> (etiqueta, filtro sobre hr.employee)
+# Alcance -> (etiqueta, filtro sobre hr.employee, filtro sobre hr.attendance)
+#
+# Son dos filtros distintos y no uno derivado del otro, porque miden cosas
+# distintas:
+#
+# * El PLANTEL de Lavalle es la gente que puede estar en Lavalle, y eso
+#   sale de la ficha: el establecimiento principal O los establecimientos
+#   asignados. Quien tiene las dos sedes asignadas cuenta en los dos
+#   plantel, así que la suma da más que el total de empleados: es a
+#   propósito, cada resumen contesta "quién puede estar acá hoy".
+# * Las MARCAS de Lavalle son las que se ficharon en Lavalle, y eso sale
+#   del establecimiento de la propia marca. Quien está asignado a Depósito
+#   y ese día fue a Lavalle trabajó en Lavalle, y ahí tiene que contarse.
 SCOPES = {
     'FIJOS': (
         'Personal fijo',
         [('employee_type', '=', 'employee')],
+        [('employee_id.employee_type', '=', 'employee')],
     ),
     'LV': (
         'Lavalle',
         [('employee_type', '=', 'employee'),
+         '|', ('work_site_id.code', '=ilike', 'LV'),
+              ('work_site_ids.code', '=ilike', 'LV')],
+        [('employee_id.employee_type', '=', 'employee'),
          ('work_site_id.code', '=ilike', 'LV')],
     ),
     'DEP': (
         'Depósito',
         [('employee_type', '=', 'employee'),
+         '|', ('work_site_id.code', '=ilike', 'DEP'),
+              ('work_site_ids.code', '=ilike', 'DEP')],
+        [('employee_id.employee_type', '=', 'employee'),
          ('work_site_id.code', '=ilike', 'DEP')],
     ),
     'EVENTUAL': (
         'Eventuales',
         [('employee_type', '=', 'eventual')],
+        [('employee_id.employee_type', '=', 'eventual')],
     ),
 }
 
@@ -62,20 +82,17 @@ class AttendanceBanner(http.Controller):
         # En una ruta JSON los parámetros de la URL no entran en `params`,
         # hay que leerlos del request de werkzeug.
         scope = (request.httprequest.args.get('scope') or 'FIJOS').upper()
-        label, employee_domain = SCOPES.get(scope, SCOPES['FIJOS'])
+        label, employee_domain, attendance_domain = SCOPES.get(
+            scope, SCOPES['FIJOS'])
 
         today = fields.Date.context_today(request.env.user)
 
-        # El mismo filtro, aplicado a las asistencias del día. Se usa
+        # Las marcas del día en ESTE establecimiento. Se usa
         # `check_in_date`, que es el día LOCAL de la entrada: comparar
         # `check_in` contra un rango en UTC es lo que hacía que una entrada
         # nocturna cayera en el día equivocado.
-        attendance_domain = [
-            ('check_in_date', '=', today),
-        ] + [('employee_id.%s' % campo, op, val)
-             for campo, op, val in employee_domain]
-
-        marcas = request.env['hr.attendance'].search(attendance_domain)
+        marcas = request.env['hr.attendance'].search(
+            [('check_in_date', '=', today)] + attendance_domain)
 
         # Se cuenta gente, no marcas: quien entra y sale dos veces en el
         # día (turno partido, o una corrección cargada a mano) tiene dos
@@ -130,11 +147,20 @@ class AttendanceBanner(http.Controller):
         tarde = tarde - permisos.filtered(
             lambda p: p.absence_type == 'late').mapped('employee_id')
 
-        # A quien no se espera hoy no se le reclama la marca: licencia
-        # vigente o permiso de día completo.
+        # Para saber quién NO apareció no alcanza con las marcas de esta
+        # sede: el de Lavalle que ese día fue a Depósito y fichó allá vino a
+        # trabajar, y reclamarle la marca sería un error. Por eso acá se
+        # miran todas sus marcas del día, sin filtrar por establecimiento.
+        marcaron_hoy = request.env['hr.attendance'].search([
+            ('check_in_date', '=', today),
+            ('employee_id', 'in', activos.ids),
+        ]).mapped('employee_id')
+
+        # A quien no se espera hoy tampoco se le reclama: licencia vigente
+        # o permiso de día completo.
         sin_marcar = (
             activos
-            - marcas.mapped('employee_id')
+            - marcaron_hoy
             - activos.filtered('absent_all_day_today')
         )
 

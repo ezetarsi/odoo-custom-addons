@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+
+    <!--
+        Completa "Establecimiento de la marca" en las asistencias que ya
+        existían, con el establecimiento habitual del empleado.
+
+        Hace falta porque los listados por sede pasaron a filtrar por ese
+        campo -así una marca hecha en Lavalle aparece en Lavalle aunque la
+        persona sea de Depósito-, y sin esto todo el histórico quedaría
+        fuera de esos listados.
+
+        Va como <function> y no como script de migración para que corra
+        también en las bases ya instaladas, sin depender de un cambio de
+        versión. Es idempotente: solo toca las filas en NULL.
+    -->
+    <function model="hr.attendance" name="_migrate_attendance_work_site"/>
+
+</odoo>

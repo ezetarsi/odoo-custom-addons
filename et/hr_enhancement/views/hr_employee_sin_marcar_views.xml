@@ -92,7 +92,8 @@
         <field name="view_mode">tree,form</field>
         <field name="view_id" ref="view_hr_employee_tree_sin_marcar"/>
         <field name="domain">[('employee_type', '=', 'employee'),
-                             ('work_site_id.code', '=ilike', 'LV'),
+                             '|', ('work_site_id.code', '=ilike', 'LV'),
+                                  ('work_site_ids.code', '=ilike', 'LV'),
                              ('state', '!=', 'inactive'),
                              ('absent_all_day_today', '=', False),
                              ('marked_today', '=', False)]</field>
@@ -109,7 +110,8 @@
         <field name="view_mode">tree,form</field>
         <field name="view_id" ref="view_hr_employee_tree_sin_marcar"/>
         <field name="domain">[('employee_type', '=', 'employee'),
-                             ('work_site_id.code', '=ilike', 'DEP'),
+                             '|', ('work_site_id.code', '=ilike', 'DEP'),
+                                  ('work_site_ids.code', '=ilike', 'DEP'),
                              ('state', '!=', 'inactive'),
                              ('absent_all_day_today', '=', False),
                              ('marked_today', '=', False)]</field>
@@ -159,7 +161,8 @@
         <field name="view_mode">tree,form</field>
         <field name="view_id" ref="view_hr_employee_tree_con_licencia"/>
         <field name="domain">[('employee_type', '=', 'employee'),
-                             ('work_site_id.code', '=ilike', 'LV'),
+                             '|', ('work_site_id.code', '=ilike', 'LV'),
+                                  ('work_site_ids.code', '=ilike', 'LV'),
                              ('state', '!=', 'inactive'),
                              ('on_leave_today', '=', True)]</field>
         <field name="help" type="html">
@@ -175,7 +178,8 @@
         <field name="view_mode">tree,form</field>
         <field name="view_id" ref="view_hr_employee_tree_con_licencia"/>
         <field name="domain">[('employee_type', '=', 'employee'),
-                             ('work_site_id.code', '=ilike', 'DEP'),
+                             '|', ('work_site_id.code', '=ilike', 'DEP'),
+                                  ('work_site_ids.code', '=ilike', 'DEP'),
                              ('state', '!=', 'inactive'),
                              ('on_leave_today', '=', True)]</field>
         <field name="help" type="html">

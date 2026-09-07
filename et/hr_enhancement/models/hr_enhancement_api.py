@@ -28,6 +28,15 @@ from odoo.exceptions import ValidationError
 _logger = logging.getLogger(__name__)
 
 
+# Campo del lector -> código del establecimiento donde está ese equipo.
+# Es lo que permite guardar en la marca DÓNDE se fichó, que no siempre es
+# el establecimiento habitual de la persona.
+READER_SITE_CODES = {
+    'id_lavalle': 'LV',
+    'id_deposito': 'DEP',
+}
+
+
 def _parse_shift_from_dni(dni):
     """Separa el turno del identificador del lector.
 
@@ -212,6 +221,25 @@ class HrEnhancementApi(models.AbstractModel):
 
     def _reader_label(self, field):
         return 'Lavalle' if field == 'id_lavalle' else 'Depósito'
+
+    def _reader_work_site(self, reader_field):
+        """Establecimiento donde está el lector que mandó la marca.
+
+        Es lo que después queda guardado en la asistencia: quien está
+        asignado a Depósito pero un día va a Lavalle y ficha ahí, tiene que
+        aparecer en el listado de Lavalle, que es donde efectivamente
+        trabajó ese día.
+
+        Se busca por código y no por un ID fijo para que siga funcionando
+        si las sedes se recrean.
+        """
+        code = READER_SITE_CODES.get(reader_field)
+
+        if not code:
+            return self.env['hr.work.site'].browse()
+
+        return self.env['hr.work.site'].sudo().search(
+            [('code', '=ilike', code)], limit=1)
 
     def _is_lavalle(self, reader_field):
         """La marca llegó del lector de Lavalle.
@@ -489,6 +517,8 @@ class HrEnhancementApi(models.AbstractModel):
             # al entrar, y la entrada queda vacía a propósito -ponerle una
             # hora inventada le fabricaría horas trabajadas-.
             if self._is_checkout_only_window(reader_field, check_utc):
+                site = self._reader_work_site(reader_field)
+
                 new_att = Attendance.create({
                     'employee_id': employee.id,
                     'check_in': False,
@@ -496,6 +526,7 @@ class HrEnhancementApi(models.AbstractModel):
                     'checkout_origin': origin,
                     'create_lector': True,
                     'no_checkin': True,
+                    'work_site_id': site.id or False,
                     'justification': (
                         'Entrada sin registrar: la primera marca del día '
                         'llegó %s, pasada la hora de corte de %s. RRHH tiene '
@@ -515,6 +546,7 @@ class HrEnhancementApi(models.AbstractModel):
                 employee=employee,
                 check_utc=check_utc,
                 checkin_origin=origin,
+                reader_field=reader_field,
             )
 
             return self._ok(data, message + 'entrada diurna registrada (%s, %s)'
@@ -692,6 +724,7 @@ class HrEnhancementApi(models.AbstractModel):
             employee=employee,
             check_utc=check_utc,
             checkin_origin=origin,
+            reader_field=reader_field,
         )
 
         return self._ok(data, message + 'entrada nocturna registrada (%s, %s)'
@@ -821,13 +854,22 @@ class HrEnhancementApi(models.AbstractModel):
         })
 
     def action_create_asistencia(self, hr_attendance, employee, check_utc,
-                                 checkin_origin, type_income=False):
+                                 checkin_origin, type_income=False,
+                                 reader_field=None):
         vals = {
             'employee_id': employee.id,
             'check_in': check_utc,
             'create_lector': True,
             'checkin_origin': checkin_origin,
         }
+
+        # El establecimiento del LECTOR, no el de la ficha: es dónde estuvo
+        # la persona ese día. Si no se puede resolver, `create` cae en el
+        # habitual del empleado.
+        site = self._reader_work_site(reader_field)
+
+        if site:
+            vals['work_site_id'] = site.id
 
         # 'P' es el valor por defecto: se omite a propósito para que el
         # cálculo de retraso marque solo "Presente Tarde" cuando la marca

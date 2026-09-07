@@ -54,11 +54,17 @@
                 <field name="manager_area_id"/>
                 <separator/>
                 <!-- Se compara con =ilike para que un código cargado en
-                     minúscula ("lv") no deje el listado vacío. -->
+                     minúscula ("lv") no deje el listado vacío.
+
+                     Se miran los dos campos de sede: el principal y los
+                     asignados. Quien tiene las dos sedes aparece en los dos
+                     filtros, que es justamente lo que se quiere saber. -->
                 <filter name="site_lavalle" string="Lavalle"
-                        domain="[('work_site_id.code', '=ilike', 'LV')]"/>
+                        domain="['|', ('work_site_id.code', '=ilike', 'LV'),
+                                      ('work_site_ids.code', '=ilike', 'LV')]"/>
                 <filter name="site_deposito" string="Depósito"
-                        domain="[('work_site_id.code', '=ilike', 'DEP')]"/>
+                        domain="['|', ('work_site_id.code', '=ilike', 'DEP'),
+                                      ('work_site_ids.code', '=ilike', 'DEP')]"/>
                 <filter name="site_none" string="Sin establecimiento"
                         domain="[('work_site_id', '=', False)]"
                         help="Personal al que todavía no se le asignó sede."/>
@@ -198,7 +204,12 @@
         <field name="name">Personal de Lavalle</field>
         <field name="res_model">hr.employee</field>
         <field name="view_mode">kanban,tree,form</field>
-        <field name="domain">[('work_site_id.code', '=ilike', 'LV'), ('employee_type', '=', 'employee'), ('state', '!=', 'inactive')]</field>
+        <!-- Principal O asignado: quien tiene Lavalle entre sus
+             establecimientos asignados también es personal de Lavalle. -->
+        <field name="domain">['|', ('work_site_id.code', '=ilike', 'LV'),
+                                   ('work_site_ids.code', '=ilike', 'LV'),
+                             ('employee_type', '=', 'employee'),
+                             ('state', '!=', 'inactive')]</field>
         <field name="search_view_id" ref="view_hr_employee_search_one_site"/>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
@@ -216,7 +227,11 @@
         <field name="name">Personal de Depósito</field>
         <field name="res_model">hr.employee</field>
         <field name="view_mode">kanban,tree,form</field>
-        <field name="domain">[('work_site_id.code', '=ilike', 'DEP'), ('employee_type', '=', 'employee'), ('state', '!=', 'inactive')]</field>
+        <!-- Ídem Lavalle: principal O asignado. -->
+        <field name="domain">['|', ('work_site_id.code', '=ilike', 'DEP'),
+                                   ('work_site_ids.code', '=ilike', 'DEP'),
+                             ('employee_type', '=', 'employee'),
+                             ('state', '!=', 'inactive')]</field>
         <field name="search_view_id" ref="view_hr_employee_search_one_site"/>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
