@@ -27,11 +27,15 @@
                              lleva cantidad, así que el grupo desaparece. -->
                         <group string="Cuánto tiempo"
                                attrs="{'invisible': [('absence_type', '=', 'full_day')]}">
-                            <!-- `float_time`: se carga en horas y minutos
-                                 (1:30 = una hora y media). -->
+                            <!-- `float_time` en los dos: se cargan en horas
+                                 y minutos (1:30 = una hora y media,
+                                 15:30 = las tres y media de la tarde). -->
                             <field name="permit_hours" widget="float_time"
-                                   attrs="{'invisible': [('absence_type', 'not in', ['late', 'early_leave'])],
-                                           'required': [('absence_type', 'in', ['late', 'early_leave'])]}"/>
+                                   attrs="{'invisible': [('absence_type', '!=', 'late')],
+                                           'required': [('absence_type', '=', 'late')]}"/>
+                            <field name="exit_hour" widget="float_time"
+                                   attrs="{'invisible': [('absence_type', '!=', 'early_leave')],
+                                           'required': [('absence_type', '=', 'early_leave')]}"/>
                             <field name="time_from" widget="float_time"
                                    attrs="{'invisible': [('absence_type', '!=', 'partial')],
                                            'required': [('absence_type', '=', 'partial')]}"/>
@@ -48,14 +52,20 @@
                             <field name="work_site_id"/>
                             <field name="work_area_id"/>
                         </group>
-                        <!-- El horario del empleado y lo que efectivamente
-                             marcó ese día. Es la referencia para cargar el
-                             permiso y para darse cuenta si después no se
-                             correspondió con lo que pasó. -->
+                        <!-- Lo declarado contra lo que registró el lector.
+                             Es la referencia para cargar el permiso y, sobre
+                             todo, para darse cuenta después de que no se
+                             correspondió con lo que realmente pasó. -->
                         <group string="Ese día"
                                attrs="{'invisible': [('employee_id', '=', False)]}">
                             <field name="schedule_start" widget="float_time"/>
                             <field name="schedule_end" widget="float_time"/>
+                            <field name="expected_hour" widget="float_time"
+                                   attrs="{'invisible': [('absence_type', 'not in', ['late', 'early_leave'])]}"/>
+                            <field name="real_hour" widget="float_time"
+                                   attrs="{'invisible': [('absence_type', 'not in', ['late', 'early_leave'])]}"/>
+                            <field name="hour_difference" widget="float_time"
+                                   attrs="{'invisible': [('absence_type', 'not in', ['late', 'early_leave'])]}"/>
                             <field name="attendance_check_in"/>
                             <field name="attendance_check_out"/>
                             <field name="mark_contradicts" invisible="1"/>
@@ -82,17 +92,19 @@
                     <div class="alert alert-info" role="alert"
                          attrs="{'invisible': [('absence_type', '!=', 'late')]}">
                         <i class="fa fa-info-circle mr-1"/>
-                        La llegada tarde deja de contarse como tal en el resumen
-                        del día. La marca real y las horas trabajadas no se
-                        modifican: las horas de tardanza son al solo efecto de
-                        dimensionar la demora.
+                        Se carga cuánto va a tardar. La hora prevista sale de
+                        su entrada pautada más ese tiempo, y queda al lado de
+                        la que registre el lector para comparar. La marca real
+                        y las horas trabajadas no se modifican; en el resumen
+                        del día deja de contarse como llegada tarde.
                     </div>
 
                     <div class="alert alert-info" role="alert"
                          attrs="{'invisible': [('absence_type', '!=', 'early_leave')]}">
                         <i class="fa fa-info-circle mr-1"/>
-                        Se carga cuánto tiempo se fue antes, no el horario: la
-                        hora real de salida ya está en la marca del día.
+                        Se carga a qué hora se va. La salida real la registra el
+                        lector, y las dos quedan a la vista. Cuánto se fue antes
+                        se calcula solo contra su salida pautada.
                     </div>
 
                     <field name="attendance_ids" invisible="1"/>
@@ -118,10 +130,13 @@
                        decoration-muted="absence_type == 'early_leave'"
                        decoration-danger="absence_type == 'full_day'"/>
                 <field name="reason"/>
-                <field name="permit_hours" widget="float_time" string="Tiempo" optional="hide"/>
+                <field name="permit_hours" widget="float_time" string="Tardanza" optional="hide"/>
+                <field name="exit_hour" widget="float_time" string="Sale" optional="hide"/>
                 <field name="time_from" widget="float_time" optional="hide"/>
                 <field name="time_to" widget="float_time" optional="hide"/>
                 <field name="hours" widget="float_time" sum="Horas ausente" optional="show"/>
+                <field name="real_hour" widget="float_time" string="Hora real" optional="hide"/>
+                <field name="hour_difference" widget="float_time" string="Diferencia" optional="hide"/>
                 <field name="mark_contradicts" string="Marca no coincide" optional="hide"/>
                 <field name="work_site_id" optional="show"/>
                 <field name="work_area_id" optional="hide"/>
