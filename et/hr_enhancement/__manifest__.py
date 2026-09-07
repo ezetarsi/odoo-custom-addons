@@ -93,6 +93,7 @@
             'hr_enhancement/static/src/scss/hr_attendance_kanban.scss',
             'hr_enhancement/static/src/js/attendance_list_button.js',
             'hr_enhancement/static/src/js/hr_org_chart.js',
+            'hr_enhancement/static/src/js/hour_picker.js',
         ],
         'web.assets_qweb': [
             'hr_enhancement/static/src/xml/attendance_list_button.xml',

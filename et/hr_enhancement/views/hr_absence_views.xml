@@ -27,19 +27,22 @@
                              lleva cantidad, así que el grupo desaparece. -->
                         <group string="Cuánto tiempo"
                                attrs="{'invisible': [('absence_type', '=', 'full_day')]}">
-                            <!-- `float_time` en los dos: se cargan en horas
-                                 y minutos (1:30 = una hora y media,
-                                 15:30 = las tres y media de la tarde). -->
+                            <!-- Dos widgets distintos a propósito:
+                                 `float_time` para las DURACIONES, donde
+                                 escribir "1:30" es natural, y `hour_picker`
+                                 para las HORAS DEL RELOJ, que abre el
+                                 selector de hora del navegador en vez de
+                                 hacer tipear "15:30". -->
                             <field name="permit_hours" widget="float_time"
                                    attrs="{'invisible': [('absence_type', '!=', 'late')],
                                            'required': [('absence_type', '=', 'late')]}"/>
-                            <field name="exit_hour" widget="float_time"
+                            <field name="exit_hour" widget="hour_picker"
                                    attrs="{'invisible': [('absence_type', '!=', 'early_leave')],
                                            'required': [('absence_type', '=', 'early_leave')]}"/>
-                            <field name="time_from" widget="float_time"
+                            <field name="time_from" widget="hour_picker"
                                    attrs="{'invisible': [('absence_type', '!=', 'partial')],
                                            'required': [('absence_type', '=', 'partial')]}"/>
-                            <field name="time_to" widget="float_time"
+                            <field name="time_to" widget="hour_picker"
                                    attrs="{'invisible': [('absence_type', '!=', 'partial')],
                                            'required': [('absence_type', '=', 'partial')]}"/>
                             <field name="hours" widget="float_time"

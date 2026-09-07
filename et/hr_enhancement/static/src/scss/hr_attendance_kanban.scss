@@ -1,3 +1,12 @@
+// Selector de hora (widget hour_picker).
+//
+// El <input type="time"> nativo ocupa todo el ancho disponible y queda
+// desproporcionado al lado del resto de los campos. Se lo acota y se le
+// deja el aspecto de un input de Odoo.
+.o_field_hour_picker_input {
+    max-width: 10rem;
+}
+
 // Kanban de asistencias
 $o-att-purple: #714B67;
 $o-att-turquoise: #00A09D;
