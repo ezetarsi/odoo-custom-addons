@@ -13,6 +13,16 @@ from odoo import http, _, fields, SUPERUSER_ID
 from odoo.exceptions import UserError, ValidationError
 from odoo.http import request
 
+# Las opciones de destino y tipo de compra las define el modelo: acá solo
+# se importan para ofrecerlas en el formulario y validar el envío contra la
+# misma lista. Si se escribieran de nuevo, un cambio en el modelo dejaría
+# el portal ofreciendo opciones que el alta después rechaza.
+from odoo.addons.hr_enhancement.models.purchase_internal_request import (
+    DESTINATIONS,
+    PURCHASE_TYPES,
+    PURCHASABLE_PRODUCT_DOMAIN,
+)
+
 _logger = logging.getLogger(__name__)
 
 # Secciones que tienen URL propia dentro del portal interno
@@ -506,6 +516,8 @@ class SebigusPortal(http.Controller):
             'it_teams': [],
             'max_purchase_photos': MAX_PURCHASE_PHOTOS,
             'max_purchase_lines': MAX_PURCHASE_LINES,
+            'purchase_destinations': DESTINATIONS,
+            'purchase_types': PURCHASE_TYPES,
         }
 
         if section == 'rrhh':
@@ -697,6 +709,39 @@ class SebigusPortal(http.Controller):
             })
 
         return self._json_response({'success': True, 'items': items})
+
+    # =================================================================
+    # Autocompletado de productos (compras de insumos)
+    # =================================================================
+    @http.route('/sebigus/products/search', type='http', auth='public', website=True, methods=['GET'], csrf=False)
+    def sebigus_product_search(self, term='', **kwargs):
+        """Productos del catálogo para el formulario de compras.
+
+        Se usa `name_search` y no un search a mano porque devuelve el
+        nombre como lo muestra Odoo —con la referencia interna adelante—,
+        que es como los reconoce quien compra.
+        """
+        if not self._portal_session_is_valid():
+            return self._json_response(
+                {'success': False, 'items': []}, status=403
+            )
+
+        term = (term or '').strip()
+
+        if len(term) < 2:
+            return self._json_response({'success': True, 'items': []})
+
+        resultados = request.env['product.product'].sudo().name_search(
+            name=term, args=PURCHASABLE_PRODUCT_DOMAIN, limit=10
+        )
+
+        return self._json_response({
+            'success': True,
+            'items': [
+                {'id': product_id, 'name': nombre}
+                for product_id, nombre in resultados
+            ],
+        })
 
     # =================================================================
     # Alta del ticket de IT
@@ -1765,26 +1810,62 @@ class SebigusPortal(http.Controller):
 
         return request.redirect('/sebigus-internal/inicio')
 
-    def _read_purchase_lines(self):
+    def _read_purchase_lines(self, purchase_type):
         """Los ítems del pedido, tal como los cargó el empleado.
 
-        Los tres campos viajan como listas paralelas —una entrada por fila
-        del formulario— y por eso se recorren juntos. Las filas sin
-        producto se descartan sin chistar: son las que alguien agregó y no
-        llegó a completar.
+        Los campos viajan como listas paralelas —una entrada por fila del
+        formulario— y por eso se recorren juntos. Las filas sin producto se
+        descartan sin chistar: son las que alguien agregó y no llegó a
+        completar.
+
+        En una compra de insumos lo que manda es el id del catálogo, no el
+        texto: el nombre lo pone Odoo. En una compra activa el producto no
+        existe todavía y viaja como texto con su link.
         """
         form = request.httprequest.form
 
         nombres = form.getlist('item_name')
         cantidades = form.getlist('item_quantity')
         urls = form.getlist('item_url')
+        productos = form.getlist('item_product_id')
+
+        es_insumo = purchase_type == 'insumo'
+
+        # De a un search para todos: el catálogo se consulta una vez y no
+        # una por fila, y de paso se valida contra el mismo dominio que
+        # ofrece el buscador.
+        catalogo = self._resolve_purchase_products(productos) if es_insumo else {}
 
         lineas = []
 
         for indice, nombre in enumerate(nombres):
             nombre = (nombre or '').strip()
 
-            if not nombre:
+            producto = False
+
+            if es_insumo:
+                try:
+                    producto = int(productos[indice])
+                except (IndexError, TypeError, ValueError):
+                    producto = False
+
+                # Sin producto elegido la fila está incompleta, igual que
+                # una fila sin texto en una compra activa.
+                if not producto:
+                    continue
+
+                if producto not in catalogo:
+                    raise ValueError(
+                        'Uno de los insumos que elegiste ya no está '
+                        'disponible en el catálogo. Volvé a elegirlo de '
+                        'la lista.'
+                    )
+
+                # El nombre lo pone el catálogo: escribirlo a mano abre la
+                # puerta a que Compras busque algo que no existe así.
+                nombre = catalogo[producto]
+
+            elif not nombre:
                 continue
 
             try:
@@ -1798,7 +1879,11 @@ class SebigusPortal(http.Controller):
                     % nombre
                 )
 
-            url = (urls[indice] if indice < len(urls) else '').strip()
+            # El link solo tiene sentido en una compra activa: un insumo
+            # del catálogo ya se sabe cuál es.
+            url = '' if es_insumo else (
+                urls[indice] if indice < len(urls) else ''
+            ).strip()
 
             # Pegar el link de la barra del navegador a veces se lleva el
             # esquema puesto y a veces no. Sin él el href apunta a una ruta
@@ -1809,12 +1894,14 @@ class SebigusPortal(http.Controller):
             lineas.append({
                 'sequence': (indice + 1) * 10,
                 'quantity': cantidad,
+                'product_id': producto or False,
                 'name': nombre[:200],
                 'url': url[:500] or False,
             })
 
         if not lineas:
             raise ValueError(
+                'Elegí al menos un insumo de la lista.' if es_insumo else
                 'Cargá al menos un producto: cuántos son, qué es y, si lo '
                 'tenés, el link de dónde lo viste.'
             )
@@ -1826,6 +1913,56 @@ class SebigusPortal(http.Controller):
             )
 
         return lineas
+
+    def _read_expected_date(self, post):
+        """Para cuándo lo necesita quien pide. Es opcional.
+
+        No se acepta una fecha pasada: pedir algo para antes de ayer no
+        dice nada, y casi siempre es un año mal tipeado.
+        """
+        valor = (post.get('expected_date') or '').strip()
+
+        if not valor:
+            return False
+
+        try:
+            fecha = fields.Date.from_string(valor)
+        except (TypeError, ValueError):
+            fecha = False
+
+        if not fecha:
+            raise ValueError('La fecha prevista no es válida.')
+
+        if fecha < fields.Date.context_today(request.env.user):
+            raise ValueError(
+                'La fecha prevista no puede ser anterior a hoy.'
+            )
+
+        return fecha
+
+    def _resolve_purchase_products(self, valores):
+        """Los productos elegidos, contra el mismo catálogo que se ofrece.
+
+        Devuelve {id: nombre}. Se resuelve contra el mismo dominio que usa
+        el buscador: si acá se usara otro criterio, el portal ofrecería
+        insumos que después rechaza al enviar.
+        """
+        ids = set()
+
+        for valor in valores:
+            try:
+                ids.add(int(valor))
+            except (TypeError, ValueError):
+                continue
+
+        if not ids:
+            return {}
+
+        productos = request.env['product.product'].sudo().search(
+            PURCHASABLE_PRODUCT_DOMAIN + [('id', 'in', list(ids))]
+        )
+
+        return {producto.id: producto.display_name for producto in productos}
 
     def _portal_create_purchase_request(self, post):
         """Alta de una solicitud de compra desde el portal.
@@ -1843,11 +1980,24 @@ class SebigusPortal(http.Controller):
                 'Escribí en una línea de qué se trata el pedido.'
             )
 
+        # El desplegable ya limita las opciones; esto ataja el envío armado
+        # a mano y deja el valor por defecto si llegó algo raro.
+        tipo = post.get('purchase_type') or 'activa'
+
+        if tipo not in dict(PURCHASE_TYPES):
+            raise ValueError('Elegí si es una compra activa o de insumos.')
+
+        destino = post.get('destination') or 'lavalle'
+
+        if destino not in dict(DESTINATIONS):
+            raise ValueError('Elegí a dónde tiene que ir lo que se compre.')
+
         # Todo lo que puede fallar se valida antes de crear: así el error
         # sale con el formulario todavía a la vista y sin haber dejado una
         # solicitud a medio cargar.
-        lineas = self._read_purchase_lines()
+        lineas = self._read_purchase_lines(tipo)
         fotos = self._read_purchase_photos()
+        prevista = self._read_expected_date(post)
 
         # El comentario es opcional: el pedido lo cargan los ítems.
         descripcion = (post.get('description') or '').strip()
@@ -1874,6 +2024,9 @@ class SebigusPortal(http.Controller):
             # menos que completar y no se puede equivocar.
             'work_area_id': employee.work_area_id.id or False,
             'name': asunto[:200],
+            'purchase_type': tipo,
+            'destination': destino,
+            'expected_date': prevista,
             'description': descripcion,
             'line_ids': [(0, 0, linea) for linea in lineas],
         })

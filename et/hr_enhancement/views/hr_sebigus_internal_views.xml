@@ -1016,9 +1016,54 @@
                                                 </p>
                                             </div>
 
+                                            <div class="seb-field">
+                                                <label for="compras_type">Tipo de compra <span class="seb-req">*</span></label>
+                                                <select id="compras_type" name="purchase_type" required="required">
+                                                    <t t-foreach="purchase_types" t-as="option">
+                                                        <option t-att-value="option[0]"
+                                                                t-att-selected="'selected' if option[0] == 'activa' else None">
+                                                            <t t-esc="option[1]"/>
+                                                        </option>
+                                                    </t>
+                                                </select>
+                                                <p class="seb-hint">
+                                                    <b>Compra activa</b>: lo escribís vos y pegás el link.
+                                                    <b>Compra de insumos</b>: lo elegís del catálogo de Odoo.
+                                                </p>
+                                            </div>
+
+                                            <div class="seb-field">
+                                                <label for="compras_destination">Destino <span class="seb-req">*</span></label>
+                                                <select id="compras_destination" name="destination" required="required">
+                                                    <t t-foreach="purchase_destinations" t-as="option">
+                                                        <option t-att-value="option[0]"
+                                                                t-att-selected="'selected' if option[0] == 'lavalle' else None">
+                                                            <t t-esc="option[1]"/>
+                                                        </option>
+                                                    </t>
+                                                </select>
+                                                <p class="seb-hint">
+                                                    A dónde tiene que ir lo que se compre.
+                                                </p>
+                                            </div>
+
+                                            <div class="seb-field seb-full">
+                                                <label for="compras_expected_date">
+                                                    Fecha prevista <span class="seb-opt">(opcional)</span>
+                                                </label>
+                                                <input type="date"
+                                                       id="compras_expected_date"
+                                                       name="expected_date"
+                                                       t-att-min="today"/>
+                                                <p class="seb-hint">
+                                                    Para cuándo lo necesitás. No es una promesa de Compras:
+                                                    sirve para que sepan qué es urgente y qué puede esperar.
+                                                </p>
+                                            </div>
+
                                             <div class="seb-field seb-full">
                                                 <label>Productos <span class="seb-req">*</span></label>
-                                                <p class="seb-hint" style="margin-bottom:14px">
+                                                <p id="compras_items_intro" class="seb-hint" style="margin-bottom:14px">
                                                     Uno por fila. Si lo viste en Mercado Libre o en otra
                                                     tienda, pegá el link: es lo que más rápido resuelve
                                                     el pedido.
@@ -1043,8 +1088,13 @@
                                                             <label>Producto</label>
                                                             <input type="text"
                                                                    name="item_name"
+                                                                   autocomplete="off"
                                                                    maxlength="200"
                                                                    placeholder="Ej. placa de puertos SATA"/>
+                                                            <!-- Solo se usa en las compras de insumos:
+                                                                 el id del producto del catálogo. -->
+                                                            <input type="hidden" name="item_product_id"/>
+                                                            <div class="seb-suggestions seb-item-results hidden-section"></div>
                                                         </div>
                                                         <div class="seb-field seb-item-url">
                                                             <label>Link <span class="seb-opt">(opcional)</span></label>
@@ -2521,6 +2571,181 @@
                 }
 
 
+                /* ---------------- Tipo de compra ---------------- */
+
+                const comprasType = document.getElementById('compras_type');
+
+                const comprasItemsIntro =
+                    document.getElementById('compras_items_intro');
+
+                const COMPRAS_INTRO_ACTIVA =
+                    'Uno por fila. Si lo viste en Mercado Libre o en otra ' +
+                    'tienda, pegá el link: es lo que más rápido resuelve el pedido.';
+
+                const COMPRAS_INTRO_INSUMO =
+                    'Uno por fila. Escribí dos letras y elegilo del catálogo: ' +
+                    'el nombre lo pone Odoo, así Compras sabe exactamente cuál es.';
+
+
+                function comprasEsInsumo() {
+                    return Boolean(comprasType) && comprasType.value === 'insumo';
+                }
+
+
+                /*
+                * El link no aplica a un insumo del catálogo. La columna se
+                * esconde y además se deshabilita: un input escondido igual
+                * viaja, y el servidor terminaría guardando un link que en
+                * la pantalla no estaba.
+                */
+                function comprasAplicarTipo(fila, limpiar) {
+                    const insumo = comprasEsInsumo();
+
+                    const url = fila.querySelector('.seb-item-url');
+                    const producto = fila.querySelector('[name="item_name"]');
+                    const oculto = fila.querySelector('[name="item_product_id"]');
+
+                    if (url) {
+                        url.classList.toggle('hidden-section', insumo);
+
+                        const input = url.querySelector('input');
+
+                        if (input) {
+                            input.disabled = insumo;
+                        }
+                    }
+
+                    if (producto) {
+                        producto.placeholder = insumo
+                            ? 'Escribí dos letras y elegilo del catálogo...'
+                            : 'Ej. placa de puertos SATA';
+
+                        producto.setCustomValidity('');
+                    }
+
+                    /* Al cambiar de tipo, lo elegido antes ya no vale */
+                    if (limpiar && oculto) {
+                        oculto.value = '';
+                    }
+
+                    comprasEsconderProductos(fila);
+                }
+
+
+                function comprasActualizarTipo(limpiar) {
+                    comprasFilas().forEach(function (fila) {
+                        comprasAplicarTipo(fila, limpiar);
+                    });
+
+                    if (comprasItemsIntro) {
+                        comprasItemsIntro.textContent = comprasEsInsumo()
+                            ? COMPRAS_INTRO_INSUMO
+                            : COMPRAS_INTRO_ACTIVA;
+                    }
+                }
+
+
+                if (comprasType) {
+                    comprasType.addEventListener('change', function () {
+                        comprasActualizarTipo(true);
+                    });
+                }
+
+
+                /* ---------------- Buscador de insumos ---------------- */
+
+                let comprasProductoTimer = null;
+
+
+                function comprasEsconderProductos(fila) {
+                    const caja = fila.querySelector('.seb-item-results');
+
+                    if (caja) {
+                        caja.innerHTML = '';
+                        caja.classList.add('hidden-section');
+                    }
+                }
+
+
+                function comprasDibujarProductos(fila, items) {
+                    const caja = fila.querySelector('.seb-item-results');
+                    const input = fila.querySelector('[name="item_name"]');
+                    const oculto = fila.querySelector('[name="item_product_id"]');
+
+                    if (!caja) {
+                        return;
+                    }
+
+                    caja.innerHTML = '';
+
+                    if (!items.length) {
+                        const vacio = document.createElement('div');
+
+                        vacio.className = 'seb-result-empty';
+                        vacio.textContent =
+                            'No se encontró ese insumo en el catálogo.';
+
+                        caja.appendChild(vacio);
+                        caja.classList.remove('hidden-section');
+                        return;
+                    }
+
+                    items.forEach(function (item) {
+                        const boton = document.createElement('button');
+
+                        boton.type = 'button';
+                        boton.className = 'seb-result';
+
+                        const nombre = document.createElement('div');
+
+                        nombre.className = 'seb-result-name';
+                        nombre.textContent = item.name;
+                        boton.appendChild(nombre);
+
+                        /* mousedown y no click: el focusout del campo llega
+                           antes que el click y escondería la lista. */
+                        boton.addEventListener('mousedown', function (event) {
+                            event.preventDefault();
+
+                            input.value = item.name;
+                            oculto.value = item.id;
+                            input.setCustomValidity('');
+                            comprasEsconderProductos(fila);
+                        });
+
+                        caja.appendChild(boton);
+                    });
+
+                    caja.classList.remove('hidden-section');
+                }
+
+
+                async function comprasBuscarProductos(fila, term) {
+                    try {
+                        const response = await fetch(
+                            '/sebigus/products/search?term=' +
+                            encodeURIComponent(term),
+                            {
+                                method: 'GET',
+                                credentials: 'same-origin',
+                                headers: { 'Accept': 'application/json' }
+                            }
+                        );
+
+                        if (!response.ok) {
+                            comprasEsconderProductos(fila);
+                            return;
+                        }
+
+                        const data = await response.json();
+                        comprasDibujarProductos(fila, data.items || []);
+                    } catch (error) {
+                        console.error('Error buscando insumos:', error);
+                        comprasEsconderProductos(fila);
+                    }
+                }
+
+
                 if (comprasItems) {
                     /* Delegado: las filas nuevas todavía no existen cuando
                        esto corre. */
@@ -2535,11 +2760,55 @@
                         comprasActualizarFilas();
                     });
 
-                    /* El aviso se va apenas empieza a corregir */
                     comprasItems.addEventListener('input', function (event) {
-                        if (event.target.name === 'item_name') {
-                            event.target.setCustomValidity('');
+                        if (event.target.name !== 'item_name') {
+                            return;
                         }
+
+                        /* El aviso se va apenas empieza a corregir */
+                        event.target.setCustomValidity('');
+
+                        if (!comprasEsInsumo()) {
+                            return;
+                        }
+
+                        const fila = event.target.closest('.seb-item-row');
+
+                        const oculto =
+                            fila.querySelector('[name="item_product_id"]');
+
+                        /* Si edita el texto, el insumo elegido ya no vale */
+                        if (oculto) {
+                            oculto.value = '';
+                        }
+
+                        clearTimeout(comprasProductoTimer);
+
+                        const term = event.target.value.trim();
+
+                        if (term.length < 2) {
+                            comprasEsconderProductos(fila);
+                            return;
+                        }
+
+                        comprasProductoTimer = setTimeout(function () {
+                            comprasBuscarProductos(fila, term);
+                        }, 300);
+                    });
+
+                    /* focusout y no blur: blur no burbujea, y acá se
+                       escucha en el contenedor porque las filas van y
+                       vienen. */
+                    comprasItems.addEventListener('focusout', function (event) {
+                        if (event.target.name !== 'item_name') {
+                            return;
+                        }
+
+                        const fila = event.target.closest('.seb-item-row');
+
+                        setTimeout(function () {
+                            comprasEsconderProductos(fila);
+                        }, 200);
                     });
                 }
 
@@ -2567,6 +2836,8 @@
 
                         comprasItems.appendChild(nueva);
                         comprasActualizarFilas();
+                        /* La fila nueva nace con el tipo que esté elegido */
+                        comprasAplicarTipo(nueva, true);
 
                         const producto =
                             nueva.querySelector('[name="item_name"]');
@@ -2582,9 +2853,22 @@
                 * Alcanza con un producto cargado: las filas vacías las
                 * descarta el servidor. No se puede pedir con required
                 * porque el navegador exigiría completarlas todas.
+                *
+                * En una compra de insumos lo que cuenta es el id del
+                * catálogo, no el texto: escribir el nombre sin elegirlo de
+                * la lista no es un pedido que Compras pueda resolver.
                 */
                 function comprasTieneProductos() {
+                    const insumo = comprasEsInsumo();
+
                     return comprasFilas().some(function (fila) {
+                        if (insumo) {
+                            const oculto =
+                                fila.querySelector('[name="item_product_id"]');
+
+                            return oculto && oculto.value;
+                        }
+
                         const producto =
                             fila.querySelector('[name="item_name"]');
 
@@ -2594,6 +2878,7 @@
 
 
                 comprasActualizarFilas();
+                comprasActualizarTipo(false);
 
 
                 /* ---------------- Fotos ---------------- */
@@ -2740,7 +3025,9 @@
 
                             if (producto) {
                                 producto.setCustomValidity(
-                                    'Cargá al menos un producto: qué es y cuántos necesitás.'
+                                    comprasEsInsumo()
+                                        ? 'Elegí el insumo de la lista que aparece al escribir.'
+                                        : 'Cargá al menos un producto: qué es y cuántos necesitás.'
                                 );
 
                                 producto.reportValidity();

@@ -82,6 +82,7 @@
         'views/hr_employee_offboard_masive_wizard_views.xml',
         'views/hr_salary_increase_wizard_views.xml',
         'views/hr_overtime_request_views.xml',
+        'views/purchase_internal_request_resolve_wizard_views.xml',
         'views/purchase_internal_request_views.xml',
         'views/res_config_views.xml',
         'views/menu.xml',

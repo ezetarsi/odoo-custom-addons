@@ -12,7 +12,10 @@
                 <field name="request_date"/>
                 <field name="employee_id"/>
                 <field name="name"/>
-                <field name="work_area_id" optional="show"/>
+                <field name="purchase_type" optional="show"/>
+                <field name="destination" optional="show"/>
+                <field name="expected_date" optional="show"/>
+                <field name="work_area_id" optional="hide"/>
                 <field name="line_count" optional="show"/>
                 <field name="photo_count" optional="hide"/>
                 <field name="state"/>
@@ -63,28 +66,38 @@
                             <field name="work_area_id"/>
                         </group>
 
-                        <group string="Datos">
+                        <group string="Qué y para cuándo">
+                            <field name="purchase_type" widget="radio"/>
+                            <field name="destination"/>
+                            <!-- La dirección no se carga: sale del destino -->
+                            <field name="destination_address"/>
+                            <field name="expected_date"/>
                             <field name="request_date"/>
                         </group>
                     </group>
 
                     <notebook>
                         <page string="Productos" name="productos">
-                            <!-- Entrega y Dirección las completa Compras al
-                                 resolver: son las dos columnas que después
-                                 arman el recuadro de envío del aviso. -->
+                            <!-- «Llega el» y el detalle los completa Compras
+                                 al resolver: son las dos columnas que
+                                 arman el recuadro de envío del aviso. La
+                                 dirección no se pregunta: siempre es la
+                                 oficina central y va al pie del correo. -->
                             <field name="line_ids" nolabel="1">
                                 <tree editable="bottom">
                                     <field name="sequence" widget="handle"/>
                                     <field name="quantity"/>
+                                    <!-- El producto del catálogo solo aplica a
+                                         los insumos; en una compra activa la
+                                         columna queda vacía y se escribe el
+                                         nombre a mano. -->
+                                    <field name="product_id" optional="show"/>
                                     <field name="name"/>
-                                    <field name="url" widget="url"/>
-                                    <field name="delivery_info"
+                                    <field name="url" widget="url" optional="show"/>
+                                    <field name="delivery_date" optional="show"/>
+                                    <field name="delivery_note"
                                            optional="show"
-                                           placeholder="Llega mañana a tu domicilio"/>
-                                    <field name="delivery_address"
-                                           optional="show"
-                                           placeholder="Lavalle 2540, Capital Federal"/>
+                                           placeholder="Viene en dos partes, retirar en recepción..."/>
                                 </tree>
                             </field>
                         </page>
@@ -158,12 +171,26 @@
                 <filter string="Rechazadas" name="rejected"
                         domain="[('state', '=', 'rejected')]"/>
                 <separator/>
+                <filter string="Compra activa" name="type_activa"
+                        domain="[('purchase_type', '=', 'activa')]"/>
+                <filter string="Compra de insumos" name="type_insumo"
+                        domain="[('purchase_type', '=', 'insumo')]"/>
+                <separator/>
+                <filter string="Lavalle" name="dest_lavalle"
+                        domain="[('destination', '=', 'lavalle')]"/>
+                <filter string="Depósito" name="dest_deposito"
+                        domain="[('destination', '=', 'deposito')]"/>
+                <separator/>
                 <filter string="Mías" name="mine"
                         domain="[('employee_id.user_id', '=', uid)]"/>
 
                 <group expand="0" string="Agrupar por">
                     <filter string="Estado" name="group_state"
                             context="{'group_by': 'state'}"/>
+                    <filter string="Tipo de compra" name="group_type"
+                            context="{'group_by': 'purchase_type'}"/>
+                    <filter string="Destino" name="group_destination"
+                            context="{'group_by': 'destination'}"/>
                     <filter string="Área" name="group_area"
                             context="{'group_by': 'work_area_id'}"/>
                     <filter string="Empleado" name="group_employee"

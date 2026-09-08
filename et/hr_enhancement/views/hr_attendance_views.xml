@@ -101,6 +101,26 @@
         <field name="inherit_id" ref="hr_attendance.hr_attendance_view_filter"/>
         <field name="arch" type="xml">
             <xpath expr="//filter[@name='myattendances']" position="after">
+                <separator/>
+                <!-- Viene activo por defecto desde las acciones. Al aprobar
+                     una licencia se crea una marca por cada día del período,
+                     también los que todavía no llegaron. Como el agrupado por
+                     día ordena de más nuevo a más viejo, esas marcas futuras
+                     quedaban arriba de todo y tapaban el día de hoy. Se saca
+                     el filtro para verlas.
+
+                     Va solo entre separadores: dos filtros pegados se
+                     combinan con OR, y este tiene que restringir a los demás
+                     -"Ayer", "Últimos 7 días"- y no ensancharlos.
+
+                     La rama del False es la red de seguridad para la marca
+                     que quedó sin fecha: en SQL, comparar contra NULL no da
+                     verdadero, así que sin esa rama se caería del listado. -->
+                <filter name="check_in_until_today" string="Hasta hoy"
+                        domain="['|', ('check_in_date', '=', False),
+                                 ('check_in_date', '&lt;=', context_today().strftime('%Y-%m-%d'))]"
+                        help="Oculta las marcas con fecha futura, como las licencias cargadas por adelantado."/>
+                <separator/>
                 <!-- Sobre `check_in_date`, que es el día local. El filtro
                      nativo `check_in_filter` va contra `check_in`, que se
                      compara en UTC: "hoy" empezaría a las 21:00 de ayer. -->
@@ -421,7 +441,8 @@
          archivo de arriba hacia abajo y el ref tiene que existir. -->
     <record id="hr_attendance.hr_attendance_action" model="ir.actions.act_window">
         <field name="domain">[('employee_id.employee_type', '=', 'employee')]</field>
-        <field name="context">{'search_default_filter_employee_active': 1}</field>
+        <field name="context">{'search_default_filter_employee_active': 1,
+                               'search_default_check_in_until_today': 1}</field>
         <field name="view_mode">kanban,tree,form</field>
         <!-- `view_ids` y no `views`: `views` es un campo calculado sin
              inverse, escribirlo desde XML se descarta en silencio. -->
@@ -473,6 +494,7 @@
              filas de todas las fechas mezcladas. Agrupado, cada día es una
              línea que se despliega. -->
         <field name="context">{'search_default_filter_employee_active': 1,
+                               'search_default_check_in_until_today': 1,
                                'search_default_groupby_check_in_day': 1}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
@@ -505,6 +527,7 @@
             (0, 0, {'sequence': 3, 'view_mode': 'form', 'view_id': False}),
         ]"/>
         <field name="context">{'search_default_filter_employee_active': 1,
+                               'search_default_check_in_until_today': 1,
                                'search_default_groupby_check_in_day': 1}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
@@ -569,6 +592,14 @@
                 <filter name="check_in_last_week" string="Últimos 7 días"
                         domain="[('check_in_date', '&gt;=', (context_today() - relativedelta(days=6)).strftime('%Y-%m-%d'))]"/>
                 <separator/>
+                <!-- Ídem fijos: deja fuera las marcas con fecha futura. Solo
+                     entre separadores para que restrinja a los otros filtros
+                     y no se combine con ellos por OR. -->
+                <filter name="check_in_until_today" string="Hasta hoy"
+                        domain="['|', ('check_in_date', '=', False),
+                                 ('check_in_date', '&lt;=', context_today().strftime('%Y-%m-%d'))]"
+                        help="Oculta las marcas con fecha futura, como las licencias cargadas por adelantado."/>
+                <separator/>
                 <filter name="check_out_false" string="No tiene registro de salida" domain="[('check_out', '=', False)]"/>
                 <filter name="filter_late_eventual" string="Llegadas tarde" domain="[('hours_late', '>', 0)]"/>
                 <separator/>
@@ -603,8 +634,10 @@
         <!-- Decía `search_default_today`, que no existe en este buscador, así
              que nunca hizo nada y la lista siempre abrió con el histórico
              entero. Se deja sin filtro de día para no cambiarle la vista a
-             quien la viene usando; los filtros Hoy/Ayer están disponibles. -->
-        <field name="context">{'search_default_filter_employee_active': 1}</field>
+             quien la viene usando; los filtros Hoy/Ayer están disponibles.
+             Lo único que se recorta por defecto es el futuro. -->
+        <field name="context">{'search_default_filter_employee_active': 1,
+                               'search_default_check_in_until_today': 1}</field>
         <!-- El formulario se deja en False para que use el nativo. -->
         <field name="view_ids" eval="[
             (5, 0, 0),

@@ -7,3 +7,4 @@ from . import hr_employee_offboard_masive_wizard
 from . import hr_employee_config_hours_laboral_wizard
 from . import hr_salary_increase_wizard
 from . import hr_attendance_absence_wizard
+from . import purchase_internal_request_resolve_wizard

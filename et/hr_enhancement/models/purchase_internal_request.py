@@ -16,6 +16,41 @@ _logger = logging.getLogger(__name__)
 # pedido lo hace un empleado, pero lo resuelve Compras.
 PURCHASE_REQUEST_MANAGER_GROUP = 'hr_enhancement.group_purchase_request_manager'
 
+# A dónde va lo que se compra. Son dos y no cambian, así que la dirección
+# no se pregunta en ningún lado: se deduce del destino y se escribe una
+# sola vez al pie del aviso.
+DESTINATIONS = [
+    ('lavalle', 'Lavalle'),
+    ('deposito', 'Depósito'),
+]
+
+DESTINATION_ADDRESSES = {
+    'lavalle': 'Lavalle 2540, Capital Federal',
+    'deposito': 'Pellegrini 1101, Dock Sud',
+}
+
+# Qué clase de compra es. Las dos terminan en el mismo circuito; lo único
+# que cambia es cómo se nombra lo que se pide.
+#
+# - «activa»: lo que no está en el catálogo. Se escribe con palabras y se
+#   pega el link de dónde se vio. Es el caso que venía funcionando.
+# - «insumo»: lo que sí está. Se elige del catálogo de Odoo, así el pedido
+#   nombra el producto exacto y no hay que adivinar cuál era.
+PURCHASE_TYPES = [
+    ('activa', 'Compra activa'),
+    ('insumo', 'Compra de insumos'),
+]
+
+# Qué se ofrece en el buscador de insumos del portal. Solo lo comprable:
+# un producto que la empresa no compra no tiene por qué aparecer en un
+# pedido de compra.
+PURCHASABLE_PRODUCT_DOMAIN = [('purchase_ok', '=', True)]
+
+# Asunto de todos los avisos del circuito. Es siempre el mismo a propósito:
+# así los tres quedan agrupados en la bandeja de quien los recibe, y se
+# reconocen de una sin leer el cuerpo.
+NOTIFICATION_SUBJECT = 'Solicitud de compra Odoo'
+
 
 class PurchaseInternalRequestLine(models.Model):
     """Un ítem del pedido: cuántos, qué, y dónde lo vio.
@@ -49,34 +84,53 @@ class PurchaseInternalRequestLine(models.Model):
         required=True
     )
 
+    # En una compra de insumos el producto sale del catálogo; en una compra
+    # activa no existe todavía y se escribe con palabras. `name` se llena
+    # en los dos casos —del catálogo o a mano— así el aviso y los listados
+    # tienen siempre de dónde leer sin preguntar de qué tipo era.
+    product_id = fields.Many2one(
+        'product.product',
+        string='Producto del catálogo',
+        ondelete='restrict',
+        help='Solo en las compras de insumos: el producto tal como está '
+             'cargado en Odoo.'
+    )
+
     name = fields.Char(
         string='Producto',
         required=True,
-        help='Qué es, en las palabras del que lo pide. '
+        help='Qué es. En una compra de insumos lo completa el catálogo; en '
+             'una compra activa se escribe a mano. '
              'Ej. «placa de puertos SATA».'
     )
 
     url = fields.Char(
         string='Link',
-        help='Dónde lo vio: Mercado Libre, la web del proveedor, lo que sea.'
+        help='Dónde lo vio: Mercado Libre, la web del proveedor, lo que '
+             'sea. Solo tiene sentido en una compra activa: un insumo del '
+             'catálogo ya se sabe cuál es.'
     )
 
     # ------------------------------------------------------------------
     # Lo que completa Compras al resolver.
     #
-    # Son los dos datos que hoy se copian a mano del mail de la tienda:
-    # cuándo llega y a dónde. Van por ítem porque cada envío tiene su
-    # fecha, que es justamente lo que el que pidió quiere saber.
+    # Solo cuándo llega: la fecha y, si hace falta, una aclaración. Van por
+    # ítem porque cada envío tiene la suya, que es justamente lo que el que
+    # pidió quiere saber.
+    #
+    # La dirección no está acá: siempre es la oficina central, así que se
+    # escribe una sola vez al pie del aviso y sale de la configuración.
     # ------------------------------------------------------------------
-    delivery_info = fields.Char(
-        string='Entrega',
-        help='Cuándo llega. Ej. «Llega mañana a tu domicilio» o «Llega '
-             'entre el lunes y el jueves 11/jun».'
+    delivery_date = fields.Date(
+        string='Llega el',
+        help='Cuándo llega. Es lo único que hace falta cargar para que el '
+             'que pidió sepa a qué atenerse.'
     )
 
-    delivery_address = fields.Char(
-        string='Dirección de entrega',
-        help='A dónde llega. Ej. «Lavalle 2540, Capital Federal».'
+    delivery_note = fields.Char(
+        string='Detalle de la entrega',
+        help='Aclaración sobre este envío, si hace falta. Ej. «viene en '
+             'dos partes» o «retirar en recepción».'
     )
 
     @api.constrains('quantity')
@@ -86,6 +140,12 @@ class PurchaseInternalRequestLine(models.Model):
                 raise ValidationError(_(
                     'La cantidad de «%s» tiene que ser mayor que cero.'
                 ) % (line.name or ''))
+
+    @api.onchange('product_id')
+    def _onchange_product_id(self):
+        """El nombre lo pone el catálogo, no quien carga la línea."""
+        if self.product_id:
+            self.name = self.product_id.display_name
 
 
 class PurchaseInternalRequest(models.Model):
@@ -137,6 +197,38 @@ class PurchaseInternalRequest(models.Model):
     request_date = fields.Datetime(
         string='Fecha de la solicitud',
         default=fields.Datetime.now,
+        tracking=True
+    )
+
+    # A dónde tiene que ir lo comprado. De acá sale la dirección del aviso:
+    # no se escribe en ningún formulario porque son dos y no cambian.
+    destination = fields.Selection(
+        DESTINATIONS,
+        string='Destino',
+        default='lavalle',
+        required=True,
+        tracking=True
+    )
+
+    destination_address = fields.Char(
+        string='Dirección del destino',
+        compute='_compute_destination_address'
+    )
+
+    # La pone el solicitante: para cuándo lo necesita. No es una promesa de
+    # Compras —esa es la fecha de llegada de cada ítem— sino el dato que
+    # permite priorizar.
+    expected_date = fields.Date(
+        string='Fecha prevista',
+        tracking=True,
+        help='Para cuándo lo necesita quien lo pide.'
+    )
+
+    purchase_type = fields.Selection(
+        PURCHASE_TYPES,
+        string='Tipo de compra',
+        default='activa',
+        required=True,
         tracking=True
     )
 
@@ -243,13 +335,20 @@ class PurchaseInternalRequest(models.Model):
         for record in self:
             record.line_count = len(record.line_ids)
 
+    @api.depends('destination')
+    def _compute_destination_address(self):
+        for record in self:
+            record.destination_address = DESTINATION_ADDRESSES.get(
+                record.destination, ''
+            )
+
     @api.depends(
         'resolution',
         'line_ids.quantity',
         'line_ids.name',
         'line_ids.url',
-        'line_ids.delivery_info',
-        'line_ids.delivery_address',
+        'line_ids.delivery_date',
+        'line_ids.delivery_note',
     )
     def _compute_preview_html(self):
         for record in self:
@@ -388,7 +487,14 @@ class PurchaseInternalRequest(models.Model):
                        'de solicitudes de compra.',
         })
 
-    def _notify_employee(self, subject, body_html):
+    def _notify_employee(self, subject, body_html, adjuntos=None):
+        """Le avisa a quien pidió, con las fotos que sume Compras.
+
+        Las fotos viajan como adjuntos del mensaje: message_post las
+        repone a nombre de la solicitud, así que quedan en el chatter
+        además de salir en el correo. Eso importa porque llegan colgadas
+        de un asistente transitorio, que después se limpia solo.
+        """
         self.ensure_one()
 
         partner = self._employee_partner()
@@ -400,6 +506,7 @@ class PurchaseInternalRequest(models.Model):
             subject=subject,
             body=body_html,
             partner_ids=partner.ids,
+            attachment_ids=adjuntos.ids if adjuntos else None,
             subtype_xmlid='mail.mt_comment',
         )
 
@@ -444,22 +551,21 @@ class PurchaseInternalRequest(models.Model):
                     }
                 )
 
-            entrega = (line.delivery_info or '').strip()
-            direccion = (line.delivery_address or '').strip()
+            fecha = line.delivery_date
+            detalle = (line.delivery_note or '').strip()
 
-            if con_entrega and (entrega or direccion):
+            if con_entrega and (fecha or detalle):
                 filas = []
 
-                if entrega:
+                if fecha:
                     filas.append(
-                        '<div style="margin:0 0 6px">'
-                        '<b>Envío:</b> %s</div>' % html_escape(entrega)
+                        '<div style="margin:0 0 6px"><b>Llega el %s</b></div>'
+                        % fecha.strftime('%d/%m/%Y')
                     )
 
-                if direccion:
+                if detalle:
                     filas.append(
-                        '<div><b>Dirección:</b> %s</div>'
-                        % html_escape(direccion)
+                        '<div>%s</div>' % html_escape(detalle)
                     )
 
                 partes.append(
@@ -472,6 +578,12 @@ class PurchaseInternalRequest(models.Model):
             bloques.append(''.join(partes))
 
         return ''.join(bloques)
+
+    def _delivery_address(self):
+        """A dónde va todo: la dirección del destino elegido."""
+        self.ensure_one()
+
+        return DESTINATION_ADDRESSES.get(self.destination, '')
 
     def _texto_html(self, texto):
         """Un campo de texto libre, listo para meter en el correo.
@@ -493,9 +605,12 @@ class PurchaseInternalRequest(models.Model):
         """
         self.ensure_one()
 
+        direccion = self._delivery_address()
+
         return (
             '<p>%(saludo)s</p>'
             '%(items)s'
+            '%(entrega)s'
             '<p style="margin-top:22px">Saludos.</p>'
         ) % {
             'saludo': self._texto_html(self.resolution) or (
@@ -503,6 +618,17 @@ class PurchaseInternalRequest(models.Model):
                 'requeridos.'
             ),
             'items': self._lines_html(con_entrega=True),
+            # Una sola vez y al pie: repetir la misma dirección debajo de
+            # cada ítem es ruido, y por destino nunca cambia.
+            'entrega': (
+                '<p style="margin-top:20px;font-size:13px;color:#3c4043">'
+                'Se retira en <b>%(direccion)s</b> (%(destino)s).</p>' % {
+                    'direccion': html_escape(direccion),
+                    'destino': html_escape(
+                        dict(DESTINATIONS).get(self.destination, '')
+                    ),
+                }
+            ) if direccion else '',
         }
 
     # ------------------------------------------------------------------
@@ -529,74 +655,134 @@ class PurchaseInternalRequest(models.Model):
                 continue
 
             record.message_post(
-                subject=_('Nueva solicitud de compra: %s') % record.name,
+                subject=NOTIFICATION_SUBJECT,
                 body=(
-                    '<p><b>%(quien)s</b> (%(area)s) pide que se le compre:</p>'
+                    '<p><b>%(quien)s</b> (%(area)s) pide que se le compre '
+                    '&mdash; %(tipo)s:</p>'
                     '%(items)s'
                     '%(comentario)s'
-                    '<p style="margin-top:16px;color:#5f6368;font-size:13px">'
+                    '<p style="margin-top:18px;font-size:13px;color:#3c4043">'
+                    '<b>Destino:</b> %(destino)s (%(direccion)s)<br/>'
+                    '<b>Fecha prevista:</b> %(prevista)s</p>'
+                    '<p style="margin-top:10px;color:#5f6368;font-size:13px">'
                     'Fotos adjuntas: %(fotos)s</p>'
                 ) % {
                     'quien': html_escape(record.employee_id.name or ''),
                     'area': html_escape(
                         record.work_area_id.name or _('sin área')
                     ),
+                    'tipo': html_escape(
+                        dict(PURCHASE_TYPES).get(record.purchase_type, '')
+                    ),
                     'items': record._lines_html(),
                     'comentario': (
                         '<p style="margin-top:16px">%s</p>'
                         % record._texto_html(record.description)
                     ) if record.description else '',
+                    'destino': html_escape(
+                        dict(DESTINATIONS).get(record.destination, '')
+                    ),
+                    'direccion': html_escape(record._delivery_address()),
+                    'prevista': (
+                        record.expected_date.strftime('%d/%m/%Y')
+                        if record.expected_date
+                        else _('sin fecha')
+                    ),
                     'fotos': record.photo_count or _('ninguna'),
                 },
                 partner_ids=partners.ids,
                 subtype_xmlid='mail.mt_comment',
             )
 
+    # ------------------------------------------------------------------
+    # Resolver: aprobar o rechazar
+    # ------------------------------------------------------------------
+    #
+    # Los dos pasan por un asistente y no por un botón directo, porque los
+    # dos necesitan algo que el formulario no tiene a mano: al aprobar, las
+    # fotos de lo que se compró; al rechazar, la explicación. Pedirlo en el
+    # momento de resolver es lo que garantiza que el aviso salga con eso.
     def action_approve(self):
-        for record in self:
-            if record.state != 'pending':
-                raise UserError(_(
-                    'Solo se puede aprobar una solicitud pendiente.'
-                ))
-
-            record.write({
-                'state': 'approved',
-                'approver_id': self.env.user.id,
-                'approver_date': fields.Datetime.now(),
-            })
-
-            record._notify_employee(
-                _('Compras: %s') % record.name,
-                record._approval_body(),
-            )
+        return self._open_resolve_wizard('approve')
 
     def action_reject(self):
-        for record in self:
-            if record.state != 'pending':
-                raise UserError(_(
-                    'Solo se puede rechazar una solicitud pendiente.'
-                ))
+        return self._open_resolve_wizard('reject')
 
-            record.write({
-                'state': 'rejected',
-                'reject_id': self.env.user.id,
-                'reject_date': fields.Datetime.now(),
-            })
+    def _open_resolve_wizard(self, modo):
+        self.ensure_one()
 
-            record._notify_employee(
-                _('Solicitud de compra rechazada: %s') % record.name,
-                (
-                    '<p>Tu solicitud de compra <b>%(asunto)s</b> fue '
-                    '<b>rechazada</b>.</p><p>%(respuesta)s</p>'
-                    '%(items)s'
-                ) % {
-                    'asunto': html_escape(record.name or ''),
-                    'respuesta': record._texto_html(record.resolution) or (
-                        'Consultá con Compras por los motivos.'
-                    ),
-                    'items': record._lines_html(),
-                },
-            )
+        if self.state != 'pending':
+            raise UserError(_(
+                'Solo se puede resolver una solicitud pendiente.'
+            ))
+
+        return {
+            'type': 'ir.actions.act_window',
+            'name': (
+                _('Aprobar y avisar') if modo == 'approve'
+                else _('Rechazar la solicitud')
+            ),
+            'res_model': 'purchase.internal.request.resolve',
+            'view_mode': 'form',
+            'target': 'new',
+            'context': {
+                'default_request_id': self.id,
+                'default_mode': modo,
+            },
+        }
+
+    def _resolve_approve(self, mensaje, adjuntos):
+        """Aprueba y le manda a quien pidió el detalle con las fotos."""
+        self.ensure_one()
+
+        if self.state != 'pending':
+            raise UserError(_(
+                'Solo se puede aprobar una solicitud pendiente.'
+            ))
+
+        self.write({
+            'state': 'approved',
+            'approver_id': self.env.user.id,
+            'approver_date': fields.Datetime.now(),
+            # Se guarda antes de armar el cuerpo: el mensaje lo encabeza.
+            'resolution': mensaje or self.resolution,
+        })
+
+        self._notify_employee(
+            NOTIFICATION_SUBJECT,
+            self._approval_body(),
+            adjuntos,
+        )
+
+    def _resolve_reject(self, mensaje, adjuntos):
+        """Rechaza y le explica a quien pidió por qué."""
+        self.ensure_one()
+
+        if self.state != 'pending':
+            raise UserError(_(
+                'Solo se puede rechazar una solicitud pendiente.'
+            ))
+
+        self.write({
+            'state': 'rejected',
+            'reject_id': self.env.user.id,
+            'reject_date': fields.Datetime.now(),
+            'resolution': mensaje,
+        })
+
+        self._notify_employee(
+            NOTIFICATION_SUBJECT,
+            (
+                '<p>Tu solicitud de compra <b>%(asunto)s</b> fue '
+                '<b>rechazada</b>.</p><p>%(respuesta)s</p>'
+                '%(items)s'
+            ) % {
+                'asunto': html_escape(self.name or ''),
+                'respuesta': self._texto_html(mensaje),
+                'items': self._lines_html(),
+            },
+            adjuntos,
+        )
 
     def action_reset_draft(self):
         for record in self:

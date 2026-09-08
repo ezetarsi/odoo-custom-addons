@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="view_purchase_internal_request_resolve_form" model="ir.ui.view">
+        <field name="name">purchase.internal.request.resolve.form</field>
+        <field name="model">purchase.internal.request.resolve</field>
+        <field name="arch" type="xml">
+            <form string="Resolver la solicitud">
+                <field name="mode" invisible="1"/>
+                <field name="request_id" invisible="1"/>
+
+                <div class="alert alert-info" role="status"
+                     attrs="{'invisible': [('mode', '!=', 'approve')]}">
+                    Se aprueba <field name="request_name" class="oe_inline"
+                                      readonly="1" nolabel="1"/>
+                    y le llega el detalle a
+                    <field name="employee_id" class="oe_inline" readonly="1"
+                           nolabel="1" options="{'no_open': True}"/>,
+                    con las fotos que subas acá.
+                </div>
+
+                <div class="alert alert-warning" role="status"
+                     attrs="{'invisible': [('mode', '!=', 'reject')]}">
+                    Se rechaza el pedido. Lo que escribas es lo único que va a
+                    leer quien lo hizo, así que contale por qué.
+                </div>
+
+                <group>
+                    <field name="message"
+                           nolabel="1" colspan="2"
+                           attrs="{'required': [('mode', '=', 'reject')]}"
+                           placeholder="Al aprobar: encabeza el detalle de los productos. Al rechazar: el motivo."/>
+                </group>
+
+                <group>
+                    <label for="photo_ids"
+                           string="Fotos de lo que se compró"
+                           attrs="{'invisible': [('mode', '!=', 'approve')]}"/>
+                    <label for="photo_ids"
+                           string="Foto (opcional)"
+                           attrs="{'invisible': [('mode', '!=', 'reject')]}"/>
+                    <field name="photo_ids" nolabel="1"
+                           widget="many2many_binary"/>
+                </group>
+
+                <footer>
+                    <button name="action_confirm" type="object"
+                            string="Aprobar y avisar" class="btn-primary"
+                            attrs="{'invisible': [('mode', '!=', 'approve')]}"/>
+                    <button name="action_confirm" type="object"
+                            string="Rechazar y avisar" class="btn-danger"
+                            attrs="{'invisible': [('mode', '!=', 'reject')]}"/>
+                    <button string="Cancelar" class="btn-secondary"
+                            special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+</odoo>
