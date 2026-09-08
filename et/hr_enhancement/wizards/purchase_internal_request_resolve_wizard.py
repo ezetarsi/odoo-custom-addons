@@ -41,9 +41,9 @@ class PurchaseInternalRequestResolve(models.TransientModel):
         readonly=True
     )
 
-    # De esto depende que la foto sea obligatoria o no: en una compra
-    # activa el producto lo describió alguien con palabras y la foto es la
-    # única forma de que vea qué le llega; en una de insumos el catálogo
+    # De esto depende que la foto sea obligatoria o no: en una compra no
+    # productiva el producto lo describió alguien con palabras y la foto es
+    # la única forma de que vea qué le llega; en una de insumos el catálogo
     # ya dice exactamente cuál es.
     purchase_type = fields.Selection(
         related='request_id.purchase_type',
@@ -88,7 +88,7 @@ class PurchaseInternalRequestResolve(models.TransientModel):
         mensaje = (self.message or '').strip()
 
         if self.mode == 'approve':
-            # En una compra activa la foto es el punto del aviso: el
+            # En una compra no productiva la foto es el punto del aviso: el
             # producto lo describió alguien con palabras y es la única
             # forma de que vea qué le llega. En una de insumos no hace
             # falta: el catálogo ya dice exactamente cuál es.

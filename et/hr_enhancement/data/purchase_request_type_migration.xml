@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+
+    <!--
+        Pasa los pedidos cargados como «Compra activa» al código nuevo,
+        «Compra no productiva».
+
+        Sin esto quedan con un valor que ya no está en la lista: Odoo los
+        muestra con el tipo en blanco y el aviso sale sin decir qué clase
+        de compra es.
+
+        Va como <function> y no como script de migración para que corra
+        también en las bases que ya están instaladas, sin depender de un
+        cambio de versión del módulo. No lleva marca en ir.config_parameter
+        porque es idempotente por naturaleza: después de la primera vez no
+        queda ninguna fila con el valor viejo.
+    -->
+    <function model="purchase.internal.request"
+              name="_migrate_purchase_type_no_productiva"/>
+
+</odoo>

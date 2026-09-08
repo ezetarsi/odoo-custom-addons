@@ -88,7 +88,7 @@
                                     <field name="sequence" widget="handle"/>
                                     <field name="quantity"/>
                                     <!-- El producto del catálogo solo aplica a
-                                         los insumos; en una compra activa la
+                                         los insumos; en una compra no productiva la
                                          columna queda vacía y se escribe el
                                          nombre a mano.
 
@@ -187,8 +187,8 @@
                 <filter string="Rechazadas" name="rejected"
                         domain="[('state', '=', 'rejected')]"/>
                 <separator/>
-                <filter string="Compra activa" name="type_activa"
-                        domain="[('purchase_type', '=', 'activa')]"/>
+                <filter string="Compra no productiva" name="type_no_productiva"
+                        domain="[('purchase_type', '=', 'no_productiva')]"/>
                 <filter string="Compra de insumos" name="type_insumo"
                         domain="[('purchase_type', '=', 'insumo')]"/>
                 <separator/>

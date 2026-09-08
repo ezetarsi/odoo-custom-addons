@@ -43,7 +43,7 @@
                     <div colspan="2">
                         <div class="text-muted"
                              attrs="{'invisible': ['|', ('mode', '!=', 'approve'), ('purchase_type', '=', 'insumo')]}">
-                            Al menos una: en una compra activa el producto lo
+                            Al menos una: en una compra no productiva el producto lo
                             describió alguien con palabras, y la foto es la única
                             forma de que vea qué le llega.
                         </div>

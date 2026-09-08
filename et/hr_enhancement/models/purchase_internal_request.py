@@ -33,12 +33,12 @@ DESTINATION_ADDRESSES = {
 # Qué clase de compra es. Las dos terminan en el mismo circuito; lo único
 # que cambia es cómo se nombra lo que se pide.
 #
-# - «activa»: lo que no está en el catálogo. Se escribe con palabras y se
-#   pega el link de dónde se vio. Es el caso que venía funcionando.
+# - «no_productiva»: lo que no está en el catálogo. Se escribe con
+#   palabras y se pega el link de dónde se vio.
 # - «insumo»: lo que sí está. Se elige del catálogo de Odoo, así el pedido
 #   nombra el producto exacto y no hay que adivinar cuál era.
 PURCHASE_TYPES = [
-    ('activa', 'Compra activa'),
+    ('no_productiva', 'Compra no productiva'),
     ('insumo', 'Compra de insumos'),
 ]
 
@@ -102,10 +102,10 @@ class PurchaseInternalRequestLine(models.Model):
         required=True
     )
 
-    # En una compra de insumos el producto sale del catálogo; en una compra
-    # activa no existe todavía y se escribe con palabras. `name` se llena
-    # en los dos casos —del catálogo o a mano— así el aviso y los listados
-    # tienen siempre de dónde leer sin preguntar de qué tipo era.
+    # En una compra de insumos el producto sale del catálogo; en una no
+    # productiva no existe todavía y se escribe con palabras. `name` se
+    # llena en los dos casos —del catálogo o a mano— así el aviso y los
+    # listados tienen siempre de dónde leer sin preguntar de qué tipo era.
     product_id = fields.Many2one(
         'product.product',
         string='Producto del catálogo',
@@ -125,15 +125,15 @@ class PurchaseInternalRequestLine(models.Model):
         string='Producto',
         required=True,
         help='Qué es. En una compra de insumos lo completa el catálogo; en '
-             'una compra activa se escribe a mano. '
+             'una compra no productiva se escribe a mano. '
              'Ej. «placa de puertos SATA».'
     )
 
     url = fields.Char(
         string='Link',
         help='Dónde lo vio: Mercado Libre, la web del proveedor, lo que '
-             'sea. Solo tiene sentido en una compra activa: un insumo del '
-             'catálogo ya se sabe cuál es.'
+             'sea. Solo tiene sentido en una compra no productiva: un '
+             'insumo del catálogo ya se sabe cuál es.'
     )
 
     # ------------------------------------------------------------------
@@ -273,7 +273,7 @@ class PurchaseInternalRequest(models.Model):
     purchase_type = fields.Selection(
         PURCHASE_TYPES,
         string='Tipo de compra',
-        default='activa',
+        default='no_productiva',
         required=True,
         tracking=True
     )
@@ -559,6 +559,32 @@ class PurchaseInternalRequest(models.Model):
             )
 
         parametros.set_param(clave, '1')
+
+    @api.model
+    def _migrate_purchase_type_no_productiva(self):
+        """«activa» se llamó «no productiva» desde siempre, pero tarde.
+
+        Los pedidos cargados antes del cambio de nombre tienen guardado el
+        código viejo, que ya no está en la lista: Odoo los mostraría con el
+        tipo en blanco y el aviso saldría sin decir qué clase de compra es.
+
+        Va por SQL a propósito. Es un renombre de un código interno, no un
+        cambio de contenido: no tiene por qué ensuciar el historial de cada
+        solicitud con una línea de seguimiento. Y es idempotente por
+        naturaleza —después de la primera vez no queda ninguna fila con el
+        valor viejo—, así que no necesita marca para no repetirse.
+        """
+        self.env.cr.execute(
+            "UPDATE purchase_internal_request SET purchase_type = %s "
+            "WHERE purchase_type = %s",
+            ('no_productiva', 'activa'),
+        )
+
+        if self.env.cr.rowcount:
+            _logger.info(
+                'Solicitudes de compra: %s pedidos pasaron de «activa» a '
+                '«no productiva».', self.env.cr.rowcount
+            )
 
     # ------------------------------------------------------------------
     # Qué insumos se pueden pedir

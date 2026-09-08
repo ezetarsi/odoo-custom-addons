@@ -1021,13 +1021,13 @@
                                                 <select id="compras_type" name="purchase_type" required="required">
                                                     <t t-foreach="purchase_types" t-as="option">
                                                         <option t-att-value="option[0]"
-                                                                t-att-selected="'selected' if option[0] == 'activa' else None">
+                                                                t-att-selected="'selected' if option[0] == 'no_productiva' else None">
                                                             <t t-esc="option[1]"/>
                                                         </option>
                                                     </t>
                                                 </select>
                                                 <p class="seb-hint">
-                                                    <b>Compra activa</b>: lo escribís vos y pegás el link.
+                                                    <b>Compra no productiva</b>: lo escribís vos y pegás el link.
                                                     <b>Compra de insumos</b>: lo elegís del catálogo de Odoo.
                                                 </p>
                                             </div>

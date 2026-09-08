@@ -1843,7 +1843,7 @@ class SebigusPortal(http.Controller):
         completar.
 
         En una compra de insumos lo que manda es el id del catálogo, no el
-        texto: el nombre lo pone Odoo. En una compra activa el producto no
+        texto: el nombre lo pone Odoo. En una no productiva el producto no
         existe todavía y viaja como texto con su link.
         """
         form = request.httprequest.form
@@ -1874,7 +1874,7 @@ class SebigusPortal(http.Controller):
                     producto = False
 
                 # Sin producto elegido la fila está incompleta, igual que
-                # una fila sin texto en una compra activa.
+                # una fila sin texto en una compra no productiva.
                 if not producto:
                     continue
 
@@ -1903,7 +1903,7 @@ class SebigusPortal(http.Controller):
                     % nombre
                 )
 
-            # El link solo tiene sentido en una compra activa: un insumo
+            # El link solo tiene sentido en una compra no productiva: un
             # del catálogo ya se sabe cuál es.
             url = '' if es_insumo else (
                 urls[indice] if indice < len(urls) else ''
@@ -2011,10 +2011,12 @@ class SebigusPortal(http.Controller):
 
         # El desplegable ya limita las opciones; esto ataja el envío armado
         # a mano y deja el valor por defecto si llegó algo raro.
-        tipo = post.get('purchase_type') or 'activa'
+        tipo = post.get('purchase_type') or 'no_productiva'
 
         if tipo not in dict(PURCHASE_TYPES):
-            raise ValueError('Elegí si es una compra activa o de insumos.')
+            raise ValueError(
+                'Elegí si es una compra no productiva o de insumos.'
+            )
 
         destino = post.get('destination') or 'lavalle'
 
