@@ -90,8 +90,17 @@
                                     <!-- El producto del catálogo solo aplica a
                                          los insumos; en una compra activa la
                                          columna queda vacía y se escribe el
-                                         nombre a mano. -->
-                                    <field name="product_id" optional="show"/>
+                                         nombre a mano.
+
+                                         El dominio sale de un campo porque la
+                                         vista no puede llamar a un método: en
+                                         una compra de insumos limita a la
+                                         categoría configurada, igual que el
+                                         buscador del portal. -->
+                                    <field name="product_domain" invisible="1"/>
+                                    <field name="product_id"
+                                           domain="product_domain"
+                                           optional="show"/>
                                     <field name="name"/>
                                     <field name="url" widget="url" optional="show"/>
                                     <field name="delivery_date" optional="show"/>

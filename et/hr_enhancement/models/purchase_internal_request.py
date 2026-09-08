@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 
+import json
 import logging
 
 from odoo import _, api, fields, models, SUPERUSER_ID
@@ -45,6 +46,15 @@ PURCHASE_TYPES = [
 # un producto que la empresa no compra no tiene por qué aparecer en un
 # pedido de compra.
 PURCHASABLE_PRODUCT_DOMAIN = [('purchase_ok', '=', True)]
+
+# Y, dentro de eso, solo lo que cuelgue de la categoría de insumos.
+#
+# Va como parámetro y no como constante porque es un id de esta base:
+# escrito en el código, una restauración en otra base apuntaría a una
+# categoría que no es. El número de acá es solo el que arranca.
+INSUMO_CATEGORY_PARAM = 'hr_enhancement.purchase_request_insumo_category_id'
+
+DEFAULT_INSUMO_CATEGORY_ID = 756
 
 # Asunto de todos los avisos del circuito. Es siempre el mismo a propósito:
 # así los tres quedan agrupados en la bandeja de quien los recibe, y se
@@ -94,6 +104,13 @@ class PurchaseInternalRequestLine(models.Model):
         ondelete='restrict',
         help='Solo en las compras de insumos: el producto tal como está '
              'cargado en Odoo.'
+    )
+
+    # El desplegable del backend se limita solo, con el mismo criterio que
+    # el buscador del portal. Va como campo porque la vista no puede
+    # llamar a un método para armar un dominio.
+    product_domain = fields.Char(
+        compute='_compute_product_domain'
     )
 
     name = fields.Char(
@@ -146,6 +163,27 @@ class PurchaseInternalRequestLine(models.Model):
         """El nombre lo pone el catálogo, no quien carga la línea."""
         if self.product_id:
             self.name = self.product_id.display_name
+
+    @api.depends('request_id.purchase_type')
+    def _compute_product_domain(self):
+        """El mismo catálogo que ofrece el portal, también acá.
+
+        Si el desplegable del backend ofreciera cualquier producto, una
+        línea cargada a mano podría apuntar a algo que el portal nunca
+        habría dejado pedir, y el listado dejaría de significar lo mismo
+        según por dónde entró.
+        """
+        insumos = json.dumps(
+            self.env['purchase.internal.request']._insumo_product_domain()
+        )
+
+        comprables = json.dumps(PURCHASABLE_PRODUCT_DOMAIN)
+
+        for line in self:
+            line.product_domain = (
+                insumos if line.request_id.purchase_type == 'insumo'
+                else comprables
+            )
 
 
 class PurchaseInternalRequest(models.Model):
@@ -392,6 +430,61 @@ class PurchaseInternalRequest(models.Model):
             )
 
         return partners
+
+    # ------------------------------------------------------------------
+    # Qué insumos se pueden pedir
+    # ------------------------------------------------------------------
+    @api.model
+    def _insumo_category(self):
+        """La categoría padre de insumos, si sigue existiendo.
+
+        Se comprueba que exista en vez de confiar en el id guardado: un id
+        que ya no está deja el buscador sin resultados y sin decir por qué,
+        que es la peor forma de fallar.
+        """
+        valor = self.env['ir.config_parameter'].sudo().get_param(
+            INSUMO_CATEGORY_PARAM, DEFAULT_INSUMO_CATEGORY_ID
+        )
+
+        try:
+            categoria_id = int(valor or 0)
+        except (TypeError, ValueError):
+            categoria_id = 0
+
+        if not categoria_id:
+            return self.env['product.category'].browse()
+
+        categoria = self.env['product.category'].sudo().browse(
+            categoria_id
+        ).exists()
+
+        if not categoria:
+            _logger.warning(
+                'La categoría de insumos configurada (id %s) no existe. El '
+                'buscador del portal va a ofrecer todo lo comprable hasta '
+                'que se elija una en Ajustes.',
+                categoria_id,
+            )
+
+        return categoria
+
+    @api.model
+    def _insumo_product_domain(self):
+        """Qué productos se ofrecen en una compra de insumos.
+
+        Lo comprable y, dentro de eso, lo que cuelgue de la categoría de
+        insumos. `child_of` toma la categoría y todas sus hijas, así
+        INSUMOS/LIMPIEZA entra sin tener que enumerar las subcategorías
+        una por una ni volver acá cada vez que se crea otra.
+        """
+        dominio = list(PURCHASABLE_PRODUCT_DOMAIN)
+
+        categoria = self._insumo_category()
+
+        if categoria:
+            dominio.append(('categ_id', 'child_of', categoria.id))
+
+        return dominio
 
     @api.model
     def _seed_purchase_request_managers(self):

@@ -119,6 +119,25 @@
                             </div>
                         </div>
                     </div>
+                    <!-- Solicitudes de compra del portal -->
+                    <div class="col-12 col-lg-6 o_setting_box" name="setting_purchase_request_insumo_categ"
+                        title="Qué productos ofrece el portal en una compra de insumos.">
+                        <div class="o_setting_left_pane">
+                        </div>
+                        <div class="o_setting_right_pane">
+                            <label for="purchase_request_insumo_categ_id"
+                                   string="Categoría de insumos"/>
+                            <div class="text-muted">
+                                En el portal, una <b>compra de insumos</b> solo ofrece
+                                productos de esta categoría y de todas sus subcategorías
+                                (INSUMOS/LIMPIEZA, INSUMOS/LIBRERÍA y las que se agreguen
+                                después). Si la dejás vacía, se ofrece todo lo que la
+                                empresa compra.
+                            </div>
+                            <field name="purchase_request_insumo_categ_id"
+                                   options="{'no_create': True}"/>
+                        </div>
+                    </div>
                 </div>
             </xpath>
         </field>

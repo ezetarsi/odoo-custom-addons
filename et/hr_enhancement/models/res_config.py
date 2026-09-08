@@ -1,6 +1,11 @@
 from odoo import models, fields, api
 from odoo.exceptions import ValidationError
 
+from .purchase_internal_request import (
+    INSUMO_CATEGORY_PARAM,
+    DEFAULT_INSUMO_CATEGORY_ID,
+)
+
 class ResConfigSettings(models.TransientModel):
     _inherit = 'res.config.settings'
     _description = 'Configuración de Horario Laboral'
@@ -19,6 +24,17 @@ class ResConfigSettings(models.TransientModel):
         default="rrhh@sebigus.com.ar",
         help="A dónde llega el Excel de la semana pasada, todos los lunes. "
              "Para varios destinatarios, separarlos con coma."
+    )
+
+    # Se elige de la lista y no se tipea el id: es un dato de esta base, y
+    # un número mal copiado dejaría el buscador de insumos vacío sin decir
+    # por qué.
+    purchase_request_insumo_categ_id = fields.Many2one(
+        'product.category',
+        string="Categoría de insumos",
+        help="En una compra de insumos, el portal solo ofrece productos de "
+             "esta categoría y de todas sus subcategorías. Vacío = se "
+             "ofrece todo lo que la empresa compra."
     )
 
     def action_send_weekly_attendance_report(self):
@@ -52,6 +68,26 @@ class ResConfigSettings(models.TransientModel):
         self.env['ir.config_parameter'].sudo().set_param('hr_enhancement.hour_end_day_check_employee', self.hour_end_day_check_employee)
         self.env['ir.config_parameter'].sudo().set_param('hr_enhancement.portal_seb_password', self.portal_seb_password)
         self.env['ir.config_parameter'].sudo().set_param('hr_enhancement.attendance_report_email', self.attendance_report_email)
+        self.env['ir.config_parameter'].sudo().set_param(INSUMO_CATEGORY_PARAM, self.purchase_request_insumo_categ_id.id or 0)
+
+    def _get_insumo_category_id(self):
+        """La categoría de insumos guardada, si todavía existe.
+
+        Se comprueba antes de devolverla: un Many2one apuntando a un
+        registro borrado hace que la pantalla de Ajustes ni abra.
+        """
+        valor = self.env['ir.config_parameter'].sudo().get_param(
+            INSUMO_CATEGORY_PARAM, DEFAULT_INSUMO_CATEGORY_ID)
+
+        try:
+            categoria_id = int(valor or 0)
+        except (TypeError, ValueError):
+            return False
+
+        if not categoria_id:
+            return False
+
+        return self.env['product.category'].browse(categoria_id).exists().id
 
     def get_values(self):
         res = super(ResConfigSettings, self).get_values()
@@ -64,5 +100,6 @@ class ResConfigSettings(models.TransientModel):
             'hour_end_day_check_employee': float(self.env['ir.config_parameter'].sudo().get_param('hr_enhancement.hour_end_day_check_employee', default=17.0)),
             'portal_seb_password': self.env['ir.config_parameter'].sudo().get_param('hr_enhancement.portal_seb_password', default="Sebigus2026"),
             'attendance_report_email': self.env['ir.config_parameter'].sudo().get_param('hr_enhancement.attendance_report_email', default="rrhh@sebigus.com.ar"),
+            'purchase_request_insumo_categ_id': self._get_insumo_category_id(),
         })
         return res

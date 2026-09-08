@@ -20,7 +20,6 @@ from odoo.http import request
 from odoo.addons.hr_enhancement.models.purchase_internal_request import (
     DESTINATIONS,
     PURCHASE_TYPES,
-    PURCHASABLE_PRODUCT_DOMAIN,
 )
 
 _logger = logging.getLogger(__name__)
@@ -720,6 +719,10 @@ class SebigusPortal(http.Controller):
         Se usa `name_search` y no un search a mano porque devuelve el
         nombre como lo muestra Odoo —con la referencia interna adelante—,
         que es como los reconoce quien compra.
+
+        El dominio lo arma el modelo, que es el mismo que después valida
+        el envío: si acá se filtrara distinto, el portal ofrecería insumos
+        que al enviar rechaza.
         """
         if not self._portal_session_is_valid():
             return self._json_response(
@@ -732,7 +735,9 @@ class SebigusPortal(http.Controller):
             return self._json_response({'success': True, 'items': []})
 
         resultados = request.env['product.product'].sudo().name_search(
-            name=term, args=PURCHASABLE_PRODUCT_DOMAIN, limit=10
+            name=term,
+            args=self._insumo_domain(),
+            limit=10,
         )
 
         return self._json_response({
@@ -1940,6 +1945,11 @@ class SebigusPortal(http.Controller):
 
         return fecha
 
+    def _insumo_domain(self):
+        """Qué insumos se pueden pedir. Lo decide el modelo, no el portal."""
+        return request.env['purchase.internal.request'].sudo(
+        )._insumo_product_domain()
+
     def _resolve_purchase_products(self, valores):
         """Los productos elegidos, contra el mismo catálogo que se ofrece.
 
@@ -1959,7 +1969,7 @@ class SebigusPortal(http.Controller):
             return {}
 
         productos = request.env['product.product'].sudo().search(
-            PURCHASABLE_PRODUCT_DOMAIN + [('id', 'in', list(ids))]
+            self._insumo_domain() + [('id', 'in', list(ids))]
         )
 
         return {producto.id: producto.display_name for producto in productos}
