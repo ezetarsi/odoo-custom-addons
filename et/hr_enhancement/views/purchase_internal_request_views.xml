@@ -29,12 +29,17 @@
                     <button name="action_confirm" type="object" string="Enviar a Compras"
                             class="btn-primary"
                             attrs="{'invisible': [('state', '!=', 'draft')]}"/>
+                    <!-- Resolver es del Responsable: el Usuario ve y carga,
+                         pero no decide. -->
                     <button name="action_approve" type="object" string="Aprobar y avisar"
                             class="btn-primary"
+                            groups="hr_enhancement.group_purchase_request_manager"
                             attrs="{'invisible': [('state', '!=', 'pending')]}"/>
                     <button name="action_reject" type="object" string="Rechazar"
+                            groups="hr_enhancement.group_purchase_request_manager"
                             attrs="{'invisible': [('state', '!=', 'pending')]}"/>
                     <button name="action_reset_draft" type="object" string="Volver a borrador"
+                            groups="hr_enhancement.group_purchase_request_manager"
                             attrs="{'invisible': [('state', 'in', ['draft', 'approved'])]}"/>
                     <field name="state" widget="statusbar"
                            statusbar_visible="draft,pending,approved"/>
@@ -187,12 +192,15 @@
 
     <!-- El menú cuelga de Compras: es Compras quien resuelve estos pedidos.
          Va en este archivo y no en menu.xml porque menu.xml es el árbol de
-         RRHH. -->
+         RRHH.
+
+         Lo ve quien esté en el grupo propio de solicitudes de compra, no
+         cualquier usuario de la app: son dos permisos distintos. -->
     <menuitem id="menu_purchase_internal_request"
         name="Solicitudes"
         parent="purchase.menu_purchase_root"
         action="action_purchase_internal_request"
         sequence="8"
-        groups="purchase.group_purchase_user"/>
+        groups="hr_enhancement.group_purchase_request_user"/>
 
 </odoo>

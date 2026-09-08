@@ -1,8 +1,20 @@
 # -*- coding: utf-8 -*-
 
-from odoo import _, api, fields, models
+import logging
+
+from odoo import _, api, fields, models, SUPERUSER_ID
 from odoo.exceptions import UserError, ValidationError
 from odoo.tools import html_escape
+
+_logger = logging.getLogger(__name__)
+
+# Quién se hace cargo de las solicitudes de compra.
+#
+# Grupo propio y no el de la app de Compras: administrar órdenes de compra
+# y hacerse cargo de estos pedidos son dos cosas distintas, y casi nunca
+# las hace la misma gente. Tampoco tiene nada que ver con RR.HH.: el
+# pedido lo hace un empleado, pero lo resuelve Compras.
+PURCHASE_REQUEST_MANAGER_GROUP = 'hr_enhancement.group_purchase_request_manager'
 
 
 class PurchaseInternalRequestLine(models.Model):
@@ -254,21 +266,93 @@ class PurchaseInternalRequest(models.Model):
     def _notification_partners(self):
         """A quién le llega la solicitud.
 
-        A los responsables de Compras, que son los que deciden. Sale del
-        grupo del módulo y no de una configuración propia: quien administra
-        Compras ya está marcado ahí y no tiene sentido pedirle a nadie que
-        lo vuelva a declarar en otra pantalla.
+        A quien esté marcado como Responsable de solicitudes de compra. Si
+        el grupo quedó vacío no se avisa a nadie, y eso se anota en el log:
+        es preferible un aviso que no sale y se puede rastrear, a mandarlo
+        a un grupo que nadie eligió y que después nadie mira.
         """
         self.ensure_one()
 
         group = self.env.ref(
-            'purchase.group_purchase_manager', raise_if_not_found=False
+            PURCHASE_REQUEST_MANAGER_GROUP, raise_if_not_found=False
         )
 
-        if not group:
-            return self.env['res.partner'].browse()
+        partners = (
+            group.sudo().users.mapped('partner_id')
+            if group
+            else self.env['res.partner'].browse()
+        )
 
-        return group.sudo().users.mapped('partner_id')
+        if not partners:
+            _logger.warning(
+                'La solicitud de compra %s no le llegó a nadie: no hay '
+                'ningún usuario marcado como Responsable de solicitudes '
+                'de compra. Se asigna en Ajustes > Usuarios, en '
+                '«Solicitudes de Compra».',
+                self.id,
+            )
+
+        return partners
+
+    @api.model
+    def _seed_purchase_request_managers(self):
+        """Deja al menos un Responsable la primera vez, y nada más.
+
+        La visibilidad de los menús en Odoo es estrictamente por grupo, así
+        que un grupo recién creado y vacío deja el menú invisible incluso
+        para el administrador: no habría por dónde entrar a repartirlo.
+        Esto le da el grupo al administrador y se corre a un costado.
+
+        La marca en ir.config_parameter es lo que impide que vuelva a
+        correr: si mañana el administrador se saca el grupo de encima,
+        la próxima actualización no se lo devuelve.
+        """
+        parametros = self.env['ir.config_parameter'].sudo()
+        clave = 'hr_enhancement.purchase_request_seed_done'
+
+        if parametros.get_param(clave):
+            return
+
+        grupo = self.env.ref(
+            PURCHASE_REQUEST_MANAGER_GROUP, raise_if_not_found=False
+        )
+
+        if not grupo:
+            return
+
+        if not grupo.users:
+            usuarios = self.env.ref(
+                'base.user_admin', raise_if_not_found=False
+            )
+
+            # Bases donde el administrador de fábrica se archivó o se
+            # renombró: se cae a quien tenga permisos de sistema, que es
+            # quien igual podría darse el grupo solo.
+            if not usuarios or not usuarios.active:
+                sistema = self.env.ref(
+                    'base.group_system', raise_if_not_found=False
+                )
+
+                usuarios = sistema.users.filtered(
+                    lambda user: (
+                        user.active
+                        and not user.share
+                        and user.id != SUPERUSER_ID
+                    )
+                ) if sistema else self.env['res.users'].browse()
+
+            if usuarios:
+                grupo.sudo().write({
+                    'users': [(4, user.id) for user in usuarios],
+                })
+
+                _logger.info(
+                    'Solicitudes de compra: se marcó como Responsable a %s. '
+                    'Cambialo en Ajustes > Usuarios.',
+                    ', '.join(usuarios.mapped('login')),
+                )
+
+        parametros.set_param(clave, '1')
 
     def _employee_partner(self):
         """A quién le contesta Compras.

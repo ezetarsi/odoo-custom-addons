@@ -43,4 +43,40 @@
         <field name="category_id" ref="hr_enhancement.module_category_hr_confidential"/>
         <field name="comment">Único grupo que ve sueldos, historial salarial, planillas de liquidación, costos laborales y datos bancarios. No se hereda de Administrador de RR.HH.</field>
     </record>
+
+    <!-- ==================================================================
+         Solicitudes de compra del portal interno.
+
+         Categoría propia y sin ninguna relación con RR.HH.: el pedido lo
+         hace un empleado, pero quien lo resuelve es Compras. Tampoco se
+         reusan los grupos de la app de Compras: administrar órdenes de
+         compra y hacerse cargo de estos pedidos son dos cosas distintas, y
+         casi nunca las hace la misma gente.
+
+         Van acá y no en data/res_groups_data.xml porque el
+         ir.model.access.csv los referencia, y ese archivo se carga antes
+         que la carpeta data/.
+
+         Las dos comparten categoría y se encadenan con implied_ids, así en
+         la ficha del usuario aparecen como una sola lista desplegable:
+         nadie, Usuario o Responsable.
+         ================================================================== -->
+    <record id="module_category_purchase_request" model="ir.module.category">
+        <field name="name">Solicitudes de Compra</field>
+        <field name="sequence">32</field>
+    </record>
+
+    <record id="group_purchase_request_user" model="res.groups">
+        <field name="name">Usuario</field>
+        <field name="category_id" ref="hr_enhancement.module_category_purchase_request"/>
+        <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
+        <field name="comment">Ve las solicitudes de compra que llegan del portal interno y puede cargarlas a mano. No aprueba ni rechaza.</field>
+    </record>
+
+    <record id="group_purchase_request_manager" model="res.groups">
+        <field name="name">Responsable</field>
+        <field name="category_id" ref="hr_enhancement.module_category_purchase_request"/>
+        <field name="implied_ids" eval="[(4, ref('hr_enhancement.group_purchase_request_user'))]"/>
+        <field name="comment">Recibe el aviso de cada solicitud nueva y es quien la aprueba o la rechaza. Marcá acá a quien se hace cargo de comprar.</field>
+    </record>
 </odoo>

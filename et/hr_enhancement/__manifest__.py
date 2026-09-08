@@ -20,9 +20,9 @@
     'version': '0.1',
 
     # any module necessary for this one to work correctly
-    # `purchase` entra por las solicitudes de compra del portal: el menú
-    # donde aterrizan cuelga de la app de Compras y los permisos usan sus
-    # grupos. El modelo es propio, no toca purchase.order.
+    # `purchase` entra solo por el menú: las solicitudes de compra del
+    # portal aterrizan colgadas de la app de Compras. El modelo, los grupos
+    # y los permisos son propios; no se toca purchase.order.
     'depends': ['hr', 'base', 'web', 'website', 'hr_attendance', 'mail', 'it_inside_enhancement', 'purchase'],
 
     # always loaded
@@ -44,6 +44,7 @@
         'data/hr_employee_reader_migration.xml',
         'data/hr_work_schedule_defaults.xml',
         'data/hr_attendance_work_site_migration.xml',
+        'data/purchase_request_group_seed.xml',
         #Vistas
         'views/hr_gerente_views.xml',
         'views/hr_org_chart_views.xml',
