@@ -45,6 +45,7 @@
         'data/hr_work_schedule_defaults.xml',
         'data/hr_attendance_work_site_migration.xml',
         'data/purchase_request_group_seed.xml',
+        'data/purchase_request_photo_migration.xml',
         #Vistas
         'views/hr_gerente_views.xml',
         'views/hr_org_chart_views.xml',

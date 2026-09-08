@@ -116,6 +116,16 @@ PURCHASE_PHOTO_EXTENSIONS = ('.png', '.jpg', '.jpeg', '.webp')
 
 MAX_PURCHASE_PHOTOS = 5
 
+# Mimetype por extensión. Se escribe al crear el adjunto en vez de dejar
+# que Odoo lo adivine: de eso depende que /web/image la sirva como imagen
+# y que la miniatura del formulario se vea.
+PURCHASE_PHOTO_MIMETYPES = {
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.webp': 'image/webp',
+}
+
 # Tope de ítems por pedido. No hay un motivo de negocio: es para que un
 # envío armado a mano no cargue mil líneas de una.
 MAX_PURCHASE_LINES = 20
@@ -329,9 +339,9 @@ class SebigusPortal(http.Controller):
     def _read_purchase_photos(self):
         """Lee y valida las fotos de una solicitud de compra.
 
-        Devuelve una lista de (contenido_base64, nombre). Son opcionales:
-        un pedido con el link de la tienda y una buena descripción se
-        entiende igual.
+        Devuelve una lista de (contenido_base64, nombre, mimetype). Son
+        opcionales: un pedido con el link de la tienda y una buena
+        descripción se entiende igual.
         """
         uploads = [
             upload
@@ -380,7 +390,16 @@ class SebigusPortal(http.Controller):
                     'cambiado la extensión.' % filename
                 )
 
-            photos.append((base64.b64encode(content), filename))
+            # Se guarda ya achicada y no solo al mandar el correo porque el
+            # adjunto es el mismo objeto en los dos lados: guardar el
+            # original de 12 MB significa mandarlo de 12 MB.
+            photos.append((
+                request.env['purchase.internal.request'].sudo()._shrink_photo(
+                    base64.b64encode(content), filename
+                ),
+                filename,
+                PURCHASE_PHOTO_MIMETYPES[extension],
+            ))
 
         return photos
 
@@ -2063,10 +2082,11 @@ class SebigusPortal(http.Controller):
             {
                 'name': filename,
                 'datas': content,
+                'mimetype': mimetype,
                 'res_model': 'purchase.internal.request',
                 'res_id': solicitud.id,
             }
-            for content, filename in fotos
+            for content, filename, mimetype in fotos
         ])
 
         solicitud.with_user(SUPERUSER_ID).write({

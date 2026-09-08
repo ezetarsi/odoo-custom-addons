@@ -41,6 +41,15 @@ class PurchaseInternalRequestResolve(models.TransientModel):
         readonly=True
     )
 
+    # De esto depende que la foto sea obligatoria o no: en una compra
+    # activa el producto lo describió alguien con palabras y la foto es la
+    # única forma de que vea qué le llega; en una de insumos el catálogo
+    # ya dice exactamente cuál es.
+    purchase_type = fields.Selection(
+        related='request_id.purchase_type',
+        readonly=True
+    )
+
     message = fields.Text(
         string='Mensaje',
         help='Lo que se le escribe a quien pidió. Al aprobar encabeza el '
@@ -79,9 +88,11 @@ class PurchaseInternalRequestResolve(models.TransientModel):
         mensaje = (self.message or '').strip()
 
         if self.mode == 'approve':
-            # Las fotos son el punto del aviso: sin ellas el que pidió no
-            # ve qué se le compró, que es justamente lo que quiere saber.
-            if not self.photo_ids:
+            # En una compra activa la foto es el punto del aviso: el
+            # producto lo describió alguien con palabras y es la única
+            # forma de que vea qué le llega. En una de insumos no hace
+            # falta: el catálogo ya dice exactamente cuál es.
+            if not self.photo_ids and self.purchase_type != 'insumo':
                 raise UserError(_(
                     'Subí al menos una foto de lo que se compró: es lo que '
                     'le va a llegar a quien hizo el pedido.'

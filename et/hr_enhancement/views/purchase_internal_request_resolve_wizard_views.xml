@@ -8,6 +8,7 @@
             <form string="Resolver la solicitud">
                 <field name="mode" invisible="1"/>
                 <field name="request_id" invisible="1"/>
+                <field name="purchase_type" invisible="1"/>
 
                 <div class="alert alert-info" role="status"
                      attrs="{'invisible': [('mode', '!=', 'approve')]}">
@@ -39,8 +40,21 @@
                     <label for="photo_ids"
                            string="Foto (opcional)"
                            attrs="{'invisible': [('mode', '!=', 'reject')]}"/>
-                    <field name="photo_ids" nolabel="1"
-                           widget="many2many_binary"/>
+                    <div colspan="2">
+                        <div class="text-muted"
+                             attrs="{'invisible': ['|', ('mode', '!=', 'approve'), ('purchase_type', '=', 'insumo')]}">
+                            Al menos una: en una compra activa el producto lo
+                            describió alguien con palabras, y la foto es la única
+                            forma de que vea qué le llega.
+                        </div>
+                        <div class="text-muted"
+                             attrs="{'invisible': ['|', ('mode', '!=', 'approve'), ('purchase_type', '!=', 'insumo')]}">
+                            Opcional: es una compra de insumos y el catálogo ya
+                            dice exactamente cuál es el producto.
+                        </div>
+                        <field name="photo_ids" nolabel="1"
+                               widget="many2many_binary"/>
+                    </div>
                 </group>
 
                 <footer>

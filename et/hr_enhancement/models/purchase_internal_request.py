@@ -5,7 +5,7 @@ import logging
 
 from odoo import _, api, fields, models, SUPERUSER_ID
 from odoo.exceptions import UserError, ValidationError
-from odoo.tools import html_escape
+from odoo.tools import html_escape, image_process
 
 _logger = logging.getLogger(__name__)
 
@@ -60,6 +60,14 @@ DEFAULT_INSUMO_CATEGORY_ID = 756
 # así los tres quedan agrupados en la bandeja de quien los recibe, y se
 # reconocen de una sin leer el cuerpo.
 NOTIFICATION_SUBJECT = 'Solicitud de compra Odoo'
+
+# Lado máximo de las fotos guardadas, en píxeles.
+#
+# Una foto de celular sale de 3 a 12 MB, y cinco de esas no las manda
+# ningún servidor de correo: el aviso quedaría rebotando sin que nadie se
+# entere. A 1920 se ve igual para lo que hace falta —mirar qué es— y pesa
+# una fracción.
+PHOTO_MAX_SIZE = (1920, 1920)
 
 
 class PurchaseInternalRequestLine(models.Model):
@@ -309,6 +317,19 @@ class PurchaseInternalRequest(models.Model):
         compute='_compute_photo_count'
     )
 
+    # El widget many2many_binary lista nombres de archivo: para saber si la
+    # foto es la que hacía falta hay que bajarla. Esto las muestra.
+    #
+    # sanitize=False porque el HTML lo arma este modelo y no lleva nada del
+    # usuario más que el nombre del archivo, que va escapado: el saneador
+    # le comería los estilos en línea y las miniaturas saldrían a tamaño
+    # completo, una debajo de la otra.
+    photo_gallery = fields.Html(
+        string='Fotos',
+        compute='_compute_photo_gallery',
+        sanitize=False
+    )
+
     state = fields.Selection([
         ('draft', 'Borrador'),
         ('pending', 'Pendiente de Aprobación'),
@@ -367,6 +388,38 @@ class PurchaseInternalRequest(models.Model):
     def _compute_photo_count(self):
         for record in self:
             record.photo_count = len(record.photo_ids)
+
+    @api.depends('photo_ids')
+    def _compute_photo_gallery(self):
+        for record in self:
+            record.photo_gallery = record._gallery_html(record.photo_ids)
+
+    def _gallery_html(self, adjuntos):
+        """Las fotos como miniaturas, para mirarlas sin bajarlas.
+
+        Se sirven por /web/image, que es la ruta que ya usa Odoo para las
+        imágenes de los adjuntos: escala del lado del servidor, así una
+        foto de celular no viaja entera solo para dibujar un cuadradito.
+        """
+        piezas = []
+
+        for adjunto in adjuntos:
+            piezas.append(
+                '<a href="/web/image/%(id)s" target="_blank" '
+                'title="%(nombre)s" '
+                'style="display:inline-block;margin:0 10px 10px 0">'
+                '<img src="/web/image/%(id)s/240x240" alt="%(nombre)s" '
+                'style="width:150px;height:150px;object-fit:cover;'
+                'border-radius:8px;border:1px solid #dee2e6"/></a>' % {
+                    'id': adjunto.id,
+                    'nombre': html_escape(adjunto.name or ''),
+                }
+            )
+
+        if not piezas:
+            return False
+
+        return '<div>%s</div>' % ''.join(piezas)
 
     @api.depends('line_ids')
     def _compute_line_count(self):
@@ -430,6 +483,82 @@ class PurchaseInternalRequest(models.Model):
             )
 
         return partners
+
+    # ------------------------------------------------------------------
+    # Fotos
+    # ------------------------------------------------------------------
+    @api.model
+    def _shrink_photo(self, datos, nombre=''):
+        """Achica una foto para que el aviso se pueda mandar.
+
+        Vive acá y no en el portal porque la usan dos: el alta, que achica
+        al subir, y la migración, que achica lo que ya estaba guardado.
+
+        Si el formato no se puede procesar, devuelve lo que le pasaron: es
+        preferible una foto pesada a un pedido sin foto.
+        """
+        if not datos:
+            return datos
+
+        try:
+            achicada = image_process(datos, size=PHOTO_MAX_SIZE)
+        except Exception:
+            _logger.warning(
+                'No se pudo achicar la foto «%s» de una solicitud de '
+                'compra; queda como estaba.', nombre
+            )
+
+            return datos
+
+        return achicada or datos
+
+    @api.model
+    def _shrink_existing_photos(self):
+        """Achica las fotos que se subieron antes de que el portal achicara.
+
+        Va como <function> y no como script de migración para que corra
+        también en las bases que ya están instaladas, sin depender de un
+        cambio de versión del módulo. Corre una sola vez: la marca vive en
+        ir.config_parameter; borrar ese parámetro la vuelve a habilitar.
+
+        Se recorre de a un adjunto y se descarta el cache: leer `datas` de
+        un recordset trae las fotos de a mil y se come la memoria del
+        servidor justo durante el arranque.
+        """
+        parametros = self.env['ir.config_parameter'].sudo()
+        clave = 'hr_enhancement.purchase_request_photos_shrunk'
+
+        if parametros.get_param(clave):
+            return
+
+        Attachment = self.env['ir.attachment'].sudo()
+
+        ids = Attachment.search([
+            ('res_model', '=', 'purchase.internal.request'),
+            ('mimetype', '=like', 'image/%'),
+        ]).ids
+
+        achicadas = 0
+
+        for adjunto_id in ids:
+            adjunto = Attachment.browse(adjunto_id)
+
+            original = adjunto.datas
+            nueva = self._shrink_photo(original, adjunto.name)
+
+            if nueva and nueva != original:
+                adjunto.write({'datas': nueva})
+                achicadas += 1
+
+            adjunto.invalidate_cache(['datas'], [adjunto_id])
+
+        if ids:
+            _logger.info(
+                'Solicitudes de compra: se revisaron %s fotos ya cargadas '
+                'y se achicaron %s.', len(ids), achicadas
+            )
+
+        parametros.set_param(clave, '1')
 
     # ------------------------------------------------------------------
     # Qué insumos se pueden pedir
@@ -583,12 +712,24 @@ class PurchaseInternalRequest(models.Model):
     def _notify_employee(self, subject, body_html, adjuntos=None):
         """Le avisa a quien pidió, con las fotos que sume Compras.
 
-        Las fotos viajan como adjuntos del mensaje: message_post las
-        repone a nombre de la solicitud, así que quedan en el chatter
-        además de salir en el correo. Eso importa porque llegan colgadas
-        de un asistente transitorio, que después se limpia solo.
+        Las fotos llegan colgadas del asistente, que es un modelo
+        transitorio: si se dejaran así, al pasar la limpieza automática
+        quedarían apuntando a un registro que ya no existe, y el control
+        de acceso de /web/image no tendría contra qué resolverlas.
+
+        message_post solo repone las que vienen de mail.compose.message,
+        así que se hace acá antes de postear. Además de arreglar eso, las
+        deja en la caja de adjuntos de la solicitud.
         """
         self.ensure_one()
+
+        # Antes de buscar destinatario: las fotos son de la solicitud aunque
+        # el aviso no se pueda mandar por falta de correo.
+        if adjuntos:
+            adjuntos.sudo().write({
+                'res_model': self._name,
+                'res_id': self.id,
+            })
 
         partner = self._employee_partner()
 
@@ -784,6 +925,10 @@ class PurchaseInternalRequest(models.Model):
                     'fotos': record.photo_count or _('ninguna'),
                 },
                 partner_ids=partners.ids,
+                # Las fotos van adjuntas, no solo contadas: son la mitad
+                # del pedido, y hasta acá el aviso decía «Fotos adjuntas: 2»
+                # sin traer ninguna.
+                attachment_ids=record.photo_ids.ids or None,
                 subtype_xmlid='mail.mt_comment',
             )
 

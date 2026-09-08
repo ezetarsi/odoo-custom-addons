@@ -112,6 +112,13 @@
                         </page>
 
                         <page string="Fotos" name="fotos">
+                            <!-- Las miniaturas arriba: el widget de abajo
+                                 lista nombres de archivo, y para saber si
+                                 la foto era la que hacía falta había que
+                                 bajarla. Se sigue usando para agregar o
+                                 sacar. -->
+                            <field name="photo_gallery" nolabel="1" readonly="1"
+                                   attrs="{'invisible': [('photo_count', '=', 0)]}"/>
                             <field name="photo_ids" nolabel="1"
                                    widget="many2many_binary"/>
                         </page>

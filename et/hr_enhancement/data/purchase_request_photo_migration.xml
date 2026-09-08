@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+
+    <!--
+        Achica las fotos de solicitudes de compra que se subieron antes de
+        que el portal las achicara al guardar.
+
+        Sin esto, un pedido cargado con cinco fotos de celular arrastra
+        unos 50 MB de adjuntos, y el aviso a Compras rebota en el servidor
+        de correo sin que nadie se entere.
+
+        Va como <function> y no como script de migración para que corra
+        también en las bases que ya están instaladas, sin depender de un
+        cambio de versión del módulo. Que corra una sola vez lo resuelve
+        una marca en ir.config_parameter
+        (hr_enhancement.purchase_request_photos_shrunk); borrar ese
+        parámetro es lo que la vuelve a habilitar.
+    -->
+    <function model="purchase.internal.request"
+              name="_shrink_existing_photos"/>
+
+</odoo>
