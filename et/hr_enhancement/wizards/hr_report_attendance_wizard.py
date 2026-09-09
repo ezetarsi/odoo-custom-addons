@@ -664,7 +664,10 @@ class HrReportAttendanceWizard(models.TransientModel):
                     fila_total, col, sum(d[clave] for _f, d in dias),
                     fmt['total_entero'])
 
-        sheet.freeze_panes(fila_cab + 1, 1)
+        # Solo las filas: congelar además la columna A dibuja una línea
+        # vertical entre A y B que parte la hoja al medio, y acá no hace
+        # falta porque la tabla entra entera en pantalla.
+        sheet.freeze_panes(fila_cab + 1, 0)
         sheet.autofilter(fila_cab, 0, fila_total - 1, len(columnas) - 1)
 
         self._insert_day_chart(
@@ -854,7 +857,9 @@ class HrReportAttendanceWizard(models.TransientModel):
                 fila, 8, excel.horas_a_excel(sum(d['wh'] for d in empleados)),
                 fmt['total_wh'])
 
-        sheet.freeze_panes(fila_cab + 1, 1)
+        # Igual que en Resumen: solo las filas. La columna congelada deja
+        # una línea vertical entre A y B, y la tabla entra sin desplazarse.
+        sheet.freeze_panes(fila_cab + 1, 0)
         sheet.autofilter(fila_cab, 0, fila - 1, ultima)
 
     def _agrupar_por_area(self, por_empleado):
@@ -1304,6 +1309,8 @@ class HrReportAttendanceWizard(models.TransientModel):
         if not n_areas:
             return
 
+        ANCHO = 720
+
         # Debajo del gráfico principal, que mide 460 px: a unos 19 px por
         # fila son 25, más las 3 de separación que ya tenía.
         fila = fila_cab + n_areas + 28
@@ -1335,9 +1342,13 @@ class HrReportAttendanceWizard(models.TransientModel):
                               'major_gridlines': {'visible': True}})
             chart.set_legend({'none': True})
             chart.set_chartarea({'border': {'none': True}})
-            chart.set_size({'width': 720, 'height': 430})
+            chart.set_size({'width': ANCHO, 'height': 430})
 
-            sheet.insert_chart(fila, i * 10, chart)
+            # Los dos anclados a la columna A y separados con `x_offset`,
+            # no en columnas distintas: el ancho de una columna depende de
+            # lo que tenga cargado, así que anclar el segundo a la columna
+            # 10 lo dejaba a media pantalla del primero.
+            sheet.insert_chart(fila, 0, chart, {'x_offset': i * (ANCHO + 12)})
 
     def _crear_adjunto(self, contenido, nombre):
         return self.env['ir.attachment'].create({
