@@ -12,6 +12,9 @@
                         <!-- Se propone solo al elegir el empleado. Está a la
                              vista para que quien carga sepa dónde va a quedar
                              la marca antes de confirmar. -->
+                        <!-- Guarda la última propuesta para saber si el valor
+                             de arriba lo puso el asistente o una persona. -->
+                        <field name="work_site_proposed_id" invisible="1"/>
                         <field name="work_site_id"
                                options="{'no_create_edit': True, 'no_open': True}"/>
                         <!-- Obligatoria para el Supervisor, opcional para el

@@ -50,6 +50,25 @@ class HrAttendance(models.Model):
         help='Horas de retraso contra la hora de entrada del horario laboral, '
              'descontando la tolerancia configurada.'
     )
+    # El espejo de `hours_late`, del lado de la salida.
+    #
+    # Almacenado e indexado porque el reporte lo cuenta por empleado y por
+    # área: sin store no se puede ni filtrar ni agrupar.
+    early_leave = fields.Boolean(
+        string='Salida anticipada',
+        store=True,
+        index=True,
+        compute="_compute_early_leave",
+        help='La salida se registró antes del límite configurado en el '
+             'horario laboral.'
+    )
+    hours_early_leave = fields.Float(
+        string='Horas de salida anticipada',
+        store=True,
+        compute="_compute_early_leave",
+        help='Cuánto antes del límite se fue. Cero si salió en horario o '
+             'después.'
+    )
     # Foto del empleado al momento de la marca, NO campos `related`.
     #
     # Como related almacenados, cambiarle el turno a alguien reescribía el
@@ -453,6 +472,60 @@ class HrAttendance(models.Model):
             att.hours_late = max(
                 0.0, (att.check_in - limit).total_seconds()
             ) / 3600.0
+
+    @api.depends('check_out', 'employee_id')
+    def _compute_early_leave(self):
+        """Salida anticipada: se fue antes del límite del horario laboral.
+
+        Es el espejo de `_compute_hours_late`, con tres diferencias que
+        vienen del propio dato:
+
+        * Las ausencias se guardan como asistencias con entrada = salida a
+          la medianoche. Sin excluirlas, cada falta sería una salida
+          anticipada de dieciocho horas.
+        * El cierre automático del lector escribe una salida fabricada, no
+          una que haya marcado alguien: contarla como decisión del empleado
+          sería acusarlo de algo que no hizo.
+        * El domingo no tiene salida pautada, igual que no tiene entrada.
+
+        El límite en cero apaga el control para ese horario, que es lo que
+        deja usar esto solo donde tiene sentido.
+        """
+        for att in self:
+            att.early_leave = False
+            att.hours_early_leave = 0.0
+
+            if not (att.check_out and att.employee_id):
+                continue
+
+            if att.type_income in self.ABSENCE_INCOME_TYPES:
+                continue
+
+            if att.auto_checkout or att.no_checkout:
+                continue
+
+            schedule = att._get_work_schedule()
+
+            if not schedule or not schedule.early_leave_limit_hour:
+                continue
+
+            tz = att._work_tz()
+            local_date = att._to_local(att.check_out, tz).date()
+
+            # El domingo no tiene salida pautada
+            if att.employee_type_shift != 'night' and local_date.weekday() == 6:
+                continue
+
+            limit_dt = att._schedule_dt(
+                local_date, schedule.early_leave_limit_hour, tz)
+
+            faltante = (limit_dt - att.check_out).total_seconds()
+
+            if faltante <= 0:
+                continue
+
+            att.early_leave = True
+            att.hours_early_leave = faltante / 3600.0
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -1071,7 +1144,7 @@ class HrAttendance(models.Model):
         _logger.info(
             'Faltas automáticas del %s: se registraron %s (%s con licencia '
             'quedaron afuera).',
-            local_date, len(ausentes), len(con_licencia))
+            local_date, len(ausentes), len(justificados))
 
         return resumen
 
@@ -1147,7 +1220,9 @@ class HrAttendance(models.Model):
         """
         registros = self or self.search([])
 
-        registros.modified(['check_in'])
+        # `check_out` además de `check_in`: la salida anticipada depende de
+        # la salida, y con solo `check_in` quedaba sin recalcular.
+        registros.modified(['check_in', 'check_out'])
         registros.recompute()
 
         # `type_income` no es calculado: se marca al crear, así que hay que
@@ -1175,6 +1250,49 @@ class HrAttendance(models.Model):
                 'title': 'Recálculo terminado',
                 'message': '%s asistencias revisadas, %s cambiaron de tipo '
                            'de ingreso.' % (len(registros), corregidos),
+                'type': 'success',
+                'sticky': False,
+                'next': {'type': 'ir.actions.act_window_close'},
+            },
+        }
+
+    def action_recompute_early_leave(self):
+        """Recalcula solo la salida anticipada de las elegidas.
+
+        Va aparte de `action_recompute_marks` porque responde a otra cosa:
+        aquel se corre cuando cambió un horario laboral entero y rehace las
+        horas y el tipo de ingreso; este solo relee el límite de salida.
+
+        Hace falta porque `early_leave` es un calculado ALMACENADO que
+        depende de `check_out` y del empleado, no del horario: cambiar el
+        límite de las 17:45 no toca ni una asistencia de las que ya están.
+        Y porque el campo es nuevo: las marcas viejas nacen todas en falso
+        hasta que esto pase por encima.
+        """
+        registros = self or self.search([
+            ('check_out', '!=', False),
+            ('type_income', 'not in', list(ABSENCE_INCOME_TYPES)),
+        ])
+
+        antes = sum(1 for a in registros if a.early_leave)
+
+        registros.modified(['check_out'])
+        registros.recompute()
+
+        despues = sum(1 for a in registros if a.early_leave)
+
+        _logger.info(
+            'Recalculo de salidas anticipadas: %s asistencias revisadas, '
+            'de %s a %s marcadas.', len(registros), antes, despues)
+
+        return {
+            'type': 'ir.actions.client',
+            'tag': 'display_notification',
+            'params': {
+                'title': 'Salidas anticipadas recalculadas',
+                'message': '%s asistencias revisadas. Quedaron %s marcadas '
+                           'como salida anticipada (antes eran %s).'
+                           % (len(registros), despues, antes),
                 'type': 'success',
                 'sticky': False,
                 'next': {'type': 'ir.actions.act_window_close'},

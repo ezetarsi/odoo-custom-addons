@@ -245,12 +245,24 @@
         sequence="40"
         groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
 
-    <menuitem 
+    <!-- Dos reportes y no uno: fijos y eventuales no se miden con la misma
+         vara -al eventual no se le registran faltas y sus horas van
+         redondeadas-, así que sumarlos en un total da un número que no
+         significa nada. -->
+    <menuitem
         id="hr_enhancement.menu_hr_report_attendance"
-        name="Reporte de Asistencias"
+        name="Asistencias · Fijos"
         parent="hr_enhancement.menu_hr_payroll_reports"
         action="hr_enhancement.action_hr_report_attendance_wizard"
         sequence="1"
+        groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
+
+    <menuitem
+        id="hr_enhancement.menu_hr_report_attendance_eventual"
+        name="Asistencias · Eventuales"
+        parent="hr_enhancement.menu_hr_payroll_reports"
+        action="hr_enhancement.action_hr_report_attendance_eventual_wizard"
+        sequence="2"
         groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
 
 

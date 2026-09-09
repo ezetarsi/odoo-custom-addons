@@ -673,4 +673,19 @@
         <field name="groups_id" eval="[(4, ref('hr_enhancement.group_hr_administrador'))]"/>
     </record>
 
+    <!-- Ídem para la salida anticipada, aparte de la de arriba.
+         `early_leave` también es almacenado y depende de la salida, así que
+         cambiar el límite de las 17:45 no toca lo ya guardado. Va como
+         acción propia porque responde a otra cosa: aquella rehace horas y
+         tipo de ingreso de un horario entero, esta solo relee el límite. -->
+    <record id="action_server_recompute_early_leave" model="ir.actions.server">
+        <field name="name">Recalcular salidas anticipadas</field>
+        <field name="model_id" ref="hr_attendance.model_hr_attendance"/>
+        <field name="binding_model_id" ref="hr_attendance.model_hr_attendance"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_recompute_early_leave()</field>
+        <field name="groups_id" eval="[(4, ref('hr_enhancement.group_hr_administrador'))]"/>
+    </record>
+
 </odoo>

@@ -9,8 +9,9 @@ que se ve al descargarlo a mano.
 import base64
 import io
 import logging
+import unicodedata
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytz
 import xlsxwriter
@@ -183,8 +184,113 @@ class HrReportAttendanceWizard(models.TransientModel):
     # y su etiqueta es "Employee". Acá al de planta se le dice fijo.
     TIPO_LABELS = {'employee': 'Fijo', 'eventual': 'Eventual'}
 
+    # Áreas que se informan como una sola.
+    #
+    # El reporte agrupa por NOMBRE y no por id -así dos áreas homónimas ya
+    # caían juntas-, así que unificar es mapear nombres. La clave va en
+    # minúsculas y sin acentos para que no dependa de cómo se haya tipeado
+    # el área en la ficha.
+    #
+    # Ojo: si alguien renombra el área en Odoo, deja de entrar acá y vuelve
+    # a informarse por separado. La alternativa sería un `parent_id` en
+    # hr.work.area, que es más trabajo y toca el modelo.
+    AREA_ALIAS = {
+        'administracion': 'Administración y Finanzas',
+        'finanzas': 'Administración y Finanzas',
+        'administracion y finanzas': 'Administración y Finanzas',
+    }
+
+    # Las seis métricas que se cuentan por empleado y por área, en el orden
+    # en el que salen en el Excel. La lista vive acá porque la usan el
+    # acumulador, las dos hojas y los totales: repetirla en cada lugar era
+    # la forma segura de que alguna quedara desfasada.
+    METRICAS = (
+        ('dias', 'DÍAS TRAB.'),
+        ('a_tiempo', 'A TIEMPO'),
+        ('tarde', 'TARDE'),
+        ('anticipadas', 'SAL. ANTIC.'),
+        ('aus_just', 'AUS. JUST.'),
+        ('aus_injust', 'AUS. INJUST.'),
+    )
+
+    # Dónde arrancan los bloques de columnas en la hoja "Por Área". Van como
+    # constantes porque los gráficos apuntan a rangos de celdas: si el
+    # bloque se corre y el gráfico no, la serie queda leyendo otra columna
+    # sin dar ningún error.
+    COL_METRICAS = 3
+    COL_HORAS_AREA = COL_METRICAS + len(METRICAS)
+
+    def _col_metrica(self, clave):
+        """Columna de una métrica en la tabla de totales por área."""
+        for i, (nombre, _etiqueta) in enumerate(self.METRICAS):
+            if nombre == clave:
+                return self.COL_METRICAS + i
+
+        raise ValueError('Métrica desconocida: %s' % clave)
+
+    def _area_label(self, employee):
+        """El área con la que se informa al empleado.
+
+        Se normaliza a minúsculas y sin acentos antes de buscar el alias:
+        "Administración", "administracion" y "ADMINISTRACION" son la misma
+        área cargada tres veces distinto.
+        """
+        nombre = (employee.work_area_id.name or '').strip()
+
+        if not nombre:
+            return self.SIN_AREA
+
+        plano = ''.join(
+            c for c in unicodedata.normalize('NFD', nombre.lower())
+            if unicodedata.category(c) != 'Mn'
+        )
+
+        return self.AREA_ALIAS.get(plano, nombre)
+
+    def _late_justified_days(self, attendances):
+        """Días con la llegada tarde o la salida anticipada autorizadas.
+
+        Devuelve dos conjuntos de (empleado, día). Se consulta hr.absence
+        UNA vez para todo el período en vez de leer `late_justified` marca
+        por marca: ese campo es calculado y no almacenado, así que cada
+        lectura dispara su propia búsqueda.
+        """
+        dias = [a.check_in_date for a in attendances if a.check_in_date]
+
+        if not dias:
+            return set(), set()
+
+        permisos = self.env['hr.absence'].sudo().search([
+            ('employee_id', 'in', attendances.mapped('employee_id').ids),
+            ('date', '>=', min(dias)),
+            ('date', '<=', max(dias)),
+            ('absence_type', 'in', ('late', 'early_leave')),
+        ])
+
+        tarde, salida = set(), set()
+
+        for permiso in permisos:
+            clave = (permiso.employee_id.id, permiso.date)
+
+            if permiso.absence_type == 'late':
+                tarde.add(clave)
+            else:
+                salida.add(clave)
+
+        return tarde, salida
+
     def _totales(self, attendances):
-        """Totales por empleado y por día, que alimentan hojas y gráficos."""
+        """Totales por empleado y por día, que alimentan hojas y gráficos.
+
+        Las seis métricas se cuentan por DÍA y no por marca. Un empleado con
+        turno partido -o con una corrección cargada a mano- tiene dos marcas
+        el mismo día, y contarlas por marca le sumaba dos días trabajados y
+        dos llegadas a tiempo. Contadas por día, la cuenta cierra sola:
+        días trabajados = a tiempo + tarde.
+        """
+        ausencias = self.env['hr.attendance'].ABSENCE_INCOME_TYPES
+        permisos_tarde, permisos_salida = self._late_justified_days(attendances)
+
         por_empleado = {}
         por_dia = {}
 
@@ -194,7 +300,7 @@ class HrReportAttendanceWizard(models.TransientModel):
             acumulado = por_empleado.setdefault(emp.id, {
                 'id': emp.id,
                 'name': emp.name or '—',
-                'area': emp.work_area_id.name or self.SIN_AREA,
+                'area': self._area_label(emp),
                 'tipo': self.TIPO_LABELS.get(emp.employee_type, ''),
                 'turno': dict(emp._fields['type_shift'].selection).get(
                     emp.type_shift, ''),
@@ -203,11 +309,37 @@ class HrReportAttendanceWizard(models.TransientModel):
                 'sede': emp.work_site_id.name or (
                     'Depósito' if emp.employee_type == 'eventual' else ''),
                 'wh': 0.0, 'ot': 0.0, 'hh': 0.0, 'marcas': 0,
+                # Conjuntos de días mientras se acumula; se convierten a
+                # números al final.
+                '_dias': set(), '_tarde': set(), '_anticipadas': set(),
+                '_falta': set(), '_just': set(),
             })
             acumulado['wh'] += att.worked_hours or 0.0
             acumulado['ot'] += att.overtime or 0.0
             acumulado['hh'] += att.holiday_hours or 0.0
             acumulado['marcas'] += 1
+
+            dia_local = att.check_in_date
+
+            if dia_local:
+                clave = (emp.id, dia_local)
+
+                if att.type_income == 'F':
+                    acumulado['_falta'].add(dia_local)
+                elif att.type_income in ausencias:
+                    acumulado['_just'].add(dia_local)
+                else:
+                    # Marca real: cuenta como jornada.
+                    acumulado['_dias'].add(dia_local)
+
+                    # Una llegada tarde autorizada no es una llegada tarde:
+                    # el permiso justifica, no borra el 'PT'.
+                    if (att.type_income == 'PT'
+                            and clave not in permisos_tarde):
+                        acumulado['_tarde'].add(dia_local)
+
+                    if att.early_leave and clave not in permisos_salida:
+                        acumulado['_anticipadas'].add(dia_local)
 
             if att.check_in_date:
                 dia = por_dia.setdefault(
@@ -217,7 +349,31 @@ class HrReportAttendanceWizard(models.TransientModel):
                 dia['hh'] += att.holiday_hours or 0.0
                 dia['marcas'] += 1
 
+        for acumulado in por_empleado.values():
+            self._cerrar_metricas(acumulado)
+
         return por_empleado, por_dia
+
+    def _cerrar_metricas(self, acumulado):
+        """Pasa los conjuntos de días a los seis números finales.
+
+        Las ausencias se restan de los días con marca real: una falta
+        cargada a mano puede convivir con la marca del mismo día -el
+        registro automático solo borra las que generó él-, y en ese caso
+        manda la marca, que es el hecho.
+        """
+        dias = acumulado.pop('_dias')
+        tarde = acumulado.pop('_tarde')
+        anticipadas = acumulado.pop('_anticipadas')
+        falta = acumulado.pop('_falta')
+        just = acumulado.pop('_just')
+
+        acumulado['dias'] = len(dias)
+        acumulado['tarde'] = len(tarde)
+        acumulado['a_tiempo'] = len(dias - tarde)
+        acumulado['anticipadas'] = len(anticipadas)
+        acumulado['aus_injust'] = len(falta - dias)
+        acumulado['aus_just'] = len(just - dias)
 
     def _build_workbook(self, attendances):
         """Devuelve el xlsx en bytes."""
@@ -229,6 +385,7 @@ class HrReportAttendanceWizard(models.TransientModel):
         por_empleado, por_dia = self._totales(attendances)
 
         self._write_summary_sheet(workbook, por_empleado, por_dia)
+        self._write_person_sheet(workbook, por_empleado)
         self._write_area_sheet(workbook, attendances, por_empleado)
 
         workbook.close()
@@ -486,6 +643,92 @@ class HrReportAttendanceWizard(models.TransientModel):
 
             sheet.insert_chart(fila_grafico, 0, chart_dia)
 
+    def _write_person_sheet(self, workbook, por_empleado):
+        """Una fila por persona con las seis métricas de asistencia.
+
+        No lleva las columnas de horas al 50% y al 100%: esta hoja mide
+        presencia y puntualidad, no lo que se paga. Las horas extra siguen
+        estando en Resumen y en el detalle de Por Área, que es donde se
+        miran para liquidar.
+
+        Los números van por DÍA, no por marca, así que la cuenta cierra:
+        días trabajados = a tiempo + tarde.
+        """
+        sheet = workbook.add_worksheet('Por Persona')
+        sheet.hide_gridlines(2)
+        sheet.set_column(0, 0, 34)
+        sheet.set_column(1, 1, 26)
+        sheet.set_column(2, 7, 13)
+        sheet.set_column(8, 8, 15)
+        sheet.set_row(0, 30)
+        sheet.set_row(1, 22)
+
+        fmt = self._formatos_resumen(workbook)
+        ultima = 8
+
+        sheet.merge_range(0, 0, 0, ultima, 'SEBIGUS SRL', fmt['titulo'])
+        sheet.merge_range(
+            1, 0, 1, ultima, 'ASISTENCIA POR PERSONA', fmt['subtitulo'])
+        sheet.merge_range(
+            2, 0, 2, ultima,
+            'Del %s al %s  ·  %s' % (
+                self.date_start.strftime('%d/%m/%Y'),
+                self.date_end.strftime('%d/%m/%Y'),
+                self._scope_label(),
+            ),
+            fmt['rango'])
+
+        fila_cab = 4
+        empleados = sorted(por_empleado.values(), key=lambda d: d['name'])
+
+        if not empleados:
+            sheet.merge_range(
+                fila_cab, 0, fila_cab, ultima,
+                'No hay asistencias en el rango y el alcance elegidos.',
+                fmt['vacio'])
+            return
+
+        sheet.write(fila_cab, 0, 'EMPLEADO', fmt['cab_texto'])
+        sheet.write(fila_cab, 1, 'ÁREA', fmt['cab_texto'])
+
+        for i, (_clave, etiqueta) in enumerate(self.METRICAS):
+            sheet.write(fila_cab, 2 + i, etiqueta, fmt['cab_marcas'])
+
+        sheet.write(fila_cab, 8, 'H. TRABAJADAS', fmt['cab_wh'])
+        sheet.set_row(fila_cab, 30)
+
+        for i, datos in enumerate(empleados):
+            fila = fila_cab + 1 + i
+            banda = i % 2
+
+            sheet.write(fila, 0, datos['name'], fmt['texto'][banda])
+            sheet.write(fila, 1, datos['area'], fmt['texto'][banda])
+
+            for col, (clave, _etiqueta) in enumerate(self.METRICAS):
+                sheet.write_number(
+                    fila, 2 + col, datos[clave], fmt['entero'][banda])
+
+            sheet.write_number(
+                fila, 8, excel.horas_a_excel(datos['wh']), fmt['horas'][banda])
+
+        fila = fila_cab + 1 + len(empleados)
+        sheet.write(fila, 0, 'TOTAL (%s)'
+                    % self._plural(len(empleados), 'empleado', 'empleados'),
+                    fmt['total_texto'])
+        sheet.write(fila, 1, '', fmt['total_texto'])
+
+        for col, (clave, _etiqueta) in enumerate(self.METRICAS):
+            sheet.write_number(
+                fila, 2 + col, sum(d[clave] for d in empleados),
+                fmt['total_entero'])
+
+        sheet.write_number(
+            fila, 8, excel.horas_a_excel(sum(d['wh'] for d in empleados)),
+            fmt['total_wh'])
+
+        sheet.freeze_panes(fila_cab + 1, 1)
+        sheet.autofilter(fila_cab, 0, fila - 1, ultima)
+
     def _agrupar_por_area(self, por_empleado):
         """Empleados agrupados por su área habitual.
 
@@ -493,14 +736,17 @@ class HrReportAttendanceWizard(models.TransientModel):
         con "Sin área asignada" siempre al final: no es un área más, es una
         ficha a completar, y mezclada alfabéticamente se pierde de vista.
         """
+        claves = ('wh', 'ot', 'hh', 'marcas') + tuple(
+            clave for clave, _etiqueta in self.METRICAS)
+
         areas = {}
 
         for datos in por_empleado.values():
-            area = areas.setdefault(datos['area'], {
-                'wh': 0.0, 'ot': 0.0, 'hh': 0.0, 'marcas': 0, 'empleados': [],
-            })
+            area = areas.setdefault(
+                datos['area'],
+                dict({clave: 0 for clave in claves}, empleados=[]))
 
-            for clave in ('wh', 'ot', 'hh', 'marcas'):
+            for clave in claves:
                 area[clave] += datos[clave]
 
             area['empleados'].append(datos)
@@ -529,12 +775,18 @@ class HrReportAttendanceWizard(models.TransientModel):
         # A área, B empleados, C marcas, D-F horas. Abajo, en el detalle:
         # A jerarquía, B fecha, C entrada, D salida, E-G horas, H estado,
         # I tipo, J turno, K establecimiento.
+        # La tabla de totales llega hasta la columna 11 -tres bloques:
+        # cabecera, las seis métricas y las horas-, mientras que el detalle
+        # de abajo usa 0 a 10. Los anchos son un compromiso entre las dos.
+        ultima = self.COL_HORAS_AREA + 2
+
         sheet.set_column(0, 0, 46)
         sheet.set_column(1, 1, 13)
         sheet.set_column(2, 3, 12)
         sheet.set_column(4, 7, 15)
         sheet.set_column(8, 9, 12)
         sheet.set_column(10, 10, 18)
+        sheet.set_column(11, ultima, 14)
         sheet.set_row(0, 30)
         sheet.set_row(1, 22)
 
@@ -542,10 +794,11 @@ class HrReportAttendanceWizard(models.TransientModel):
         fmt_area, fmt_area_num, fmt_area_int = self._formatos_area(workbook)
         fmt_emp, fmt_emp_horas, fmt_emp_int = self._formatos_empleado(workbook)
 
-        sheet.merge_range(0, 0, 0, 10, 'SEBIGUS SRL', fmt['titulo'])
-        sheet.merge_range(1, 0, 1, 10, 'ASISTENCIAS POR ÁREA', fmt['subtitulo'])
+        sheet.merge_range(0, 0, 0, ultima, 'SEBIGUS SRL', fmt['titulo'])
         sheet.merge_range(
-            2, 0, 2, 10,
+            1, 0, 1, ultima, 'ASISTENCIAS POR ÁREA', fmt['subtitulo'])
+        sheet.merge_range(
+            2, 0, 2, ultima,
             'Del %s al %s  ·  %s' % (
                 self.date_start.strftime('%d/%m/%Y'),
                 self.date_end.strftime('%d/%m/%Y'),
@@ -557,7 +810,7 @@ class HrReportAttendanceWizard(models.TransientModel):
 
         if not areas:
             sheet.merge_range(
-                4, 0, 4, 10,
+                4, 0, 4, ultima,
                 'No hay asistencias en el rango y el alcance elegidos.',
                 fmt['vacio'])
             return
@@ -569,16 +822,35 @@ class HrReportAttendanceWizard(models.TransientModel):
         for att in attendances:
             marcas_por_empleado.setdefault(att.employee_id.id, []).append(att)
 
+        # `not a.check_in` y no `is None`: en Odoo un Datetime vacío se lee
+        # False, nunca None, y check_in puede estar vacío a propósito -la
+        # jornada de quien no fichó al entrar se registra desde la salida-.
+        # Con `is None` la primera clave daba siempre False y Python
+        # terminaba comparando False contra un datetime: TypeError que se
+        # llevaba puesto el reporte entero y, con él, el mail del cron.
         for lista in marcas_por_empleado.values():
-            lista.sort(key=lambda a: (a.check_in is None, a.check_in))
+            lista.sort(key=lambda a: (
+                not a.check_in, a.check_in or a.check_out or datetime.min))
 
         # ---------------- Totales por área ----------------
+        #
+        # Las seis métricas van entre EMPLEADOS y las horas: se leen de
+        # izquierda a derecha como "cuántos son, cómo vinieron, cuánto
+        # trabajaron".
         fila_cab = 4
         for col, titulo, estilo in (
                 (0, 'ÁREA', 'cab_texto'), (1, 'EMPLEADOS', 'cab_marcas'),
-                (2, 'MARCAS', 'cab_marcas'), (3, 'H. TRABAJADAS', 'cab_wh'),
-                (4, 'H. 50%', 'cab_ot'), (5, 'H. 100%', 'cab_hh')):
+                (2, 'MARCAS', 'cab_marcas')):
             sheet.write(fila_cab, col, titulo, fmt[estilo])
+
+        for i, (_clave, etiqueta) in enumerate(self.METRICAS):
+            sheet.write(fila_cab, self.COL_METRICAS + i, etiqueta,
+                        fmt['cab_marcas'])
+
+        for i, (titulo, estilo) in enumerate((
+                ('H. TRABAJADAS', 'cab_wh'), ('H. 50%', 'cab_ot'),
+                ('H. 100%', 'cab_hh'))):
+            sheet.write(fila_cab, self.COL_HORAS_AREA + i, titulo, fmt[estilo])
 
         # Las cabeceras tienen `text_wrap`: sin alto propio, la fila mide
         # una línea y los títulos largos salen cortados ("H.", "EMPLEAD").
@@ -590,9 +862,16 @@ class HrReportAttendanceWizard(models.TransientModel):
             sheet.write(fila, 0, area, fmt['texto'][banda])
             sheet.write_number(fila, 1, len(datos['empleados']), fmt['entero'][banda])
             sheet.write_number(fila, 2, datos['marcas'], fmt['entero'][banda])
-            for col, clave in ((3, 'wh'), (4, 'ot'), (5, 'hh')):
+
+            for col, (clave, _etiqueta) in enumerate(self.METRICAS):
                 sheet.write_number(
-                    fila, col, excel.horas_a_excel(datos[clave]), fmt['horas'][banda])
+                    fila, self.COL_METRICAS + col, datos[clave],
+                    fmt['entero'][banda])
+
+            for col, clave in enumerate(('wh', 'ot', 'hh')):
+                sheet.write_number(
+                    fila, self.COL_HORAS_AREA + col,
+                    excel.horas_a_excel(datos[clave]), fmt['horas'][banda])
 
         fila_total = fila_cab + 1 + len(areas)
         sheet.write(fila_total, 0, 'TOTAL (%s)'
@@ -603,17 +882,26 @@ class HrReportAttendanceWizard(models.TransientModel):
             fmt['total_entero'])
         sheet.write_number(
             fila_total, 2, sum(d['marcas'] for _a, d in areas), fmt['total_entero'])
-        for col, clave, estilo in ((3, 'wh', 'total_wh'), (4, 'ot', 'total_ot'),
-                                   (5, 'hh', 'total_hh')):
+
+        for col, (clave, _etiqueta) in enumerate(self.METRICAS):
             sheet.write_number(
-                fila_total, col,
-                excel.horas_a_excel(sum(d[clave] for _a, d in areas)), fmt[estilo])
+                fila_total, self.COL_METRICAS + col,
+                sum(d[clave] for _a, d in areas), fmt['total_entero'])
+
+        for col, (clave, estilo) in enumerate((
+                ('wh', 'total_wh'), ('ot', 'total_ot'), ('hh', 'total_hh'))):
+            sheet.write_number(
+                fila_total, self.COL_HORAS_AREA + col,
+                excel.horas_a_excel(sum(d[clave] for _a, d in areas)),
+                fmt[estilo])
 
         self._insert_area_chart(workbook, sheet, fila_cab, len(areas))
+        self._insert_metric_charts(workbook, sheet, fila_cab, len(areas))
 
         # ---------------- Detalle desplegable ----------------
-        # Debajo del gráfico, que mide ~380 px (unos 19 px por fila)
-        fila = fila_total + 24
+        # Debajo de los gráficos: el de horas mide ~380 px y los dos de
+        # abajo otro tanto, a unos 19 px por fila.
+        fila = fila_total + 44
 
         sheet.merge_range(fila, 0, fila, 10, 'DETALLE POR ÁREA', fmt['subtitulo'])
         fila += 1
@@ -764,11 +1052,13 @@ class HrReportAttendanceWizard(models.TransientModel):
                 ('H. Trabajadas', excel.TURQUESA),
                 ('H. 50%', excel.NARANJA),
                 ('H. 100%', excel.ROSA))):
+            columna = self.COL_HORAS_AREA + i
+
             chart.add_series({
                 'name': nombre,
                 'categories': ['Por Área', fila_cab + 1, 0, fila_cab + n_areas, 0],
-                # Columnas D, E y F: A es el área, B empleados y C marcas
-                'values': ['Por Área', fila_cab + 1, 3 + i, fila_cab + n_areas, 3 + i],
+                'values': ['Por Área', fila_cab + 1, columna,
+                           fila_cab + n_areas, columna],
                 'fill': {'color': color},
                 'border': {'none': True},
             })
@@ -783,6 +1073,52 @@ class HrReportAttendanceWizard(models.TransientModel):
         chart.set_size({'width': 900, 'height': 380})
 
         sheet.insert_chart(fila_cab + n_areas + 3, 0, chart)
+
+    def _insert_metric_charts(self, workbook, sheet, fila_cab, n_areas):
+        """Llegadas tarde y salidas anticipadas, por área.
+
+        Van en dos gráficos separados y no en uno apilado: son dos
+        problemas distintos -uno de llegada, otro de salida- y apilarlos
+        sugiere un total que no significa nada.
+
+        Uno al lado del otro, más angostos que el de horas, para que los
+        tres entren en una pantalla sin desplazarse.
+        """
+        if not n_areas:
+            return
+
+        fila = fila_cab + n_areas + 23
+
+        for i, (clave, titulo, color) in enumerate((
+                ('tarde', 'Llegadas tarde por área', excel.NARANJA),
+                ('anticipadas', 'Salidas anticipadas por área', excel.ROSA))):
+            columna = self._col_metrica(clave)
+
+            chart = workbook.add_chart({'type': 'column'})
+            chart.add_series({
+                'name': titulo,
+                'categories': ['Por Área', fila_cab + 1, 0,
+                               fila_cab + n_areas, 0],
+                'values': ['Por Área', fila_cab + 1, columna,
+                           fila_cab + n_areas, columna],
+                'fill': {'color': color},
+                'border': {'none': True},
+                'data_labels': {'value': True},
+            })
+
+            chart.set_title({
+                'name': titulo,
+                'name_font': {'color': excel.PURPURA, 'size': 13, 'bold': True},
+            })
+            # Entero: son días contados, no horas. Sin esto Excel les pone
+            # decimales y "2,5 llegadas tarde" no quiere decir nada.
+            chart.set_y_axis({'name': 'Días', 'num_format': '0',
+                              'major_gridlines': {'visible': True}})
+            chart.set_legend({'none': True})
+            chart.set_chartarea({'border': {'none': True}})
+            chart.set_size({'width': 560, 'height': 360})
+
+            sheet.insert_chart(fila, i * 8, chart)
 
     def _crear_adjunto(self, contenido, nombre):
         return self.env['ir.attachment'].create({

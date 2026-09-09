@@ -49,6 +49,22 @@ class HrWorkSchedule(models.Model):
              "contar la marca como llegada tarde."
     )
 
+    # El espejo de la tolerancia de entrada, del lado de la salida.
+    #
+    # Va como hora y no como minutos de gracia sobre `hour_end` porque es
+    # así como se piensa el límite en la práctica: "antes de las 17:45 es
+    # salida anticipada". Con un margen habría que hacer la cuenta mental
+    # cada vez que alguien quiere saber desde cuándo puede irse.
+    early_leave_limit_hour = fields.Float(
+        string="Salida anticipada antes de (h)",
+        default=17.75,
+        tracking=True,
+        help="Hora local a partir de la cual la salida es normal. Salir "
+             "antes cuenta como salida anticipada.\n\n"
+             "En cero se apaga el control: no se marca ninguna salida como "
+             "anticipada para este horario."
+    )
+
     state = fields.Selection([
         ('active', 'Activo'),
         ('inactive', 'Inactivo')
@@ -131,7 +147,8 @@ class HrWorkSchedule(models.Model):
                     label, first.name)
 
     @api.constrains('hour_start', 'hour_end', 'hour_start_night', 'hour_end_night',
-                    'saturday_end_hour', 'saturday_start_delay')
+                    'saturday_end_hour', 'saturday_start_delay',
+                    'early_leave_limit_hour')
     def _check_hour_ranges(self):
         for schedule in self:
             hours = {
@@ -140,6 +157,7 @@ class HrWorkSchedule(models.Model):
                 'Hora Inicio (Noche)': schedule.hour_start_night,
                 'Hora Fin (Noche)': schedule.hour_end_night,
                 'Sábado: Hora Fin': schedule.saturday_end_hour,
+                'Salida anticipada antes de': schedule.early_leave_limit_hour,
             }
 
             for label, value in hours.items():

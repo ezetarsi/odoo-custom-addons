@@ -32,11 +32,34 @@
         </field>
     </record>
 
+    <!-- ==================================================================
+         Dos entradas y no una con un selector.
+
+         Fijos y eventuales se miden distinto: al eventual no se le
+         registran faltas automáticas, así que "ausencias injustificadas"
+         le da siempre cero, y sus horas van redondeadas a horas enteras
+         mientras que las del fijo llevan decimales. Sumarlos en un mismo
+         total da un número que no significa nada.
+
+         El tipo llega por `context` y no se pisa el default del campo: el
+         formulario lo sigue mostrando y se puede cambiar ahí mismo si hace
+         falta el reporte cruzado.
+         ================================================================== -->
     <record id="action_hr_report_attendance_wizard" model="ir.actions.act_window">
-        <field name="name">Reporte de Asistencias</field>
+        <field name="name">Reporte de Asistencias · Fijos</field>
         <field name="res_model">hr.report.attendance.wizard</field>
         <field name="view_mode">form</field>
         <field name="view_id" ref="views_hr_report_attendance_wizard"/>
         <field name="target">new</field>
+        <field name="context">{'default_employee_type': 'employee'}</field>
+    </record>
+
+    <record id="action_hr_report_attendance_eventual_wizard" model="ir.actions.act_window">
+        <field name="name">Reporte de Asistencias · Eventuales</field>
+        <field name="res_model">hr.report.attendance.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="views_hr_report_attendance_wizard"/>
+        <field name="target">new</field>
+        <field name="context">{'default_employee_type': 'eventual'}</field>
     </record>
 </odoo>

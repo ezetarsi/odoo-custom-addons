@@ -46,6 +46,7 @@
                         </group>
                         <group string="Tolerancia">
                             <field name="tolerance_minutes"/>
+                            <field name="early_leave_limit_hour" widget="float_time"/>
                         </group>
                     </group>
                 </sheet>

@@ -31,6 +31,13 @@ class HrAttendanceCreateWizard(models.TransientModel):
              'Lo que quede acá es lo que se guarda, se cree una entrada '
              'nueva o se cierre una que ya estaba abierta.')
 
+    # Lo último que propuso el onchange. Es lo que permite distinguir "este
+    # valor lo puso el asistente" de "este valor lo eligió una persona":
+    # sin eso, cualquier cambio de fecha volvía a proponer y pisaba la sede
+    # elegida a mano, sin avisar.
+    work_site_proposed_id = fields.Many2one(
+        'hr.work.site', string='Establecimiento propuesto')
+
     def _open_attendance(self):
         """La entrada abierta del mismo día, si la hay.
 
@@ -81,16 +88,29 @@ class HrAttendanceCreateWizard(models.TransientModel):
         Si no hay ninguna, se va a crear una entrada nueva y se propone el
         habitual del empleado, que es el mismo criterio que aplica
         hr.attendance.create() cuando el campo llega vacío.
+
+        Es una PROPUESTA, no una imposición: si quien carga ya eligió una
+        sede a mano, se respeta. Por eso se compara contra la propuesta
+        anterior y no contra vacío. Sin esa comparación, tocar la hora
+        después de elegir el establecimiento lo devolvía al habitual del
+        empleado y la marca terminaba guardada en la sede equivocada.
         """
         if not self.employee_id:
             self.work_site_id = False
+            self.work_site_proposed_id = False
             return
 
         habitual = self.employee_id._get_main_work_site()
         abierta = self._open_attendance()
 
-        self.work_site_id = (
+        propuesta = (
             (abierta.work_site_id or habitual) if abierta else habitual)
+
+        # Solo se pisa lo que había puesto el propio asistente.
+        if not self.work_site_id or self.work_site_id == self.work_site_proposed_id:
+            self.work_site_id = propuesta
+
+        self.work_site_proposed_id = propuesta
 
     # La justificación NO va como required a nivel de campo: si lo fuera,
     # sería obligatoria para todos y no habría forma de eximir a nadie. Se
