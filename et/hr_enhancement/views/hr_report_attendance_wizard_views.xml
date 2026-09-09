@@ -15,7 +15,13 @@
                         />
                     </group>
                     <group>
-                        <field name="employee_type" widget="radio"/>
+                        <!-- El tipo lo fija el menú desde el que se abre
+                             -Fijos o Eventuales- y no se elige acá: son dos
+                             reportes distintos, no dos variantes del mismo.
+                             Sigue en el formulario, invisible, porque el
+                             dominio de Empleados y la visibilidad del
+                             establecimiento se evalúan contra él. -->
+                        <field name="employee_type" invisible="1"/>
                         <!-- Los eventuales son todos de Depósito, así que
                              elegir sede para ellos no significa nada. -->
                         <field name="work_site" widget="radio"
