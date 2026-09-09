@@ -9,6 +9,11 @@
                     <group name="attendance_info" string="Información de Asistencia">
                         <field name="employee_id" options="{'no_create_edit': True, 'no_open': True}"/>
                         <field name="check_date_hour"/>
+                        <!-- Se propone solo al elegir el empleado. Está a la
+                             vista para que quien carga sepa dónde va a quedar
+                             la marca antes de confirmar. -->
+                        <field name="work_site_id"
+                               options="{'no_create_edit': True, 'no_open': True}"/>
                         <!-- Obligatoria para el Supervisor, opcional para el
                              Administrador: lo decide el campo de abajo, que
                              mira los grupos de quien está cargando. -->

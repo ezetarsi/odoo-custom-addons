@@ -20,6 +20,78 @@ class HrAttendanceCreateWizard(models.TransientModel):
         domain="[('state', '!=', 'inactive')]")
     check_date_hour = fields.Datetime(string='Ingreso/Salida', default=fields.Datetime.now, required=True)
 
+    # Hasta ahora el establecimiento se resolvía solo, adentro de
+    # hr.attendance.create(), y quien cargaba no tenía forma de saber cuál
+    # le iba a tocar ni de corregirlo. Se muestra acá, ya propuesto, para
+    # que se vea antes de confirmar.
+    work_site_id = fields.Many2one(
+        'hr.work.site', string='Establecimiento',
+        help='Dónde se registra la marca. Se propone uno y se puede '
+             'cambiar: sirve para el que un día trabajó en otra sede.\n\n'
+             'Lo que quede acá es lo que se guarda, se cree una entrada '
+             'nueva o se cierre una que ya estaba abierta.')
+
+    def _open_attendance(self):
+        """La entrada abierta del mismo día, si la hay.
+
+        Es la que el asistente va a cerrar en vez de crear una nueva. La
+        buscan dos: el onchange -para proponer el establecimiento con el
+        que se registró- y action_confirm -para cerrarla-. Va en un método
+        porque si cada uno usara su propio criterio, el asistente
+        propondría una cosa y guardaría otra.
+
+        Se acota AL MISMO DÍA. Antes se tomaba la última abierta sin mirar
+        la fecha, y como en los fijos el lector deja la salida vacía a
+        propósito, las abiertas se acumulan. Resultado: al registrar una
+        asistencia de hoy, el asistente le ponía la salida de hoy a una
+        entrada de hace tres días -inventando 70 horas trabajadas- o
+        chocaba contra la validación de solapamiento y no dejaba cargar
+        nada.
+
+        Con la fecha acotada, una entrada vieja sin salida se queda como
+        está -aparece en "Sin marcar salida" para que RRHH la corrija- y
+        la marca de hoy se puede cargar igual.
+        """
+        self.ensure_one()
+
+        attendance = self.env['hr.attendance']
+
+        if not self.employee_id or not self.check_date_hour:
+            return attendance
+
+        dia_local = attendance._to_local(
+            self.check_date_hour, attendance._work_tz()).date()
+
+        return attendance.search([
+            ('employee_id', '=', self.employee_id.id),
+            ('check_out', '=', False),
+            ('check_in_date', '=', dia_local),
+        ], order='check_in desc', limit=1)
+
+    @api.onchange('employee_id', 'check_date_hour')
+    def _onchange_work_site(self):
+        """Propone el establecimiento que le va a quedar a la marca.
+
+        Si hay una entrada abierta de ese día, el asistente la va a cerrar
+        y se propone el establecimiento con el que se registró: casi
+        siempre lo puso el lector, que sabe dónde fichó la persona de
+        verdad, mejor que el habitual de la ficha. Proponer otro y
+        guardarlo sería pisar el único dato bueno que hay.
+
+        Si no hay ninguna, se va a crear una entrada nueva y se propone el
+        habitual del empleado, que es el mismo criterio que aplica
+        hr.attendance.create() cuando el campo llega vacío.
+        """
+        if not self.employee_id:
+            self.work_site_id = False
+            return
+
+        habitual = self.employee_id._get_main_work_site()
+        abierta = self._open_attendance()
+
+        self.work_site_id = (
+            (abierta.work_site_id or habitual) if abierta else habitual)
+
     # La justificación NO va como required a nivel de campo: si lo fuera,
     # sería obligatoria para todos y no habría forma de eximir a nadie. Se
     # exige desde `justification_required`, que mira quién está cargando.
@@ -91,25 +163,10 @@ class HrAttendanceCreateWizard(models.TransientModel):
         dt = self.check_date_hour
         attendance = self.env['hr.attendance']
 
-        # Solo se busca una entrada abierta DEL MISMO DÍA.
-        #
-        # Antes se tomaba la última abierta sin mirar la fecha, y como en los
-        # fijos el lector deja la salida vacía a propósito, las abiertas se
-        # acumulan. Resultado: al registrar una asistencia de hoy, el
-        # asistente le ponía la salida de hoy a una entrada de hace tres
-        # días -inventando 70 horas trabajadas- o chocaba contra la
-        # validación de solapamiento y no dejaba cargar nada.
-        #
-        # Con la fecha acotada, una entrada vieja sin salida se queda como
-        # está -aparece en "Sin marcar salida" para que RRHH la corrija- y
-        # la marca de hoy se puede cargar igual.
-        dia_local = attendance._to_local(dt, attendance._work_tz()).date()
-
-        open_att = attendance.search([
-            ('employee_id', '=', emp.id),
-            ('check_out', '=', False),
-            ('check_in_date', '=', dia_local),
-        ], order='check_in desc', limit=1)
+        # El mismo criterio que usó el onchange para proponer el
+        # establecimiento: se busca sobre `_open_attendance` y no acá para
+        # que no puedan discrepar.
+        open_att = self._open_attendance()
 
         if open_att:
             # Cerrar la abierta con la fecha/hora elegida
@@ -117,9 +174,16 @@ class HrAttendanceCreateWizard(models.TransientModel):
                 raise ValidationError(_("La hora de salida (%s) no puede ser anterior a la hora de entrada abierta (%s).")
                                        % (fields.Datetime.to_string(dt), fields.Datetime.to_string(open_att.check_in)))
             write_vals = {'check_out': dt}
+
+            # El establecimiento se guarda tal como quedó en el asistente,
+            # que es lo que quien carga tuvo a la vista. Solo cuando está
+            # vacío se deja el que ya tenía la marca: borrarlo no es una
+            # decisión que el formulario permita expresar.
+            if self.work_site_id:
+                write_vals['work_site_id'] = self.work_site_id.id
+
             write_vals = self._set_justification_vals(write_vals, current_attendance=open_att)
             open_att.write(write_vals)
-            rec = open_att
         else:
             # 2) ¿Ya existe una asistencia cerrada que cubra ese instante?
             overlap = attendance.search([
@@ -138,17 +202,25 @@ class HrAttendanceCreateWizard(models.TransientModel):
             # campos related almacenados sobre el empleado, así que
             # escribirlos no llena la asistencia, escribe en la FICHA del
             # empleado. Se completan solos al crear.
+            # El establecimiento va explícito: si se manda vacío, create()
+            # cae igual al habitual del empleado, pero mandarlo es lo que
+            # respeta el que se haya elegido a mano en el asistente.
             create_vals = self._set_justification_vals({
                 'employee_id': emp.id,
                 'check_in': dt,
+                'work_site_id': self.work_site_id.id or False,
             })
-            rec = attendance.create(create_vals)
+            attendance.create(create_vals)
 
-        return {
-            'type': 'ir.actions.act_window',
-            'res_model': 'hr.attendance',
-            'res_id': rec.id,
-            'view_mode': 'tree,form',
-            'name': _('Asistencia asignada'),
-            'target': 'current',
-        }
+        # Solo cerrar el modal: quien carga se queda donde estaba.
+        #
+        # Antes se devolvía una acción que abría la lista completa de
+        # asistencias. Eso sacaba al usuario de la pantalla en la que venía
+        # trabajando -su establecimiento, sus filtros, su página- para
+        # dejarlo en un listado de 16.000 registros, y para seguir cargando
+        # había que volver a armar todo.
+        #
+        # La lista de abajo se refresca sola: el botón Crear abre este
+        # asistente con un on_close que la recarga
+        # (static/src/js/attendance_list_button.js).
+        return {'type': 'ir.actions.act_window_close'}
