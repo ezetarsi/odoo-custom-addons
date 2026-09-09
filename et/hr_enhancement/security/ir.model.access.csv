@@ -32,7 +32,7 @@ access_hr_enhancement_hr_work_area,hr_enhancement.hr_work_area,model_hr_work_are
 access_hr_enhancement_hr_manager,hr_enhancement.hr_manager,model_hr_manager,base.group_user,1,1,1,0
 
 access_attendance_self,attendance self,hr_attendance.model_hr_attendance,hr_enhancement.group_hr_self_service,1,0,0,0
-access_attendance_supervisor,attendance supervisor,hr_attendance.model_hr_attendance,hr_enhancement.group_hr_supervisor,1,0,0,0
+access_attendance_supervisor,attendance supervisor,hr_attendance.model_hr_attendance,hr_enhancement.group_hr_supervisor,1,1,1,0
 access_attendance_admin,attendance admin,hr_attendance.model_hr_attendance,hr_enhancement.group_hr_administrador,1,1,1,1
 
 access_employee_self,employee self,hr.model_hr_employee,hr_enhancement.group_hr_self_service,1,0,0,0

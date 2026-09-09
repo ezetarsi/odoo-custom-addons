@@ -19,7 +19,35 @@ class HrAttendanceCreateWizard(models.TransientModel):
         'hr.employee', string='Empleado', required=True,
         domain="[('state', '!=', 'inactive')]")
     check_date_hour = fields.Datetime(string='Ingreso/Salida', default=fields.Datetime.now, required=True)
-    justificacion = fields.Text(string='Justificación', required=True)
+
+    # La justificación NO va como required a nivel de campo: si lo fuera,
+    # sería obligatoria para todos y no habría forma de eximir a nadie. Se
+    # exige desde `justification_required`, que mira quién está cargando.
+    justificacion = fields.Text(string='Justificación')
+
+    justification_required = fields.Boolean(
+        string='Justificación obligatoria',
+        compute='_compute_justification_required',
+        help='Falso solo para Administrador RR.HH.: es quien carga a mano '
+             'todos los días y explicar cada marca sería puro trámite.')
+
+    @api.depends_context('uid')
+    def _compute_justification_required(self):
+        """Quién tiene que justificar la carga a mano.
+
+        El Administrador de RR.HH. no: cargar asistencias es parte de su
+        trabajo diario. El Supervisor sí, porque para él es la excepción y
+        conviene que quede escrito por qué la hizo.
+
+        Se mira Administrador y no Supervisor porque el primero implica al
+        segundo: preguntar por Supervisor daría verdadero también para el
+        administrador y no distinguiría a nadie.
+        """
+        obligatoria = not self.env.user.has_group(
+            'hr_enhancement.group_hr_administrador')
+
+        for wizard in self:
+            wizard.justification_required = obligatoria
 
 
     def _set_justification_vals(self, vals, current_attendance=None):
@@ -50,6 +78,15 @@ class HrAttendanceCreateWizard(models.TransientModel):
         if not is_allowed:
             # Podrías usar ValidationError, pero semánticamente AccessError calza mejor
             raise ValidationError(_("No tienes permisos para realizar esta acción."))
+
+        # El `required` de la vista lo puede saltear cualquiera que llame al
+        # método por otro camino, así que la exigencia se repite acá: es la
+        # única que corre siempre.
+        if self.justification_required and not (self.justificacion or '').strip():
+            raise ValidationError(_(
+                "Escribí la justificación: es obligatoria para cargar una "
+                "asistencia a mano."))
+
         emp = self.employee_id
         dt = self.check_date_hour
         attendance = self.env['hr.attendance']
