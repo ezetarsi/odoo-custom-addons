@@ -204,13 +204,16 @@ class HrReportAttendanceWizard(models.TransientModel):
     # en el que salen en el Excel. La lista vive acá porque la usan el
     # acumulador, las dos hojas y los totales: repetirla en cada lugar era
     # la forma segura de que alguna quedara desfasada.
+    # La salida anticipada va última: es lo único que mira el final de la
+    # jornada, y en el medio cortaba la lectura de las que miran el
+    # principio -llegó, llegó en hora, llegó tarde- y las que miran si vino.
     METRICAS = (
         ('dias', 'DÍAS TRAB.'),
         ('a_tiempo', 'A TIEMPO'),
         ('tarde', 'TARDE'),
-        ('anticipadas', 'SAL. ANTIC.'),
         ('aus_just', 'AUS. JUST.'),
         ('aus_injust', 'AUS. INJUST.'),
+        ('anticipadas', 'SAL. ANTIC.'),
     )
 
     def _col_detalle(self, con_horas):
@@ -280,9 +283,9 @@ class HrReportAttendanceWizard(models.TransientModel):
             ('DÍAS/PERS.', 'dias_persona', 'decimal'),
             ('% A TIEMPO', 'pct_a_tiempo', 'porcentaje'),
             ('TARDE', 'tarde', 'entero'),
-            ('SAL. ANTIC.', 'anticipadas', 'entero'),
             ('AUS. JUST.', 'aus_just', 'entero'),
             ('AUS. INJUST.', 'aus_injust', 'entero'),
+            ('SAL. ANTIC.', 'anticipadas', 'entero'),
         ]
 
         if con_horas:
@@ -485,9 +488,16 @@ class HrReportAttendanceWizard(models.TransientModel):
 
         por_empleado, por_dia = self._totales(attendances)
 
+        # Los dias con marcas se cuentan una vez y viajan a las tres
+        # hojas: es la referencia contra la que se lee el promedio por
+        # persona, y calcularlo en cada una abria la puerta a que una
+        # dijera ocho y otra nueve.
+        n_dias = len(por_dia)
+
         self._write_summary_sheet(workbook, por_empleado, por_dia)
-        self._write_person_sheet(workbook, por_empleado)
-        self._write_area_sheet(workbook, attendances, por_empleado)
+        self._write_person_sheet(workbook, por_empleado, n_dias)
+        self._write_area_sheet(
+            workbook, attendances, por_empleado, n_dias)
 
         workbook.close()
         output.seek(0)
@@ -625,6 +635,7 @@ class HrReportAttendanceWizard(models.TransientModel):
         de fijos no existen.
         """
         con_horas = self._muestra_horas()
+        n_dias = len(por_dia)
 
         sheet = workbook.add_worksheet('Resumen')
         sheet.hide_gridlines(2)
@@ -644,11 +655,7 @@ class HrReportAttendanceWizard(models.TransientModel):
             1, 0, 1, ultima, 'RESUMEN DE ASISTENCIAS', fmt['subtitulo'])
         sheet.merge_range(
             2, 0, 2, ultima,
-            'Del %s al %s  \u00b7  %s' % (
-                self.date_start.strftime('%d/%m/%Y'),
-                self.date_end.strftime('%d/%m/%Y'),
-                self._scope_label(),
-            ),
+            self._linea_rango(n_dias),
             fmt['rango'])
 
         empleados = sorted(por_empleado.values(), key=lambda d: d['name'])
@@ -831,7 +838,7 @@ class HrReportAttendanceWizard(models.TransientModel):
 
         sheet.insert_chart(fila_cab + n_dias + 4, 0, chart)
 
-    def _write_person_sheet(self, workbook, por_empleado):
+    def _write_person_sheet(self, workbook, por_empleado, n_dias):
         """Una fila por persona con las seis métricas de asistencia.
 
         No lleva las columnas de horas al 50% y al 100%: esta hoja mide
@@ -861,11 +868,7 @@ class HrReportAttendanceWizard(models.TransientModel):
             1, 0, 1, ultima, 'ASISTENCIA POR PERSONA', fmt['subtitulo'])
         sheet.merge_range(
             2, 0, 2, ultima,
-            'Del %s al %s  ·  %s' % (
-                self.date_start.strftime('%d/%m/%Y'),
-                self.date_end.strftime('%d/%m/%Y'),
-                self._scope_label(),
-            ),
+            self._linea_rango(n_dias),
             fmt['rango'])
 
         fila_cab = 4
@@ -975,7 +978,8 @@ class HrReportAttendanceWizard(models.TransientModel):
         datos['pct_a_tiempo'] = (
             (datos['a_tiempo'] / jornadas) if jornadas else 0.0)
 
-    def _write_area_sheet(self, workbook, attendances, por_empleado):
+    def _write_area_sheet(self, workbook, attendances, por_empleado,
+                          n_dias):
         """Área -> empleado -> días, todo en una sola hoja desplegable.
 
         Reemplaza a la hoja de detalle plana: la misma información, pero
@@ -1019,11 +1023,7 @@ class HrReportAttendanceWizard(models.TransientModel):
             1, 0, 1, ultima, 'ASISTENCIAS POR ÁREA', fmt['subtitulo'])
         sheet.merge_range(
             2, 0, 2, ultima,
-            'Del %s al %s  ·  %s' % (
-                self.date_start.strftime('%d/%m/%Y'),
-                self.date_end.strftime('%d/%m/%Y'),
-                self._scope_label(),
-            ),
+            self._linea_rango(n_dias),
             fmt['rango'])
 
         areas = self._agrupar_por_area(por_empleado)
@@ -1306,6 +1306,31 @@ class HrReportAttendanceWizard(models.TransientModel):
 
     def _plural(self, cantidad, singular, plural):
         return '%s %s' % (cantidad, singular if cantidad == 1 else plural)
+
+    def _linea_rango(self, n_dias=None):
+        """El renglón bajo el título: período, alcance y días con marcas.
+
+        Los días van ahí porque sin ellos el promedio por persona no se
+        puede leer. "6,9 días" no dice nada suelto; contra "8 días con
+        marcas" dice que a esa área le faltó poco más de una jornada por
+        persona. El dato existía —está en el resumen— pero en estas dos
+        hojas había que ir a buscarlo a otra.
+
+        Se cuentan los días que efectivamente tuvieron marcas y no los del
+        rango: entre el 31/08 y el 09/09 hay diez, pero dos son fin de
+        semana y a nadie se le reclama haber faltado un domingo.
+        """
+        partes = [
+            'Del %s al %s' % (self.date_start.strftime('%d/%m/%Y'),
+                              self.date_end.strftime('%d/%m/%Y')),
+            self._scope_label(),
+        ]
+
+        if n_dias is not None:
+            partes.append(self._plural(n_dias, 'día con marcas',
+                                       'días con marcas'))
+
+        return '  ·  '.join(partes)
 
     def _etiqueta_dia(self, attendance):
         """Solo el nombre del día. La fecha va en su propia columna."""
