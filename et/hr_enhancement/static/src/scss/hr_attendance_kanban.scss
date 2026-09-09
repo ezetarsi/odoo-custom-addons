@@ -296,6 +296,27 @@ $o-att-muted: #6c757d;
         }
     }
 
+    // Banner de vuelta, arriba de "Sin registro" y "De licencia". Es solo
+    // un enlace, así que no lleva ni el relleno ni el borde del resumen.
+    &.o_att_back_banner {
+        padding: 8px 14px;
+    }
+
+    .o_att_back_link {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 13px;
+        font-weight: 600;
+        color: $o-att-purple;
+        text-decoration: none;
+
+        &:hover, &:focus {
+            text-decoration: none;
+            color: darken($o-att-purple, 12%);
+        }
+    }
+
     .o_att_ok     { border-left-color: $o-att-turquoise; .o_att_banner_value { color: #0b6b69; } }
     .o_att_late   { border-left-color: $o-att-red;       .o_att_banner_value { color: #8f2b20; } }
     .o_att_absent { border-left-color: #6c757d;          .o_att_banner_value { color: #444; } }

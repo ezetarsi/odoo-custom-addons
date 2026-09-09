@@ -78,6 +78,20 @@ LICENCIA_ACTIONS = {
     'EVENTUAL': 'hr_enhancement.action_con_licencia_eventual',
 }
 
+# El camino de vuelta, por alcance.
+#
+# Los dos bloques de arriba abren sus listados por el hash del cliente web
+# (/web#action=...), y eso arranca una navegación nueva: el breadcrumb
+# queda en blanco y desde el listado no hay forma de volver salvo el botón
+# del navegador. Este mapa es lo que repone ese camino.
+BACK_ACTIONS = {
+    'FIJOS': ('hr_attendance.hr_attendance_action', 'Todos los Fijos'),
+    'LV': ('hr_enhancement.action_attendance_lavalle', 'Asistencia Lavalle'),
+    'DEP': ('hr_enhancement.action_attendance_deposito', 'Asistencia Depósito'),
+    'EVENTUAL': ('hr_enhancement.action_attendance_eventual',
+                 'Asistencias Eventuales'),
+}
+
 
 class AttendanceBanner(http.Controller):
 
@@ -174,6 +188,29 @@ class AttendanceBanner(http.Controller):
             len(sin_salida), len(sin_marcar),
             LICENCIA_ACTIONS.get(scope, LICENCIA_ACTIONS['FIJOS']),
             SIN_MARCAR_ACTIONS.get(scope, SIN_MARCAR_ACTIONS['FIJOS']))}
+
+    @http.route('/hr_enhancement/attendance_back_banner', type='json', auth='user')
+    def attendance_back_banner(self, **kwargs):
+        """Enlace de vuelta arriba de los listados que abre el resumen.
+
+        Mismo mecanismo que el resumen -`banner_route`- y por el mismo
+        motivo va una vista por alcance: la ruta no recibe el contexto de
+        la acción, así que el alcance tiene que viajar en la URL.
+
+        Se vuelve a la vista lista y no a la kanban porque es la que deja
+        cargar la marca que falta ahí mismo, que es a lo que se venía.
+        """
+        scope = (request.httprequest.args.get('scope') or 'FIJOS').upper()
+        accion, etiqueta = BACK_ACTIONS.get(scope, BACK_ACTIONS['FIJOS'])
+
+        return {'html': """
+<div class="o_att_banner o_att_back_banner">
+  <a class="o_att_back_link"
+     href="/web#action=%(accion)s&amp;model=hr.attendance&amp;view_type=list">
+    &#8249; Volver a %(etiqueta)s
+  </a>
+</div>
+        """ % {'accion': accion, 'etiqueta': etiqueta}}
 
     def _render(self, today, label, plantel, presentes, tarde, faltas,
                 con_licencia, con_permiso, sin_salida, sin_marcar,
