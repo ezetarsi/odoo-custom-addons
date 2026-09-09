@@ -250,27 +250,62 @@ class HrReportAttendanceWizard(models.TransientModel):
         """
         return self.employee_type != 'employee'
 
-    # Dónde arrancan los bloques de columnas en la hoja "Por Área".
-    #
-    # Son métodos y no constantes porque el bloque se corre según haya o no
-    # columnas de horas, y los gráficos apuntan a rangos de celdas: si el
-    # bloque se mueve y el gráfico no, la serie queda leyendo otra columna
-    # sin dar ningún error.
-    def _col_metricas(self):
-        # A: área, B: empleados, y C: marcas solo cuando hay horas. Sin
-        # horas, MARCAS es lo mismo que DÍAS TRAB. y sobra.
-        return 3 if self._muestra_horas() else 2
+    def _columnas_area(self):
+        """Las columnas del resumen por área, en orden.
 
-    def _col_horas_area(self):
-        return self._col_metricas() + len(self.METRICAS)
+        No son las mismas que las de la hoja por persona. Ahí "5 días
+        trabajados" se entiende solo; acá el total del área son jornadas
+        sumadas entre toda su gente, y "30 días trabajados" en un área de
+        cinco personas no se lee como nada. Por eso el área muestra además
+        el promedio por persona y el porcentaje de puntualidad, que son
+        las dos cifras que sí se pueden comparar entre un área de diez y
+        una de uno.
 
-    def _col_metrica(self, clave):
-        """Columna de una métrica en la tabla de totales por área."""
-        for i, (nombre, _etiqueta) in enumerate(self.METRICAS):
+        Cada entrada es (etiqueta, clave, tipo). El tipo decide el formato
+        y cómo se calcula la fila de total: los promedios y porcentajes se
+        rehacen desde los totales, sumarlos daría cualquier cosa.
+        """
+        con_horas = self._muestra_horas()
+
+        columnas = [
+            ('ÁREA', 'area', 'texto'),
+            ('EMPLEADOS', 'empleados', 'entero'),
+        ]
+
+        if con_horas:
+            columnas.append(('MARCAS', 'marcas', 'entero'))
+
+        columnas += [
+            ('JORNADAS', 'dias', 'entero'),
+            ('DÍAS/PERS.', 'dias_persona', 'decimal'),
+            ('% A TIEMPO', 'pct_a_tiempo', 'porcentaje'),
+            ('TARDE', 'tarde', 'entero'),
+            ('SAL. ANTIC.', 'anticipadas', 'entero'),
+            ('AUS. JUST.', 'aus_just', 'entero'),
+            ('AUS. INJUST.', 'aus_injust', 'entero'),
+        ]
+
+        if con_horas:
+            columnas += [
+                ('H. TRABAJADAS', 'wh', 'horas'),
+                ('H. 50%', 'ot', 'horas'),
+                ('H. 100%', 'hh', 'horas'),
+            ]
+
+        return columnas
+
+    def _col_area(self, clave):
+        """Columna de un dato en la tabla de totales por área.
+
+        Los gráficos apuntan a rangos de celdas, así que se resuelve desde
+        el mismo plan que dibuja la tabla: si una columna se corre y el
+        gráfico no, la serie queda leyendo otra sin dar ningún error.
+        """
+        for i, (_etiqueta, nombre, _tipo) in enumerate(self._columnas_area()):
             if nombre == clave:
-                return self._col_metricas() + i
+                return i
 
-        raise ValueError('Métrica desconocida: %s' % clave)
+        raise ValueError('Columna desconocida: %s' % clave)
 
     def _area_label(self, employee):
         """El área con la que se informa al empleado.
@@ -537,6 +572,12 @@ class HrReportAttendanceWizard(models.TransientModel):
                 'valign': 'vcenter', 'num_format': '0',
                 'border': 1, 'border_color': excel.BORDE,
             }),
+            'kpi_valor_pct': workbook.add_format({
+                'bold': True, 'font_size': 22, 'font_color': '#0b6b69',
+                'bg_color': excel.TURQUESA_SUAVE, 'align': 'center',
+                'valign': 'vcenter', 'num_format': '0%',
+                'border': 1, 'border_color': excel.BORDE,
+            }),
             'texto': [celda(align='left'), celda(excel.GRIS_BANDA, align='left')],
             'fecha': [celda(num_format='dddd dd/mm/yyyy', align='left'),
                       celda(excel.GRIS_BANDA, num_format='dddd dd/mm/yyyy', align='left')],
@@ -548,6 +589,13 @@ class HrReportAttendanceWizard(models.TransientModel):
             # Cantidad de marcas: entero, sin decimales
             'entero': [celda(num_format='0', align='right'),
                        celda(excel.GRIS_BANDA, num_format='0', align='right')],
+            # Promedios: un decimal alcanza. "5,8 días" se lee; "5,8333" no.
+            'decimal': [celda(num_format='0.0', align='right'),
+                        celda(excel.GRIS_BANDA, num_format='0.0',
+                              align='right')],
+            'porcentaje': [celda(num_format='0%', align='right'),
+                           celda(excel.GRIS_BANDA, num_format='0%',
+                                 align='right')],
             'total_texto': celda(excel.PURPURA_SUAVE, bold=True, align='left',
                                  font_color=excel.PURPURA),
             'total_wh': celda(excel.TURQUESA_SUAVE, bold=True, align='right',
@@ -558,6 +606,11 @@ class HrReportAttendanceWizard(models.TransientModel):
                               num_format=excel.FORMATO_HORAS),
             'total_entero': celda(excel.PURPURA_SUAVE, bold=True, align='right',
                                   num_format='0', font_color=excel.PURPURA),
+            'total_decimal': celda(excel.PURPURA_SUAVE, bold=True, align='right',
+                                   num_format='0.0', font_color=excel.PURPURA),
+            'total_porcentaje': celda(excel.PURPURA_SUAVE, bold=True,
+                                      align='right', num_format='0%',
+                                      font_color=excel.PURPURA),
             'vacio': celda(align='center', italic=True, font_color='#888888'),
         }
 
@@ -608,7 +661,7 @@ class HrReportAttendanceWizard(models.TransientModel):
                 fmt['vacio'])
             return
 
-        fila_cab = self._write_kpi_strip(sheet, fmt, empleados, ultima)
+        fila_cab = self._write_kpi_strip(sheet, fmt, empleados, dias, ultima)
 
         # ---------------- Detalle por dia ----------------
         columnas = [('FECHA', 'fecha')]
@@ -650,7 +703,7 @@ class HrReportAttendanceWizard(models.TransientModel):
 
         fila_total = fila_cab + 1 + len(dias)
         sheet.write(fila_total, 0, 'TOTAL (%s)'
-                    % self._plural(len(dias), 'dia', 'dias'),
+                    % self._plural(len(dias), 'día', 'días'),
                     fmt['total_texto'])
 
         for col, (_etiqueta, clave) in enumerate(columnas[1:], start=1):
@@ -673,44 +726,55 @@ class HrReportAttendanceWizard(models.TransientModel):
         self._insert_day_chart(
             workbook, sheet, fila_cab, len(dias), columnas, con_horas)
 
-    def _write_kpi_strip(self, sheet, fmt, empleados, ultima):
-        """Las seis tarjetas del tablero. Devuelve la fila de la tabla."""
+    def _write_kpi_strip(self, sheet, fmt, empleados, dias, ultima):
+        """Las seis tarjetas del tablero. Devuelve la fila de la tabla.
+
+        Ninguna muestra jornadas sumadas. El total de jornadas del período
+        —237 en una semana de cincuenta personas— no se lee: quien mira el
+        resumen espera ver cuántos días abarca y cuánta gente hubo, no el
+        producto de los dos. Las jornadas siguen estando, por persona y por
+        área, que es donde significan algo.
+
+        Las tres últimas son las que piden atención, así que se pintan
+        cuando no son cero.
+        """
         fila_label = 4
         fila_valor = 5
 
         sheet.set_row(fila_label, 24)
         sheet.set_row(fila_valor, 44)
 
-        # Las que conviene que salten a la vista cuando no son cero.
-        alerta = ('tarde', 'anticipadas', 'aus_injust')
+        jornadas = sum(d['dias'] for d in empleados)
+        a_tiempo = sum(d['a_tiempo'] for d in empleados)
 
-        etiquetas = {
-            'dias': 'DIAS TRABAJADOS',
-            'a_tiempo': 'LLEGADAS A TIEMPO',
-            'tarde': 'LLEGADAS TARDE',
-            'anticipadas': 'SALIDAS ANTICIPADAS',
-            'aus_just': 'AUSENCIAS JUSTIFICADAS',
-            'aus_injust': 'AUSENCIAS INJUSTIFICADAS',
-        }
+        tarjetas = [
+            ('DÍAS CON MARCAS', len(dias), 'kpi_valor'),
+            ('PERSONAS', len(empleados), 'kpi_valor'),
+            ('PUNTUALIDAD',
+             (a_tiempo / jornadas) if jornadas else 0.0, 'kpi_valor_pct'),
+            ('LLEGADAS TARDE',
+             sum(d['tarde'] for d in empleados), 'alerta'),
+            ('SALIDAS ANTICIPADAS',
+             sum(d['anticipadas'] for d in empleados), 'alerta'),
+            ('AUSENCIAS INJUSTIFICADAS',
+             sum(d['aus_injust'] for d in empleados), 'alerta'),
+        ]
 
-        for i, (clave, _corta) in enumerate(self.METRICAS):
+        for i, (etiqueta, valor, estilo) in enumerate(tarjetas):
             desde = i * 2
             hasta = desde + 1
 
             if hasta > ultima:
                 break
 
-            total = sum(d[clave] for d in empleados)
+            if estilo == 'alerta':
+                estilo = 'kpi_valor_alerta' if valor else 'kpi_valor'
 
             sheet.merge_range(
-                fila_label, desde, fila_label, hasta,
-                etiquetas[clave], fmt['kpi_label'])
-
-            estilo = ('kpi_valor_alerta' if clave in alerta and total
-                      else 'kpi_valor')
-
+                fila_label, desde, fila_label, hasta, etiqueta,
+                fmt['kpi_label'])
             sheet.merge_range(
-                fila_valor, desde, fila_valor, hasta, total, fmt[estilo])
+                fila_valor, desde, fila_valor, hasta, valor, fmt[estilo])
 
         return fila_valor + 2
 
@@ -735,13 +799,13 @@ class HrReportAttendanceWizard(models.TransientModel):
             series = (('H. Trabajadas', 'wh', excel.TURQUESA),
                       ('H. 50%', 'ot', excel.NARANJA),
                       ('H. 100%', 'hh', excel.ROSA))
-            titulo = 'Horas por dia'
+            titulo = 'Horas por día'
             eje = {'name': 'Horas', 'num_format': '[h]:mm'}
         else:
             series = (('A tiempo', 'a_tiempo', excel.TURQUESA),
                       ('Tarde', 'tarde', excel.NARANJA),
                       ('Salidas anticipadas', 'anticipadas', excel.ROSA))
-            titulo = 'Asistencia por dia'
+            titulo = 'Asistencia por día'
             eje = {'name': 'Personas', 'num_format': '0',
                    'major_gridlines': {'visible': True}}
 
@@ -886,10 +950,30 @@ class HrReportAttendanceWizard(models.TransientModel):
 
         for datos in areas.values():
             datos['empleados'].sort(key=lambda d: d['name'])
+            self._derivar_area(datos)
 
         return sorted(
             areas.items(),
             key=lambda kv: (kv[0] == self.SIN_AREA, kv[0].lower()))
+
+    def _derivar_area(self, datos):
+        """Las dos cifras que hacen legible el resumen por área.
+
+        El total de jornadas no se puede comparar entre áreas: Ventas son
+        diez personas y Recepción una, así que Ventas siempre gana. Estas
+        dos sí se comparan.
+
+        * `dias_persona`: cuántos días trabajó cada uno en promedio. Es el
+          número que uno espera ver -"cinco", no "cincuenta"- cuando mira
+          una semana.
+        * `pct_a_tiempo`: qué proporción de esas jornadas empezó en hora.
+        """
+        cantidad = len(datos['empleados'])
+        jornadas = datos['dias']
+
+        datos['dias_persona'] = (jornadas / cantidad) if cantidad else 0.0
+        datos['pct_a_tiempo'] = (
+            (datos['a_tiempo'] / jornadas) if jornadas else 0.0)
 
     def _write_area_sheet(self, workbook, attendances, por_empleado):
         """Área -> empleado -> días, todo en una sola hoja desplegable.
@@ -914,7 +998,7 @@ class HrReportAttendanceWizard(models.TransientModel):
         # área, abajo el detalle desplegable. Los anchos son un compromiso,
         # y la última columna depende de si el reporte lleva horas.
         ultima = max(
-            self._col_horas_area() + (2 if con_horas else -1),
+            len(self._columnas_area()) - 1,
             self._col_detalle(con_horas)['sede'])
 
         sheet.set_column(0, 0, 46)
@@ -974,72 +1058,83 @@ class HrReportAttendanceWizard(models.TransientModel):
         # izquierda a derecha como "cuántos son, cómo vinieron, cuánto
         # trabajaron".
         fila_cab = 4
-        col_metricas = self._col_metricas()
-        col_horas = self._col_horas_area()
+        columnas = self._columnas_area()
 
-        sheet.write(fila_cab, 0, 'ÁREA', fmt['cab_texto'])
-        sheet.write(fila_cab, 1, 'EMPLEADOS', fmt['cab_marcas'])
+        estilos_cab = {'wh': 'cab_wh', 'ot': 'cab_ot', 'hh': 'cab_hh',
+                       'area': 'cab_texto', 'empleados': 'cab_texto',
+                       'marcas': 'cab_texto'}
 
-        if con_horas:
-            sheet.write(fila_cab, 2, 'MARCAS', fmt['cab_marcas'])
-
-        for i, (_clave, etiqueta) in enumerate(self.METRICAS):
-            sheet.write(fila_cab, col_metricas + i, etiqueta, fmt['cab_metrica'])
-
-        if con_horas:
-            for i, (titulo, estilo) in enumerate((
-                    ('H. TRABAJADAS', 'cab_wh'), ('H. 50%', 'cab_ot'),
-                    ('H. 100%', 'cab_hh'))):
-                sheet.write(fila_cab, col_horas + i, titulo, fmt[estilo])
+        for col, (etiqueta, clave, _tipo) in enumerate(columnas):
+            sheet.write(fila_cab, col, etiqueta,
+                        fmt[estilos_cab.get(clave, 'cab_metrica')])
 
         # Las cabeceras tienen `text_wrap`: sin alto propio, la fila mide
-        # una línea y los títulos largos salen cortados ("H.", "EMPLEAD").
-        sheet.set_row(fila_cab, 30)
+        # una linea y los titulos largos salen cortados.
+        sheet.set_row(fila_cab, 32)
+
+        formatos = {'entero': 'entero', 'decimal': 'decimal',
+                    'porcentaje': 'porcentaje', 'horas': 'horas'}
 
         for i, (area, datos) in enumerate(areas):
             fila = fila_cab + 1 + i
             banda = i % 2
-            sheet.write(fila, 0, area, fmt['texto'][banda])
-            sheet.write_number(fila, 1, len(datos['empleados']), fmt['entero'][banda])
+            valores = dict(datos, area=area, empleados=len(datos['empleados']))
 
-            if con_horas:
-                sheet.write_number(fila, 2, datos['marcas'], fmt['entero'][banda])
-
-            for col, (clave, _etiqueta) in enumerate(self.METRICAS):
-                sheet.write_number(
-                    fila, col_metricas + col, datos[clave], fmt['entero'][banda])
-
-            if con_horas:
-                for col, clave in enumerate(('wh', 'ot', 'hh')):
+            for col, (_etiqueta, clave, tipo) in enumerate(columnas):
+                if tipo == 'texto':
+                    sheet.write(fila, col, valores[clave], fmt['texto'][banda])
+                elif tipo == 'horas':
                     sheet.write_number(
-                        fila, col_horas + col,
-                        excel.horas_a_excel(datos[clave]), fmt['horas'][banda])
+                        fila, col, excel.horas_a_excel(valores[clave]),
+                        fmt['horas'][banda])
+                else:
+                    sheet.write_number(
+                        fila, col, valores[clave], fmt[formatos[tipo]][banda])
 
+        # ---------------- Fila de total ----------------
+        #
+        # El promedio y el porcentaje se recalculan desde los totales. Un
+        # promedio de promedios le da el mismo peso a un area de diez que a
+        # una de uno, y el resultado no es el promedio de nadie.
         fila_total = fila_cab + 1 + len(areas)
-        sheet.write(fila_total, 0, 'TOTAL (%s)'
-                    % self._plural(len(areas), 'área', 'áreas'),
-                    fmt['total_texto'])
-        sheet.write_number(
-            fila_total, 1, sum(len(d['empleados']) for _a, d in areas),
-            fmt['total_entero'])
 
-        if con_horas:
-            sheet.write_number(
-                fila_total, 2, sum(d['marcas'] for _a, d in areas),
-                fmt['total_entero'])
+        empleados_total = sum(len(d['empleados']) for _a, d in areas)
+        jornadas_total = sum(d['dias'] for _a, d in areas)
+        a_tiempo_total = sum(d['a_tiempo'] for _a, d in areas)
 
-        for col, (clave, _etiqueta) in enumerate(self.METRICAS):
-            sheet.write_number(
-                fila_total, col_metricas + col,
-                sum(d[clave] for _a, d in areas), fmt['total_entero'])
+        derivados = {
+            'area': 'TOTAL (%s)' % self._plural(len(areas), 'área', 'áreas'),
+            'empleados': empleados_total,
+            'dias_persona': (jornadas_total / empleados_total
+                             if empleados_total else 0.0),
+            'pct_a_tiempo': (a_tiempo_total / jornadas_total
+                             if jornadas_total else 0.0),
+        }
 
-        if con_horas:
-            for col, (clave, estilo) in enumerate((
-                    ('wh', 'total_wh'), ('ot', 'total_ot'), ('hh', 'total_hh'))):
+        estilos_total = {'wh': 'total_wh', 'ot': 'total_ot', 'hh': 'total_hh'}
+
+        for col, (_etiqueta, clave, tipo) in enumerate(columnas):
+            if tipo == 'texto':
+                sheet.write(fila_total, col, derivados[clave],
+                            fmt['total_texto'])
+                continue
+
+            if clave in derivados:
+                valor = derivados[clave]
+            else:
+                valor = sum(d[clave] for _a, d in areas)
+
+            if tipo == 'horas':
                 sheet.write_number(
-                    fila_total, col_horas + col,
-                    excel.horas_a_excel(sum(d[clave] for _a, d in areas)),
-                    fmt[estilo])
+                    fila_total, col, excel.horas_a_excel(valor),
+                    fmt[estilos_total[clave]])
+            elif tipo == 'decimal':
+                sheet.write_number(fila_total, col, valor, fmt['total_decimal'])
+            elif tipo == 'porcentaje':
+                sheet.write_number(
+                    fila_total, col, valor, fmt['total_porcentaje'])
+            else:
+                sheet.write_number(fila_total, col, valor, fmt['total_entero'])
 
         self._insert_area_chart(workbook, sheet, fila_cab, len(areas))
         self._insert_metric_charts(workbook, sheet, fila_cab, len(areas))
@@ -1257,41 +1352,61 @@ class HrReportAttendanceWizard(models.TransientModel):
             return
 
         con_horas = self._muestra_horas()
-        chart = workbook.add_chart({'type': 'column', 'subtype': 'stacked'})
 
         if con_horas:
-            series = [
-                ('H. Trabajadas', self._col_horas_area(), excel.TURQUESA),
-                ('H. 50%', self._col_horas_area() + 1, excel.NARANJA),
-                ('H. 100%', self._col_horas_area() + 2, excel.ROSA),
-            ]
-            titulo = 'Horas por área'
-            eje = {'name': 'Horas', 'num_format': '[h]:mm'}
-        else:
-            series = [
-                ('A tiempo', self._col_metrica('a_tiempo'), excel.TURQUESA),
-                ('Tarde', self._col_metrica('tarde'), excel.NARANJA),
-            ]
-            titulo = 'Días trabajados por área'
-            eje = {'name': 'Días', 'num_format': '0',
-                   'major_gridlines': {'visible': True}}
+            chart = workbook.add_chart({'type': 'column', 'subtype': 'stacked'})
 
-        for nombre, columna, color in series:
+            for nombre, clave, color in (
+                    ('H. Trabajadas', 'wh', excel.TURQUESA),
+                    ('H. 50%', 'ot', excel.NARANJA),
+                    ('H. 100%', 'hh', excel.ROSA)):
+                columna = self._col_area(clave)
+                chart.add_series({
+                    'name': nombre,
+                    'categories': ['Por Área', fila_cab + 1, 0,
+                                   fila_cab + n_areas, 0],
+                    'values': ['Por Área', fila_cab + 1, columna,
+                               fila_cab + n_areas, columna],
+                    'fill': {'color': color},
+                    'border': {'none': True},
+                })
+
+            chart.set_title({
+                'name': 'Horas por área',
+                'name_font': {'color': excel.PURPURA, 'size': 14,
+                              'bold': True},
+            })
+            chart.set_y_axis({'name': 'Horas', 'num_format': '[h]:mm'})
+            chart.set_legend({'position': 'bottom'})
+        else:
+            # Puntualidad y no jornadas: apiladas, Ventas -diez personas-
+            # tapaba a Recepción -una- aunque Recepción viniera peor. El
+            # porcentaje pone a las áreas en la misma escala, que es de lo
+            # que se trata un resumen por área.
+            columna = self._col_area('pct_a_tiempo')
+
+            chart = workbook.add_chart({'type': 'column'})
             chart.add_series({
-                'name': nombre,
-                'categories': ['Por Área', fila_cab + 1, 0, fila_cab + n_areas, 0],
+                'name': 'Puntualidad',
+                'categories': ['Por Área', fila_cab + 1, 0,
+                               fila_cab + n_areas, 0],
                 'values': ['Por Área', fila_cab + 1, columna,
                            fila_cab + n_areas, columna],
-                'fill': {'color': color},
+                'fill': {'color': excel.TURQUESA},
                 'border': {'none': True},
+                'data_labels': {'value': True, 'num_format': '0%'},
             })
 
-        chart.set_title({
-            'name': titulo,
-            'name_font': {'color': excel.PURPURA, 'size': 14, 'bold': True},
-        })
-        chart.set_y_axis(eje)
-        chart.set_legend({'position': 'bottom'})
+            chart.set_title({
+                'name': 'Puntualidad por área',
+                'name_font': {'color': excel.PURPURA, 'size': 14,
+                              'bold': True},
+            })
+            chart.set_y_axis({'name': 'Llegadas en hora', 'num_format': '0%',
+                              'min': 0, 'max': 1,
+                              'major_gridlines': {'visible': True}})
+            chart.set_legend({'none': True})
+
         chart.set_chartarea({'border': {'none': True}})
         chart.set_size({'width': 1200, 'height': 460})
 
@@ -1318,7 +1433,7 @@ class HrReportAttendanceWizard(models.TransientModel):
         for i, (clave, titulo, color) in enumerate((
                 ('tarde', 'Llegadas tarde por área', excel.NARANJA),
                 ('anticipadas', 'Salidas anticipadas por área', excel.ROSA))):
-            columna = self._col_metrica(clave)
+            columna = self._col_area(clave)
 
             chart = workbook.add_chart({'type': 'column'})
             chart.add_series({
