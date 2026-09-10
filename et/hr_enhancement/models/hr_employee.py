@@ -66,7 +66,17 @@ class HrEmployee(models.Model):
         store=True, tracking=True,
         groups='hr_enhancement.group_hr_salary'
     )
-    alta_afip = fields.Date('Fecha de Alta AFIP', tracking=True)
+    # `alta_afip` se quitó: era el mismo dato que `ingreso_date` cargado en
+    # dos campos, uno al lado del otro en el formulario, y con dos personas
+    # completándolos terminaban discrepando sin que nadie supiera cuál valía.
+    #
+    # La columna sigue en la base -Odoo no la borra al sacar el campo del
+    # modelo- así que lo cargado ahí no se perdió y se puede consultar por
+    # SQL si hiciera falta. Lo que había y acá faltaba ya se copió: lo hace
+    # `_migrate_alta_afip_to_ingreso`.
+    #
+    # El `alta_afip` de hr.license es otra cosa -el alta médica de una
+    # licencia- y no se toca.
     #firma del empleado digital
     digital_signature = fields.Binary('Firma Digital (PNG)', tracking=True)
     digital_signature_name = fields.Char('Nombre de la Firma Digital')

@@ -272,7 +272,6 @@
                              la ficha. -->
                         <group string="Ingreso">
                             <field name="ingreso_date" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="alta_afip" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                             <field name="salida_date" readonly="1"
                                    attrs="{'invisible': [('salida_date', '=', False)]}"/>
                         </group>
