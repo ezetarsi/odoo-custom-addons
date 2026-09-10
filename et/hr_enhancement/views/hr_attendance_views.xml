@@ -1,57 +1,115 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <odoo>
 
+    <!-- ==========================================================
+         LISTA DE ASISTENCIAS. Vista PROPIA: no hereda nada de
+         `hr_attendance`.
+
+         Hasta acá era un parche con `inherit_id` sobre
+         `hr_attendance.view_attendance_tree`. El problema de ese esquema
+         es que la lista que ve el usuario no está escrita en ningún lado:
+         es el resultado de mezclar el arch de Odoo con nuestros xpaths, y
+         alcanza con que Odoo mueva o renombre un nodo para que un xpath
+         no encuentre su ancla y la actualización del módulo entero falle.
+         Acá abajo está ese resultado ya aplanado: las cuatro columnas del
+         estándar -empleado, entrada, salida, horas- más las nuestras, en
+         el mismo orden y con los mismos atributos con que se venían
+         viendo.
+
+         El id sigue diciendo "inherit_overtime" aunque ya no herede nada:
+         cambiarlo obligaría a recrear el registro y lo referencian por
+         xmlid tanto las variantes por establecimiento como las acciones.
+
+         `priority` 1 contra el 16 -el valor por defecto- de la del core.
+         Al dejar de ser una extensión de la de Odoo, esta vista ya no se
+         impone sola: compite. Con 16 los dos empatarían y desempataría el
+         id más bajo, que siempre es el de `hr_attendance` porque se
+         instala antes, así que cualquier acción que no fije `view_id`
+         -el botón de asistencias de la ficha del empleado, por ejemplo-
+         mostraría la lista pelada de Odoo.
+         ========================================================== -->
     <record id="view_attendance_tree_inherit_overtime" model="ir.ui.view">
-        <field name="name">hr.attendance.tree.inherit.overtime</field>
+        <field name="name">hr.attendance.tree</field>
         <field name="model">hr.attendance</field>
-        <field name="inherit_id" ref="hr_attendance.view_attendance_tree"/>
+        <field name="priority">1</field>
         <field name="arch" type="xml">
             <!-- El Crear nativo abre una fila al final de la lista. Con este
                  js_class abre el asistente en un modal, igual que en la lista
                  de eventuales. -->
-            <!-- Sin `banner_route` a propósito: esta extensión se aplica a
-                 TODAS las listas de hr.attendance, incluidas las variantes
-                 por establecimiento. Si el resumen se declara acá, cualquier
-                 lista que no lo pise termina mostrando el total de fijos.
-                 El alcance se declara en las vistas primary de más abajo. -->
-            <xpath expr="//tree" position="attributes">
-                <attribute name="js_class">o_hr_attendance_eventual_tree</attribute>
-            </xpath>
-            <!-- Insertamos después de la columna worked_hours -->
-            <xpath expr="//field[@name='worked_hours']" position="attributes">
-                <attribute name="sum">Horas Laborales</attribute>
-            </xpath>
-            <!-- El campo dejó de ser obligatorio en el modelo para poder
-                 registrar la jornada de quien no fichó al entrar. En la
-                 carga a mano se sigue exigiendo. -->
-            <xpath expr="//field[@name='check_in']" position="attributes">
-                <attribute name="required">1</attribute>
-            </xpath>
-            <xpath expr="//field[@name='worked_hours']" position="before">
-                <field name="create_lector" optional="hide" />
+            <!-- Sin `banner_route` a propósito: esta es la lista base y la
+                 que Odoo elige cuando la acción no fija ninguna. Si el
+                 resumen se declara acá, cualquier lista que no lo pise
+                 termina mostrando el total de fijos. El alcance se declara
+                 en las vistas primary de más abajo. -->
+            <!-- `edit="0"` es el valor del estándar; lo levanta la extensión
+                 `view_attendance_tree_editable_officer` de acá abajo. -->
+            <tree string="Asistencias" edit="0" sample="1" js_class="o_hr_attendance_eventual_tree">
+                <field name="employee_id"/>
+                <!-- El campo dejó de ser obligatorio en el modelo para poder
+                     registrar la jornada de quien no fichó al entrar. En la
+                     carga a mano se sigue exigiendo. -->
+                <field name="check_in" required="1"/>
+                <field name="check_out"/>
+                <field name="create_lector" optional="hide"/>
                 <field name="no_checkin" string="Sin entrada" optional="hide"/>
                 <field name="check_in_date" optional="hide"/>
-                <field name="day_of_week" sum="Día Trabajado"  optional="show"/>
+                <field name="day_of_week" sum="Día Trabajado" optional="show"/>
                 <field name="justification" attrs="{'required': [('create_lector', '=', False)]}" widget="text" class="o_field_text" optional="show"/>
-            </xpath>
-            <xpath expr="//field[@name='worked_hours']" position="after">
+                <!-- El estándar pisa acá la etiqueta del campo con "Work
+                     Hours". Se escribe en castellano porque el módulo no
+                     tiene traducciones propias: copiar el texto en inglés a
+                     una vista nuestra lo dejaría en inglés en pantalla, ya
+                     que las traducciones del arch van atadas al registro de
+                     vista que las trae. -->
+                <field name="worked_hours" string="Horas Trabajadas" widget="float_time" sum="Horas Laborales"/>
                 <field name="overtime" sum="Horas Extras" widget="float_time" optional="show"/>
                 <field name="holiday_hours" widget="float_time" sum="Horas Feriado" optional="show"/>
                 <field name="hours_late" widget="float_time" sum="Horas de Retraso" optional="show"/>
                 <field name="check_in_fortnight" optional="hide"/>
                 <field name="type_income" widget="badge" decoration-success="type_income == 'P'" decoration-warning="type_income == 'PT'" decoration-danger="type_income == 'F'" decoration-info="type_income == 'L' or type_income == 'J'" optional="show"/>
-                <!-- Por qué no está: el tipo y motivo de la licencia, o la
-                     justificación de la falta. Vacío en los días presentes. -->
                 <!-- Dónde se fichó. Se muestra por defecto porque es lo que
                      explica que alguien aparezca en el listado de otra sede. -->
                 <field name="work_site_id" string="Establecimiento" optional="show"/>
                 <field name="off_site" string="Fichó fuera de sus sedes" optional="hide"/>
+                <!-- El tipo y motivo de la licencia, o la justificación de la
+                     falta. Vacío en los días presentes. -->
                 <field name="absence_reason" string="Motivo de ausencia" optional="show"/>
                 <field name="late_justified" string="Tarde justificado" optional="hide"/>
                 <field name="license_id" optional="hide"/>
                 <field name="license_type_id" string="Tipo de Licencia" optional="hide"/>
                 <field name="absence_id" string="Permiso" optional="hide"/>
                 <field name="employee_type_shift" widget="badge" decoration-warning="employee_type_shift == 'day'" decoration-info="employee_type_shift == 'night'" optional="show"/>
+            </tree>
+        </field>
+    </record>
+
+    <!-- El estándar deja la lista en consulta y la vuelve editable solo
+         para el grupo "Asistencias / Oficial"
+         (`hr_attendance.group_hr_attendance_user`), con una extensión
+         aparte. Se reproduce igual en vez de fijar `edit="1"` arriba para
+         no cambiarle el comportamiento a nadie: quien hoy ve la lista de
+         fijos en solo lectura la tiene que seguir viendo así.
+
+         Es una extensión de una vista NUESTRA, no del core, y como tal se
+         aplica también a las tres variantes por establecimiento: una
+         vista primary arrastra las extensiones de su padre. Es
+         exactamente lo que pasaba hasta ahora con la extensión
+         equivalente de Odoo.
+
+         OJO: los grupos del módulo -Supervisor y Administrador RR.HH.- ya
+         tienen escritura sobre hr.attendance por el ir.model.access, pero
+         NO implican el grupo de Odoo. Si alguien ve la lista en consulta
+         teniendo permiso para editar, lo que falta es esa casilla en su
+         usuario. -->
+    <record id="view_attendance_tree_editable_officer" model="ir.ui.view">
+        <field name="name">hr.attendance.tree.editable.officer</field>
+        <field name="model">hr.attendance</field>
+        <field name="inherit_id" ref="hr_enhancement.view_attendance_tree_inherit_overtime"/>
+        <field name="groups_id" eval="[(4, ref('hr_attendance.group_hr_attendance_user'))]"/>
+        <field name="arch" type="xml">
+            <xpath expr="//tree" position="attributes">
+                <attribute name="edit">1</attribute>
+                <attribute name="editable">bottom</attribute>
             </xpath>
         </field>
     </record>
@@ -73,34 +131,42 @@
         </field>
     </record>
 
-    <!-- ====== ACCIÓN SOLO PARA CONSULTAR LAS PROPIAS ASISTENCIAS ====== -->
-    <record id="action_my_attendance" model="ir.actions.act_window">
-        <field name="name">Mis Asistencias</field>
-        <field name="res_model">hr.attendance</field>
-        <field name="view_mode">tree</field>
-        <field name="view_id" ref="hr_enhancement.view_hr_attendance_tree_readonly_self"/>
-        <field name="domain">[('employee_id.user_id', '=', uid)]</field>
-        <!-- Sin filtro por día: acá el empleado viene a mirar su quincena,
-             no el día de hoy. Antes decía `search_default_today`, que no es
-             un filtro que exista, así que tampoco hacía nada. -->
-        <field name="context">{}</field>
-        <field name="help" type="html">
-            <p class="o_view_nocontent_empty_folder">
-                No se encontraron asistencias.
-            </p>
-            <p>
-                Aquí se muestran únicamente tus registros de asistencia, en modo consulta.
-            </p>
-        </field>
-    </record>
+    <!-- ==========================================================
+         BUSCADOR DE ASISTENCIAS. Vista PROPIA: no hereda nada de
+         `hr_attendance`.
 
-    <!-- heredar los filtros hr_attendance.hr_attendance_view_filter -->
+         Mismo criterio que la lista: acá abajo está el buscador ya
+         aplanado -lo del estándar más lo nuestro, en el orden en que se
+         venía viendo- en vez de un juego de xpaths contra la vista de
+         Odoo.
+
+         Al dejar de ser una extensión, esta vista ya no se cuela sola en
+         las acciones: `hr_attendance.hr_attendance_action` apunta por
+         `search_view_id` a la del core, así que la override de más abajo
+         tiene que redirigirlo acá o se quedaría sin ninguno de nuestros
+         filtros. Lo mismo para las acciones por establecimiento.
+
+         `priority` 1 por lo mismo que la lista: la del core no declara
+         prioridad -o sea 16- y con un empate ganaría ella por tener el id
+         más bajo, así que las acciones que no fijan buscador -las nativas
+         de Odoo, el botón de asistencias de la ficha del empleado-
+         perderían los filtros por día local, turno y período.
+
+         Los textos del estándar van traducidos a mano y no copiados en
+         inglés: las traducciones del arch viven atadas al registro de
+         vista que trae el término, y este módulo no tiene catálogo propio,
+         así que copiarlos tal cual los dejaría en inglés en pantalla.
+         ========================================================== -->
     <record id="view_hr_report_attendance_filter" model="ir.ui.view">
         <field name="name">hr.report.attendance.filter</field>
         <field name="model">hr.attendance</field>
-        <field name="inherit_id" ref="hr_attendance.hr_attendance_view_filter"/>
+        <field name="priority">1</field>
         <field name="arch" type="xml">
-            <xpath expr="//filter[@name='myattendances']" position="after">
+            <search string="Asistencias">
+                <field name="employee_id"/>
+                <field name="department_id" operator="child_of"/>
+                <filter name="myattendances" string="Mis Asistencias"
+                        domain="[('employee_id.user_id.id', '=', uid)]"/>
                 <separator/>
                 <!-- Viene activo por defecto desde las acciones. Al aprobar
                      una licencia se crea una marca por cada día del período,
@@ -122,9 +188,8 @@
                         help="Oculta las marcas con fecha futura, como las licencias cargadas por adelantado."/>
                 <separator/>
                 <!-- Sobre `check_in_date`, que es el día local. El filtro
-                     nativo `check_in_filter` va contra `check_in`, que se
-                     compara en UTC: "hoy" empezaría a las 21:00 de ayer. -->
-                <separator/>
+                     `check_in_filter` del estándar va contra `check_in`, que
+                     se compara en UTC: "hoy" empezaría a las 21:00 de ayer. -->
                 <filter name="check_in_today" string="Hoy"
                         domain="[('check_in_date', '=', context_today().strftime('%Y-%m-%d'))]"/>
                 <filter name="check_in_yesterday" string="Ayer"
@@ -159,16 +224,60 @@
                         string="Período anterior (21 al 20)"
                         domain="[('check_in', '&gt;=', ((context_today() - relativedelta(days=20)) + relativedelta(day=21, months=-1)).strftime('%Y-%m-%d')),
                                  ('check_in', '&lt;', ((context_today() - relativedelta(days=20)) + relativedelta(day=21)).strftime('%Y-%m-%d'))]"/>
-            </xpath>
-            <xpath expr="//filter[@name='employee']" position="after">
-                <!-- `:day` explícito: al agrupar por un campo de fecha sin
-                     granularidad, Odoo agrupa por MES. -->
-                <filter name="groupby_check_in_day" string="Día de entrada" context="{'group_by': 'check_in_date:day'}"/>
-                <filter name="groupby_work_site" string="Establecimiento de la marca" context="{'group_by': 'work_site_id'}"/>
-                <filter name="employee_type_shift" string="Turno Asignado" context="{'group_by': 'employee_type_shift'}"/>
-                <filter name="groupby_fortnight" string="Quincena" context="{'group_by': 'check_in_fortnight'}"/>
                 <separator/>
-            </xpath>
+                <!-- Los dos que siguen vienen del estándar y se dejan tal
+                     cual estaban. `default_period` es el período con el que
+                     arranca el selector de fechas al activarlo, así que se
+                     conserva. Ojo con `nocheckout`: hace exactamente lo
+                     mismo que `filter_open` de más arriba; se mantienen los
+                     dos porque hasta ahora convivían y hay filtros guardados
+                     que pueden referenciar cualquiera de los dos nombres. -->
+                <filter name="check_in_filter" string="Fecha de entrada"
+                        date="check_in" default_period="last_month"/>
+                <filter name="nocheckout" string="Sin salida"
+                        domain="[('check_out', '=', False)]"/>
+                <group expand="0" string="Agrupar por">
+                    <filter name="employee" string="Empleado" context="{'group_by': 'employee_id'}"/>
+                    <!-- `:day` explícito: al agrupar por un campo de fecha sin
+                         granularidad, Odoo agrupa por MES. -->
+                    <filter name="groupby_check_in_day" string="Día de entrada" context="{'group_by': 'check_in_date:day'}"/>
+                    <filter name="groupby_work_site" string="Establecimiento de la marca" context="{'group_by': 'work_site_id'}"/>
+                    <filter name="employee_type_shift" string="Turno Asignado" context="{'group_by': 'employee_type_shift'}"/>
+                    <filter name="groupby_fortnight" string="Quincena" context="{'group_by': 'check_in_fortnight'}"/>
+                    <separator/>
+                    <filter name="groupby_name" string="Entrada" context="{'group_by': 'check_in'}"/>
+                    <filter name="groupby_check_out" string="Salida" context="{'group_by': 'check_out'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <!-- ====== ACCIÓN SOLO PARA CONSULTAR LAS PROPIAS ASISTENCIAS ======
+         Va DESPUÉS del buscador porque lo referencia: Odoo procesa el
+         archivo de arriba hacia abajo y el ref tiene que existir. -->
+    <record id="action_my_attendance" model="ir.actions.act_window">
+        <field name="name">Mis Asistencias</field>
+        <field name="res_model">hr.attendance</field>
+        <field name="view_mode">tree</field>
+        <field name="view_id" ref="hr_enhancement.view_hr_attendance_tree_readonly_self"/>
+        <!-- Explícito desde que el buscador dejó de ser una extensión de la
+             vista de Odoo: sin esto la acción se queda con el buscador que
+             gane por prioridad, que hoy es el nuestro pero deja de serlo en
+             cuanto alguien instale un módulo que declare uno más
+             prioritario. -->
+        <field name="search_view_id" ref="hr_enhancement.view_hr_report_attendance_filter"/>
+        <field name="domain">[('employee_id.user_id', '=', uid)]</field>
+        <!-- Sin filtro por día: acá el empleado viene a mirar su quincena,
+             no el día de hoy. Antes decía `search_default_today`, que no es
+             un filtro que exista, así que tampoco hacía nada. -->
+        <field name="context">{}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_empty_folder">
+                No se encontraron asistencias.
+            </p>
+            <p>
+                Aquí se muestran únicamente tus registros de asistencia, en modo consulta.
+            </p>
         </field>
     </record>
 
@@ -400,10 +509,26 @@
         </field>
     </record>
 
+    <!-- Las tres variantes de lista heredan de NUESTRA vista base y ya no
+         de la de Odoo. Heredar una vista propia no tiene nada de malo: lo
+         que se sacó es la dependencia del arch de `hr_attendance`.
+
+         Se mantiene la herencia entre ellas -y no tres listas escritas
+         enteras- porque lo único que cambia es una línea, el
+         `banner_route`. Con tres copias completas, agregar una columna
+         obligaría a acordarse de tocar las cuatro y la primera que se
+         olvide queda distinta sin que nadie lo note. Es el mismo esquema
+         que ya usan las variantes del kanban de más arriba.
+
+         Sin `priority`: quedan en el 16 por defecto a propósito. Son
+         listas de alcance acotado y siempre se abren por `view_ids` desde
+         su acción; si compitieran con la base, una de ellas podría
+         terminar siendo la lista por defecto de hr.attendance y mostrar el
+         resumen de una sede en pantallas que no tienen nada que ver. -->
     <record id="view_hr_attendance_tree_fijos" model="ir.ui.view">
         <field name="name">hr.attendance.tree.fijos</field>
         <field name="model">hr.attendance</field>
-        <field name="inherit_id" ref="hr_attendance.view_attendance_tree"/>
+        <field name="inherit_id" ref="hr_enhancement.view_attendance_tree_inherit_overtime"/>
         <field name="mode">primary</field>
         <field name="arch" type="xml">
             <xpath expr="//tree" position="attributes">
@@ -415,7 +540,7 @@
     <record id="view_hr_attendance_tree_lavalle" model="ir.ui.view">
         <field name="name">hr.attendance.tree.lavalle</field>
         <field name="model">hr.attendance</field>
-        <field name="inherit_id" ref="hr_attendance.view_attendance_tree"/>
+        <field name="inherit_id" ref="hr_enhancement.view_attendance_tree_inherit_overtime"/>
         <field name="mode">primary</field>
         <field name="arch" type="xml">
             <xpath expr="//tree" position="attributes">
@@ -427,7 +552,7 @@
     <record id="view_hr_attendance_tree_deposito" model="ir.ui.view">
         <field name="name">hr.attendance.tree.deposito</field>
         <field name="model">hr.attendance</field>
-        <field name="inherit_id" ref="hr_attendance.view_attendance_tree"/>
+        <field name="inherit_id" ref="hr_enhancement.view_attendance_tree_inherit_overtime"/>
         <field name="mode">primary</field>
         <field name="arch" type="xml">
             <xpath expr="//tree" position="attributes">
@@ -444,6 +569,13 @@
         <field name="context">{'search_default_filter_employee_active': 1,
                                'search_default_check_in_until_today': 1}</field>
         <field name="view_mode">kanban,tree,form</field>
+        <!-- Obligatorio: la acción viene del estándar con `search_view_id`
+             apuntando a `hr_attendance.hr_attendance_view_filter`, y desde
+             que nuestro buscador dejó de ser una extensión de esa vista,
+             dejarlo como estaba abriría el listado sin ninguno de nuestros
+             filtros. Los dos `search_default` de acá arriba, de hecho,
+             dejarían de encontrar su filtro. -->
+        <field name="search_view_id" ref="hr_enhancement.view_hr_report_attendance_filter"/>
         <!-- `view_ids` y no `views`: `views` es un campo calculado sin
              inverse, escribirlo desde XML se descarta en silencio. -->
         <field name="view_ids" eval="[
@@ -459,8 +591,10 @@
     <!-- ==========================================================
          ASISTENCIAS DE FIJOS, SEPARADAS POR ESTABLECIMIENTO.
 
-         Usan las vistas por defecto de hr.attendance, que ya vienen con
-         las columnas y los filtros que agrega este módulo por herencia.
+         Cada una abre su variante de kanban y de lista por `view_ids` y
+         el buscador del módulo por `search_view_id`: son todas vistas
+         propias, ninguna sale ya del arch de `hr_attendance`.
+
          Se compara el código con =ilike para no depender de si está
          cargado en mayúscula o minúscula.
          ========================================================== -->
@@ -490,6 +624,10 @@
                     'view_id': ref('hr_enhancement.view_hr_attendance_tree_lavalle')}),
             (0, 0, {'sequence': 3, 'view_mode': 'form', 'view_id': False}),
         ]"/>
+        <!-- Explícito por lo mismo que en "Todos los Fijos": el buscador ya
+             no se cuela solo en las acciones, y los `search_default` de más
+             abajo necesitan que sea el nuestro. -->
+        <field name="search_view_id" ref="hr_enhancement.view_hr_report_attendance_filter"/>
         <!-- Abre agrupado por día de entrada: el listado plano son miles de
              filas de todas las fechas mezcladas. Agrupado, cada día es una
              línea que se despliega. -->
@@ -526,6 +664,8 @@
                     'view_id': ref('hr_enhancement.view_hr_attendance_tree_deposito')}),
             (0, 0, {'sequence': 3, 'view_mode': 'form', 'view_id': False}),
         ]"/>
+        <!-- Ídem Lavalle. -->
+        <field name="search_view_id" ref="hr_enhancement.view_hr_report_attendance_filter"/>
         <field name="context">{'search_default_filter_employee_active': 1,
                                'search_default_check_in_until_today': 1,
                                'search_default_groupby_check_in_day': 1}</field>

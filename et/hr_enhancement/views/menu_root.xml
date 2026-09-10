@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <!-- ==========================================================
+         El esqueleto de la app RRHH: el raíz y sus secciones.
+
+         Está todo junto y en el primer archivo de vistas del manifest por
+         una razón concreta: Odoo resuelve el `parent` de un menú en el
+         momento de leerlo, y hay menús repartidos en media docena de
+         archivos que cuelgan de estas secciones. Si la sección se definiera
+         más abajo -como pasaba con "Planilla de Sueldos" y "Asistencia",
+         que vivían en menu.xml, el último archivo del manifest- una
+         instalación desde cero se caía con "External ID not found". En una
+         base ya instalada no se notaba porque el xmlid venía de antes.
+
+         Regla: la sección va acá, los menús con acción van al lado de sus
+         vistas. Las dos excepciones son "Mi Ficha" y "Organigrama", que se
+         definen junto a sus vistas porque no tienen hijos.
+
+         El raíz va SIN groups a propósito. Odoo esconde una carpeta que no
+         tiene ningún hijo visible para el usuario, así que la app aparece
+         en el mosaico solo para quien ya tiene permiso de ver algo adentro.
+         Ponerle grupos acá obligaría a mantener esa lista sincronizada a
+         mano con la de cada menú hijo; de esta forma la visibilidad sigue
+         definida en un solo lugar -el groups de cada menú- y no hizo falta
+         tocar ni un permiso al armar la app.
+
+         sequence=185 es el mismo que tenía la app "Empleados" del core, que
+         apagamos en menu.xml: RRHH queda en el mismo lugar del mosaico
+         donde la gente ya la venía buscando.
+         ========================================================== -->
+    <menuitem id="menu_rrhh_root"
+        name="RRHH"
+        web_icon="hr_enhancement,static/description/icon.png"
+        sequence="185"/>
+
+    <!-- ===== Secciones ===== -->
+    <menuitem id="hr_enhancement.menu_hr_employee_by_site"
+        name="Empleados"
+        parent="hr_enhancement.menu_rrhh_root"
+        sequence="5"
+        groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
+
+    <menuitem id="hr_enhancement.menu_hr_attendance"
+        name="Asistencia"
+        parent="hr_enhancement.menu_rrhh_root"
+        sequence="15"
+        groups="hr_enhancement.group_hr_self_service,hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
+
+    <menuitem id="hr_enhancement.menu_hr_requests"
+        name="Solicitudes"
+        parent="hr_enhancement.menu_rrhh_root"
+        sequence="20"
+        groups="hr_enhancement.group_hr_self_service,hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
+
+    <menuitem id="hr_enhancement.menu_hr_payroll_salary"
+        name="Planilla de Sueldos"
+        parent="hr_enhancement.menu_rrhh_root"
+        sequence="30"
+        groups="hr_enhancement.group_hr_salary"/>
+
+    <menuitem id="hr_enhancement.menu_hr_payroll_reports"
+        name="Informes"
+        parent="hr_enhancement.menu_rrhh_root"
+        sequence="40"
+        groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
+
+    <!-- Reemplaza a hr.menu_human_resources_configuration, que era hija de
+         la app "Empleados" y quedó inalcanzable al apagarla.
+
+         Lleva group_hr_administrador porque es exactamente la restricción
+         que antes poníamos sobre el menú del core: sin ella, "Ubicaciones
+         Laborales" y "Administración de Gerentes" -que no declaran groups
+         propios- pasarían a verlas todos los usuarios internos. No es un
+         permiso nuevo, es el mismo de antes mudado de menú.
+
+         sequence=100 la deja última, después de Informes (40), y sigue la
+         convención del propio Odoo para los menús de configuración. -->
+    <menuitem id="hr_enhancement.menu_hr_config_root"
+        name="Configuración"
+        parent="hr_enhancement.menu_rrhh_root"
+        sequence="100"
+        groups="hr_enhancement.group_hr_administrador"/>
+
+</odoo>

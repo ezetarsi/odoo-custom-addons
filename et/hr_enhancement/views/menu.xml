@@ -1,7 +1,34 @@
 <odoo>
-    <!-- Configuración Herencia -->
-    <record id="hr.menu_human_resources_configuration" model="ir.ui.menu">
-        <field name="groups_id" eval="[(6, 0, [ref('hr_enhancement.group_hr_administrador')])]"/>
+    <!-- ==========================================================
+         Apps del core que escondemos.
+
+         Todo RRHH vive ahora en la app propia (ver menu_root.xml), así que
+         "Empleados" y "Asistencias" de Odoo quedaban duplicando el acceso
+         con menús en inglés, sin nuestros filtros por establecimiento y sin
+         la separación fijos/eventuales. Dos puertas a lo mismo confunden.
+
+         Se apagan con active=False en vez de sacarles los grupos: son menús
+         del core y no queremos meternos con los permisos de hr.
+
+         OJO: estos records escriben sobre menús que pertenecen a hr y a
+         hr_attendance. Si alguna vez se reinstala o se actualiza alguno de
+         esos módulos DESPUÉS de hr_enhancement y las apps reaparecen en el
+         mosaico, se arregla actualizando de nuevo hr_enhancement: al releer
+         este archivo las vuelve a apagar.
+
+         Acá había además un record que reagrupaba
+         hr.menu_human_resources_configuration a nuestro grupo de
+         administrador. Se sacó: con la app "Empleados" apagada ese menú es
+         inalcanzable y ya no cuelga nada nuestro de él. La restricción que
+         aplicaba se mudó tal cual al menú "Configuración" propio de más
+         abajo, así que nadie gana ni pierde visibilidad con el cambio.
+         ========================================================== -->
+    <record id="hr.menu_hr_root" model="ir.ui.menu">
+        <field name="active" eval="False"/>
+    </record>
+
+    <record id="hr_attendance.menu_hr_attendance_root" model="ir.ui.menu">
+        <field name="active" eval="False"/>
     </record>
 
     <!-- =====  Departamento ===== -->
@@ -13,14 +40,9 @@
         <field name="active" eval="False"/>
     </record>
 
-    <!-- ===== Asistencia ===== -->
-    <menuitem 
-        id="hr_enhancement.menu_hr_attendance"
-        name="Asistencia"
-        parent="hr.menu_hr_root"
-        sequence="15"
-        groups="hr_enhancement.group_hr_self_service,hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
-
+    <!-- ===== Asistencia =====
+         La sección se define en menu_root.xml junto al resto del esqueleto
+         de la app; acá van solo sus menús. -->
     <menuitem
         id="hr_enhancement.menu_my_hr_attendance"
         name="Mi Asistencia"
@@ -97,13 +119,8 @@
         sequence="7"
         groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
 
-    <!-- ==================== MENÚS ==================== -->
-    <menuitem id="hr_enhancement.menu_hr_employee_by_site"
-        name="Empleados"
-        parent="hr.menu_hr_root"
-        sequence="5"
-        groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
-
+    <!-- ===== Empleados =====
+         La sección se define en menu_root.xml. -->
     <menuitem id="hr_enhancement.menu_hr_employee_lavalle"
         name="Lavalle"
         parent="hr_enhancement.menu_hr_employee_by_site"
@@ -139,13 +156,8 @@
         sequence="5"
         groups="hr_enhancement.group_hr_administrador"/>
 
-    <!-- ===== Solicitudes ===== -->
-    <menuitem 
-        id="hr_enhancement.menu_hr_requests"
-        name="Solicitudes"
-        parent="hr.menu_hr_root"
-        sequence="20"
-        groups="hr_enhancement.group_hr_self_service,hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
+    <!-- ===== Solicitudes =====
+         La sección se define en menu_root.xml. -->
 
     <!-- Mis solicitudes -->
     <menuitem 
@@ -211,15 +223,9 @@
         sequence="4"
         groups="hr_enhancement.group_hr_administrador"/>
 
-    <!-- ===== Planillas ===== -->
-    <menuitem 
-        id="hr_enhancement.menu_hr_payroll_salary"
-        name="Planilla de Sueldos"
-        parent="hr.menu_hr_root"
-        sequence="30"
-        groups="hr_enhancement.group_hr_salary"/>
-
-    <menuitem 
+    <!-- ===== Planillas =====
+         La sección se define en menu_root.xml. -->
+    <menuitem
         id="hr_enhancement.menu_payroll_eventuales"
         name="Planilla de Eventuales"
         parent="hr_enhancement.menu_hr_payroll_salary"
@@ -237,13 +243,8 @@
         sequence="90"
         groups="hr_enhancement.group_hr_salary"/>
 
-    <!-- ===== Informes ===== -->
-    <menuitem 
-        id="hr_enhancement.menu_hr_payroll_reports"
-        name="Informes"
-        parent="hr.menu_hr_root"
-        sequence="40"
-        groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
+    <!-- ===== Informes =====
+         La sección se define en menu_root.xml. -->
 
     <!-- Dos reportes y no uno: fijos y eventuales no se miden con la misma
          vara -al eventual no se le registran faltas y sus horas van
@@ -266,11 +267,14 @@
         groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
 
 
+    <!-- ===== Configuración =====
+         La sección se define en menu_root.xml, con el motivo de su grupo. -->
+
     <!-- ===== Configuración de Costos y Horarios Laborales ===== -->
-    <menuitem 
+    <menuitem
         id="hr_enhancement.menu_hr_season_labor_cost_config"
         name="Costos/Horarios Laborales"
-        parent="hr.menu_human_resources_configuration"
+        parent="hr_enhancement.menu_hr_config_root"
         sequence="25"
         groups="hr_enhancement.group_hr_administrador"/>
 
@@ -322,7 +326,7 @@
          trabaja con los que siguen en curso. -->
     <menuitem id="hr_enhancement.menu_hr_employee_baja_root"
         name="Personal dado de baja"
-        parent="hr.menu_human_resources_configuration"
+        parent="hr_enhancement.menu_hr_config_root"
         sequence="28"
         groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
 
@@ -343,7 +347,7 @@
     <!-- ===== Configuración Ubicaciones Laborales ===== -->
     <menuitem id="hr_enhancement.menu_hr_work_location_root"
         name="Ubicaciones Laborales"
-        parent="hr.menu_human_resources_configuration"
+        parent="hr_enhancement.menu_hr_config_root"
         sequence="30"/>
 
     <menuitem id="hr_enhancement.menu_hr_work_site"
@@ -380,7 +384,7 @@
     <!-- ===== Configuración de Gerentes ===== -->
     <menuitem id="hr_enhancement.menu_hr_gerente_root"
         name="Administración de Gerentes"
-        parent="hr.menu_human_resources_configuration"
+        parent="hr_enhancement.menu_hr_config_root"
         sequence="40"/>
     
     <menuitem id="hr_enhancement.menu_action_hr_manager"

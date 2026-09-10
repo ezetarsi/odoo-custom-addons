@@ -32,456 +32,686 @@
         <field name="context">{'default_employee_id': active_id}</field>
     </record>
 
-    <!-- Employee Form Inherit -->
+    <!-- ==========================================================
+         FICHA DE EMPLEADO — vista propia, no hereda la de Odoo.
+
+         Antes esto era un `inherit_id` de `hr.view_employee_form` con
+         una treintena de xpaths: la mitad agregaba cosas y la otra
+         mitad tapaba secciones del estándar que acá no se usan
+         (organigrama nativo, calendario de recursos, compañía,
+         ubicación de trabajo). Cada actualización de Odoo obligaba a
+         revisar si los xpaths seguían encontrando su nodo.
+
+         Ahora la ficha se declara entera acá. La herencia de MODELO
+         (`_inherit = 'hr.employee'`) sigue igual: los campos del core
+         se pueden usar sin problema, lo único que dejamos de heredar
+         es la vista.
+
+         El id del registro no cambia (`view_hr_employee_form_inherit`)
+         aunque ya no herede nada: se lo referencia desde otros lugares
+         por xmlid y renombrarlo rompería esas referencias.
+         ========================================================== -->
     <record id="view_hr_employee_form_inherit" model="ir.ui.view">
-        <field name="name">hr.employee.form.inherit</field>
+        <field name="name">hr.employee.form</field>
         <field name="model">hr.employee</field>
-        <field name="inherit_id" ref="hr.view_employee_form"/>
+        <!-- La ficha de Odoo (hr.view_employee_form) no declara prioridad,
+             o sea que vale 16. Cuando una acción no fija `view_id`, Odoo
+             abre el formulario de menor prioridad: siendo una vista
+             primaria y no una herencia, la nuestra solo gana si el número
+             es más bajo. Con 1 ganamos sin empatar con nadie y queda
+             lugar por debajo si algún día hace falta pisarla. -->
+        <field name="priority">1</field>
         <field name="arch" type="xml">
-            <!-- 2. Botón para solicitar edición (visible solo en estado 'confirmed') -->
-            <xpath expr="//div[@name='button_box']" position="inside">
-                <button
-                    type="object"
-                    name="action_view_my_salary_adjustments"
-                    class="oe_stat_button"
-                    icon="fa-money"
-                    groups="hr_enhancement.group_hr_salary">
-                    <div class="o_stat_info">
-                        <span class="o_stat_text">Salario Actual</span>
-                        <span class="o_stat_value">
-                            <field name="wage"/>
-                        </span>
+            <form string="Empleado" js_class="hr_employee_form" class="o_employee_form o_hr_employee_form">
+                <!-- Campos que no se muestran pero de los que dependen los
+                     attrs de botones, cintas y páginas. `state` manda en
+                     casi toda la ficha, así que se declara arriba de todo
+                     y no dentro de una página que puede estar oculta. -->
+                <field name="active" invisible="1"/>
+                <field name="id" invisible="1"/>
+                <field name="state" invisible="1"/>
+                <field name="employee_type" invisible="1"/>
+                <field name="hr_presence_state" invisible="1"/>
+                <field name="user_partner_id" invisible="1"/>
+                <field name="image_128" invisible="1"/>
+                <header>
+                    <button name="action_request_edit"
+                            string="Solicitar Edición"
+                            type="object"
+                            attrs="{'invisible': [('state', '!=', 'active')]}"
+                            class="btn-primary"/>
+                    <button name="action_confirm"
+                            string="Confirmar"
+                            type="object"
+                            attrs="{'invisible': [('state', '!=', 'draft')]}"
+                            class="btn-success"/>
+                    <button name="action_set_active"
+                            string="Dar de Alta"
+                            type="object"
+                            attrs="{'invisible': [('state', '!=', 'confirmed')]}"
+                            groups="hr_enhancement.group_hr_administrador"
+                            class="btn-info"/>
+                    <!-- Mira `state`, no `active`: la baja no archiva al empleado,
+                         así que con `active` el botón seguía visible después de
+                         dar de baja y se podía repetir la baja N veces. -->
+                    <button type="action"
+                            name="%(action_hr_employee_offboard_wizard)d"
+                            groups="hr_enhancement.group_hr_administrador"
+                            string="Dar de Baja"
+                            class="btn-danger"
+                            attrs="{'invisible': [('state', 'not in', ('confirmed', 'active'))]}"/>
+                    <button type="action"
+                            name="%(action_hr_employee_config_hours_laboral_wizard)d"
+                            groups="hr_enhancement.group_hr_administrador"
+                            string="Config. Horaria Laboral"
+                            class="btn-info"/>
+                    <!-- Era el único botón del encabezado sin attrs: estaba
+                         visible en cualquier estado, incluso sobre un empleado
+                         dado de baja. -->
+                    <button name="action_draft"
+                            string="Revertir a Borrador"
+                            type="object"
+                            groups="hr_enhancement.group_hr_administrador"
+                            class="btn-secondary"/>
+                </header>
+                <sheet>
+                    <div name="button_box" class="oe_button_box">
+                        <button
+                            type="object"
+                            name="action_view_my_salary_adjustments"
+                            class="oe_stat_button"
+                            icon="fa-money"
+                            groups="hr_enhancement.group_hr_salary">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Salario Actual</span>
+                                <span class="o_stat_value">
+                                    <field name="wage"/>
+                                </span>
+                            </div>
+                        </button>
+                        <button
+                            type="object"
+                            name="action_view_org_chart"
+                            class="oe_stat_button"
+                            icon="fa-sitemap"
+                            groups="hr_enhancement.group_hr_administrador">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Ver en el</span>
+                                <span class="o_stat_text">Organigrama</span>
+                            </div>
+                        </button>
+                        <button
+                            type="object"
+                            name="action_view_my_licenses"
+                            class="oe_stat_button"
+                            icon="fa-certificate">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Licencias</span>
+                                <span class="o_stat_value">
+                                    <field name="license_count"/>
+                                </span>
+                            </div>
+                        </button>
+                        <!-- Permisos / ausencias parciales, al lado de Licencias y con
+                             el mismo formato que el botón de Ausencias de Odoo. -->
+                        <button
+                            type="object"
+                            name="action_view_absences"
+                            class="oe_stat_button"
+                            icon="fa-calendar-times-o"
+                            groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Ausencias</span>
+                                <span class="o_stat_value">
+                                    <field name="absence_count"/>
+                                </span>
+                            </div>
+                        </button>
+                        <!-- Botón para mostrar el estado del empleado -->
+                        <button
+                            type="object"
+                            name="show_employee_state"
+                            class="oe_stat_button"
+                            icon="fa-info-circle">
+                            <div class="o_stat_info">
+                                <span class="o_stat_text">Estado:</span>
+                                <span class="o_stat_value">
+                                    <field name="state" readonly="1"/>
+                                </span>
+                            </div>
+                        </button>
+
+                        <!-- Los tres botones que siguen los ponía hr_attendance
+                             heredando la ficha de Odoo. Al dejar de heredarla se
+                             perdían, así que van copiados acá con el mismo grupo
+                             que usaba aquella herencia (`groups_id` sobre
+                             group_hr_attendance_user), para que el usuario común
+                             siga sin verlos. -->
+                        <field name="attendance_state" invisible="1"
+                               groups="hr_attendance.group_hr_attendance_user"/>
+                        <button name="%(hr_attendance.hr_attendance_action_employee)d"
+                            id="hr_attendance_button"
+                            class="oe_stat_button"
+                            type="action"
+                            groups="hr_attendance.group_hr_attendance_user"
+                            attrs="{'invisible': [
+                                '|', ('attendance_state', '=', False),
+                                '&amp;',
+                                    ('hr_presence_state', '=', 'present'),
+                                    ('attendance_state', '=', 'checked_out')]}"
+                            context="{'search_default_employee_id': id}">
+                            <div role="img" id="oe_hr_attendance_status" class="fa fa-fw fa-circle o_button_icon oe_hr_attendance_status_green" attrs="{'invisible': [('attendance_state', '=', 'checked_out')]}" aria-label="Presente" title="Presente"/>
+                            <div role="img" id="oe_hr_attendance_status" class="fa fa-fw fa-circle o_button_icon oe_hr_attendance_status_red" attrs="{'invisible': [('attendance_state', '=', 'checked_in')]}" aria-label="Ausente" title="Ausente"/>
+                            <div class="o_stat_info" attrs="{'invisible': ['|', ('last_check_in', '=', False), ('last_check_out', '!=', False)]}">
+                                <span class="o_stat_text">Presente desde</span>
+                                <span class="o_stat_value"><field name="last_check_in" widget="relative_time"/></span>
+                            </div>
+                            <div class="o_stat_info" attrs="{'invisible': [('last_check_out', '=', False)]}">
+                                <span class="o_stat_text">Ausente desde</span>
+                                <span class="o_stat_value"><field name="last_check_out" widget="relative_time"/></span>
+                            </div>
+                            <div class="o_stat_info" attrs="{'invisible': [('last_check_in', '!=', False)]}">
+                                <span class="o_stat_text">Asistencia</span>
+                            </div>
+                        </button>
+                        <button name="%(hr_attendance.hr_attendance_action)d"
+                                class="oe_stat_button"
+                                icon="fa-clock-o"
+                                type="action"
+                                context="{'search_default_employee_id': id, 'search_default_check_in_filter': '1'}"
+                                groups="hr_attendance.group_hr_attendance_user"
+                                help="Horas trabajadas el mes pasado">
+                            <div class="o_field_widget o_stat_info">
+                                <span class="o_stat_value">
+                                    <field name="hours_last_month_display" widget="float_time"/> Horas
+                                </span>
+                                <span class="o_stat_text">
+                                    Último mes
+                                </span>
+                            </div>
+                        </button>
+                        <button name="%(hr_attendance.hr_attendance_overtime_action)d"
+                                class="oe_stat_button"
+                                icon="fa-history"
+                                type="action"
+                                groups="hr_attendance.group_hr_attendance_user"
+                                attrs="{'invisible': [('total_overtime', '=', 0.0)]}"
+                                context="{'search_default_employee_id': active_id}">
+                            <div class="o_stat_info">
+                                <span class="o_stat_value text-success" attrs="{'invisible': [('total_overtime', '&lt;', 0)]}">
+                                    <field name="total_overtime" widget="float_time"/>
+                                </span>
+                                <span class="o_stat_value text-danger" attrs="{'invisible': [('total_overtime', '&gt;=', 0)]}">
+                                    <field name="total_overtime" widget="float_time"/>
+                                </span>
+                                <span class="o_stat_text">Horas extra</span>
+                            </div>
+                        </button>
                     </div>
-                </button>
-                <button
-                    type="object"
-                    name="action_view_org_chart"
-                    class="oe_stat_button"
-                    icon="fa-sitemap"
-                    groups="hr_enhancement.group_hr_administrador">
-                    <div class="o_stat_info">
-                        <span class="o_stat_text">Ver en el</span>
-                        <span class="o_stat_text">Organigrama</span>
+
+                    <!-- Eventual -->
+                    <widget name="web_ribbon" title="Eventual" bg_color="bg-danger"
+                        attrs="{'invisible': [('employee_type','!=','eventual')]}"/>
+                    <!-- Empleado -->
+                    <widget name="web_ribbon" title="Fijo" bg_color="bg-success"
+                        attrs="{'invisible': [('employee_type','!=','employee')]}"/>
+
+                    <!-- Licencia o permiso de hoy: se avisa arriba de todo, para no
+                         tener que abrir el historial para enterarse. -->
+                    <field name="on_leave_today" invisible="1"/>
+                    <field name="on_permit_today" invisible="1"/>
+                    <div class="alert alert-warning mb-0" role="alert"
+                         attrs="{'invisible': [('on_leave_today', '=', False),
+                                               ('on_permit_today', '=', False)]}">
+                        <i class="fa fa-calendar-times-o mr-1"/>
+                        <b attrs="{'invisible': [('on_leave_today', '=', False)]}">Hoy está de licencia.</b>
+                        <b attrs="{'invisible': [('on_leave_today', '=', True)]}">Hoy tiene un permiso.</b>
+                        <field name="absence_reason_today" class="oe_inline"/>
                     </div>
-                </button>
-                <button
-                    type="object"
-                    name="action_view_my_licenses"
-                    class="oe_stat_button"
-                    icon="fa-certificate">
-                    <div class="o_stat_info">
-                        <span class="o_stat_text">Licencias</span>
-                        <span class="o_stat_value">
-                            <field name="license_count"/>
-                        </span>
+
+                    <!-- La baja del módulo usa `state` y no archiva, pero un
+                         empleado se puede archivar igual desde el menú de
+                         acciones: la cinta avisa que este registro está fuera. -->
+                    <widget name="web_ribbon" title="Archivado" bg_color="bg-danger"
+                        attrs="{'invisible': [('active', '=', True)]}"/>
+
+                    <field name="avatar_128" invisible="1"/>
+                    <field name="image_1920" widget="image" class="oe_avatar"
+                           options='{"zoom": true, "preview_image": "avatar_128"}'
+                           attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                    <div class="oe_title">
+                        <h1 class="d-flex">
+                            <field name="name" placeholder="Nombre del empleado" required="True"
+                                   attrs="{'readonly': [('employee_type', '=', 'employee'), ('state', '!=', 'draft')]}"/>
+                            <a title="Chat" icon="fa-comments" href="#" class="ml8 o_employee_chat_btn" invisible="not context.get('chat_icon')" attrs="{'invisible': [('user_id','=', False)]}" role="button"><i class="fa fa-comments"/></a>
+                        </h1>
+                        <h2>
+                            <field name="job_title" placeholder="Puesto"
+                                   attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                        </h2>
+                        <field name="category_ids" widget="many2many_tags" options="{'color_field': 'color', 'no_create_edit': True}" placeholder="Etiquetas" groups="hr.group_hr_manager"/>
                     </div>
-                </button>
-                <!-- Permisos / ausencias parciales, al lado de Licencias y con
-                     el mismo formato que el botón de Ausencias de Odoo. -->
-                <button
-                    type="object"
-                    name="action_view_absences"
-                    class="oe_stat_button"
-                    icon="fa-calendar-times-o"
-                    groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador">
-                    <div class="o_stat_info">
-                        <span class="o_stat_text">Ausencias</span>
-                        <span class="o_stat_value">
-                            <field name="absence_count"/>
-                        </span>
-                    </div>
-                </button>
-                <!-- Botón para mostrar el estado del empleado -->
-                <button
-                    type="object"
-                    name="show_employee_state"
-                    class="oe_stat_button"
-                    icon="fa-info-circle">
-                    <div class="o_stat_info">
-                        <span class="o_stat_text">Estado:</span>
-                        <span class="o_stat_value">
-                            <field name="state" readonly="1"/>
-                        </span>
-                    </div>
-                </button>
-            </xpath>
-            <!-- Licencia o permiso de hoy: se avisa arriba de todo, para no
-                 tener que abrir el historial para enterarse. -->
-            <xpath expr="//div[@name='button_box']" position="after">
-                <field name="on_leave_today" invisible="1"/>
-                <field name="on_permit_today" invisible="1"/>
-                <div class="alert alert-warning mb-0" role="alert"
-                     attrs="{'invisible': [('on_leave_today', '=', False),
-                                           ('on_permit_today', '=', False)]}">
-                    <i class="fa fa-calendar-times-o mr-1"/>
-                    <b attrs="{'invisible': [('on_leave_today', '=', False)]}">Hoy está de licencia.</b>
-                    <b attrs="{'invisible': [('on_leave_today', '=', True)]}">Hoy tiene un permiso.</b>
-                    <field name="absence_reason_today" class="oe_inline"/>
-                </div>
-            </xpath>
-            <xpath expr="//header" position="inside">
-                <button name="action_request_edit"
-                        string="Solicitar Edición"
-                        type="object"
-                        attrs="{'invisible': [('state', '!=', 'active')]}"
-                        class="btn-primary"/>
-                <button name="action_confirm"
-                        string="Confirmar"
-                        type="object"
-                        attrs="{'invisible': [('state', '!=', 'draft')]}"
-                        class="btn-success"/>
-                <button name="action_set_active"
-                        string="Dar de Alta"
-                        type="object"
-                        attrs="{'invisible': [('state', '!=', 'confirmed')]}"
-                        groups="hr_enhancement.group_hr_administrador"
-                        class="btn-info"/>
-                <!-- Mira `state`, no `active`: la baja no archiva al empleado,
-                     así que con `active` el botón seguía visible después de
-                     dar de baja y se podía repetir la baja N veces. -->
-                <button type="action"
-                        name="%(action_hr_employee_offboard_wizard)d"
-                        groups="hr_enhancement.group_hr_administrador"
-                        string="Dar de Baja"
-                        class="btn-danger"
-                        attrs="{'invisible': [('state', 'not in', ('confirmed', 'active'))]}"/>
-                <button type="action"
-                        name="%(action_hr_employee_config_hours_laboral_wizard)d"
-                        groups="hr_enhancement.group_hr_administrador"
-                        string="Config. Horaria Laboral"
-                        class="btn-info"/>
-                <!-- Era el único botón del encabezado sin attrs: estaba
-                     visible en cualquier estado, incluso sobre un empleado
-                     dado de baja. -->
-                <button name="action_draft"
-                        string="Revertir a Borrador"
-                        type="object"
-                        groups="hr_enhancement.group_hr_administrador"
-                        class="btn-secondary"/>
-                
-            </xpath>
-            <xpath expr="//field[@name='department_id']" position="after">
-                <field name="work_site_id" string="Sedes / Establecimientos"/>
-                <field name="work_site_ids" string="Establecimientos Asignados" widget="many2many_tags"/>
-                <field name="work_area_id" string="Área Laboral"/>
-            </xpath>
-            <xpath expr="//field[@name='department_id']" position="attributes">
-                <attribute name="invisible">1</attribute>
-            </xpath>
-            <xpath expr="//div[@name='button_box']" position="after">
-                <!-- Eventual -->
-                <widget name="web_ribbon" title="Eventual" bg_color="bg-danger"
-                    attrs="{'invisible': [('employee_type','!=','eventual')]}"/>
-                <!-- Empleado -->
-                <widget name="web_ribbon" title="Fijo" bg_color="bg-success"
-                    attrs="{'invisible': [('employee_type','!=','employee')]}"/>
-            </xpath>
-            <xpath expr="//field[@name='image_1920']" position="attributes">
-                <attribute name="attrs">{'readonly': [('state', '!=', 'draft')]}</attribute>
-            </xpath>
-            <xpath expr="//page[@name='hr_settings']" position="attributes">
-                <attribute name="attrs">{'invisible': [('id', '!=', 0)]}</attribute>
-            </xpath>
-            <xpath expr="//field[@name='name']" position="attributes">
-                <attribute name="attrs">{'readonly': [('employee_type', '=', 'employee'), ('state', '!=', 'draft')]}</attribute>
-            </xpath>
-            <xpath expr="//field[@name='job_title']" position="attributes">
-                <attribute name="attrs">{'readonly': [('state', '!=', 'draft')]}</attribute>
-            </xpath>
-            <xpath expr="//field[@name='mobile_phone']" position="attributes">
-                <attribute name="attrs">{'readonly': [('state', '!=', 'draft')]}</attribute>
-            </xpath>
-            <xpath expr="//field[@name='work_phone']" position="attributes">
-                <attribute name="attrs">{'readonly': [('state', '!=', 'draft')]}</attribute>
-            </xpath>
-            <xpath expr="//field[@name='work_email']" position="attributes">
-                <attribute name="attrs">{'readonly': [('state', '!=', 'draft')]}</attribute>
-            </xpath>
-            <xpath expr="//field[@name='company_id']" position="attributes">
-                <attribute name="invisible">1</attribute>
-            </xpath>
-            <xpath expr="//field[@name='department_id']" position="attributes">
-                <attribute name="attrs">{'readonly': [('employee_type', '=', 'employee'), ('state', '!=', 'draft')]}</attribute>
-            </xpath>
-            <xpath expr="//field[@name='parent_id']" position="replace">
-                <field name="manager_area_id" string="Jefe de Área" options="{'no_create': True}" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-            </xpath>
-            <xpath expr="//field[@name='coach_id']" position="replace">
-                <field name="hr_manager_id" string="Gerente" options="{'no_create': True}" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-            </xpath>
-            <xpath expr="//field[@name='address_id']" position="attributes">
-                <attribute name="attrs">{'readonly': [('state', '!=', 'draft')]}</attribute>
-            </xpath>
-            <xpath expr="//field[@name='work_location_id']" position="replace">
-            </xpath>
-            <xpath expr="//field[@name='departure_reason_id']" position="attributes">
-                <attribute name="attrs">{'readonly': [('state', '!=', 'draft')]}</attribute>
-            </xpath>
-            <xpath expr="//field[@name='departure_description']" position="attributes">
-                <attribute name="attrs">{'readonly': [('state', '!=', 'draft')]}</attribute>
-            </xpath>
-            <xpath expr="//field[@name='departure_date']" position="attributes">
-                <attribute name="attrs">{'readonly': [('state', '!=', 'draft')]}</attribute>
-            </xpath>
-            <xpath expr="//field[@name='resource_calendar_id']" position="attributes">
-                <attribute name="attrs">{'readonly': [('state', '!=', 'draft')]}</attribute>
-            </xpath>
-            <xpath expr="//field[@name='tz']" position="attributes">
-                <attribute name="attrs">{'readonly': [('state', '!=', 'draft')]}</attribute>
-            </xpath>
-            <xpath expr="//field[@name='departure_reason_id']" position="attributes">
-                <attribute name="attrs">{'readonly': [('state', '!=', 'draft')]}</attribute>
-            </xpath>
-            <xpath expr="//page[@name='personal_information']" position="replace">
-                <page name="information_private" string="Información Privada">
-                    <group string="Legajo Personal">
-                        <group string="Contacto Privado">
-                            <field name="state" invisible="1"/>
-                            <field name="email_personal" string="Email" widget="email" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="phone" class="o_force_ltr" groups="hr.group_hr_user" string="Teléfono" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="celular" string="Celular" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                    <group>
+                        <group>
+                            <field name="mobile_phone" widget="phone"
+                                   attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                            <!-- El teléfono laboral no se carga (se usa el celular),
+                                 pero sigue declarado porque "Mi Ficha" lo muestra. -->
+                            <field name="work_phone" invisible="1"/>
+                            <field name="work_email" widget="email"
+                                   attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                            <!-- Una sola empresa: el campo es obligatorio en el
+                                 modelo, así que se declara para que tome el valor
+                                 por defecto, pero no se muestra. -->
+                            <field name="company_id" invisible="1"/>
                         </group>
-                        <group string="Ciudadanía">
-                            <field name="country_id" options="{&quot;no_open&quot;: True, &quot;no_create&quot;: True}" attrs="{'readonly': [('state', '!=', 'draft')] }"/>
-                            <field name="dni" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="cuil" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="gender" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="birthday" attrs="{'readonly': [('state', '!=', 'draft')] }"/>
+                        <group>
+                            <!-- Los departamentos de Odoo quedaron reemplazados por
+                                 establecimiento + área. El campo sigue en la vista
+                                 porque hay listados y reportes que lo leen. -->
+                            <field name="department_id" invisible="1"/>
+                            <field name="work_site_id" string="Sedes / Establecimientos"/>
+                            <field name="work_site_ids" string="Establecimientos Asignados" widget="many2many_tags"/>
+                            <field name="work_area_id" string="Área Laboral"/>
+                            <field name="manager_area_id" string="Jefe de Área" options="{'no_create': True}" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                            <field name="hr_manager_id" string="Gerente" options="{'no_create': True}" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
                         </group>
-                        <group string="Estado Civil">
-                            <field name="marital" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="spouse_complete_name" attrs="{'invisible': [('marital', 'not in', ['married', 'cohabitant'])],
+                    </group>
+                    <notebook>
+                        <page name="public" string="Información Laboral">
+                            <group string="Ubicación y Usuario">
+                                <field name="address_id"
+                                    context="{'show_address': 1}"
+                                    options='{"always_reload": True, "highlight_first_line": True}'
+                                    attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                <field name="user_id" options="{'no_create': True}"
+                                    attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                            </group>
+                            <group name="departure" string="Baja" attrs="{'invisible': [('active', '=', True)]}">
+                                <field name="departure_reason_id" options="{'no_edit': True, 'no_create': True, 'no_open': True}"
+                                    attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                <field name="departure_description"
+                                    attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                <field name="departure_date"
+                                    attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                            </group>
+                            <!-- El calendario de recursos y la zona horaria de Odoo
+                                 duplican el Horario Laboral propio del módulo, así
+                                 que el grupo va oculto. Los campos se declaran igual:
+                                 `resource_calendar_id` es obligatorio y `tz` lo usan
+                                 los cálculos de asistencia. -->
+                            <group name="schedule" string="Horario" invisible="1">
+                                <field name="resource_calendar_id" required="1"
+                                    attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                <field name="tz"
+                                    attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                            </group>
+                        </page>
+                        <page name="information_private" string="Información Privada">
+                            <group string="Legajo Personal">
+                                <group string="Contacto Privado">
+                                    <field name="email_personal" string="Email" widget="email" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                    <field name="phone" class="o_force_ltr" groups="hr.group_hr_user" string="Teléfono" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                    <field name="celular" string="Celular" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                </group>
+                                <group string="Ciudadanía">
+                                    <field name="country_id" options="{&quot;no_open&quot;: True, &quot;no_create&quot;: True}" attrs="{'readonly': [('state', '!=', 'draft')] }"/>
+                                    <field name="dni" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                    <field name="cuil" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                    <field name="gender" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                    <field name="birthday" attrs="{'readonly': [('state', '!=', 'draft')] }"/>
+                                </group>
+                                <group string="Estado Civil">
+                                    <field name="marital" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                    <field name="spouse_complete_name" attrs="{'invisible': [('marital', 'not in', ['married', 'cohabitant'])],
+                                                                                'required': [('marital', 'in', ['married', 'cohabitant'])],
+                                                                                'readonly': [('state', '!=', 'draft')]}"/>
+                                    <field name="spouse_dni" attrs="{'invisible': [('marital', 'not in', ['married', 'cohabitant'])],
                                                                         'required': [('marital', 'in', ['married', 'cohabitant'])],
                                                                         'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="spouse_dni" attrs="{'invisible': [('marital', 'not in', ['married', 'cohabitant'])],
-                                                                'required': [('marital', 'in', ['married', 'cohabitant'])],
-                                                                'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="is_children" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                        </group>
-                        <!-- Domicilio propio, en lugar de la Ubicación que
-                             apuntaba a hr.location y nunca se usó. -->
-                        <group string="Domicilio">
-                            <field name="direction" placeholder="Calle y número, piso, depto."
-                                   attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="locality" options="{'no_create': True, 'no_open': True}"
-                                   attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="zip_code" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                        </group>
-                        <!-- La fecha de ingreso vive acá y no solo en los
-                             listados: es dato de legajo y se consulta desde
-                             la ficha. -->
-                        <group string="Ingreso">
-                            <field name="ingreso_date" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="salida_date" readonly="1"
-                                   attrs="{'invisible': [('salida_date', '=', False)]}"/>
-                        </group>
-                        <group string="Cobertura y Convenio">
-                            <field name="prepaid_plan_id" options="{'no_quick_create': True}"
-                                   attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="agreement" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                        </group>
-                        <group string="Emergencia">
-                            <field name="emergency_contact" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="emergency_phone" class="o_force_ltr" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                        </group>
-                        <group string="Datos Bancarios" name="bank_details" groups="hr_enhancement.group_hr_salary">
-                            <field name="bank" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="nro_account" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="cbu" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="alias" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                        </group>
-                        <group string="Educación">
-                            <field name="certificate" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="study_field" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="study_school" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                        </group>
-                        <group string="Documentación">
-                            <field name="dni_photo_front" 
-                                attrs="{'readonly': [('state', '!=', 'draft')]} "
-                                widget="image" 
-                                options="{'preview_image': 'dni_front', 'size': [100, 150]}"/>
-                                
-                            <field name="dni_photo_back" 
-                                attrs="{'readonly': [('state', '!=', 'draft')]}"
-                                widget="image" 
-                                options="{'preview_image': 'dni_back', 'size': [100, 150]}"/>
-                        </group>
-                    </group>
-                </page>
-                <page string="Historial Salarial" groups="hr_enhancement.group_hr_salary" name="salary_history">
-                    <field name="salary_ids">
-                        <tree create="false" delete="false" edit="false">
-                            <field name="date"/>
-                            <field name="real_salary"/>
-                            <field name="gross_salary"/>
-                            <field name="bank_salary"/>
-                            <field name="percentage_increase"/>
-                            <field name="tipo_ajuste"/>
-                            <field name="notes"/>
-                            <field name="state" widget="badge" decoration-info="state == 'draft'" 
-                                decoration-warning="state == 'expired'"
-                                decoration-success="state == 'confirmed'" 
-                                decoration-danger="state == 'cancelled'"/>
-                        </tree>
-                    </field>
-                </page>
-                <page name="information_internal" string="Informacion Interna" groups="hr_enhancement.group_hr_administrador">
-                    <group>
-                        <group>
-                            <field name="wage" readonly="1" groups="hr_enhancement.group_hr_salary"/>
-                            <field name="total_percentage_increase" readonly="1" widget="percentage" groups="hr_enhancement.group_hr_salary"/>
-                            <field name="work_schedule_id" options="{'no_create': True}"
-                                attrs="{'invisible': [('employee_type', '=', 'eventual')]}"
-                                domain="[('type', '!=', 'eventual')]"/>
-                        </group>
-                        <group>
-                            <field name="employee_type" widget="selection" />
-                            <field name="type_shift" widget="radio"
-                                options="{'horizontal': true}" />
-                        </group>
-                    </group>
-                    <!-- Un código por establecimiento: quien ficha en los dos
-                         lugares tiene uno distinto en cada lector. La baja
-                         los borra para liberarlos. -->
-                    <group string="IDs de Lector">
-                        <field name="id_lavalle"
-                               attrs="{'readonly': [('state', '=', 'inactive')]}"/>
-                        <field name="id_deposito"
-                               attrs="{'readonly': [('state', '=', 'inactive')]}"/>
-                        <field name="id_lector"
-                               attrs="{'readonly': [('state', '=', 'inactive')]}"/>
-                    </group>
-                </page>
-                <page name="dependiente" string="Dependientes" attrs="{'invisible': [('is_children', '=', False)]}">
-                    <group>
-                        <field name="children_ids" widget="one2many_list"
-                            attrs="{'required': [('is_children', '=', True)],
-                                    'readonly': [('state', '!=', 'draft'), ('employee_type', '=', 'employee')]}" />
-                    </group>
-                </page>
+                                    <field name="is_children" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                </group>
+                                <!-- Domicilio propio, en lugar de la Ubicación que
+                                     apuntaba a hr.location y nunca se usó. -->
+                                <group string="Domicilio">
+                                    <field name="direction" placeholder="Calle y número, piso, depto."
+                                           attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                    <field name="locality" options="{'no_create': True, 'no_open': True}"
+                                           attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                    <field name="zip_code" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                </group>
+                                <!-- La fecha de ingreso vive acá y no solo en los
+                                     listados: es dato de legajo y se consulta desde
+                                     la ficha. -->
+                                <group string="Ingreso">
+                                    <field name="ingreso_date" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                    <field name="salida_date" readonly="1"
+                                           attrs="{'invisible': [('salida_date', '=', False)]}"/>
+                                </group>
+                                <group string="Cobertura y Convenio">
+                                    <field name="prepaid_plan_id" options="{'no_quick_create': True}"
+                                           attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                    <field name="agreement" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                </group>
+                                <group string="Emergencia">
+                                    <field name="emergency_contact" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                    <field name="emergency_phone" class="o_force_ltr" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                </group>
+                                <group string="Datos Bancarios" name="bank_details" groups="hr_enhancement.group_hr_salary">
+                                    <field name="bank" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                    <field name="nro_account" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                    <field name="cbu" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                    <field name="alias" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                </group>
+                                <group string="Educación">
+                                    <field name="certificate" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                    <field name="study_field" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                    <field name="study_school" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                </group>
+                                <group string="Documentación">
+                                    <field name="dni_photo_front"
+                                        attrs="{'readonly': [('state', '!=', 'draft')]} "
+                                        widget="image"
+                                        options="{'preview_image': 'dni_front', 'size': [100, 150]}"/>
 
-                <!-- Legajo y sanciones: las dos páginas van sobre el mismo
-                     modelo, cada campo con su dominio. El `groups` esconde la
-                     pestaña entera; el permiso de verdad está en el ACL del
-                     modelo, que solo tiene el Administrador de RRHH. -->
-                <page name="legajo" string="Legajo"
-                      groups="hr_enhancement.group_hr_administrador">
-                    <field name="legajo_ids" nolabel="1"
-                           context="{'default_type': 'legajo',
-                                     'default_employee_id': active_id}">
-                        <tree>
-                            <field name="date"/>
-                            <field name="name"/>
-                            <field name="category"/>
-                            <field name="attachment_count" string="Archivos"/>
-                        </tree>
-                    </field>
-                </page>
+                                    <field name="dni_photo_back"
+                                        attrs="{'readonly': [('state', '!=', 'draft')]}"
+                                        widget="image"
+                                        options="{'preview_image': 'dni_back', 'size': [100, 150]}"/>
+                                </group>
+                            </group>
+                        </page>
+                        <page string="Historial Salarial" groups="hr_enhancement.group_hr_salary" name="salary_history">
+                            <field name="salary_ids">
+                                <tree create="false" delete="false" edit="false">
+                                    <field name="date"/>
+                                    <field name="real_salary"/>
+                                    <field name="gross_salary"/>
+                                    <field name="bank_salary"/>
+                                    <field name="percentage_increase"/>
+                                    <field name="tipo_ajuste"/>
+                                    <field name="notes"/>
+                                    <field name="state" widget="badge" decoration-info="state == 'draft'"
+                                        decoration-warning="state == 'expired'"
+                                        decoration-success="state == 'confirmed'"
+                                        decoration-danger="state == 'cancelled'"/>
+                                </tree>
+                            </field>
+                        </page>
+                        <page name="information_internal" string="Informacion Interna" groups="hr_enhancement.group_hr_administrador">
+                            <group>
+                                <group>
+                                    <field name="wage" readonly="1" groups="hr_enhancement.group_hr_salary"/>
+                                    <field name="total_percentage_increase" readonly="1" widget="percentage" groups="hr_enhancement.group_hr_salary"/>
+                                    <field name="work_schedule_id" options="{'no_create': True}"
+                                        attrs="{'invisible': [('employee_type', '=', 'eventual')]}"
+                                        domain="[('type', '!=', 'eventual')]"/>
+                                </group>
+                                <group>
+                                    <field name="employee_type" widget="selection" />
+                                    <field name="type_shift" widget="radio"
+                                        options="{'horizontal': true}" />
+                                </group>
+                            </group>
+                            <!-- Un código por establecimiento: quien ficha en los dos
+                                 lugares tiene uno distinto en cada lector. La baja
+                                 los borra para liberarlos. -->
+                            <group string="IDs de Lector">
+                                <field name="id_lavalle"
+                                       attrs="{'readonly': [('state', '=', 'inactive')]}"/>
+                                <field name="id_deposito"
+                                       attrs="{'readonly': [('state', '=', 'inactive')]}"/>
+                                <field name="id_lector"
+                                       attrs="{'readonly': [('state', '=', 'inactive')]}"/>
+                            </group>
+                        </page>
+                        <page name="dependiente" string="Dependientes" attrs="{'invisible': [('is_children', '=', False)]}">
+                            <group>
+                                <field name="children_ids" widget="one2many_list"
+                                    attrs="{'required': [('is_children', '=', True)],
+                                            'readonly': [('state', '!=', 'draft'), ('employee_type', '=', 'employee')]}" />
+                            </group>
+                        </page>
 
-                <page name="disciplina" string="Conducta Disciplinaria"
-                      groups="hr_enhancement.group_hr_administrador">
-                    <field name="disciplina_ids" nolabel="1"
-                           context="{'default_type': 'disciplina',
-                                     'default_employee_id': active_id}">
-                        <tree decoration-warning="notified == False">
-                            <field name="date"/>
-                            <field name="name"/>
-                            <field name="severity" widget="badge"
-                                   decoration-warning="severity == 'apercibimiento'"
-                                   decoration-danger="severity == 'suspension'"/>
-                            <field name="date_from" optional="show"/>
-                            <field name="date_to" optional="show"/>
-                            <field name="notified" widget="boolean_toggle"/>
-                            <field name="signed" widget="boolean_toggle"/>
-                            <field name="attachment_count" string="Archivos"/>
-                        </tree>
-                    </field>
-                </page>
-            </xpath>
-            
-            <!-- "Horario": el calendario de recursos y la zona horaria de
-                 Odoo duplican el Horario Laboral propio del módulo -->
-            <xpath expr="//field[@name='address_id']" position="after">
-                <field name="user_id" options="{'no_create': True}" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-            </xpath>
-            <xpath expr="//field[@name='resource_calendar_id']/.." position="attributes">
-                <attribute name="invisible">1</attribute>
-            </xpath>
+                        <!-- Legajo y sanciones: las dos páginas van sobre el mismo
+                             modelo, cada campo con su dominio. El `groups` esconde la
+                             pestaña entera; el permiso de verdad está en el ACL del
+                             modelo, que solo tiene el Administrador de RRHH. -->
+                        <page name="legajo" string="Legajo"
+                              groups="hr_enhancement.group_hr_administrador">
+                            <field name="legajo_ids" nolabel="1"
+                                   context="{'default_type': 'legajo',
+                                             'default_employee_id': active_id}">
+                                <tree>
+                                    <field name="date"/>
+                                    <field name="name"/>
+                                    <field name="category"/>
+                                    <field name="attachment_count" string="Archivos"/>
+                                </tree>
+                            </field>
+                        </page>
 
-            <!-- Organigrama nativo de Odoo: se arma con child_ids/parent_id,
-                 que en este módulo no se usan (los reemplazó manager_area_id).
-                 Se oculta y en su lugar va el botón al organigrama propio. -->
-            <xpath expr="//field[@name='child_ids']" position="attributes">
-                <attribute name="invisible">1</attribute>
-            </xpath>
+                        <page name="disciplina" string="Conducta Disciplinaria"
+                              groups="hr_enhancement.group_hr_administrador">
+                            <field name="disciplina_ids" nolabel="1"
+                                   context="{'default_type': 'disciplina',
+                                             'default_employee_id': active_id}">
+                                <tree decoration-warning="notified == False">
+                                    <field name="date"/>
+                                    <field name="name"/>
+                                    <field name="severity" widget="badge"
+                                           decoration-warning="severity == 'apercibimiento'"
+                                           decoration-danger="severity == 'suspension'"/>
+                                    <field name="date_from" optional="show"/>
+                                    <field name="date_to" optional="show"/>
+                                    <field name="notified" widget="boolean_toggle"/>
+                                    <field name="signed" widget="boolean_toggle"/>
+                                    <field name="attachment_count" string="Archivos"/>
+                                </tree>
+                            </field>
+                        </page>
 
-            <!-- Clase propia para el estilo. Se usa add= para sumarla a la
-                 que ya trae la vista base en vez de pisarla. -->
-            <xpath expr="//form" position="attributes">
-                <attribute name="class" add="o_hr_employee_form" separator=" "/>
-            </xpath>
-
-            <xpath expr="//field[@name='work_phone']" position="attributes">
-                <attribute name="invisible">1</attribute>
-            </xpath>
-            <xpath expr="//div[@id='o_employee_right']" position="attributes">
-                <attribute name="invisible">1</attribute>
-            </xpath>
+                        <!-- Ajustes de RRHH: se mantiene el mismo truco de antes
+                             (`id != 0` es verdadero en cuanto el registro existe),
+                             o sea que la pestaña solo asoma al crear el empleado.
+                             No se borra porque el PIN, la credencial de asistencia
+                             y el puesto de Odoo no tienen otro lugar donde cargarse
+                             y el reporte de liquidación lee `job_id`. -->
+                        <page name="hr_settings" string="Ajustes de RRHH"
+                              groups="hr.group_hr_user"
+                              attrs="{'invisible': [('id', '!=', 0)]}">
+                            <group>
+                                <group string="Estado" name="active_group">
+                                    <field name="employee_type"/>
+                                    <field name="user_id" string="Usuario Relacionado" domain="[('share', '=', False)]"/>
+                                </group>
+                                <group string="Asistencia / Punto de Venta" name="identification_group">
+                                    <field name="pin" string="Código PIN"/>
+                                    <label for="barcode"/>
+                                    <div class="o_row">
+                                        <field name="barcode"/>
+                                        <button string="Generar" class="btn btn-link" type="object" name="generate_random_barcode" attrs="{'invisible': [('barcode', '!=', False)]}"/>
+                                        <button name="%(hr.hr_employee_print_badge)d" string="Imprimir Credencial" class="btn btn-link" type="action" attrs="{'invisible': [('barcode', '=', False)]}"/>
+                                    </div>
+                                </group>
+                                <group string="Puesto" name="payroll_group">
+                                    <field name="job_id"/>
+                                </group>
+                            </group>
+                        </page>
+                    </notebook>
+                </sheet>
+                <div class="oe_chatter">
+                    <field name="message_follower_ids" groups="base.group_user"/>
+                    <field name="activity_ids"/>
+                    <field name="message_ids"/>
+                </div>
+            </form>
         </field>
     </record>
 
+    <!-- ==========================================================
+         KANBAN DE EMPLEADOS — vista propia.
+
+         Antes heredaba `hr.hr_kanban_view_employees` solo para sumar
+         dos campos al cabezal. Ahora es la tarjeta completa: es la
+         misma que traía Odoo (foto, presencia, puesto, contacto) más
+         `employee_type` y `type_shift`, que se declaran para que las
+         herencias y decoraciones del módulo los tengan disponibles.
+         ========================================================== -->
     <record id="view_kanban_hr_employee_inherit" model="ir.ui.view">
-        <field name="name">hr.employee.kanban.inherit</field>
+        <field name="name">hr.employee.kanban</field>
         <field name="model">hr.employee</field>
-        <field name="inherit_id" ref="hr.hr_kanban_view_employees"/>
+        <!-- El kanban de Odoo declara prioridad 10, así que hay que
+             bajar de ese número para ganarle cuando la acción no fija
+             `view_id`. -->
+        <field name="priority">1</field>
         <field name="arch" type="xml">
-            <xpath expr="//templates" position="before">
+            <kanban class="o_hr_employee_kanban" js_class="hr_employee_kanban" sample="1">
+                <field name="id"/>
+                <field name="hr_presence_state"/>
+                <field name="user_id"/>
+                <field name="user_partner_id"/>
+                <field name="hr_icon_display"/>
+                <field name="image_128"/>
                 <field name="employee_type"/>
                 <field name="type_shift"/>
-            </xpath>
+                <templates>
+                    <t t-name="kanban-box">
+                    <div class="oe_kanban_global_click o_kanban_record_has_image_fill o_hr_kanban_record">
+                        <field name="avatar_128" widget="image" class="o_kanban_image_fill_left" options="{'zoom': true, 'zoom_delay': 1000, 'background': true, 'preventClicks': false}"/>
+
+                        <div class="oe_kanban_details">
+                            <div class="o_kanban_record_top">
+                                <div class="o_kanban_record_headings">
+                                    <strong class="o_kanban_record_title">
+                                        <div class="float-right"
+                                             t-if="record.hr_icon_display.raw_value == 'presence_present'"
+                                             name="presence_present">
+                                            <!-- Está presente y le corresponde estarlo -->
+                                            <span class="fa fa-circle text-success" role="img" aria-label="Presente"
+                                                  title="Presente" name="presence_present">
+                                            </span>
+                                        </div>
+                                        <div class="float-right"
+                                             t-if="record.hr_icon_display.raw_value == 'presence_absent'"
+                                             name="presence_absent">
+                                            <!-- No está y tampoco le corresponde estar -->
+                                            <span class="fa fa-circle-o text-muted" role="img" aria-label="Ausente"
+                                                  title="Ausente" name="presence_absent">
+                                            </span>
+                                        </div>
+                                        <div class="float-right"
+                                             t-if="record.hr_icon_display.raw_value == 'presence_absent_active'"
+                                             name="presence_absent_active">
+                                            <!-- Está conectado fuera de su horario -->
+                                            <span class="fa fa-circle-o text-success" role="img"
+                                                  aria-label="Presente fuera de horario"
+                                                  title="Presente fuera de horario"
+                                                  name="presence_absent_active">
+                                            </span>
+                                        </div>
+                                        <div class="float-right"
+                                             t-if="record.hr_icon_display.raw_value == 'presence_to_define'"
+                                             name="presence_to_define">
+                                            <!-- Debería estar trabajando y no aparece -->
+                                            <span class="fa fa-circle text-warning" role="img"
+                                                  aria-label="A definir" title="A definir"
+                                                  name="presence_to_define">
+                                            </span>
+                                        </div>
+                                        <field name="name" placeholder="Nombre del empleado"/>
+                                    </strong>
+                                    <span t-if="record.job_title.raw_value" class="o_kanban_record_subtitle"><field name="job_title"/></span>
+                                </div>
+                            </div>
+                            <field name="category_ids" widget="many2many_tags" options="{'color_field': 'color'}" groups="hr.group_hr_manager"/>
+                            <ul>
+                                <li id="last_login"/>
+                                <li t-if="record.work_email.raw_value" class="o_text_overflow"><field name="work_email"/></li>
+                                <li t-if="record.work_phone.raw_value" class="o_force_ltr"><field name="work_phone"/></li>
+                            </ul>
+                        </div>
+                        <div class="oe_kanban_content position-absolute fixed-bottom mr-2 o_hr_employee_kanban_bottom">
+                            <div class="o_kanban_record_bottom">
+                                <div class="oe_kanban_bottom_left"/>
+                                <div class="oe_kanban_bottom_right float-right">
+                                    <a title="Chat" icon="fa-comments" href="#" class="ml8 o_employee_chat_btn" attrs="{'invisible': [('user_id','=', False)]}" role="button"><i class="fa fa-comments"/></a>
+                                    <div class="hr_activity_container">
+                                        <field name="activity_ids" widget="kanban_activity"/>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    </t>
+                </templates>
+            </kanban>
         </field>
     </record>
 
-    <!-- Agregar filtros personalizado employee -->
+    <!-- ==========================================================
+         BUSCADOR DE EMPLEADOS — vista propia.
+
+         Reemplaza la herencia de `hr.view_employee_filter`. Del
+         buscador de Odoo se conserva lo que se usa (nombre/correo,
+         etiquetas, puesto, actividades, archivados y los agrupar por)
+         y se suman los filtros propios. El panel lateral ya no
+         muestra Compañía ni Departamento: acá se navega por
+         establecimiento y área.
+         ========================================================== -->
     <record id="hr_employee_search_inherit_custom" model="ir.ui.view">
         <field name="name">hr.employee.search.custom</field>
         <field name="model">hr.employee</field>
-        <field name="inherit_id" ref="hr.view_employee_filter"/>
+        <!-- Mismo motivo que en la ficha: el buscador de Odoo vale 16
+             (no declara prioridad) y hay que quedar por debajo. -->
+        <field name="priority">1</field>
         <field name="arch" type="xml">
-            <xpath expr="//search" position="inside">
-                <!-- Nuevo filtro por correo corporativo -->
+            <search string="Empleados">
+                <field name="name" string="Empleado" filter_domain="['|', ('work_email', 'ilike', self), ('name', 'ilike', self)]"/>
+                <field name="category_ids" groups="hr.group_hr_user"/>
+                <field name="job_id"/>
+                <separator/>
+                <filter string="Mensajes sin leer" name="message_needaction" domain="[('message_needaction', '=', True)]"/>
+                <separator/>
+                <!-- Invisibles a propósito: los usa el menú de actividades -->
+                <filter invisible="1" string="Actividades atrasadas" name="activities_overdue"
+                    domain="[('my_activity_date_deadline', '&lt;', context_today().strftime('%Y-%m-%d'))]"/>
+                <filter invisible="1" string="Actividades de hoy" name="activities_today"
+                    domain="[('my_activity_date_deadline', '=', context_today().strftime('%Y-%m-%d'))]"/>
+                <filter invisible="1" string="Actividades futuras" name="activities_upcoming_all"
+                    domain="[('my_activity_date_deadline', '&gt;', context_today().strftime('%Y-%m-%d'))]"/>
+                <separator/>
+                <filter string="Archivados" name="inactive" domain="[('active', '=', False)]"/>
+                <separator/>
+                <!-- Filtros propios por tipo de empleado -->
                 <filter string="Empleados" name="filter_employee"
                         domain="[('employee_type', '=', 'employee')]"/>
                 <filter string="Eventuales" name="filter_eventual"
                         domain="[('employee_type', '=', 'eventual')]"/>
-                <separator/>
-                <!-- Nuevo Agrupar por -->
                 <group expand="0" string="Agrupar por">
+                    <!-- El "Responsable" de Odoo agrupaba por `parent_id`, que
+                         acá no se carga nunca: la jerarquía se arma con Jefe de
+                         Área y Gerente, así que se agrupa por esos. -->
+                    <filter name="group_manager_area" string="Jefe de Área" domain="[]" context="{'group_by': 'manager_area_id'}"/>
+                    <filter name="group_hr_manager" string="Gerente" domain="[]" context="{'group_by': 'hr_manager_id'}"/>
+                    <filter name="group_department" string="Departamento" domain="[]" context="{'group_by': 'department_id'}"/>
+                    <filter name="group_job" string="Puesto" domain="[]" context="{'group_by': 'job_id'}"/>
                     <filter string="Tipo de Empleado" name="group_employee_type" context="{'group_by': 'employee_type'}"/>
                     <filter string="Estado" name="group_state" context="{'group_by': 'state'}"/>
                 </group>
+                <searchpanel>
+                    <field name="work_site_id"
+                           string="Establecimiento"
+                           icon="fa-map-marker"
+                           enable_counters="1"/>
 
-            </xpath>
-
-
-            <!-- Quitar Compañía del panel izquierdo -->
-            <xpath expr="//searchpanel/field[@name='company_id']" position="replace"/>
-
-            <!-- Quitar Departamento del panel izquierdo -->
-            <xpath expr="//searchpanel/field[@name='department_id']" position="replace"/>
-
-            <!-- Agregar Establecimiento y Área -->
-            <xpath expr="//searchpanel" position="inside">
-                <field name="work_site_id"
-                       string="Establecimiento"
-                       icon="fa-map-marker"
-                       enable_counters="1"/>
-
-                <field name="work_area_id"
-                       string="Área"
-                       icon="fa-sitemap"
-                       enable_counters="1"/>
-            </xpath>
+                    <field name="work_area_id"
+                           string="Área"
+                           icon="fa-sitemap"
+                           enable_counters="1"/>
+                </searchpanel>
+            </search>
         </field>
     </record>
 
@@ -529,11 +759,16 @@
         <field name="context">{'default_employee_id': active_id}</field>
     </record>
 
-    <!-- Smart button en ficha de empleado para ver historial -->
+    <!-- Smart button en ficha de empleado para ver historial.
+
+         Sigue siendo un registro aparte, con el mismo xmlid de siempre,
+         pero ahora hereda nuestra propia ficha en lugar de la de Odoo.
+         Se mantiene separado a propósito: el botón pertenece al circuito
+         de bajas y vive junto a su acción y a sus vistas. -->
     <record id="view_hr_employee_form_inherit_offboard_smart" model="ir.ui.view">
-        <field name="name">hr.employee.form.inherit.offboard.smart</field>
+        <field name="name">hr.employee.form.offboard.smart</field>
         <field name="model">hr.employee</field>
-        <field name="inherit_id" ref="hr.view_employee_form"/>
+        <field name="inherit_id" ref="view_hr_employee_form_inherit"/>
         <field name="arch" type="xml">
         <xpath expr="//div[@name='button_box']" position="inside">
             <button class="oe_stat_button"
@@ -548,8 +783,44 @@
         </field>
     </record>
 
-    <!-- heredar la vista al llamado de employee-->
+    <!-- La acción de Empleados de Odoo fija `search_view_id` apuntando a
+         su propio buscador, así que hay que redirigirla a mano: con
+         `view_id` vacío el kanban y el formulario los resuelve sola por
+         prioridad, pero el buscador no. -->
     <record id="hr.open_view_employee_list_my" model="ir.actions.act_window">
         <field name="domain">[('state', '!=', 'inactive')]</field>
+        <field name="search_view_id" ref="hr_employee_search_inherit_custom"/>
+    </record>
+
+    <!-- ==========================================================
+         La pestaña IT vuelve a la ficha.
+
+         it_inside_enhancement le agrega a la ficha del empleado dos
+         botones y la pestaña IT entera, colgándose de la vista de Odoo.
+         Al pasar nuestra ficha a ser una vista propia, ese aporte quedaba
+         parcheando un formulario que ya nadie abre: la pestaña IT
+         desaparecía sin ningún error, que es la peor forma de romper algo.
+
+         El arreglo no puede ir en it_inside_enhancement: ese módulo es
+         dependencia de este, así que no puede referenciar nuestras vistas
+         sin armar una dependencia circular. Se hace al revés, desde acá,
+         reapuntando su `inherit_id`. No se duplica ni una línea de la
+         pestaña: sigue definida en su módulo, que es donde corresponde.
+
+         Los dos xpath de esa vista buscan `button_box` y `notebook`, y
+         nuestra ficha tiene los dos, así que entra sin tocarle nada.
+
+         Instalado solo, it_inside_enhancement sigue funcionando como
+         siempre contra la ficha estándar: esto solo aplica cuando además
+         está este módulo.
+
+         OJO: si alguna vez se actualiza it_inside_enhancement SOLO, su
+         archivo de datos vuelve a apuntar el inherit_id a la ficha de
+         Odoo y la pestaña IT desaparece de nuevo. Se arregla actualizando
+         después hr_enhancement. Un `-u all` no tiene el problema: respeta
+         el orden de dependencias y este módulo se lee después.
+         ========================================================== -->
+    <record id="it_inside_enhancement.view_hr_employee_form_it" model="ir.ui.view">
+        <field name="inherit_id" ref="view_hr_employee_form_inherit"/>
     </record>
 </odoo>

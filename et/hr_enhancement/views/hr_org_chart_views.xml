@@ -29,7 +29,7 @@
 
     <menuitem id="hr_enhancement.menu_hr_org_chart"
         name="Organigrama"
-        parent="hr.menu_hr_root"
+        parent="hr_enhancement.menu_rrhh_root"
         sequence="12"
         groups="hr_enhancement.group_hr_administrador"/>
 

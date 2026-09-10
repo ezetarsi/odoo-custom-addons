@@ -48,6 +48,9 @@
         'data/purchase_request_photo_migration.xml',
         'data/purchase_request_type_migration.xml',
         #Vistas
+        # El menú raíz va primero: hay vistas más abajo que ya cuelgan sus
+        # menús de la app RRHH y el padre tiene que existir antes.
+        'views/menu_root.xml',
         'views/hr_gerente_views.xml',
         'views/hr_org_chart_views.xml',
         'views/hr_website_menu_views.xml',

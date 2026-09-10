@@ -136,7 +136,7 @@
 
     <menuitem id="hr_enhancement.menu_hr_employee_self"
         name="Mi Ficha"
-        parent="hr.menu_hr_root"
+        parent="hr_enhancement.menu_rrhh_root"
         action="hr_enhancement.action_hr_employee_self_open"
         sequence="1"
         groups="hr_enhancement.group_hr_self_service"/>
