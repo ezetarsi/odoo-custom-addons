@@ -54,6 +54,18 @@
     <record id="view_hr_employee_form_inherit" model="ir.ui.view">
         <field name="name">hr.employee.form</field>
         <field name="model">hr.employee</field>
+        <!-- Este `eval="False"` es obligatorio y no se puede borrar.
+
+             Esta vista antes heredaba hr.view_employee_form. Al actualizar,
+             Odoo hace un write con los campos que el archivo declara: si
+             `inherit_id` no está, no lo pisa, y el registro se queda con el
+             padre viejo. Resultado: arch nuevo -un <form> entero- contra un
+             padre que sigue ahí, y la actualización se cae con "El elemento
+             <form ...> no puede ser localizado en la vista padre".
+
+             Poniéndolo en False el padre se borra de verdad, y de paso Odoo
+             pasa el `mode` a primary solo. -->
+        <field name="inherit_id" eval="False"/>
         <!-- La ficha de Odoo (hr.view_employee_form) no declara prioridad,
              o sea que vale 16. Cuando una acción no fija `view_id`, Odoo
              abre el formulario de menor prioridad: siendo una vista
@@ -562,6 +574,10 @@
     <record id="view_kanban_hr_employee_inherit" model="ir.ui.view">
         <field name="name">hr.employee.kanban</field>
         <field name="model">hr.employee</field>
+        <!-- Obligatorio: antes heredaba hr.hr_kanban_view_employees y sin
+             esto el registro se queda con el padre viejo. Ver el motivo
+             completo en la ficha, más arriba. -->
+        <field name="inherit_id" eval="False"/>
         <!-- El kanban de Odoo declara prioridad 10, así que hay que
              bajar de ese número para ganarle cuando la acción no fija
              `view_id`. -->
@@ -663,6 +679,9 @@
     <record id="hr_employee_search_inherit_custom" model="ir.ui.view">
         <field name="name">hr.employee.search.custom</field>
         <field name="model">hr.employee</field>
+        <!-- Obligatorio: antes heredaba hr.view_employee_filter. Ver el
+             motivo completo en la ficha, más arriba. -->
+        <field name="inherit_id" eval="False"/>
         <!-- Mismo motivo que en la ficha: el buscador de Odoo vale 16
              (no declara prioridad) y hay que quedar por debajo. -->
         <field name="priority">1</field>

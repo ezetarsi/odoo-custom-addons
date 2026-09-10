@@ -31,6 +31,18 @@
     <record id="view_attendance_tree_inherit_overtime" model="ir.ui.view">
         <field name="name">hr.attendance.tree</field>
         <field name="model">hr.attendance</field>
+        <!-- Este `eval="False"` es obligatorio y no se puede borrar.
+
+             Esta vista antes heredaba hr_attendance.view_attendance_tree.
+             Al actualizar, Odoo hace un write con los campos que el archivo
+             declara: si `inherit_id` no está, no lo pisa, y el registro se
+             queda con el padre viejo. Resultado: arch nuevo -un <tree>
+             entero- contra un padre que sigue ahí, y la actualización se
+             cae con "no puede ser localizado en la vista padre".
+
+             Poniéndolo en False el padre se borra de verdad, y de paso Odoo
+             pasa el `mode` a primary solo. -->
+        <field name="inherit_id" eval="False"/>
         <field name="priority">1</field>
         <field name="arch" type="xml">
             <!-- El Crear nativo abre una fila al final de la lista. Con este
@@ -160,6 +172,10 @@
     <record id="view_hr_report_attendance_filter" model="ir.ui.view">
         <field name="name">hr.report.attendance.filter</field>
         <field name="model">hr.attendance</field>
+        <!-- Obligatorio: antes heredaba hr_attendance.hr_attendance_view_filter
+             y sin esto el registro se queda con el padre viejo. Ver el motivo
+             completo en la lista, más arriba. -->
+        <field name="inherit_id" eval="False"/>
         <field name="priority">1</field>
         <field name="arch" type="xml">
             <search string="Asistencias">
