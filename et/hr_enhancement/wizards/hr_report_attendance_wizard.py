@@ -279,6 +279,12 @@ class HrReportAttendanceWizard(models.TransientModel):
             columnas.append(('MARCAS', 'marcas', 'entero'))
 
         columnas += [
+            # El denominador del porcentaje, a la vista. Repite el mismo
+            # número en todas las filas a propósito: sin él, "89%" obliga
+            # a ir a buscar al subtítulo contra cuántos días se calculó.
+            # Con las tres juntas la fila se lee sola: 7 personas por 5
+            # días es lo esperado, y de eso vino el 89%.
+            ('DÍAS LABORALES', 'dias_periodo', 'entero'),
             ('% ASISTENCIA', 'pct_asistencia', 'porcentaje'),
             ('% A TIEMPO', 'pct_a_tiempo', 'porcentaje'),
             ('TARDE', 'tarde', 'entero'),
@@ -757,7 +763,7 @@ class HrReportAttendanceWizard(models.TransientModel):
         a_tiempo = sum(d['a_tiempo'] for d in empleados)
 
         tarjetas = [
-            ('DÍAS CON MARCAS', len(dias), 'kpi_valor'),
+            ('DÍAS LABORALES', len(dias), 'kpi_valor'),
             ('PERSONAS', len(empleados), 'kpi_valor'),
             ('PUNTUALIDAD',
              (a_tiempo / jornadas) if jornadas else 0.0, 'kpi_valor_pct'),
@@ -978,7 +984,7 @@ class HrReportAttendanceWizard(models.TransientModel):
         * `pct_a_tiempo`: de lo trabajado, cuánto empezó en hora.
 
         El denominador de la asistencia es aproximado a propósito: son los
-        días con marcas del período por la cantidad de gente del área. A
+        días laborales del período por la cantidad de gente del área. A
         quien entró a mitad del período le va a dar más bajo de lo justo.
         Afinarlo pediría la fecha de ingreso y el horario de cada uno, y
         para leer un resumen por área no hace falta tanta precisión.
@@ -987,6 +993,7 @@ class HrReportAttendanceWizard(models.TransientModel):
         jornadas = datos['dias']
         esperadas = cantidad * n_dias
 
+        datos['dias_periodo'] = n_dias
         datos['pct_asistencia'] = (jornadas / esperadas) if esperadas else 0.0
         datos['pct_a_tiempo'] = (
             (datos['a_tiempo'] / jornadas) if jornadas else 0.0)
@@ -1125,6 +1132,10 @@ class HrReportAttendanceWizard(models.TransientModel):
         derivados = {
             'area': 'TOTAL (%s)' % self._plural(len(areas), 'área', 'áreas'),
             'empleados': empleados_total,
+            # No se suma: son los mismos días para todas las áreas, y
+            # sumarlos daría los días multiplicados por la cantidad de
+            # áreas, que no es nada.
+            'dias_periodo': n_dias,
             'pct_asistencia': (jornadas_total / esperadas_total
                                if esperadas_total else 0.0),
             'pct_a_tiempo': (a_tiempo_total / jornadas_total
@@ -1328,17 +1339,16 @@ class HrReportAttendanceWizard(models.TransientModel):
         return '%s %s' % (cantidad, singular if cantidad == 1 else plural)
 
     def _linea_rango(self, n_dias=None):
-        """El renglón bajo el título: período, alcance y días con marcas.
+        """El renglón bajo el título: período, alcance y días laborales.
 
         Los días van ahí porque sin ellos el promedio por persona no se
-        puede leer. "6,9 días" no dice nada suelto; contra "8 días con
-        marcas" dice que a esa área le faltó poco más de una jornada por
-        persona. El dato existía —está en el resumen— pero en estas dos
-        hojas había que ir a buscarlo a otra.
+        puede leer: un porcentaje de asistencia necesita contra cuántos
+        días se calculó. En la hoja por área además va en su propia
+        columna; acá alcanza con el renglón.
 
-        Se cuentan los días que efectivamente tuvieron marcas y no los del
-        rango: entre el 31/08 y el 09/09 hay diez, pero dos son fin de
-        semana y a nadie se le reclama haber faltado un domingo.
+        Se cuentan los días que efectivamente tuvieron marcas y no los
+        del rango: entre el 31/08 y el 09/09 hay diez, pero dos son fin
+        de semana y a nadie se le reclama haber faltado un domingo.
         """
         partes = [
             'Del %s al %s' % (self.date_start.strftime('%d/%m/%Y'),
@@ -1347,8 +1357,8 @@ class HrReportAttendanceWizard(models.TransientModel):
         ]
 
         if n_dias is not None:
-            partes.append(self._plural(n_dias, 'día con marcas',
-                                       'días con marcas'))
+            partes.append(self._plural(n_dias, 'día laboral',
+                                       'días laborales'))
 
         return '  ·  '.join(partes)
 
