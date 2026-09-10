@@ -279,8 +279,7 @@ class HrReportAttendanceWizard(models.TransientModel):
             columnas.append(('MARCAS', 'marcas', 'entero'))
 
         columnas += [
-            ('JORNADAS', 'dias', 'entero'),
-            ('DÍAS/PERS.', 'dias_persona', 'decimal'),
+            ('% ASISTENCIA', 'pct_asistencia', 'porcentaje'),
             ('% A TIEMPO', 'pct_a_tiempo', 'porcentaje'),
             ('TARDE', 'tarde', 'entero'),
             ('AUS. JUST.', 'aus_just', 'entero'),
@@ -548,9 +547,12 @@ class HrReportAttendanceWizard(models.TransientModel):
             'cab_ot': cabecera(excel.NARANJA),
             'cab_hh': cabecera(excel.ROSA),
             'cab_marcas': cabecera(excel.PURPURA),
-            # Las seis métricas van en turquesa para separarlas de un
-            # vistazo de la cabecera y de las horas.
-            'cab_metrica': cabecera(excel.TURQUESA),
+            # Las métricas van en el mismo púrpura que ÁREA y EMPLEADOS:
+            # son todas columnas de la misma tabla y pintarlas distinto
+            # sugería una separación que no existe. El turquesa, el naranja
+            # y el rosa quedan reservados para las tres de horas, donde el
+            # color sí significa algo: es el de su serie en el gráfico.
+            'cab_metrica': cabecera(excel.PURPURA),
             # La hora de entrada y de salida, marcadas cuando hubo
             # tardanza o salida anticipada.
             'hora_tarde': [
@@ -929,7 +931,7 @@ class HrReportAttendanceWizard(models.TransientModel):
         sheet.freeze_panes(fila_cab + 1, 0)
         sheet.autofilter(fila_cab, 0, fila - 1, ultima)
 
-    def _agrupar_por_area(self, por_empleado):
+    def _agrupar_por_area(self, por_empleado, n_dias):
         """Empleados agrupados por su área habitual.
 
         Devuelve [(area, totales, [empleados])] ordenado por nombre de área,
@@ -953,28 +955,39 @@ class HrReportAttendanceWizard(models.TransientModel):
 
         for datos in areas.values():
             datos['empleados'].sort(key=lambda d: d['name'])
-            self._derivar_area(datos)
+            self._derivar_area(datos, n_dias)
 
         return sorted(
             areas.items(),
             key=lambda kv: (kv[0] == self.SIN_AREA, kv[0].lower()))
 
-    def _derivar_area(self, datos):
-        """Las dos cifras que hacen legible el resumen por área.
+    def _derivar_area(self, datos, n_dias):
+        """Los dos porcentajes con los que se lee el resumen por área.
 
-        El total de jornadas no se puede comparar entre áreas: Ventas son
-        diez personas y Recepción una, así que Ventas siempre gana. Estas
-        dos sí se comparan.
+        Ni el total de jornadas ni el promedio por persona servían. El
+        total no se puede comparar -Ventas son diez personas y Recepción
+        una, así que Ventas siempre gana- y el promedio obliga a hacer la
+        cuenta contra la duración del período cada vez que se mira una
+        fila: "4,4" no significa nada hasta acordarse de que el período
+        tenía cinco días.
 
-        * `dias_persona`: cuántos días trabajó cada uno en promedio. Es el
-          número que uno espera ver -"cinco", no "cincuenta"- cuando mira
-          una semana.
-        * `pct_a_tiempo`: qué proporción de esas jornadas empezó en hora.
+        Dos porcentajes lo resuelven, y se leen como una frase: "vinieron
+        el 89% de los días y el 94% de esas veces llegaron en hora".
+
+        * `pct_asistencia`: cuánto de lo esperado se trabajó.
+        * `pct_a_tiempo`: de lo trabajado, cuánto empezó en hora.
+
+        El denominador de la asistencia es aproximado a propósito: son los
+        días con marcas del período por la cantidad de gente del área. A
+        quien entró a mitad del período le va a dar más bajo de lo justo.
+        Afinarlo pediría la fecha de ingreso y el horario de cada uno, y
+        para leer un resumen por área no hace falta tanta precisión.
         """
         cantidad = len(datos['empleados'])
         jornadas = datos['dias']
+        esperadas = cantidad * n_dias
 
-        datos['dias_persona'] = (jornadas / cantidad) if cantidad else 0.0
+        datos['pct_asistencia'] = (jornadas / esperadas) if esperadas else 0.0
         datos['pct_a_tiempo'] = (
             (datos['a_tiempo'] / jornadas) if jornadas else 0.0)
 
@@ -1026,7 +1039,7 @@ class HrReportAttendanceWizard(models.TransientModel):
             self._linea_rango(n_dias),
             fmt['rango'])
 
-        areas = self._agrupar_por_area(por_empleado)
+        areas = self._agrupar_por_area(por_empleado, n_dias)
 
         if not areas:
             sheet.merge_range(
@@ -1087,26 +1100,33 @@ class HrReportAttendanceWizard(models.TransientModel):
                     sheet.write_number(
                         fila, col, excel.horas_a_excel(valores[clave]),
                         fmt['horas'][banda])
+                elif (tipo == 'porcentaje' and clave == 'pct_a_tiempo'
+                        and not valores['dias']):
+                    # Un área sin ninguna jornada no tiene puntualidad que
+                    # medir. Un 0% ahí se lee como "llegaron todos tarde",
+                    # que es lo contrario de lo que pasó.
+                    sheet.write(fila, col, '—', fmt['porcentaje'][banda])
                 else:
                     sheet.write_number(
                         fila, col, valores[clave], fmt[formatos[tipo]][banda])
 
         # ---------------- Fila de total ----------------
         #
-        # El promedio y el porcentaje se recalculan desde los totales. Un
-        # promedio de promedios le da el mismo peso a un area de diez que a
-        # una de uno, y el resultado no es el promedio de nadie.
+        # Los dos porcentajes se rehacen desde los totales. Promediar los
+        # porcentajes de cada área le daría el mismo peso a una de diez que
+        # a una de uno, y el resultado no sería el porcentaje de nadie.
         fila_total = fila_cab + 1 + len(areas)
 
         empleados_total = sum(len(d['empleados']) for _a, d in areas)
         jornadas_total = sum(d['dias'] for _a, d in areas)
         a_tiempo_total = sum(d['a_tiempo'] for _a, d in areas)
+        esperadas_total = empleados_total * n_dias
 
         derivados = {
             'area': 'TOTAL (%s)' % self._plural(len(areas), 'área', 'áreas'),
             'empleados': empleados_total,
-            'dias_persona': (jornadas_total / empleados_total
-                             if empleados_total else 0.0),
+            'pct_asistencia': (jornadas_total / esperadas_total
+                               if esperadas_total else 0.0),
             'pct_a_tiempo': (a_tiempo_total / jornadas_total
                              if jornadas_total else 0.0),
         }
