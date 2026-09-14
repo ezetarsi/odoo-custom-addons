@@ -133,21 +133,16 @@
                 <field name="state"/>
 
                 <templates>
-                    <t t-name="kanban-box">
-                        <div class="oe_kanban_global_click o_kanban_record">
-                            <div class="o_kanban_record_top">
-                                <small class="text-muted"><field name="name"/></small>
-                            </div>
-                            <div class="mt4">
-                                <strong><field name="holder_name"/></strong>
-                            </div>
-                            <div><field name="catalog_id"/></div>
-                            <div class="text-muted" t-if="record.asset_id.raw_value">
-                                <i class="fa fa-barcode"/> <field name="asset_id"/>
-                            </div>
-                            <div class="text-muted mt4" t-if="record.date_assign.raw_value">
-                                <field name="date_assign"/>
-                            </div>
+                    <!-- v19: plantilla «card» en lugar de kanban-box. -->
+                    <t t-name="card">
+                        <field name="name" class="text-muted small"/>
+                        <field name="holder_name" class="fw-bold mt-1"/>
+                        <field name="catalog_id"/>
+                        <div class="text-muted" t-if="record.asset_id.raw_value">
+                            <i class="fa fa-barcode" title="Equipo"/> <field name="asset_id"/>
+                        </div>
+                        <div class="text-muted mt-1" t-if="record.date_assign.raw_value">
+                            <field name="date_assign"/>
                         </div>
                     </t>
                 </templates>

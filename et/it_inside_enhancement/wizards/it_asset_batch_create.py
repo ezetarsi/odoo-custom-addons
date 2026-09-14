@@ -4,7 +4,7 @@ from collections import Counter
 
 from odoo import _, fields, models
 from odoo.exceptions import UserError
-from odoo.osv import expression
+from odoo.fields import Domain
 
 from ..models.constants import ASSET_LOCATIONS, ASSET_STORAGE_TYPES
 
@@ -136,7 +136,7 @@ class ItAssetBatchCreate(models.TransientModel):
             ) % ', '.join(sorted(duplicated)))
 
         existing = self.env['it.asset'].search(
-            expression.OR([[('name', '=ilike', name)] for name in names])
+            Domain.OR(Domain('name', '=ilike', name) for name in names)
         )
 
         if existing:

@@ -139,21 +139,31 @@ class ItTeam(models.Model):
         group = self.env.ref(
             'it_inside_enhancement.group_it_agent', raise_if_not_found=False
         )
-        return [('groups_id', 'in', group.ids)] if group else []
+        # v19: all_group_ids y no group_ids. group_ids ahora guarda solo los
+        # grupos asignados a mano, así que el responsable (que implica al
+        # técnico) quedaría afuera del desplegable.
+        return [('all_group_ids', 'in', group.ids)] if group else []
 
     @api.depends('ticket_ids.stage_id', 'ticket_ids.sla_status')
     def _compute_ticket_counts(self):
-        open_data = self.env['it.ticket'].read_group(
-            [('team_id', 'in', self.ids), ('is_closed', '=', False)],
-            ['team_id'], ['team_id']
-        )
-        breached_data = self.env['it.ticket'].read_group(
-            [('team_id', 'in', self.ids), ('is_closed', '=', False),
-             ('sla_status', '=', 'breached')],
-            ['team_id'], ['team_id']
-        )
-        open_map = {d['team_id'][0]: d['team_id_count'] for d in open_data}
-        breached_map = {d['team_id'][0]: d['team_id_count'] for d in breached_data}
+        Ticket = self.env['it.ticket']
+        # Los registros nuevos todavía no tienen id real: no se pueden consultar.
+        base = [
+            ('team_id', 'in', [i for i in self.ids if isinstance(i, int)]),
+            ('is_closed', '=', False),
+        ]
+
+        open_map = {
+            team.id: count
+            for team, count in Ticket._read_group(base, ['team_id'], ['__count'])
+        }
+        breached_map = {
+            team.id: count
+            for team, count in Ticket._read_group(
+                base + [('sla_status', '=', 'breached')],
+                ['team_id'], ['__count'],
+            )
+        }
 
         for team in self:
             team.open_ticket_count = open_map.get(team.id, 0)

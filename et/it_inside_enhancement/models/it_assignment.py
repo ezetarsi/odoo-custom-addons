@@ -6,7 +6,7 @@ from dateutil.relativedelta import relativedelta
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
-from odoo.osv import expression
+from odoo.fields import Domain
 
 from .constants import (
     ASSIGNMENT_HOLDERS,
@@ -210,7 +210,7 @@ class ItAssignment(models.Model):
     # ------------------------------------------------------------------
     def init(self):
         self._clean_holder_followers()
-        self._create_live_assignment_index()
+        self.env.create_live_assignment_index()
 
     def _clean_holder_followers(self):
         """Saca al empleado de los seguidores de su propia asignación.
@@ -224,7 +224,7 @@ class ItAssignment(models.Model):
         if NOTIFY_HOLDER:
             return
 
-        self._cr.execute(
+        self.env.cr.execute(
             """
             DELETE FROM mail_followers f
              USING it_assignment a, res_users u
@@ -235,11 +235,11 @@ class ItAssignment(models.Model):
             """
         )
 
-        if self._cr.rowcount:
+        if self.env.cr.rowcount:
             _logger.info(
                 'it.assignment: %s empleados dejaron de seguir su propia '
                 'asignación y ya no reciben los avisos de Odoo.',
-                self._cr.rowcount,
+                self.env.cr.rowcount,
             )
 
     def _message_auto_subscribe_followers(self, updated_values,
@@ -264,15 +264,16 @@ class ItAssignment(models.Model):
 
         No alcanza con validarlo en Python: dos técnicos reservando la misma
         notebook en el mismo instante pasan los dos por el constrains. Como
-        _sql_constraints no admite cláusula WHERE, el índice parcial va acá.
+        una restricción UNIQUE no admite cláusula WHERE, el índice parcial va
+        acá.
         """
-        self._cr.execute(
+        self.env.cr.execute(
             "SELECT 1 FROM pg_indexes WHERE indexname = %s", (UNIQUE_INDEX_NAME,)
         )
-        if self._cr.fetchone():
+        if self.env.cr.fetchone():
             return
 
-        self._cr.execute(
+        self.env.cr.execute(
             """
             SELECT asset_id, count(*)
               FROM it_assignment
@@ -282,7 +283,7 @@ class ItAssignment(models.Model):
             HAVING count(*) > 1
             """
         )
-        duplicates = self._cr.fetchall()
+        duplicates = self.env.cr.fetchall()
 
         if duplicates:
             _logger.error(
@@ -294,7 +295,7 @@ class ItAssignment(models.Model):
             )
             return
 
-        self._cr.execute(
+        self.env.cr.execute(
             """
             CREATE UNIQUE INDEX {name}
                 ON it_assignment (asset_id)
@@ -478,46 +479,38 @@ class ItAssignment(models.Model):
 
         return sequence.next_by_id()
 
-    def name_get(self):
+    @api.depends('name', 'holder_name', 'asset_id.hostname', 'asset_id.name')
+    def _compute_display_name(self):
         """Encabeza con el hostname, que es como el técnico busca la máquina.
 
         La referencia ASG/… se conserva como campo y sigue saliendo en el
         acta: es el número del documento y no puede depender de que el equipo
         tenga hostname, porque una licencia o un cable no tienen ninguno.
         """
-        result = []
-
         for assignment in self:
             asset = assignment.asset_id
-            partes = [asset.hostname or asset.name or assignment.name]
+            partes = [asset.hostname or asset.name or assignment.name or '']
 
             if assignment.holder_name:
                 partes.append(assignment.holder_name)
 
-            result.append((assignment.id, ' · '.join(partes)))
-
-        return result
+            assignment.display_name = ' · '.join(partes)
 
     @api.model
-    def _name_search(self, name, args=None, operator='ilike', limit=100,
-                     name_get_uid=None):
-        args = list(args or [])
+    def _search_display_name(self, operator, value):
+        """Busca también por hostname, etiqueta del equipo y destinatario.
 
-        if name and operator in ('ilike', '=ilike', 'like', '=like', '='):
-            domain = [
-                '|', '|', '|',
-                ('name', operator, name),
-                ('asset_id.hostname', operator, name),
-                ('asset_id.name', operator, name),
-                ('holder_name', operator, name),
-            ]
-            args = expression.AND([domain, args])
-            name = ''
+        v19: reemplaza al override de _name_search, que ya no se invoca.
+        """
+        if isinstance(value, str) and value and operator in (
+                'ilike', '=ilike', 'like', '=like', '='):
+            return Domain.OR(
+                Domain(fname, operator, value)
+                for fname in ('name', 'asset_id.hostname', 'asset_id.name',
+                              'holder_name')
+            )
 
-        return super()._name_search(
-            name, args, operator=operator, limit=limit,
-            name_get_uid=name_get_uid
-        )
+        return super()._search_display_name(operator, value)
 
     @api.onchange('employee_id')
     def _onchange_employee_id(self):

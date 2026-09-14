@@ -52,9 +52,11 @@ class ItKit(models.Model):
         help='Suma de las cantidades, no de las líneas: dos cables son dos.'
     )
 
-    _sql_constraints = [
-        ('name_unique', 'unique(name)', 'Ya existe un kit con ese nombre.'),
-    ]
+    # v19: reemplaza a _sql_constraints; conserva el nombre it_kit_name_unique.
+    _name_unique = models.Constraint(
+        'unique(name)',
+        'Ya existe un kit con ese nombre.',
+    )
 
     @api.depends('line_ids.quantity')
     def _compute_item_count(self):

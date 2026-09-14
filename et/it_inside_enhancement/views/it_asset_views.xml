@@ -211,7 +211,7 @@
                                 catálogo, y así se agregan solos a cada entrega.
                             </p>
                             <field name="component_ids"
-                                   context="{'default_parent_asset_id': active_id}">
+                                   context="{'default_parent_asset_id': id}">
                                 <list>
                                     <field name="name"/>
                                     <field name="catalog_id"/>
@@ -260,21 +260,18 @@
                 <field name="availability_status"/>
 
                 <templates>
-                    <t t-name="kanban-box">
-                        <div class="oe_kanban_global_click o_kanban_record">
-                            <div class="o_kanban_record_top">
-                                <strong><field name="name"/></strong>
-                            </div>
-                            <div><field name="catalog_id"/></div>
-                            <div class="text-muted" t-if="record.serial_number.raw_value">
-                                <i class="fa fa-barcode"/> <field name="serial_number"/>
-                            </div>
-                            <div class="mt4" t-if="record.employee_id.raw_value">
-                                <i class="fa fa-user"/> <field name="employee_id"/>
-                            </div>
-                            <div class="mt4" t-if="record.area_id.raw_value">
-                                <i class="fa fa-building-o"/> <field name="area_id"/>
-                            </div>
+                    <!-- v19: plantilla «card» en lugar de kanban-box. -->
+                    <t t-name="card">
+                        <field name="name" class="fw-bold"/>
+                        <field name="catalog_id"/>
+                        <div class="text-muted" t-if="record.serial_number.raw_value">
+                            <i class="fa fa-barcode" title="Número de serie"/> <field name="serial_number"/>
+                        </div>
+                        <div class="mt-1" t-if="record.employee_id.raw_value">
+                            <i class="fa fa-user" title="Empleado"/> <field name="employee_id"/>
+                        </div>
+                        <div class="mt-1" t-if="record.area_id.raw_value">
+                            <i class="fa fa-building-o" title="Área"/> <field name="area_id"/>
                         </div>
                     </t>
                 </templates>

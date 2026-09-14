@@ -4,7 +4,6 @@ import logging
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
-from odoo.osv import expression
 
 _logger = logging.getLogger(__name__)
 
@@ -304,7 +303,7 @@ class ItCatalog(models.Model):
         por defecto y una licencia pasaría de golpe a exigir ficha por unidad.
         Se siembra desde lo que cada uno tenía configurado.
         """
-        self._cr.execute(
+        self.env.cr.execute(
             """
             UPDATE it_catalog
                SET tracking = CASE WHEN requires_asset THEN 'serial'
@@ -313,10 +312,10 @@ class ItCatalog(models.Model):
             """
         )
 
-        if self._cr.rowcount:
+        if self.env.cr.rowcount:
             _logger.info(
                 'it.catalog: %s artículos tomaron su rastreo desde la '
-                'configuración anterior.', self._cr.rowcount,
+                'configuración anterior.', self.env.cr.rowcount,
             )
 
         self._seed_device_types()
@@ -353,7 +352,7 @@ class ItCatalog(models.Model):
         vacío.
         """
         for device_type, palabras in self.DEVICE_TYPE_HINTS:
-            self._cr.execute(
+            self.env.cr.execute(
                 """
                 UPDATE it_catalog
                    SET device_type = %s
@@ -364,11 +363,11 @@ class ItCatalog(models.Model):
                 (device_type, ['%%%s%%' % palabra for palabra in palabras]),
             )
 
-            if self._cr.rowcount:
+            if self.env.cr.rowcount:
                 _logger.info(
                     'it.catalog: %s artículos quedaron como «%s» por su '
                     'nombre. Revisalos si alguno no corresponde.',
-                    self._cr.rowcount, device_type,
+                    self.env.cr.rowcount, device_type,
                 )
 
     @api.depends('device_type')
@@ -478,7 +477,7 @@ class ItCatalog(models.Model):
         Asset = self.env['it.asset']
         Assignment = self.env['it.assignment']
 
-        # Los registros nuevos todavía no tienen id real: read_group no los
+        # Los registros nuevos todavía no tienen id real: _read_group no los
         # puede consultar, quedan en cero hasta que se guarden.
         stored_ids = [
             record.id for record in self if isinstance(record.id, int)
@@ -521,11 +520,10 @@ class ItCatalog(models.Model):
         En sudo a propósito: el stock disponible es la misma cifra para todos,
         y sin esto un empleado común vería solo sus propias unidades.
         """
-        data = model.sudo().read_group(domain, ['catalog_id'], ['catalog_id'])
-        return {
-            row['catalog_id'][0]: row['catalog_id_count']
-            for row in data if row['catalog_id']
-        }
+        # v19: read_group público está deprecado; _read_group devuelve tuplas
+        # (registro, cantidad).
+        data = model.sudo()._read_group(domain, ['catalog_id'], ['__count'])
+        return {catalog.id: count for catalog, count in data if catalog}
 
     @api.constrains('seats')
     def _check_seats(self):

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     'name': 'IT Enhancement',
-    'version': '15.0.3.1.0',
+    'version': '19.0.1.0.0',
     'summary': 'Mesa de ayuda IT con SLA, catálogo de equipamiento y asignaciones',
     'description': """
 Mesa de ayuda interna de IT
@@ -53,13 +53,15 @@ todo. La segmentación es por usuario, no por compañía.
     'assets': {
         'web.assets_backend': [
             'it_inside_enhancement/static/src/scss/it_helpdesk.scss',
-            'it_inside_enhancement/static/src/js/sla_countdown.js',
-            'it_inside_enhancement/static/src/js/it_dashboard.js',
-            'it_inside_enhancement/static/src/js/it_catalog_overview.js',
-        ],
-        'web.assets_qweb': [
-            'it_inside_enhancement/static/src/xml/it_dashboard.xml',
-            'it_inside_enhancement/static/src/xml/it_catalog_overview.xml',
+            # TODO v19 fase 4: reescribir en OWL y recién ahí volver a
+            # registrarlos acá:
+            #   - static/src/js/sla_countdown.js      -> widget de campo «sla_countdown»
+            #   - static/src/js/it_dashboard.js       -> vista kanban js_class «it_dashboard»
+            #   - static/src/js/it_catalog_overview.js -> vista kanban js_class «it_catalog_overview»
+            #   - static/src/xml/it_dashboard.xml y it_catalog_overview.xml
+            # Son JS legacy (odoo.define, web.AbstractField, moment) y el bundle
+            # web.assets_qweb ya no existe: cargarlos rompe todo el backend en
+            # 19. Mientras tanto las vistas usan widgets y vistas estándar.
         ],
     },
     'installable': True,

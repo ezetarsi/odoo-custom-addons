@@ -8,22 +8,35 @@
     </record>
 
     <!--
+        v19: los grupos ya no cuelgan de la categoría sino de un privilegio
+        (res.groups.privilege), que es el que agrupa las opciones excluyentes
+        en la ficha del usuario. Mismo patrón que hr/security/hr_security.xml.
+    -->
+    <record id="res_groups_privilege_it" model="res.groups.privilege">
+        <field name="name">Mesa de ayuda IT</field>
+        <field name="sequence">20</field>
+        <field name="category_id" ref="module_category_it"/>
+    </record>
+
+    <!--
         No hay un grupo para el solicitante: todo empleado lo es por
         definición. El acceso base cuelga de base.group_user y las reglas de
         registro recortan las filas.
     -->
     <record id="group_it_agent" model="res.groups">
         <field name="name">Técnico</field>
-        <field name="category_id" ref="module_category_it"/>
+        <field name="sequence">10</field>
+        <field name="privilege_id" ref="res_groups_privilege_it"/>
         <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
         <field name="comment">Ve y gestiona todos los tickets, el equipamiento y las asignaciones.</field>
     </record>
 
     <record id="group_it_manager" model="res.groups">
         <field name="name">Responsable</field>
-        <field name="category_id" ref="module_category_it"/>
+        <field name="sequence">20</field>
+        <field name="privilege_id" ref="res_groups_privilege_it"/>
         <field name="implied_ids" eval="[(4, ref('group_it_agent'))]"/>
-        <field name="users" eval="[(4, ref('base.user_admin'))]"/>
+        <field name="user_ids" eval="[(4, ref('base.user_admin'))]"/>
         <field name="comment">Además configura catálogo, categorías, etapas, equipos y políticas de SLA, y puede borrar registros.</field>
     </record>
 

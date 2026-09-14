@@ -228,8 +228,12 @@
         <field name="name">it.catalog.kanban</field>
         <field name="model">it.catalog</field>
         <field name="arch" type="xml">
-            <kanban default_group_by="type" class="o_kanban_small_column"
-                    js_class="it_catalog_overview" sample="1">
+            <kanban default_group_by="type" class="o_kanban_small_column" sample="1">
+                <!-- TODO v19 fase 4: reescribir en OWL la vista
+                     «it_catalog_overview» (static/src/js/it_catalog_overview.js,
+                     panorama de stock arriba del kanban) y volver a agregar
+                     js_class="it_catalog_overview" a este kanban. Sin el JS
+                     legacy cargado apuntaría a una vista inexistente. -->
                 <field name="name"/>
                 <field name="category_id"/>
                 <field name="requires_asset"/>
@@ -243,41 +247,41 @@
                 <field name="image_128"/>
 
                 <templates>
-                    <t t-name="kanban-box">
-                        <div class="oe_kanban_global_click o_kanban_record d-flex">
-                            <div class="o_kanban_image mr8" t-if="record.image_128.raw_value">
-                                <img t-att-src="kanban_image('it.catalog', 'image_128', record.id.raw_value)"
-                                     alt="Imagen" class="o_image_64_contain"/>
+                    <!-- v19: plantilla «card» en lugar de kanban-box; badges
+                         de Bootstrap 5 (text-bg-*). -->
+                    <t t-name="card" class="flex-row">
+                        <aside class="me-2" t-if="record.image_128.raw_value">
+                            <field name="image_128" widget="image" alt="Imagen"
+                                   options="{'size': [64, 64]}"/>
+                        </aside>
+                        <main>
+                            <field name="name" class="fw-bold"/>
+                            <field name="category_id" class="text-muted"/>
+
+                            <div class="mt-1" t-if="record.requires_asset.raw_value">
+                                <span t-attf-class="badge #{record.available_count.raw_value ? 'text-bg-success' : 'text-bg-danger'}">
+                                    <t t-out="record.available_count.value"/> libres
+                                </span>
+                                <span class="text-muted ms-1">
+                                    de <t t-out="record.asset_count.value"/> equipos
+                                </span>
                             </div>
-                            <div class="oe_kanban_details">
-                                <strong><field name="name"/></strong>
-                                <div class="text-muted"><field name="category_id"/></div>
 
-                                <div class="mt4" t-if="record.requires_asset.raw_value">
-                                    <span t-attf-class="badge #{record.available_count.raw_value ? 'badge-success' : 'badge-danger'}">
-                                        <field name="available_count"/> libres
-                                    </span>
-                                    <span class="text-muted ml4">
-                                        de <field name="asset_count"/> equipos
-                                    </span>
-                                </div>
-
-                                <div class="mt4" t-if="record.tracking.raw_value == 'quantity'">
-                                    <span t-attf-class="badge #{record.stock_low.raw_value ? 'badge-danger' : 'badge-info'}">
-                                        <field name="stock_qty"/> en stock
-                                    </span>
-                                    <span class="text-muted ml4" t-if="record.stock_low.raw_value">
-                                        por reponer
-                                    </span>
-                                </div>
-
-                                <div class="mt4" t-if="record.tracking.raw_value == 'none' and record.seats.raw_value">
-                                    <span class="badge text-bg-info">
-                                        <field name="seats_free"/> de <field name="seats"/> puestos
-                                    </span>
-                                </div>
+                            <div class="mt-1" t-if="record.tracking.raw_value == 'quantity'">
+                                <span t-attf-class="badge #{record.stock_low.raw_value ? 'text-bg-danger' : 'text-bg-info'}">
+                                    <t t-out="record.stock_qty.value"/> en stock
+                                </span>
+                                <span class="text-muted ms-1" t-if="record.stock_low.raw_value">
+                                    por reponer
+                                </span>
                             </div>
-                        </div>
+
+                            <div class="mt-1" t-if="record.tracking.raw_value == 'none' and record.seats.raw_value">
+                                <span class="badge text-bg-info">
+                                    <t t-out="record.seats_free.value"/> de <t t-out="record.seats.value"/> puestos
+                                </span>
+                            </div>
+                        </main>
                     </t>
                 </templates>
             </kanban>

@@ -62,7 +62,7 @@ class ItCategory(models.Model):
 
     @api.constrains('parent_id')
     def _check_category_recursion(self):
-        if not self._check_recursion():
+        if self._has_cycle():
             raise ValidationError(
                 _('No se puede crear una jerarquía recursiva de categorías.')
             )

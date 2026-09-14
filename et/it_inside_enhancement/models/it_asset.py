@@ -6,7 +6,7 @@ from dateutil.relativedelta import relativedelta
 
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
-from odoo.osv import expression
+from odoo.fields import Domain
 
 from .constants import ASSET_LOCATIONS, ASSET_STORAGE_TYPES, NOTIFY_HOLDER
 
@@ -22,7 +22,7 @@ class ItAsset(models.Model):
     _name = 'it.asset'
     _description = 'Equipo IT'
     _inherit = ['mail.thread', 'mail.activity.mixin']
-    # Habilita _check_recursion() sobre parent_asset_id: sin esto se podría
+    # Habilita _has_cycle() sobre parent_asset_id: sin esto se podría
     # montar un disco dentro de sí mismo.
     _parent_name = 'parent_asset_id'
     _order = 'name'
@@ -316,23 +316,22 @@ class ItAsset(models.Model):
         default=True
     )
 
-    _sql_constraints = [
-        (
-            'serial_number_unique',
-            'unique(serial_number)',
-            'El número de serie / IMEI ya existe en otra unidad.'
-        ),
-    ]
+    # v19: reemplaza a _sql_constraints. El atributo conserva el nombre para
+    # que la restricción en la base siga siendo it_asset_serial_number_unique.
+    _serial_number_unique = models.Constraint(
+        'unique(serial_number)',
+        'El número de serie / IMEI ya existe en otra unidad.',
+    )
 
     def init(self):
         """Etiqueta y hostname únicos sin distinguir mayúsculas.
 
         unique() de Postgres sí distingue mayúsculas, y acá «PC-01» y «pc-01»
         tienen que chocar igual. Por eso van como índices de expresión y no
-        en _sql_constraints.
+        como models.Constraint.
         """
-        self._create_ci_index(NAME_UNIQUE_INDEX, 'name', 'etiquetas')
-        self._create_ci_index(
+        self.env.create_ci_index(NAME_UNIQUE_INDEX, 'name', 'etiquetas')
+        self.env.create_ci_index(
             HOSTNAME_UNIQUE_INDEX, 'hostname', 'hostnames', skip_empty=True
         )
         self._normalize_locations()
@@ -348,7 +347,7 @@ class ItAsset(models.Model):
         if NOTIFY_HOLDER:
             return
 
-        self._cr.execute(
+        self.env.cr.execute(
             """
             DELETE FROM mail_followers f
              USING it_asset a, res_users u
@@ -359,10 +358,10 @@ class ItAsset(models.Model):
             """
         )
 
-        if self._cr.rowcount:
+        if self.env.cr.rowcount:
             _logger.info(
                 'it.asset: %s empleados dejaron de seguir su propio equipo y '
-                'ya no reciben los avisos de Odoo.', self._cr.rowcount,
+                'ya no reciben los avisos de Odoo.', self.env.cr.rowcount,
             )
 
     def _message_auto_subscribe_followers(self, updated_values,
@@ -390,7 +389,7 @@ class ItAsset(models.Model):
         perdió el dato.
         """
         for key, label in ASSET_LOCATIONS:
-            self._cr.execute(
+            self.env.cr.execute(
                 """
                 UPDATE it_asset
                    SET location = %s
@@ -401,24 +400,24 @@ class ItAsset(models.Model):
                 (key, key, label.lower()),
             )
 
-            if self._cr.rowcount:
+            if self.env.cr.rowcount:
                 _logger.info(
                     'it.asset: %s equipos con ubicación «%s» normalizados.',
-                    self._cr.rowcount, label,
+                    self.env.cr.rowcount, label,
                 )
 
         # Lo que no coincide con ninguna sede se limpia: dejarlo rompería el
         # selector, que solo acepta las claves conocidas.
-        self._cr.execute(
+        self.env.cr.execute(
             "UPDATE it_asset SET location = NULL WHERE location NOT IN %s",
             (tuple(key for key, _label in ASSET_LOCATIONS),),
         )
 
-        if self._cr.rowcount:
+        if self.env.cr.rowcount:
             _logger.warning(
                 'it.asset: %s equipos tenían una ubicación que no es ninguna '
                 'de las sedes conocidas y quedaron sin sede.',
-                self._cr.rowcount,
+                self.env.cr.rowcount,
             )
 
     def _create_ci_index(self, index_name, column, label, skip_empty=False):
@@ -427,15 +426,15 @@ class ItAsset(models.Model):
         `skip_empty` deja fuera los vacíos: no todos los equipos tienen
         hostname y varios NULL no pueden chocar entre sí.
         """
-        self._cr.execute(
+        self.env.cr.execute(
             "SELECT 1 FROM pg_indexes WHERE indexname = %s", (index_name,)
         )
-        if self._cr.fetchone():
+        if self.env.cr.fetchone():
             return
 
         where = "WHERE %s IS NOT NULL AND %s != ''" % (column, column)
 
-        self._cr.execute(
+        self.env.cr.execute(
             """
             SELECT lower({col}), count(*)
               FROM it_asset
@@ -444,7 +443,7 @@ class ItAsset(models.Model):
             HAVING count(*) > 1
             """.format(col=column, where=where if skip_empty else '')
         )
-        duplicates = self._cr.fetchall()
+        duplicates = self.env.cr.fetchall()
 
         if duplicates:
             _logger.error(
@@ -456,7 +455,7 @@ class ItAsset(models.Model):
             )
             return
 
-        self._cr.execute(
+        self.env.cr.execute(
             'CREATE UNIQUE INDEX {name} ON it_asset (lower({col})) {where}'.format(
                 name=index_name, col=column, where=where if skip_empty else ''
             )
@@ -510,7 +509,7 @@ class ItAsset(models.Model):
                     _('Un equipo no se puede montar dentro de sí mismo.')
                 )
 
-        if not self._check_recursion():
+        if self._has_cycle():
             raise ValidationError(_(
                 'Los componentes no pueden formar un círculo: revisá en qué '
                 'equipo montaste cada uno.'
@@ -686,16 +685,15 @@ class ItAsset(models.Model):
                 # que se haya cargado a mano.
                 asset.warranty_end = asset.warranty_end
 
-    def name_get(self):
+    @api.depends('name', 'hostname', 'catalog_id.name', 'serial_number')
+    def _compute_display_name(self):
         """«DESKTOP-LAVALLE-01 · Notebook Lenovo T14 · S/N 4XR8891».
 
         Sin esto, elegir equipo en una asignación es elegir entre etiquetas
         sueltas que no dicen qué modelo son.
         """
-        result = []
-
         for asset in self:
-            parts = [asset.name]
+            parts = [asset.name or '']
 
             # El hostname es lo que el técnico tiene en la cabeza cuando
             # busca una máquina, así que va antes que el modelo.
@@ -706,30 +704,23 @@ class ItAsset(models.Model):
             if asset.serial_number:
                 parts.append('S/N %s' % asset.serial_number)
 
-            result.append((asset.id, ' · '.join(parts)))
-
-        return result
+            asset.display_name = ' · '.join(parts)
 
     @api.model
-    def _name_search(self, name, args=None, operator='ilike', limit=100,
-                     name_get_uid=None):
-        args = list(args or [])
+    def _search_display_name(self, operator, value):
+        """Busca también por hostname, número de serie y modelo.
 
-        if name and operator in ('ilike', '=ilike', 'like', '=like', '='):
-            domain = [
-                '|', '|', '|',
-                ('name', operator, name),
-                ('hostname', operator, name),
-                ('serial_number', operator, name),
-                ('catalog_id.name', operator, name),
-            ]
-            args = expression.AND([domain, args])
-            name = ''
+        v19: reemplaza al override de _name_search, que ya no se invoca.
+        """
+        if isinstance(value, str) and value and operator in (
+                'ilike', '=ilike', 'like', '=like', '='):
+            return Domain.OR(
+                Domain(fname, operator, value)
+                for fname in ('name', 'hostname', 'serial_number',
+                              'catalog_id.name')
+            )
 
-        return super()._name_search(
-            name, args, operator=operator, limit=limit,
-            name_get_uid=name_get_uid
-        )
+        return super()._search_display_name(operator, value)
 
     def _ensure_not_held(self, action):
         for asset in self:

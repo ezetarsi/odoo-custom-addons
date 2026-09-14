@@ -63,13 +63,12 @@ class ItArea(models.Model):
         compute='_compute_assignment_count'
     )
 
-    _sql_constraints = [
-        (
-            'name_unique',
-            'unique(name)',
-            'Ya existe un área con ese nombre.'
-        ),
-    ]
+    # v19: reemplaza a _sql_constraints. El atributo se llama _name_unique
+    # para que la restricción en la base siga siendo it_area_name_unique.
+    _name_unique = models.Constraint(
+        'unique(name)',
+        'Ya existe un área con ese nombre.',
+    )
 
     @api.depends('assignment_ids.state')
     def _compute_assignment_count(self):
@@ -80,20 +79,18 @@ class ItArea(models.Model):
                 )
             )
 
-    def name_get(self):
+    @api.depends('name', 'location')
+    def _compute_display_name(self):
         """«Logística · LAVALLE»: la sede desambigua áreas homónimas."""
         locations = dict(ASSET_LOCATIONS)
-        result = []
 
         for area in self:
-            name = area.name
+            name = area.name or ''
 
             if area.location:
                 name = '%s · %s' % (name, locations.get(area.location, ''))
 
-            result.append((area.id, name))
-
-        return result
+            area.display_name = name
 
     def action_open_assignments(self):
         self.ensure_one()

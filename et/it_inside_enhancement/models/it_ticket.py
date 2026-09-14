@@ -2,6 +2,8 @@
 
 from datetime import datetime, time, timedelta
 
+from markupsafe import Markup
+
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 
@@ -407,9 +409,13 @@ class ItTicket(models.Model):
         ) or self.env['it.stage'].search([], order='sequence, id', limit=1)
 
     @api.model
-    def _read_group_stage_ids(self, stages, domain, order):
-        """Muestra todas las etapas en el kanban, aunque estén vacías."""
-        return stages.search([], order=order)
+    def _read_group_stage_ids(self, stages, domain):
+        """Muestra todas las etapas en el kanban, aunque estén vacías.
+
+        v19: group_expand recibe (registros, dominio); el orden ya no llega y
+        se usa el _order de it.stage.
+        """
+        return stages.search([])
 
     # ==================================================================
     # Cálculos
@@ -787,22 +793,27 @@ class ItTicket(models.Model):
                 fields.Datetime.to_string(self.date_deadline),
             ))
 
-        detalle = ''.join(
-            '<li><b>%s:</b> %s</li>' % (etiqueta, valor)
+        # v19: message_notify escapa el cuerpo cuando es str. Se arma con
+        # Markup: el HTML propio pasa como HTML y los datos del ticket, que
+        # escribe el solicitante, quedan escapados.
+        detalle = Markup('').join(
+            Markup('<li><b>%s:</b> %s</li>') % (etiqueta, valor)
             for etiqueta, valor in filas if valor
         )
 
-        cuerpo = '<p>%s</p><ul>%s</ul>' % (
+        cuerpo = Markup('<p>%s</p><ul>%s</ul>') % (
             _('Entró un ticket sin responsable en tu grupo de soporte.'),
             detalle,
         )
 
         if self.description:
-            cuerpo += '<p>%s</p>' % self.description[:400].replace('\n', '<br/>')
+            cuerpo += Markup('<p>%s</p>') % Markup('<br/>').join(
+                self.description[:400].split('\n')
+            )
 
-        cuerpo += '<p>%s</p>' % _(
+        cuerpo += Markup('<p>%s</p>') % Markup(_(
             'Abrilo con el botón de abajo y usá <b>Tomar</b> si te lo quedás.'
-        )
+        ))
 
         return cuerpo
 
@@ -920,7 +931,7 @@ class ItTicket(models.Model):
         # qué se hizo, no que cambió una etapa.
         for ticket in self:
             ticket.message_post(
-                body=_('<p><b>Ticket resuelto.</b></p><p>%s</p>') % (
+                body=Markup(_('<p><b>Ticket resuelto.</b></p><p>%s</p>')) % (
                     ticket.resolution or dict(
                         ticket._fields['resolution_type'].selection
                     ).get(ticket.resolution_type, '')
@@ -977,10 +988,10 @@ class ItTicket(models.Model):
         ).get(condition, condition)
 
         self.message_post(
-            body=_(
+            body=Markup(_(
                 'El equipo <b>%(asset)s</b> pasó a «%(state)s» desde este '
                 'ticket.'
-            ) % {'asset': asset.display_name, 'state': etiqueta},
+            )) % {'asset': asset.display_name, 'state': etiqueta},
             message_type='notification',
         )
 
@@ -1082,7 +1093,9 @@ class ItTicket(models.Model):
             return
 
         tickets._compute_sla_status()
-        tickets.flush(['sla_status', 'sla_progress', 'assign_sla_status'])
+        tickets.flush_recordset(
+            ['sla_status', 'sla_progress', 'assign_sla_status']
+        )
 
     def action_renumber_placeholders(self):
         """Repone el número de los tickets que quedaron llamados «Nuevo».
