@@ -110,16 +110,15 @@
          exactamente lo que pasaba hasta ahora con la extensión
          equivalente de Odoo.
 
-         OJO: los grupos del módulo -Supervisor y Administrador RR.HH.- ya
-         tienen escritura sobre hr.attendance por el ir.model.access, pero
-         NO implican el grupo de Odoo. Si alguien ve la lista en consulta
-         teniendo permiso para editar, lo que falta es esa casilla en su
-         usuario. -->
+         Odoo 19: una vista heredada ya no puede llevar grupos en el registro.
+         Antes solo el grupo de asistencias de Odoo veía la lista editable; ahora
+         la extensión aplica a todos y decide el permiso de escritura: Odoo pone
+         edit="0" solo a quien no puede escribir hr.attendance (ir.model.access).
+         Supervisor y Administrador RR.HH. tienen escritura, así que editan. -->
     <record id="view_attendance_tree_editable_officer" model="ir.ui.view">
         <field name="name">hr.attendance.tree.editable.officer</field>
         <field name="model">hr.attendance</field>
         <field name="inherit_id" ref="hr_enhancement.view_attendance_tree_inherit_overtime"/>
-        <field name="group_ids" eval="[(4, ref('hr_attendance.group_hr_attendance_user'))]"/>
         <field name="arch" type="xml">
             <xpath expr="//list" position="attributes">
                 <attribute name="edit">1</attribute>

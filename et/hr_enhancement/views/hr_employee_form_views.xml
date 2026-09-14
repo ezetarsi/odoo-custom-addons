@@ -448,7 +448,7 @@
                               groups="hr_enhancement.group_hr_administrador">
                             <field name="legajo_ids" nolabel="1"
                                    context="{'default_type': 'legajo',
-                                             'default_employee_id': active_id}">
+                                             'default_employee_id': id}">
                                 <list>
                                     <field name="date"/>
                                     <field name="name"/>
@@ -462,7 +462,7 @@
                               groups="hr_enhancement.group_hr_administrador">
                             <field name="disciplina_ids" nolabel="1"
                                    context="{'default_type': 'disciplina',
-                                             'default_employee_id': active_id}">
+                                             'default_employee_id': id}">
                                 <list decoration-warning="notified == False">
                                     <field name="date"/>
                                     <field name="name"/>
