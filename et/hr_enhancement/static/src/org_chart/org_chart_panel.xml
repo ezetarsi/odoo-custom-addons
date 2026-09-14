@@ -1,0 +1,194 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <t t-name="hr_enhancement.OrgChartPanel">
+        <div class="o_action o_org_chart" t-ref="root">
+
+            <!-- ============ ENCABEZADO ============ -->
+            <div class="o_org_chart_toolbar">
+                <div class="o_org_chart_title">
+                    <h2>
+                        Organigrama
+                        <span t-if="data.site_name" class="o_org_chart_site" t-out="data.site_name"/>
+                    </h2>
+                    <p class="o_org_chart_subtitle">
+                        Gerente
+                        <span class="o_org_chart_arrow">›</span>
+                        Jefe de Área
+                        <span class="o_org_chart_arrow">›</span>
+                        Empleados fijos
+                    </p>
+                </div>
+
+                <div class="o_org_chart_stats">
+                    <div class="o_org_chart_stat">
+                        <span class="o_org_chart_stat_value" t-out="data.total_employees"/>
+                        <span class="o_org_chart_stat_label">Empleados</span>
+                    </div>
+                    <div class="o_org_chart_stat">
+                        <span class="o_org_chart_stat_value" t-out="data.total_managers"/>
+                        <span class="o_org_chart_stat_label">Gerentes</span>
+                    </div>
+                    <div class="o_org_chart_stat">
+                        <span class="o_org_chart_stat_value" t-out="data.total_leaders"/>
+                        <span class="o_org_chart_stat_label">Jefes de área</span>
+                    </div>
+                    <!-- Los eventuales no se dibujan en el árbol: rotan y no
+                         ocupan una posición estable en la estructura. -->
+                    <div class="o_org_chart_stat o_org_chart_stat_eventual"
+                         t-att-title="data.eventuales.unassigned ? data.eventuales.unassigned + ' eventuales activos no tienen establecimiento asignado' : ''">
+                        <span class="o_org_chart_stat_value" t-out="data.eventuales.total"/>
+                        <span class="o_org_chart_stat_label">Eventuales</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="o_org_chart_searchbar">
+                <i class="fa fa-search" title="Buscar"/>
+                <input type="text"
+                       class="o_org_chart_search"
+                       placeholder="Buscar una persona por nombre..."
+                       autocomplete="off"
+                       t-ref="search"
+                       t-att-value="state.term"
+                       t-on-input="onSearchInput"/>
+                <button type="button" class="o_org_chart_clear" title="Limpiar" t-on-click="clearSearch">
+                    <i class="fa fa-times" title="Limpiar"/>
+                </button>
+            </div>
+
+            <div t-if="hasNoResults" class="o_org_chart_no_results">
+                No se encontró ninguna persona con ese nombre.
+            </div>
+
+            <div t-if="focusNotFound" class="o_org_chart_no_results">
+                Ese empleado no aparece en este organigrama. Puede ser que sea
+                eventual, que pertenezca a otro establecimiento, o que le falte
+                cargar el Jefe de Área o el Gerente en su ficha.
+            </div>
+
+            <div t-if="data.site_code and data.eventuales.unassigned" class="o_org_chart_hint">
+                <i class="fa fa-info-circle me-1" title="Aviso"/>
+                Hay <b t-out="data.eventuales.unassigned"/> eventuales activos sin
+                establecimiento asignado, así que no se cuentan en el total de
+                esta sede.
+            </div>
+
+            <!-- ============ ORGANIGRAMA ============ -->
+            <div class="o_org_chart_body">
+                <div t-if="!data.managers.length" class="o_org_chart_empty">
+                    Todavía no hay empleados activos para mostrar.
+                </div>
+
+                <t t-foreach="data.managers" t-as="manager" t-key="manager.id">
+                    <div t-if="isManagerVisible(manager)"
+                         class="o_org_chart_manager"
+                         t-att-class="{
+                             o_org_chart_unassigned: manager.is_unassigned,
+                             o_org_chart_collapsed: isCollapsed('m' + manager.id)
+                         }">
+
+                        <!-- Nivel 1: Gerente -->
+                        <div class="o_org_chart_manager_header" t-on-click="() => this.toggle('m' + manager.id)">
+                            <i class="fa fa-chevron-down o_org_chart_caret" title="Plegar o desplegar"/>
+                            <div class="o_org_chart_manager_info">
+                                <span class="o_org_chart_role">Gerente</span>
+                                <span class="o_org_chart_manager_name" t-out="manager.name"/>
+                            </div>
+                            <span class="o_org_chart_badge"><t t-out="manager.employee_count"/> a cargo</span>
+                        </div>
+
+                        <div class="o_org_chart_branches">
+                            <t t-foreach="manager.branches" t-as="branch" t-key="branch.key">
+                                <div t-if="isBranchVisible(branch)"
+                                     class="o_org_chart_branch"
+                                     t-att-class="{
+                                         o_org_chart_unassigned: branch.is_unassigned,
+                                         o_org_chart_direct: branch.is_direct,
+                                         o_org_chart_collapsed: isCollapsed('b' + branch.key)
+                                     }">
+
+                                    <!-- Nivel 2: Jefe de Área -->
+                                    <div class="o_org_chart_branch_header" t-on-click="() => this.toggle('b' + branch.key)">
+                                        <i class="fa fa-chevron-down o_org_chart_caret" title="Plegar o desplegar"/>
+
+                                        <div t-if="branch.leader"
+                                             class="o_org_chart_person o_org_chart_employee o_org_chart_leader"
+                                             t-att-class="{
+                                                 o_org_chart_match: isMatch(branch.leader.name),
+                                                 o_org_chart_focus: branch.leader.id === focusEmployeeId
+                                             }"
+                                             t-att-data-employee-id="branch.leader.id"
+                                             t-on-click.stop="() => this.openEmployee(branch.leader.id)">
+                                            <div class="o_org_chart_avatar">
+                                                <img t-att-src="avatarUrl(branch.leader.id)" t-att-alt="branch.leader.name"/>
+                                            </div>
+                                            <div class="o_org_chart_person_info">
+                                                <span class="o_org_chart_role" t-out="branch.leader_role"/>
+                                                <span class="o_org_chart_person_name" t-out="branch.leader.name"/>
+                                                <span class="o_org_chart_person_meta">
+                                                    <t t-if="branch.leader.job_title" t-out="branch.leader.job_title"/>
+                                                    <t t-if="branch.leader.work_area">
+                                                        <span class="o_org_chart_dot">·</span>
+                                                        <t t-out="branch.leader.work_area"/>
+                                                    </t>
+                                                </span>
+                                            </div>
+                                        </div>
+
+                                        <div t-else="" class="o_org_chart_person_info">
+                                            <span class="o_org_chart_role" t-out="branch.leader_role"/>
+                                            <span class="o_org_chart_person_name" t-out="branch.leader_name"/>
+                                            <span t-if="branch.leader_hint" class="o_org_chart_person_meta" t-out="branch.leader_hint"/>
+                                        </div>
+
+                                        <span class="o_org_chart_badge" t-out="branch.employee_count"/>
+                                    </div>
+
+                                    <!-- Nivel 3: Empleados -->
+                                    <div class="o_org_chart_employees">
+                                        <div t-if="!branch.employees.length" class="o_org_chart_empty_branch">
+                                            Sin personal a cargo.
+                                        </div>
+
+                                        <t t-foreach="branch.employees" t-as="employee" t-key="employee.id">
+                                            <div t-if="isEmployeeVisible(employee)"
+                                                 class="o_org_chart_person o_org_chart_employee"
+                                                 t-att-class="{
+                                                     o_org_chart_match: isMatch(employee.name),
+                                                     o_org_chart_focus: employee.id === focusEmployeeId
+                                                 }"
+                                                 t-att-data-employee-id="employee.id"
+                                                 t-on-click="() => this.openEmployee(employee.id)">
+                                                <div class="o_org_chart_avatar">
+                                                    <img t-att-src="avatarUrl(employee.id)" t-att-alt="employee.name"/>
+                                                </div>
+                                                <div class="o_org_chart_person_info">
+                                                    <span class="o_org_chart_person_name">
+                                                        <t t-out="employee.name"/>
+                                                        <span t-if="employee.is_eventual" class="o_org_chart_tag">Eventual</span>
+                                                    </span>
+                                                    <span class="o_org_chart_person_meta">
+                                                        <t t-if="employee.job_title" t-out="employee.job_title"/>
+                                                        <t t-if="employee.work_site">
+                                                            <span class="o_org_chart_dot">·</span>
+                                                            <t t-out="employee.work_site"/>
+                                                        </t>
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </t>
+                                    </div>
+
+                                </div>
+                            </t>
+                        </div>
+
+                    </div>
+                </t>
+            </div>
+
+        </div>
+    </t>
+
+</templates>

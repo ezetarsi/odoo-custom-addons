@@ -113,10 +113,13 @@
             'hr_enhancement/static/src/scss/hr_employee_form.scss',
             'hr_enhancement/static/src/scss/hr_search_panel.scss',
             'hr_enhancement/static/src/scss/hr_attendance_kanban.scss',
-            # TODO v19 fase 4: attendance_list_button.js, hr_org_chart.js y
-            # hour_picker.js eran JS legacy (odoo.define) y en 19 fallan al
-            # cargar; se sacaron hasta portarlos a OWL. Con ellos se fue el
-            # bundle `web.assets_qweb`, que no existe en 19.
+            # Organigrama portado a OWL (acción cliente hr_org_chart_panel)
+            'hr_enhancement/static/src/org_chart/org_chart_panel.js',
+            'hr_enhancement/static/src/org_chart/org_chart_panel.xml',
+            # TODO v19 fase 4: attendance_list_button.js y hour_picker.js
+            # eran JS legacy (odoo.define) y en 19 fallan al cargar; se
+            # sacaron hasta portarlos a OWL. Con ellos se fue el bundle
+            # `web.assets_qweb`, que no existe en 19.
         ],
     },
 }
