@@ -46,8 +46,14 @@ class HrWorkSite(models.Model):
 
     def _compute_employee_count(self):
         for rec in self:
+            # Registro nuevo sin guardar: su id es un NewId, que no se puede
+            # mandar a la base (en 19 el formulario calcula estos campos
+            # al abrir «Nuevo»). Todavía no tiene personal.
+            if not rec._origin.id:
+                rec.employee_count = 0
+                continue
             rec.employee_count = self.env['hr.employee'].search_count([
-                ('work_site_ids', 'in', [rec.id]),
+                ('work_site_ids', 'in', [rec._origin.id]),
                 ('state', '!=', 'inactive'),
             ])
 
@@ -88,7 +94,13 @@ class HrWorkArea(models.Model):
 
     def _compute_employee_count(self):
         for rec in self:
+            # Registro nuevo sin guardar: su id es un NewId, que no se puede
+            # mandar a la base (en 19 el formulario calcula estos campos
+            # al abrir «Nuevo»). Todavía no tiene personal.
+            if not rec._origin.id:
+                rec.employee_count = 0
+                continue
             rec.employee_count = self.env['hr.employee'].search_count([
-                ('work_area_id', '=', rec.id),
+                ('work_area_id', '=', rec._origin.id),
                 ('state', '!=', 'inactive'),
             ])
