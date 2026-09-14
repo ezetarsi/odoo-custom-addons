@@ -8,6 +8,9 @@
          de la acción, así que agregar una tercera sede es duplicar la
          acción y el menú, sin tocar el panel.
          ========================================================== -->
+    <!-- TODO v19 fase 4 OWL: el tag `hr_org_chart_panel` hoy lo registra JS
+         legacy (odoo.define), que en 19 no carga. Las tres acciones cliente
+         quedan igual (mismos xmlid) hasta portar el panel a OWL. -->
     <record id="action_hr_org_chart_lavalle" model="ir.actions.client">
         <field name="name">Organigrama Lavalle</field>
         <field name="tag">hr_org_chart_panel</field>

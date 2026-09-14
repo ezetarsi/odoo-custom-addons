@@ -74,6 +74,9 @@
              lugar por debajo si algún día hace falta pisarla. -->
         <field name="priority">1</field>
         <field name="arch" type="xml">
+            <!-- `js_class="hr_employee_form"` se mantiene en 19: su controller
+                 (hr/static/src/views/form_view.js) solo cambia "Archivar" por el
+                 asistente de baja de Odoo y no exige ningún campo del arch. -->
             <form string="Empleado" js_class="hr_employee_form" class="o_employee_form o_hr_employee_form">
                 <!-- Campos que no se muestran pero de los que dependen los
                      attrs de botones, cintas y páginas. `state` manda en
@@ -133,7 +136,8 @@
                             <div class="o_stat_info">
                                 <span class="o_stat_text">Salario Actual</span>
                                 <span class="o_stat_value">
-                                    <field name="wage"/>
+                                    <!-- En 19 `wage` es de hr.version: el sueldo del módulo pasó a `current_wage`. -->
+                                    <field name="current_wage"/>
                                 </span>
                             </div>
                         </button>
@@ -189,7 +193,7 @@
                             </div>
                         </button>
 
-                        <!-- Los tres botones que siguen los ponía hr_attendance
+                        <!-- Los botones de asistencia que siguen los ponía hr_attendance
                              heredando la ficha de Odoo. Al dejar de heredarla se
                              perdían, así que van copiados acá con el mismo grupo
                              que usaba aquella herencia (`groups_id` sobre
@@ -197,21 +201,24 @@
                              siga sin verlos. -->
                         <field name="attendance_state" invisible="1"
                                groups="hr_attendance.group_hr_attendance_user"/>
-                        <button name="%(hr_attendance.hr_attendance_action_employee)d"
+                        <!-- `hr_attendance.hr_attendance_action_employee` no existe en 19:
+                             se usa la acción de Asistencias (sí existe) filtrada por el
+                             empleado. `relative_time` tampoco existe: queda el datetime. -->
+                        <button name="%(hr_attendance.hr_attendance_action)d"
                             id="hr_attendance_button"
                             class="oe_stat_button"
                             type="action"
                             groups="hr_attendance.group_hr_attendance_user" invisible="not attendance_state or (hr_presence_state == 'present' and attendance_state == 'checked_out')"
                             context="{'search_default_employee_id': id}">
-                            <div role="img" id="oe_hr_attendance_status" class="fa fa-fw fa-circle o_button_icon oe_hr_attendance_status_green" invisible="attendance_state == 'checked_out'" aria-label="Presente" title="Presente"/>
-                            <div role="img" id="oe_hr_attendance_status" class="fa fa-fw fa-circle o_button_icon oe_hr_attendance_status_red" invisible="attendance_state == 'checked_in'" aria-label="Ausente" title="Ausente"/>
+                            <div role="img" id="oe_hr_attendance_status" class="fa fa-fw fa-circle o_button_icon text-success" invisible="attendance_state == 'checked_out'" aria-label="Presente" title="Presente"/>
+                            <div role="img" class="fa fa-fw fa-circle o_button_icon text-danger" invisible="attendance_state == 'checked_in'" aria-label="Ausente" title="Ausente"/>
                             <div class="o_stat_info" invisible="not last_check_in or last_check_out">
                                 <span class="o_stat_text">Presente desde</span>
-                                <span class="o_stat_value"><field name="last_check_in" widget="relative_time"/></span>
+                                <span class="o_stat_value"><field name="last_check_in"/></span>
                             </div>
                             <div class="o_stat_info" invisible="not last_check_out">
                                 <span class="o_stat_text">Ausente desde</span>
-                                <span class="o_stat_value"><field name="last_check_out" widget="relative_time"/></span>
+                                <span class="o_stat_value"><field name="last_check_out"/></span>
                             </div>
                             <div class="o_stat_info" invisible="last_check_in">
                                 <span class="o_stat_text">Asistencia</span>
@@ -233,28 +240,16 @@
                                 </span>
                             </div>
                         </button>
-                        <button name="%(hr_attendance.hr_attendance_overtime_action)d"
-                                class="oe_stat_button"
-                                icon="fa-history"
-                                type="action"
-                                groups="hr_attendance.group_hr_attendance_user" invisible="total_overtime == 0.0"
-                                context="{'search_default_employee_id': active_id}">
-                            <div class="o_stat_info">
-                                <span class="o_stat_value text-success" invisible="total_overtime &lt; 0">
-                                    <field name="total_overtime" widget="float_time"/>
-                                </span>
-                                <span class="o_stat_value text-danger" invisible="total_overtime &gt;= 0">
-                                    <field name="total_overtime" widget="float_time"/>
-                                </span>
-                                <span class="o_stat_text">Horas extra</span>
-                            </div>
-                        </button>
+                        <!-- Botón "Horas extra" quitado en 19: apuntaba a
+                             `hr_attendance.hr_attendance_overtime_action`, que ya no
+                             existe, y las horas extra nativas quedan desactivadas (el
+                             módulo usa su propia lógica). -->
                     </div>
 
                     <!-- Eventual -->
-                    <widget name="web_ribbon" title="Eventual" bg_color="bg-danger" invisible="employee_type != 'eventual'"/>
+                    <widget name="web_ribbon" title="Eventual" bg_color="text-bg-danger" invisible="employee_type != 'eventual'"/>
                     <!-- Empleado -->
-                    <widget name="web_ribbon" title="Fijo" bg_color="bg-success" invisible="employee_type != 'employee'"/>
+                    <widget name="web_ribbon" title="Fijo" bg_color="text-bg-success" invisible="employee_type != 'employee'"/>
 
                     <!-- Licencia o permiso de hoy: se avisa arriba de todo, para no
                          tener que abrir el historial para enterarse. -->
@@ -270,7 +265,7 @@
                     <!-- La baja del módulo usa `state` y no archiva, pero un
                          empleado se puede archivar igual desde el menú de
                          acciones: la cinta avisa que este registro está fuera. -->
-                    <widget name="web_ribbon" title="Archivado" bg_color="bg-danger" invisible="active"/>
+                    <widget name="web_ribbon" title="Archivado" bg_color="text-bg-danger" invisible="active"/>
 
                     <field name="avatar_128" invisible="1"/>
                     <field name="image_1920" widget="image" class="oe_avatar"
@@ -278,7 +273,9 @@
                     <div class="oe_title">
                         <h1 class="d-flex">
                             <field name="name" placeholder="Nombre del empleado" required="True" readonly="employee_type == 'employee' and state != 'draft'"/>
-                            <a title="Chat" icon="fa-comments" href="#" class="ml8 o_employee_chat_btn" invisible="not context.get('chat_icon') or not user_id" role="button"><i class="fa fa-comments"/></a>
+                            <!-- En 19 el botón de chat es el widget `hr_employee_chat`
+                                 (el <a class="o_employee_chat_btn"> dependía de JS legacy). -->
+                            <widget name="hr_employee_chat" invisible="not context.get('chat_icon') or not user_id"/>
                         </h1>
                         <h2>
                             <field name="job_title" placeholder="Puesto" readonly="state != 'draft'"/>
@@ -343,7 +340,8 @@
                                     <field name="country_id" options="{&quot;no_open&quot;: True, &quot;no_create&quot;: True}" readonly="state != 'draft'"/>
                                     <field name="dni" readonly="state != 'draft'"/>
                                     <field name="cuil" readonly="state != 'draft'"/>
-                                    <field name="gender" readonly="state != 'draft'"/>
+                                    <!-- En 19 el campo es `sex` (hr.version), ya no `gender`. -->
+                                    <field name="sex" readonly="state != 'draft'"/>
                                     <field name="birthday" readonly="state != 'draft'"/>
                                 </group>
                                 <group string="Estado Civil">
@@ -416,7 +414,7 @@
                         <page name="information_internal" string="Informacion Interna" groups="hr_enhancement.group_hr_administrador">
                             <group>
                                 <group>
-                                    <field name="wage" readonly="1" groups="hr_enhancement.group_hr_salary"/>
+                                    <field name="current_wage" readonly="1" groups="hr_enhancement.group_hr_salary"/>
                                     <field name="total_percentage_increase" readonly="1" widget="percentage" groups="hr_enhancement.group_hr_salary"/>
                                     <field name="work_schedule_id" options="{'no_create': True}" invisible="employee_type == 'eventual'"
                                         domain="[('type', '!=', 'eventual')]"/>
@@ -438,7 +436,7 @@
                         </page>
                         <page name="dependiente" string="Dependientes" invisible="not is_children">
                             <group>
-                                <field name="children_ids" widget="one2many_list" required="is_children" readonly="state != 'draft' and employee_type == 'employee'" />
+                                <field name="children_ids" required="is_children" readonly="state != 'draft' and employee_type == 'employee'" />
                             </group>
                         </page>
 
@@ -481,13 +479,15 @@
                         </page>
 
                         <!-- Ajustes de RRHH: se mantiene el mismo truco de antes
-                             (`id != 0` es verdadero en cuanto el registro existe),
-                             o sea que la pestaña solo asoma al crear el empleado.
+                             (`id` es verdadero en cuanto el registro existe; en 19 un
+                             registro nuevo tiene id False, no 0, por eso ya no se
+                             compara con 0), o sea que la pestaña solo asoma al crear
+                             el empleado.
                              No se borra porque el PIN, la credencial de asistencia
                              y el puesto de Odoo no tienen otro lugar donde cargarse
                              y el reporte de liquidación lee `job_id`. -->
                         <page name="hr_settings" string="Ajustes de RRHH"
-                              groups="hr.group_hr_user" invisible="id != 0">
+                              groups="hr.group_hr_user" invisible="id">
                             <group>
                                 <group string="Estado" name="active_group">
                                     <field name="employee_type"/>
@@ -535,83 +535,65 @@
              `view_id`. -->
         <field name="priority">1</field>
         <field name="arch" type="xml">
+            <!-- Odoo 19 exige la plantilla `card` (kanban-box ya no existe) y la
+                 tarjeta es clickeable sola, sin `oe_kanban_global_click`. La
+                 estructura sigue a hr.hr_kanban_view_employees de 19 (aside con
+                 la foto, main con los datos, footer con usuario y actividades).
+
+                 `js_class="hr_employee_kanban"` se mantiene: su controller
+                 (hr/static/src/views/kanban_view.js) solo cambia "Archivar" por
+                 el asistente de baja de Odoo y no exige campos del arch.
+
+                 La presencia usa el widget `hr_presence_status` de 19: los valores
+                 de `hr_icon_display` cambiaron (ya no hay `presence_to_define` ni
+                 `presence_absent_active`). El chat es el del avatar de usuario. -->
             <kanban class="o_hr_employee_kanban" js_class="hr_employee_kanban" sample="1">
-                <field name="id"/>
-                <field name="hr_presence_state"/>
-                <field name="user_id"/>
-                <field name="user_partner_id"/>
-                <field name="hr_icon_display"/>
+                <field name="show_hr_icon_display"/>
                 <field name="image_128"/>
                 <field name="employee_type"/>
                 <field name="type_shift"/>
                 <templates>
-                    <t t-name="kanban-box">
-                    <div class="oe_kanban_global_click o_kanban_record_has_image_fill o_hr_kanban_record">
-                        <field name="avatar_128" widget="image" class="o_kanban_image_fill_left" options="{'zoom': true, 'zoom_delay': 1000, 'background': true, 'preventClicks': false}"/>
-
-                        <div class="oe_kanban_details">
-                            <div class="o_kanban_record_top">
-                                <div class="o_kanban_record_headings">
-                                    <strong class="o_kanban_record_title">
-                                        <div class="float-end"
-                                             t-if="record.hr_icon_display.raw_value == 'presence_present'"
-                                             name="presence_present">
-                                            <!-- Está presente y le corresponde estarlo -->
-                                            <span class="fa fa-circle text-success" role="img" aria-label="Presente"
-                                                  title="Presente" name="presence_present">
-                                            </span>
-                                        </div>
-                                        <div class="float-end"
-                                             t-if="record.hr_icon_display.raw_value == 'presence_absent'"
-                                             name="presence_absent">
-                                            <!-- No está y tampoco le corresponde estar -->
-                                            <span class="fa fa-circle-o text-muted" role="img" aria-label="Ausente"
-                                                  title="Ausente" name="presence_absent">
-                                            </span>
-                                        </div>
-                                        <div class="float-end"
-                                             t-if="record.hr_icon_display.raw_value == 'presence_absent_active'"
-                                             name="presence_absent_active">
-                                            <!-- Está conectado fuera de su horario -->
-                                            <span class="fa fa-circle-o text-success" role="img"
-                                                  aria-label="Presente fuera de horario"
-                                                  title="Presente fuera de horario"
-                                                  name="presence_absent_active">
-                                            </span>
-                                        </div>
-                                        <div class="float-end"
-                                             t-if="record.hr_icon_display.raw_value == 'presence_to_define'"
-                                             name="presence_to_define">
-                                            <!-- Debería estar trabajando y no aparece -->
-                                            <span class="fa fa-circle text-warning" role="img"
-                                                  aria-label="A definir" title="A definir"
-                                                  name="presence_to_define">
-                                            </span>
-                                        </div>
-                                        <field name="name" placeholder="Nombre del empleado"/>
-                                    </strong>
-                                    <span t-if="record.job_title.raw_value" class="o_kanban_record_subtitle"><field name="job_title"/></span>
+                    <t t-name="card" class="flex-row">
+                        <aside class="o_kanban_aside_full">
+                            <t t-if="record.image_128.raw_value">
+                                <field name="avatar_128" widget="background_image" options="{'zoom': true, 'zoom_delay': 1000}" class="d-block position-relative"/>
+                            </t>
+                            <div t-else="" class="d-flex align-items-center justify-content-center bg-100 bg-gradient">
+                                <svg class="w-75 h-75 opacity-50" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
+                                    <g fill="currentColor">
+                                        <path d="M 10 11 C 4.08 11 2 14 2 16 L 2 19 L 18 19 L 18 16 C 18 14 15.92 11 10 11 Z"/>
+                                        <circle cx="10" cy="5.5" r="4.5"/>
+                                    </g>
+                                </svg>
+                            </div>
+                        </aside>
+                        <main class="ms-2">
+                            <div>
+                                <div t-if="record.show_hr_icon_display.raw_value" class="float-end">
+                                    <field name="hr_icon_display" widget="hr_presence_status"/>
                                 </div>
+                                <field class="fw-bold fs-5" name="name" placeholder="Nombre del empleado"/>
+                            </div>
+                            <div t-if="record.job_title.raw_value" class="text-truncate">
+                                <i class="fa fa-fw me-2 fa-suitcase text-primary" title="Puesto"/>
+                                <field name="job_title"/>
+                            </div>
+                            <div t-if="record.work_email.raw_value" class="text-truncate">
+                                <i class="fa fa-fw me-2 fa-envelope text-primary" title="Email"/>
+                                <field name="work_email"/>
+                            </div>
+                            <div t-if="record.work_phone.raw_value" class="o_force_ltr">
+                                <i class="fa fa-fw me-2 fa-phone text-primary" title="Teléfono"/>
+                                <field name="work_phone"/>
                             </div>
                             <field name="category_ids" widget="many2many_tags" options="{'color_field': 'color'}" groups="hr.group_hr_manager"/>
-                            <ul>
-                                <li id="last_login"/>
-                                <li t-if="record.work_email.raw_value" class="o_text_overflow"><field name="work_email"/></li>
-                                <li t-if="record.work_phone.raw_value" class="o_force_ltr"><field name="work_phone"/></li>
-                            </ul>
-                        </div>
-                        <div class="oe_kanban_content position-absolute fixed-bottom me-2 o_hr_employee_kanban_bottom">
-                            <div class="o_kanban_record_bottom">
-                                <div class="oe_kanban_bottom_left"/>
-                                <div class="oe_kanban_bottom_right float-end">
-                                    <a t-if="record.user_id.raw_value" title="Chat" icon="fa-comments" href="#" class="ml8 o_employee_chat_btn" role="button"><i class="fa fa-comments"/></a>
-                                    <div class="hr_activity_container">
-                                        <field name="activity_ids" widget="kanban_activity"/>
-                                    </div>
+                            <footer class="py-0">
+                                <div class="d-flex ms-auto">
+                                    <field name="user_id" widget="many2one_avatar_user" readonly="1" class="mb-1 ms-2"/>
+                                    <field name="activity_ids" widget="kanban_activity" class="m-1 ms-2"/>
                                 </div>
-                            </div>
-                        </div>
-                    </div>
+                            </footer>
+                        </main>
                     </t>
                 </templates>
             </kanban>
@@ -758,8 +740,10 @@
          su propio buscador, así que hay que redirigirla a mano: con
          `view_id` vacío el kanban y el formulario los resuelve sola por
          prioridad, pero el buscador no. -->
+    <!-- El dominio conserva el filtro multi-compañía del estándar de 19
+         (`company_id in allowed_company_ids`) y le suma el de bajas. -->
     <record id="hr.open_view_employee_list_my" model="ir.actions.act_window">
-        <field name="domain">[('state', '!=', 'inactive')]</field>
+        <field name="domain">[('company_id', 'in', allowed_company_ids), ('state', '!=', 'inactive')]</field>
         <field name="search_view_id" ref="hr_employee_search_inherit_custom"/>
     </record>
 

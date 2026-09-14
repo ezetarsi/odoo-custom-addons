@@ -17,8 +17,8 @@
             <form string="Mi Ficha" create="false" delete="false" edit="false"
                   class="o_employee_self">
                 <sheet>
-                    <widget name="web_ribbon" title="Eventual" bg_color="bg-warning" invisible="employee_type != 'eventual'"/>
-                    <widget name="web_ribbon" title="Fijo" bg_color="bg-success" invisible="employee_type != 'employee'"/>
+                    <widget name="web_ribbon" title="Eventual" bg_color="text-bg-warning" invisible="employee_type != 'eventual'"/>
+                    <widget name="web_ribbon" title="Fijo" bg_color="text-bg-success" invisible="employee_type != 'employee'"/>
 
                     <div class="oe_button_box" name="button_box">
                         <button type="object"
@@ -67,7 +67,8 @@
                                     <field name="dni" readonly="1"/>
                                     <field name="cuil" readonly="1"/>
                                     <field name="birthday" readonly="1"/>
-                                    <field name="gender" readonly="1"/>
+                                    <!-- En 19 el campo es `sex` (hr.version), ya no `gender`. -->
+                                    <field name="sex" readonly="1"/>
                                     <field name="marital" readonly="1"/>
                                 </group>
                                 <group string="Emergencia">

@@ -47,10 +47,10 @@
                 <sheet>
                     <!-- Cintas por tipo de planilla. Antes las de eventuales
                          iban en rojo, que en Odoo señala problema. -->
-                    <widget name="web_ribbon" title="Eventual · Día" bg_color="bg-info" invisible="employee_type != 'eventual' or type_liquidacion_eventual != 'eventual_day'"/>
-                    <widget name="web_ribbon" title="Eventual · Noche" bg_color="bg-dark" invisible="employee_type != 'eventual' or type_liquidacion_eventual != 'eventual_night'"/>
-                    <widget name="web_ribbon" title="Fijo · Día" bg_color="bg-success" invisible="employee_type != 'employee' or type_liquidacion_employee != 'employee_day'"/>
-                    <widget name="web_ribbon" title="Fijo · Noche" bg_color="bg-dark" invisible="employee_type != 'employee' or type_liquidacion_employee != 'employee_night'"/>
+                    <widget name="web_ribbon" title="Eventual · Día" bg_color="text-bg-info" invisible="employee_type != 'eventual' or type_liquidacion_eventual != 'eventual_day'"/>
+                    <widget name="web_ribbon" title="Eventual · Noche" bg_color="text-bg-dark" invisible="employee_type != 'eventual' or type_liquidacion_eventual != 'eventual_night'"/>
+                    <widget name="web_ribbon" title="Fijo · Día" bg_color="text-bg-success" invisible="employee_type != 'employee' or type_liquidacion_employee != 'employee_day'"/>
+                    <widget name="web_ribbon" title="Fijo · Noche" bg_color="text-bg-dark" invisible="employee_type != 'employee' or type_liquidacion_employee != 'employee_night'"/>
 
                     <div class="oe_title" style="width: 100%;">
                         <label for="name" class="oe_edit_only"/>
@@ -170,7 +170,7 @@
 
                     <notebook>
                         <page name="employees_lines" string="Líneas de Empleados">
-                            <field name="line_ids" widget="one2many_list" readonly="state != 'draft'">
+                            <field name="line_ids" readonly="state != 'draft'">
                                 <list editable="bottom"
                                       decoration-danger="employee_state == 'inactive'"
                                       decoration-muted="is_paid == True">
@@ -211,7 +211,9 @@
                             </field>
                         </page>
                         <page name="liquidacion_import" string="Importacion de Liquidación" invisible="state != 'confirmed'">
-                            <field name="import_file" widget="upload"/>
+                            <!-- `widget="upload"` no existe en 19: el binario estándar sirve igual. -->
+                            <field name="import_filename" invisible="1"/>
+                            <field name="import_file" widget="binary" filename="import_filename"/>
                             <button name="action_importar_liquidacion" type="object" string="Importar" class="btn-primary"/>
                         </page>
                     </notebook>

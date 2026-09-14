@@ -6,8 +6,8 @@
         <field name="arch" type="xml">
             <form string="Licencia del Empleado">
                 <header>
-                    <field name="state" widget="statusbar" statusbar_visible="draft,pending,approved,rejected"
-                                                                   statusbar_colors='{"draft":"blue", "pending":"orange", "approved":"success", "rejected":"red"}'/>
+                    <!-- `statusbar_colors` se quitó: Odoo 19 lo ignora. -->
+                    <field name="state" widget="statusbar" statusbar_visible="draft,pending,approved,rejected"/>
                     <button name="action_confirm"
                             type="object"
                             string="Confirmar"
