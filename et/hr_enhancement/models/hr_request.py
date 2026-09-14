@@ -1,7 +1,19 @@
 # -*- coding: utf-8 -*-
 
+from markupsafe import Markup
+
 from odoo import _, api, fields, models
 from odoo.exceptions import UserError, ValidationError
+
+
+def _nl2br(texto):
+    """Texto libre -> HTML seguro, con los saltos de línea como <br/>.
+
+    Odoo 19 escapa el cuerpo de `message_post` cuando llega como str, así
+    que los avisos se arman con `Markup`: escapa lo que se le interpola y
+    el `<br/>` de unión ya es HTML.
+    """
+    return Markup('<br/>').join((texto or '').split('\n'))
 
 
 class HrRequestType(models.Model):
@@ -60,9 +72,12 @@ class HrRequestType(models.Model):
         help='El portal exige subir el comprobante antes de enviar.'
     )
 
-    _sql_constraints = [
-        ('name_unique', 'unique(name)', 'Ya existe un tipo con ese nombre.'),
-    ]
+    # Odoo 19: `models.Constraint`. El nombre del atributo conserva el de la
+    # restricción en la base (`hr_request_type_name_unique`).
+    _name_unique = models.Constraint(
+        'unique(name)',
+        'Ya existe un tipo con ese nombre.',
+    )
 
 
 class HrRequest(models.Model):
@@ -203,19 +218,18 @@ class HrRequest(models.Model):
             if self.employee_id.work_area_id:
                 self.work_area_id = self.employee_id.work_area_id
 
-    def name_get(self):
-        result = []
+    # El modelo no tiene `name`: sin esto la búsqueda por nombre visible no
+    # tendría sobre qué campo buscar.
+    _rec_names_search = ['employee_name', 'employee_id', 'request_type_id']
 
+    @api.depends('employee_id', 'employee_name', 'request_type_id')
+    def _compute_display_name(self):
+        # Odoo 19: `name_get` ya no existe, el nombre visible se calcula acá.
         for record in self:
             quien = record.employee_id.name or record.employee_name or ''
             tipo = record.request_type_id.name or _('Solicitud')
 
-            result.append((
-                record.id,
-                '%s · %s' % (tipo, quien) if quien else tipo,
-            ))
-
-        return result
+            record.display_name = '%s · %s' % (tipo, quien) if quien else tipo
 
     # ------------------------------------------------------------------
     # Avisos
@@ -233,7 +247,7 @@ class HrRequest(models.Model):
             ('notification_group_id', '!=', False),
         ]).mapped('notification_group_id')
 
-        return groups.mapped('users').mapped('partner_id')
+        return groups.user_ids.partner_id
 
     def _notify_employee(self, subject, body_html):
         self.ensure_one()
@@ -267,7 +281,7 @@ class HrRequest(models.Model):
 
             record.message_post(
                 subject=_('Nueva solicitud: %s') % record.request_type_id.name,
-                body=_(
+                body=Markup(_(
                     '<p><b>%(quien)s</b> hizo una solicitud de '
                     '<b>%(tipo)s</b>.</p>'
                     '<ul>'
@@ -276,12 +290,12 @@ class HrRequest(models.Model):
                     '<li><b>Detalle:</b> %(detalle)s</li>'
                     '<li><b>Adjunto:</b> %(adjunto)s</li>'
                     '</ul>'
-                ) % {
+                )) % {
                     'quien': record.employee_id.name or record.employee_name or '',
                     'tipo': record.request_type_id.name or '',
                     'area': record.work_area_id.name or _('Sin especificar'),
                     'importe': record.amount or _('No aplica'),
-                    'detalle': (record.description or '').replace('\n', '<br/>'),
+                    'detalle': _nl2br(record.description),
                     'adjunto': record.document_name or _('Sin adjunto'),
                 },
                 partner_ids=partners.ids,
@@ -303,12 +317,12 @@ class HrRequest(models.Model):
 
             record._notify_employee(
                 _('Solicitud aprobada'),
-                _(
+                Markup(_(
                     '<p>Tu solicitud de <b>%(tipo)s</b> fue '
                     '<b>aprobada</b>.</p><p>%(respuesta)s</p>'
-                ) % {
+                )) % {
                     'tipo': record.request_type_id.name or '',
-                    'respuesta': (record.resolution or '').replace('\n', '<br/>'),
+                    'respuesta': _nl2br(record.resolution),
                 },
             )
 
@@ -327,15 +341,14 @@ class HrRequest(models.Model):
 
             record._notify_employee(
                 _('Solicitud rechazada'),
-                _(
+                Markup(_(
                     '<p>Tu solicitud de <b>%(tipo)s</b> fue '
                     '<b>rechazada</b>.</p><p>%(respuesta)s</p>'
-                ) % {
+                )) % {
                     'tipo': record.request_type_id.name or '',
-                    'respuesta': (
+                    'respuesta': _nl2br(
                         record.resolution
-                        or _('Consultá con RRHH por los motivos.')
-                    ).replace('\n', '<br/>'),
+                        or _('Consultá con RRHH por los motivos.')),
                 },
             )
 

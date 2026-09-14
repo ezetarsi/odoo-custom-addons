@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!--
+        Odoo 19: crons nativos de hr_attendance que se apagan.
+
+        Las faltas y el cierre de jornadas abiertas los resuelve este módulo
+        (`_cron_register_absences` y `_auto_close_or_flag` del lector). Los
+        crons nativos hacen lo mismo con otra regla -contra el calendario del
+        contrato- y crean asistencias "técnicas" sin justificación.
+
+        La garantía real está en Python: `hr.attendance._cron_auto_check_out`
+        y `_cron_absence_detection` están sobrescritos para no hacer nada, igual
+        que el cálculo de horas extra nativo (`_update_overtime`). Esto solo
+        evita que corran en vano cada 4 horas.
+
+        Sin noupdate a propósito: el registro nativo no define `active`, así
+        que actualizar hr_attendance no los vuelve a prender, y actualizar este
+        módulo los vuelve a apagar si alguien los prendió a mano.
+    -->
+    <data>
+        <record id="hr_attendance.hr_attendance_check_out_cron" model="ir.cron">
+            <field name="active" eval="False"/>
+        </record>
+
+        <record id="hr_attendance.hr_attendance_absence_cron" model="ir.cron">
+            <field name="active" eval="False"/>
+        </record>
+    </data>
+</odoo>

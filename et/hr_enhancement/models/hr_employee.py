@@ -57,8 +57,11 @@ class HrEmployee(models.Model):
     salary_ids = fields.One2many(
         'hr.employee.salary', 'employee_id', string='Sueldos',
         groups='hr_enhancement.group_hr_salary')
-    wage = fields.Float(
-        string="Sueldo Actual", compute="_compute_wage", store=True, tracking=True,
+    # Odoo 19: se llamaba `wage` y tapaba el `wage` nativo de hr.version, que
+    # es el que usan las vistas de contrato y los informes del núcleo. Se
+    # renombró a `current_wage`; la columna la renombra la pre-migración.
+    current_wage = fields.Float(
+        string="Sueldo Actual", compute="_compute_current_wage", store=True, tracking=True,
         groups='hr_enhancement.group_hr_salary')
     total_percentage_increase = fields.Float(
         string="Porcentaje Total de Incremento",
@@ -166,11 +169,9 @@ class HrEmployee(models.Model):
         ('active', 'Activo'),
         ('inactive', 'Baja')
     ], string='Estado', default='draft', tracking=True)
-    employee_type = fields.Selection(
-        selection_add=[('eventual', 'Eventual')],
-        ondelete={'eventual': 'set default'},
-        default='employee', tracking=True
-    )
+    # `employee_type` ya no se redefine acá: en Odoo 19 vive en hr.version y
+    # el valor 'eventual' se agrega en models/hr_version.py. El empleado lo
+    # sigue leyendo, escribiendo y filtrando por delegación.
     type_shift = fields.Selection([
         ('day', 'Turno Día'),
         ('night', 'Turno Noche'),
@@ -301,16 +302,22 @@ class HrEmployee(models.Model):
 
         return self.work_site_id or self.work_site_ids[:1]
 
-    _sql_constraints = [
-        ('unique_dni', 'UNIQUE(dni)', 'El DNI debe ser único por empleado.'),
-        ('unique_cuil', 'UNIQUE(cuil)', 'El CUIL debe ser único por empleado.'),
-        ('unique_cbu', 'UNIQUE(cbu)', 'El CBU debe ser único por empleado.'),
-        ('unique_alias', 'UNIQUE(alias)', 'El Alias debe ser único por empleado.'),
-        ('unique_account', 'UNIQUE(nro_account)', 'El Número de Cuenta debe ser único por empleado.'),
-    ]
+    # Odoo 19 ya no lee `_sql_constraints`. Cada atributo se llama como la
+    # restricción vieja para que en la base conserve su nombre
+    # (`hr_employee_unique_dni`, etc.).
+    _unique_dni = models.Constraint(
+        'UNIQUE(dni)', 'El DNI debe ser único por empleado.')
+    _unique_cuil = models.Constraint(
+        'UNIQUE(cuil)', 'El CUIL debe ser único por empleado.')
+    _unique_cbu = models.Constraint(
+        'UNIQUE(cbu)', 'El CBU debe ser único por empleado.')
+    _unique_alias = models.Constraint(
+        'UNIQUE(alias)', 'El Alias debe ser único por empleado.')
+    _unique_account = models.Constraint(
+        'UNIQUE(nro_account)', 'El Número de Cuenta debe ser único por empleado.')
     
     @api.depends('salary_ids.real_salary', 'salary_ids.date', 'salary_ids.state')
-    def _compute_wage(self):
+    def _compute_current_wage(self):
         for rec in self:
             # Último salario CONFIRMADO por fecha. Antes tomaba el último sin
             # mirar el estado, así que un borrador o un ajuste cancelado
@@ -320,9 +327,9 @@ class HrEmployee(models.Model):
             )
 
             if confirmed:
-                rec.wage = max(confirmed, key=lambda s: s.date).real_salary
+                rec.current_wage = max(confirmed, key=lambda s: s.date).real_salary
             else:
-                rec.wage = 0.0
+                rec.current_wage = 0.0
 
     @api.depends('salary_ids.real_salary', 'salary_ids.date')
     def _compute_total_percentage_increase(self):
@@ -370,13 +377,13 @@ class HrEmployee(models.Model):
 
     @api.depends('absence_ids')
     def _compute_absence_count(self):
-        # `read_group` y no `len(absence_ids)`: en un listado de empleados
+        # `_read_group` y no `len(absence_ids)`: en un listado de empleados
         # leer el One2many de cada uno trae todos los permisos de todos.
         conteo = {
-            grupo['employee_id'][0]: grupo['employee_id_count']
-            for grupo in self.env['hr.absence'].sudo().read_group(
+            empleado.id: cantidad
+            for empleado, cantidad in self.env['hr.absence'].sudo()._read_group(
                 [('employee_id', 'in', self.ids)],
-                ['employee_id'], ['employee_id'])
+                ['employee_id'], ['__count'])
         }
 
         for employee in self:
@@ -570,7 +577,7 @@ class HrEmployee(models.Model):
                         'aparezca primero.' % (code, label, other.name)
                     )
 
-    @api.constrains('digital_signature', 'digital_signature_filename')
+    @api.constrains('digital_signature', 'digital_signature_name')
     def _check_signature_is_png(self):
         for rec in self:
             if rec.digital_signature and rec.digital_signature_name:
@@ -838,7 +845,8 @@ class HrEmployee(models.Model):
         """
         self.ensure_one()
 
-        result = self.env.ref('hr_enhancement.action_my_licenses').read()[0]
+        result = self.env['ir.actions.act_window']._for_xml_id(
+            'hr_enhancement.action_my_licenses')
 
         result['domain'] = [('employee_id', '=', self.id)]
         result['context'] = {
@@ -853,7 +861,8 @@ class HrEmployee(models.Model):
         """Permisos y ausencias parciales de la ficha que se está mirando."""
         self.ensure_one()
 
-        result = self.env.ref('hr_enhancement.action_hr_absence').read()[0]
+        result = self.env['ir.actions.act_window']._for_xml_id(
+            'hr_enhancement.action_hr_absence')
 
         result['domain'] = [('employee_id', '=', self.id)]
         result['context'] = {'default_employee_id': self.id}

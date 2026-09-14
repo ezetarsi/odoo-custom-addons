@@ -30,7 +30,7 @@ class HrEmployeeConfigHoursLaboralWizard(models.TransientModel):
     @api.model
     def default_get(self, fields):
         res = super().default_get(fields)
-        emp = self.env['hr.employee'].browse(self._context.get('active_id'))
+        emp = self.env['hr.employee'].browse(self.env.context.get('active_id'))
         if emp:
             res.update({
                 'employee_id': emp.id,

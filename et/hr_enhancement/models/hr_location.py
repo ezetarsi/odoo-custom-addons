@@ -26,9 +26,12 @@ class HrLocation(models.Model):
     approver_id = fields.Many2one('res.users', string="Aprobador")
     approver_date = fields.Datetime('Fecha de Aprobación')
     
-    _sql_constraints = [
-        ('employee_unique', 'UNIQUE(employee_id)', 'Cada empleado solo puede tener una ubicación registrada.')
-    ]
+    # Odoo 19: `models.Constraint`. El nombre del atributo conserva el de la
+    # restricción en la base (`hr_location_employee_unique`).
+    _employee_unique = models.Constraint(
+        'UNIQUE(employee_id)',
+        'Cada empleado solo puede tener una ubicación registrada.',
+    )
 
     @api.constrains('document', 'document_name')
     def _check_document(self):

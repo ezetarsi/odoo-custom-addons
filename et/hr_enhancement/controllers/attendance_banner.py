@@ -95,11 +95,16 @@ BACK_ACTIONS = {
 
 class AttendanceBanner(http.Controller):
 
-    @http.route('/hr_enhancement/attendance_banner', type='json', auth='user')
-    def attendance_banner(self, **kwargs):
-        # En una ruta JSON los parámetros de la URL no entran en `params`,
-        # hay que leerlos del request de werkzeug.
-        scope = (request.httprequest.args.get('scope') or 'FIJOS').upper()
+    # Odoo 19: `type='json'` pasó a llamarse `jsonrpc`.
+    #
+    # Además 19 dejó de procesar `banner_route` en las vistas: el banner se
+    # va a rehacer como componente OWL que llama a esta ruta con `scope` en
+    # los parámetros. Mientras tanto se sigue aceptando el alcance en la URL,
+    # que es como lo mandaba el mecanismo viejo.
+    @http.route('/hr_enhancement/attendance_banner', type='jsonrpc', auth='user')
+    def attendance_banner(self, scope=None, **kwargs):
+        scope = (
+            scope or request.httprequest.args.get('scope') or 'FIJOS').upper()
         label, employee_domain, attendance_domain = SCOPES.get(
             scope, SCOPES['FIJOS'])
 
@@ -189,8 +194,8 @@ class AttendanceBanner(http.Controller):
             LICENCIA_ACTIONS.get(scope, LICENCIA_ACTIONS['FIJOS']),
             SIN_MARCAR_ACTIONS.get(scope, SIN_MARCAR_ACTIONS['FIJOS']))}
 
-    @http.route('/hr_enhancement/attendance_back_banner', type='json', auth='user')
-    def attendance_back_banner(self, **kwargs):
+    @http.route('/hr_enhancement/attendance_back_banner', type='jsonrpc', auth='user')
+    def attendance_back_banner(self, scope=None, **kwargs):
         """Enlace de vuelta arriba de los listados que abre el resumen.
 
         Mismo mecanismo que el resumen -`banner_route`- y por el mismo
@@ -200,7 +205,8 @@ class AttendanceBanner(http.Controller):
         Se vuelve a la vista lista y no a la kanban porque es la que deja
         cargar la marca que falta ahí mismo, que es a lo que se venía.
         """
-        scope = (request.httprequest.args.get('scope') or 'FIJOS').upper()
+        scope = (
+            scope or request.httprequest.args.get('scope') or 'FIJOS').upper()
         accion, etiqueta = BACK_ACTIONS.get(scope, BACK_ACTIONS['FIJOS'])
 
         return {'html': """

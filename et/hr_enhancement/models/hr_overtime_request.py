@@ -1,4 +1,6 @@
 # models/hr_overtime.py
+from markupsafe import Markup
+
 from odoo import models, fields, api, _
 from odoo.exceptions import ValidationError
 
@@ -10,6 +12,15 @@ WEEKDAY_ES = {
 def round_half_hour(hours):
     # Redondea a múltiplos de 0.5 h
     return round(hours * 2) / 2.0
+
+def _nl2br(texto):
+    """Texto libre -> HTML seguro, con los saltos de línea como <br/>.
+
+    Odoo 19 escapa el cuerpo de `message_post` cuando llega como str, así
+    que los avisos se arman con `Markup`: escapa lo que se le interpola y
+    el `<br/>` de unión ya es HTML.
+    """
+    return Markup('<br/>').join((texto or '').split('\n'))
 
 class HrOvertimeRequest(models.Model):
     _name = 'hr.overtime.request'
@@ -43,7 +54,7 @@ class HrOvertimeRequest(models.Model):
     @api.depends('date')
     def _compute_weekday(self):
         for r in self:
-            r.weekday = WEEKDAY_ES[fields.Date.from_string(r.date).weekday()] if r.date else False
+            r.weekday = WEEKDAY_ES[r.date.weekday()] if r.date else False
 
     @api.depends('time_start', 'time_end')
     def _compute_total(self):
@@ -75,7 +86,7 @@ class HrOvertimeRequest(models.Model):
             group = False
         if not group:
             return
-        partners = group.users.mapped('partner_id')
+        partners = group.user_ids.partner_id
         if partners:
             self.message_post(
                 subject=subject,
@@ -103,7 +114,7 @@ class HrOvertimeRequest(models.Model):
             r.state = 'submitted'
             # Notificar HR Admins
             subject = _("Nueva solicitud de horas extra")
-            body = _(
+            body = Markup(_(
                 "<p>El empleado <b>%s</b> envió una solicitud de horas extra:</p>"
                 "<ul>"
                 "<li><b>Fecha:</b> %s (%s)</li>"
@@ -111,15 +122,15 @@ class HrOvertimeRequest(models.Model):
                 "<li><b>Tarea:</b> %s</li>"
                 "<li><b>Justificación:</b> %s</li>"
                 "</ul>"
-            ) % (
+            )) % (
                 r.employee_id.name or '',
                 r.date or '',
                 r.weekday or '',
                 r.time_start or 0.0,
                 r.time_end or 0.0,
                 r.total_hours or 0.0,
-                (r.task or '').replace('\n', '<br/>'),
-                (r.justification or '').replace('\n', '<br/>'),
+                _nl2br(r.task),
+                _nl2br(r.justification),
             )
             r._notify_hr_admins(subject, body)
 
@@ -130,13 +141,13 @@ class HrOvertimeRequest(models.Model):
             r.write({'state': 'approved', 'approver_id': self.env.user.id, 'approval_date': fields.Datetime.now()})
             # Notificar empleado
             subject = _("Solicitud de horas extra aprobada")
-            body = _(
+            body = Markup(_(
                 "<p>Tu solicitud de horas extra fue <b>aprobada</b>.</p>"
                 "<ul>"
                 "<li><b>Fecha:</b> %s (%s)</li>"
                 "<li><b>Horario:</b> %.2f - %.2f (Total: %.1f h)</li>"
                 "</ul>"
-            ) % (r.date or '', r.weekday or '', r.time_start or 0.0, r.time_end or 0.0, r.total_hours or 0.0)
+            )) % (r.date or '', r.weekday or '', r.time_start or 0.0, r.time_end or 0.0, r.total_hours or 0.0)
             r._notify_employee(subject, body)
 
 
@@ -147,19 +158,29 @@ class HrOvertimeRequest(models.Model):
             r.state = 'rejected'
             # Notificar empleado
             subject = _("Solicitud de horas extra rechazada")
-            body = _(
+            body = Markup(_(
                 "<p>Tu solicitud de horas extra fue <b>rechazada</b>.</p>"
                 "<ul>"
                 "<li><b>Fecha:</b> %s (%s)</li>"
                 "<li><b>Horario:</b> %.2f - %.2f (Total: %.1f h)</li>"
                 "</ul>"
-            ) % (r.date or '', r.weekday or '', r.time_start or 0.0, r.time_end or 0.0, r.total_hours or 0.0)
+            )) % (r.date or '', r.weekday or '', r.time_start or 0.0, r.time_end or 0.0, r.total_hours or 0.0)
             r._notify_employee(subject, body)
 
-    @api.model
-    def create(self, vals):
-        if not vals.get('employee_id'):
-            emp = self.env['hr.employee'].search([('user_id', '=', self.env.uid)], limit=1)
+    @api.model_create_multi
+    def create(self, vals_list):
+        # Odoo 19 siempre llama a `create` con una lista de diccionarios.
+        emp = None
+
+        for vals in vals_list:
+            if vals.get('employee_id'):
+                continue
+
+            if emp is None:
+                emp = self.env['hr.employee'].search(
+                    [('user_id', '=', self.env.uid)], limit=1)
+
             if emp:
                 vals['employee_id'] = emp.id
-        return super().create(vals)
+
+        return super().create(vals_list)

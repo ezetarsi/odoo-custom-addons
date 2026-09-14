@@ -131,13 +131,17 @@ class HrPayrollSalary(models.Model):
     total_holiday_hours = fields.Float(string='Total H. 100%', digits=(16, 2), compute='_compute_line_stats')
 
 
-    @api.model
-    def create(self, vals):
+    @api.model_create_multi
+    def create(self, vals_list):
+        # Odoo 19 siempre llama a `create` con una lista de diccionarios.
         # Si viene default desde el action, respetalo
-        if 'employee_type' not in vals and self.env.context.get('default_employee_type'):
-            vals['employee_type'] = self.env.context['default_employee_type']
-        rec = super().create(vals)
-        return rec
+        default_type = self.env.context.get('default_employee_type')
+
+        for vals in vals_list:
+            if 'employee_type' not in vals and default_type:
+                vals['employee_type'] = default_type
+
+        return super().create(vals_list)
 
     def write(self, vals):
         # No permitir cambiar employee_type una vez creado
@@ -318,7 +322,7 @@ class HrPayrollSalary(models.Model):
                 self.env['hr.payroll.salary.line'].create({
                     'payroll_id': record.id,
                     'employee_id': emp.id,
-                    'basic_amount': emp.wage,
+                    'basic_amount': emp.current_wage,
                     'worked_hours': sum(attendances.mapped('worked_hours')),
                     'overtime': sum(attendances.mapped('overtime')),
                     'holiday_hours': sum(attendances.mapped('holiday_hours')),

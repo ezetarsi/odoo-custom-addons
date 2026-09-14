@@ -1524,8 +1524,8 @@ class HrReportAttendanceWizard(models.TransientModel):
         return self.env['ir.attachment'].create({
             'name': nombre,
             'type': 'binary',
+            # Sin `store_fname`: lo arma el filestore a partir de `datas`.
             'datas': base64.b64encode(contenido),
-            'store_fname': nombre,
             'mimetype': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         })
 

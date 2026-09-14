@@ -39,13 +39,21 @@ class HrSalaryConcept(models.Model):
     active = fields.Boolean(string='Activo', default=True)
     note = fields.Text(string='Notas')
 
-    _sql_constraints = [
-        ('unique_code', 'UNIQUE(code)',
-         'Ya existe un concepto con ese código.'),
-    ]
+    # Odoo 19 ya no lee `_sql_constraints`. El atributo se llama
+    # `_unique_code` para que la restricción en la base conserve el nombre
+    # que tenía (`hr_salary_concept_unique_code`).
+    _unique_code = models.Constraint(
+        'UNIQUE(code)',
+        'Ya existe un concepto con ese código.',
+    )
 
-    def name_get(self):
-        return [(rec.id, '[%s] %s' % (rec.code, rec.name)) for rec in self]
+    # Se busca por nombre o por código desde cualquier desplegable
+    _rec_names_search = ['name', 'code']
+
+    @api.depends('code', 'name')
+    def _compute_display_name(self):
+        for rec in self:
+            rec.display_name = '[%s] %s' % (rec.code, rec.name)
 
 
 class HrSalarySlip(models.Model):
@@ -53,9 +61,12 @@ class HrSalarySlip(models.Model):
     _description = 'Recibo de Sueldo'
     _inherit = ['mail.thread', 'mail.activity.mixin']
     _order = 'date_from desc, id desc'
-    _rec_name = 'display_name'
 
-    display_name = fields.Char(compute='_compute_display_name', store=True)
+    # Antes `display_name` estaba redefinido como almacenado y usado como
+    # `_rec_name`. En 19 el nombre visible es siempre el calculado y su
+    # búsqueda se arma sobre `_rec_name`, así que apuntarlo a sí mismo era
+    # frágil. Queda solo el cálculo; la búsqueda va por el empleado.
+    _rec_names_search = ['employee_id']
 
     employee_id = fields.Many2one(
         'hr.employee', string='Empleado', required=True, tracking=True,

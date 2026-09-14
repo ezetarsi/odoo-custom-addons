@@ -7,6 +7,7 @@ import pytz
 
 from odoo import models, fields, api, exceptions, _
 from odoo.exceptions import ValidationError
+from odoo.fields import Domain
 from odoo.tools import format_datetime
 
 _logger = logging.getLogger(__name__)
@@ -378,7 +379,9 @@ class HrAttendance(models.Model):
         """
         for record in self:
             if record.employee_id:
-                record.employee_type = record.employee_id.employee_type
+                # sudo: en Odoo 19 el tipo vive en hr.version y solo lo lee
+                # hr.group_hr_user; quien carga la marca puede no tenerlo.
+                record.employee_type = record.employee_id.sudo().employee_type
                 record.employee_type_shift = record.employee_id.type_shift
 
     @api.depends('check_in', 'check_out', 'employee_id')
@@ -395,6 +398,22 @@ class HrAttendance(models.Model):
                 rec._to_local(momento, rec._work_tz()).date()
                 if momento else False
             )
+
+    @api.depends('check_in', 'check_out', 'employee_id')
+    def _compute_date(self):
+        """`date` nativo de Odoo 19, almacenado y obligatorio.
+
+        El nativo lo saca de `check_in` y, si falta, pone la fecha de HOY:
+        la jornada registrada solo con la salida -la marca de Lavalle de
+        quien no fichó al entrar- quedaría con el día equivocado. Para esas
+        se usa la salida, con la misma zona que `check_in_date`.
+        """
+        sin_entrada = self.filtered(lambda a: not a.check_in and a.check_out)
+
+        super(HrAttendance, self - sin_entrada)._compute_date()
+
+        for att in sin_entrada:
+            att.date = att._to_local(att.check_out, att._work_tz()).date()
 
     @api.depends('check_in_date')
     def _compute_check_in_fortnight(self):
@@ -547,7 +566,10 @@ class HrAttendance(models.Model):
             if not vals.get('employee_id'):
                 continue
 
-            employee = self.env['hr.employee'].browse(vals['employee_id'])
+            # sudo: en Odoo 19 `employee_type` vive en hr.version con
+            # groups="hr.group_hr_user", y la foto se tiene que tomar aunque
+            # quien registra la marca no tenga ese grupo.
+            employee = self.env['hr.employee'].sudo().browse(vals['employee_id'])
 
             # `setdefault` y no asignación directa: el asistente de
             # importación puede traer el turno del archivo, y ese manda.
@@ -635,32 +657,42 @@ class HrAttendance(models.Model):
         generadas.unlink()
 
     @api.model
-    def read_group(self, domain, fields, groupby, offset=0, limit=None,
-                   orderby=False, lazy=True):
+    @api.readonly
+    def formatted_read_group(self, domain, groupby=(), aggregates=(),
+                             having=(), offset=0, limit=None, order=None):
         """Agrupa mostrando el período más reciente arriba.
 
         Odoo ordena los grupos por el campo de agrupación de forma
         ascendente, así que al agrupar por quincena o por fecha quedaba
         primero el período más viejo. En asistencias interesa lo último,
         igual que el orden de los registros (`_order = check_in desc`).
-        """
-        groupby_list = [groupby] if isinstance(groupby, str) else list(groupby or [])
 
-        if groupby_list and not orderby:
-            first_field = groupby_list[0].split(':')[0]
+        Odoo 19: el cliente web ya no llama a `read_group` sino a
+        `web_read_group`, que pasa por acá. Sin orden explícito el núcleo
+        ordena por todos los agrupamientos en ascendente; se invierte solo
+        el primero y el resto queda como lo ordenaría el núcleo.
+        """
+        groupby = tuple(groupby)
+
+        if groupby and not order:
+            first_field = groupby[0].split(':')[0]
 
             if first_field in ('check_in_fortnight', 'check_in', 'check_in_date'):
-                orderby = '%s desc' % groupby_list[0]
+                order = ', '.join(('%s desc' % groupby[0],) + groupby[1:])
 
-        return super().read_group(
-            domain, fields, groupby,
-            offset=offset, limit=limit, orderby=orderby, lazy=lazy,
+        return super().formatted_read_group(
+            domain, groupby, aggregates,
+            having=having, offset=offset, limit=limit, order=order,
         )
 
     @api.constrains('justification')
     def _check_justification_min_words(self):
         for rec in self:
             if rec.create_lector:
+                continue
+            # Odoo 19: el fichaje por kiosco o por el systray, y las altas
+            # técnicas del núcleo, no traen justificación.
+            if rec.in_mode in ('kiosk', 'systray', 'technical'):
                 continue
             text = (rec.justification or '').strip()
             # cuenta palabras con letras/números (ignora dobles espacios y signos)
@@ -994,6 +1026,68 @@ class HrAttendance(models.Model):
                                                        datetime=format_datetime(self.env, last_attendance_before_check_out.check_in, dt_format=False)))
 
     # ==================================================================
+    # HORAS EXTRA Y CRONS NATIVOS DE ODOO 19: APAGADOS
+    # ==================================================================
+    #
+    # Desde 18/19 hr_attendance regenera, en cada alta, edición o baja de una
+    # asistencia, líneas `hr.attendance.overtime.line` calculadas contra el
+    # calendario del contrato y el ruleset de la versión del empleado. Este
+    # módulo liquida sus propias horas al 50% y al 100% (`overtime`,
+    # `holiday_hours`) contra `hr.work.schedule`, así que el cálculo nativo
+    # solo sumaría una segunda cifra distinta, y costo en cada importación y
+    # en la carga de faltas en lote.
+    #
+    # Hay además una razón que no es de gusto: el nativo no soporta la
+    # jornada sin entrada. Localiza `min(check_in)` de las asistencias
+    # cerradas y con `check_in=False` revienta, que es justo la marca de
+    # "salida sin entrada" que registra el lector de Lavalle.
+    #
+    # Se corta en `_update_overtime` y `_get_overtimes_to_update_domain`, por
+    # donde pasa todo el circuito nativo: create/write/unlink de la
+    # asistencia, "Regenerar" del ruleset y el write de la compañía. No
+    # depende de la configuración: aunque alguien asigne un ruleset o prenda
+    # las opciones en Ajustes, no se genera nada.
+    def _get_overtimes_to_update_domain(self):
+        return Domain.FALSE
+
+    def _update_overtime(self, attendance_domain=None):
+        return None
+
+    def _linked_overtimes(self):
+        """Sin búsqueda: no hay líneas nativas que vincular.
+
+        Así `overtime_hours` y `validated_overtime_hours` quedan en cero y
+        `expected_hours` (horas normales) coincide con `worked_hours`, que en
+        este módulo ya excluye las extras. Si la migración trajo líneas
+        viejas, tampoco suman.
+        """
+        return self.env['hr.attendance.overtime.line']
+
+    def _cron_auto_check_out(self):
+        """Cierre automático nativo: apagado.
+
+        Lo resuelve `_auto_close_or_flag` del lector, que para el eventual
+        usa la salida pautada y al fijo le deja la salida vacía para que RRHH
+        cargue la real. El nativo cerraría esas mismas asistencias con otra
+        regla. El registro del cron se desactiva en
+        data/hr_attendance_overtime_v19.xml.
+        """
+        _logger.debug(
+            'Cierre automático nativo de asistencias desactivado: lo '
+            'resuelve hr_enhancement.')
+
+    def _cron_absence_detection(self):
+        """Detección de ausencias nativa: apagada.
+
+        Las faltas las registra `_cron_register_absences`. La nativa crearía
+        asistencias "técnicas" sin justificación para generar horas extra
+        negativas, que en este módulo no existen.
+        """
+        _logger.debug(
+            'Detección de ausencias nativa desactivada: las faltas las '
+            'registra hr_enhancement.')
+
+    # ==================================================================
     # REGISTRO AUTOMÁTICO DE FALTAS
     # ==================================================================
     @api.model
@@ -1182,6 +1276,9 @@ class HrAttendance(models.Model):
         Es idempotente: solo toca las que están en NULL, así que en las
         actualizaciones siguientes no hace nada.
         """
+        # Lo pendiente del ORM tiene que estar en la base antes del SQL.
+        self.env.flush_all()
+
         self.env.cr.execute("""
             UPDATE hr_attendance a
                SET work_site_id = e.work_site_id
@@ -1194,7 +1291,7 @@ class HrAttendance(models.Model):
         filas = self.env.cr.rowcount
 
         if filas:
-            self.env['hr.attendance'].invalidate_cache(['work_site_id'])
+            self.env['hr.attendance'].invalidate_model(['work_site_id'])
             _logger.info(
                 'Establecimiento de la marca: se completaron %s asistencias '
                 'con el establecimiento habitual del empleado.', filas)
@@ -1223,7 +1320,9 @@ class HrAttendance(models.Model):
         # `check_out` además de `check_in`: la salida anticipada depende de
         # la salida, y con solo `check_in` quedaba sin recalcular.
         registros.modified(['check_in', 'check_out'])
-        registros.recompute()
+        # Odoo 19 no tiene `recompute()`: `flush_all` recalcula lo que marcó
+        # `modified` y lo escribe en la base.
+        self.env.flush_all()
 
         # `type_income` no es calculado: se marca al crear, así que hay que
         # rehacerlo a mano con el retraso ya corregido. Las ausencias no se
@@ -1277,7 +1376,7 @@ class HrAttendance(models.Model):
         antes = sum(1 for a in registros if a.early_leave)
 
         registros.modified(['check_out'])
-        registros.recompute()
+        self.env.flush_all()
 
         despues = sum(1 for a in registros if a.early_leave)
 

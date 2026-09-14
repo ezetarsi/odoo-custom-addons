@@ -2,6 +2,7 @@ from odoo import models, fields, api
 
 class HrEmployeeChildren(models.Model):
     _name = 'hr.employee.children'
+    _description = 'Hijos del empleado'
     _rec_name = 'name'
 
     employee_id = fields.Many2one(

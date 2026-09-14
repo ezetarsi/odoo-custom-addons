@@ -20,7 +20,8 @@ class HrEmployeeEditRequest(models.Model):
         ('rejected', 'Rechazada'),
     ], string='Estado', default='pending')
     
-    @api.model
+    # Sin `@api.model`: con ese decorador el método se llamaba sin
+    # registros, el `for` no iteraba y el botón no hacía nada.
     def action_approve(self):
         for req in self:
             req.state = 'approved'

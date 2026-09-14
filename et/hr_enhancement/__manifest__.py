@@ -46,6 +46,7 @@
         'data/hr_request_type_data.xml',
         'data/hr_salary_concept_data.xml',
         'data/hr_attendance_cron.xml',
+        'data/hr_attendance_overtime_v19.xml',
         'data/action_hr_payroll_salary.xml',
         #Migraciones de datos (idempotentes, corren en cada actualización)
         'data/hr_employee_reader_migration.xml',

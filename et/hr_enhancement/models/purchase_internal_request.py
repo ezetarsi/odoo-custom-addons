@@ -5,7 +5,11 @@ import logging
 
 from odoo import _, api, fields, models, SUPERUSER_ID
 from odoo.exceptions import UserError, ValidationError
-from odoo.tools import html_escape, image_process
+from markupsafe import Markup
+
+from odoo.tools import html_escape
+# Odoo 19: `odoo.tools` ya no reexporta el módulo de imágenes.
+from odoo.tools.image import image_process
 
 _logger = logging.getLogger(__name__)
 
@@ -468,7 +472,7 @@ class PurchaseInternalRequest(models.Model):
         )
 
         partners = (
-            group.sudo().users.mapped('partner_id')
+            group.sudo().user_ids.partner_id
             if group
             else self.env['res.partner'].browse()
         )
@@ -550,7 +554,7 @@ class PurchaseInternalRequest(models.Model):
                 adjunto.write({'datas': nueva})
                 achicadas += 1
 
-            adjunto.invalidate_cache(['datas'], [adjunto_id])
+            adjunto.invalidate_recordset(['datas'])
 
         if ids:
             _logger.info(
@@ -667,7 +671,7 @@ class PurchaseInternalRequest(models.Model):
         if not grupo:
             return
 
-        if not grupo.users:
+        if not grupo.user_ids:
             usuarios = self.env.ref(
                 'base.user_admin', raise_if_not_found=False
             )
@@ -680,7 +684,7 @@ class PurchaseInternalRequest(models.Model):
                     'base.group_system', raise_if_not_found=False
                 )
 
-                usuarios = sistema.users.filtered(
+                usuarios = sistema.user_ids.filtered(
                     lambda user: (
                         user.active
                         and not user.share
@@ -690,7 +694,7 @@ class PurchaseInternalRequest(models.Model):
 
             if usuarios:
                 grupo.sudo().write({
-                    'users': [(4, user.id) for user in usuarios],
+                    'user_ids': [(4, user.id) for user in usuarios],
                 })
 
                 _logger.info(
@@ -867,7 +871,9 @@ class PurchaseInternalRequest(models.Model):
 
         direccion = self._delivery_address()
 
-        return (
+        # Markup: los valores ya van escapados con html_escape. Sin esto Odoo
+        # 19 escaparía el HTML entero y el aviso mostraría las etiquetas.
+        cuerpo = (
             '<p>%(saludo)s</p>'
             '%(items)s'
             '%(entrega)s'
@@ -890,6 +896,8 @@ class PurchaseInternalRequest(models.Model):
                 }
             ) if direccion else '',
         }
+
+        return Markup(cuerpo)
 
     # ------------------------------------------------------------------
     # Circuito
@@ -916,7 +924,8 @@ class PurchaseInternalRequest(models.Model):
 
             record.message_post(
                 subject=NOTIFICATION_SUBJECT,
-                body=(
+                # Markup: todo lo interpolado ya pasa por html_escape.
+                body=Markup((
                     '<p><b>%(quien)s</b> (%(area)s) pide que se le compre '
                     '&mdash; %(tipo)s:</p>'
                     '%(items)s'
@@ -949,7 +958,7 @@ class PurchaseInternalRequest(models.Model):
                         else _('sin fecha')
                     ),
                     'fotos': record.photo_count or _('ninguna'),
-                },
+                }),
                 partner_ids=partners.ids,
                 # Las fotos van adjuntas, no solo contadas: son la mitad
                 # del pedido, y hasta acá el aviso decía «Fotos adjuntas: 2»
@@ -1036,7 +1045,7 @@ class PurchaseInternalRequest(models.Model):
 
         self._notify_employee(
             NOTIFICATION_SUBJECT,
-            (
+            Markup((
                 '<p>Tu solicitud de compra <b>%(asunto)s</b> fue '
                 '<b>rechazada</b>.</p><p>%(respuesta)s</p>'
                 '%(items)s'
@@ -1044,7 +1053,7 @@ class PurchaseInternalRequest(models.Model):
                 'asunto': html_escape(self.name or ''),
                 'respuesta': self._texto_html(mensaje),
                 'items': self._lines_html(),
-            },
+            }),
             adjuntos,
         )
 

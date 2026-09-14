@@ -9,6 +9,8 @@ import uuid
 
 from datetime import timedelta
 
+from markupsafe import Markup
+
 from odoo import http, _, fields, SUPERUSER_ID
 from odoo.exceptions import UserError, ValidationError
 from odoo.http import request
@@ -753,9 +755,10 @@ class SebigusPortal(http.Controller):
         if len(term) < 2:
             return self._json_response({'success': True, 'items': []})
 
+        # Odoo 19: el filtro se pasa como `domain` (antes `args`).
         resultados = request.env['product.product'].sudo().name_search(
             name=term,
-            args=self._insumo_domain(),
+            domain=self._insumo_domain(),
             limit=10,
         )
 
@@ -985,7 +988,7 @@ class SebigusPortal(http.Controller):
             return ''
 
         try:
-            return fields.Date.from_string(valor).strftime('%d/%m/%Y')
+            return fields.Date.to_date(valor).strftime('%d/%m/%Y')
         except (TypeError, ValueError):
             # Si no parsea se escribe tal cual: es preferible un formato
             # raro a perder el dato.
@@ -1313,7 +1316,8 @@ class SebigusPortal(http.Controller):
         ticket.with_user(SUPERUSER_ID).with_context(
             mail_notify_force_send=False
         ).message_post(
-            body='Se adjuntó <b>%s</b> desde el portal interno.' % filename,
+            # Markup: en Odoo 19 un str se escapa y el <b> saldría escrito.
+            body=Markup('Se adjuntó <b>%s</b> desde el portal interno.') % filename,
             message_type='notification',
         )
 
@@ -1478,8 +1482,8 @@ class SebigusPortal(http.Controller):
         # Fechas
         # ---------------------------------------------------------
         try:
-            start_date = fields.Date.from_string(start_date_value)
-            end_date = fields.Date.from_string(end_date_value)
+            start_date = fields.Date.to_date(start_date_value)
+            end_date = fields.Date.to_date(end_date_value)
         except (TypeError, ValueError):
             raise ValueError(
                 'Las fechas ingresadas no son válidas.'
@@ -1599,7 +1603,7 @@ class SebigusPortal(http.Controller):
         fecha_texto = (post.get('overtime_date') or '').strip()
 
         try:
-            fecha = fields.Date.from_string(fecha_texto)
+            fecha = fields.Date.to_date(fecha_texto)
         except (TypeError, ValueError):
             fecha = False
 
@@ -1950,7 +1954,7 @@ class SebigusPortal(http.Controller):
             return False
 
         try:
-            fecha = fields.Date.from_string(valor)
+            fecha = fields.Date.to_date(valor)
         except (TypeError, ValueError):
             fecha = False
 

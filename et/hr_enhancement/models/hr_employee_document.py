@@ -133,10 +133,11 @@ class HrEmployeeDocument(models.Model):
                     'La suspensión no puede terminar antes de empezar (%s).'
                     % (record.name or ''))
 
-    def name_get(self):
+    @api.depends('type', 'name')
+    def _compute_display_name(self):
+        # Odoo 19: `name_get` ya no existe, el nombre visible se calcula acá.
         etiquetas = dict(self._fields['type'].selection)
 
-        return [
-            (record.id, '%s · %s' % (etiquetas.get(record.type, ''), record.name))
-            for record in self
-        ]
+        for record in self:
+            record.display_name = '%s · %s' % (
+                etiquetas.get(record.type, ''), record.name)

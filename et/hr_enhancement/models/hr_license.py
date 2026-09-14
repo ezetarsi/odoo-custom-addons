@@ -2,10 +2,22 @@ import logging
 
 from datetime import datetime, time, timedelta
 
+from markupsafe import Markup
+
 from odoo import models, fields, api, _
 from odoo.exceptions import ValidationError, UserError
 
 _logger = logging.getLogger(__name__)
+
+
+def _nl2br(texto):
+    """Texto libre -> HTML seguro, con los saltos de línea como <br/>.
+
+    Odoo 19 escapa el cuerpo de `message_post` cuando llega como str, así
+    que los avisos se arman con `Markup`: escapa lo que se le interpola y
+    el `<br/>` de unión ya es HTML.
+    """
+    return Markup('<br/>').join((texto or '').split('\n'))
 
 # Quién puede cargar una licencia a nombre de OTRA persona y aprobarla.
 # Un empleado común solo puede pedir la suya.
@@ -260,7 +272,7 @@ class hrLicense(models.Model):
                 ('notification_group_id', '!=', False),
             ]).mapped('notification_group_id')
 
-        partners = groups.mapped('users').mapped('partner_id')
+        partners = groups.user_ids.partner_id
         return partners
 
     def _notify_license_managers(self, subject, body_html):
@@ -299,7 +311,7 @@ class hrLicense(models.Model):
             
             # Notificar a RRHH
             subject = _("Nueva solicitud de licencia")
-            body = _(
+            body = Markup(_(
                 "<p>El empleado <b>%s</b> solicitó una licencia:</p>"
                 "<ul>"
                 "<li><b>Tipo:</b> %s</li>"
@@ -309,7 +321,7 @@ class hrLicense(models.Model):
                 "<li><b>Motivo:</b> %s</li>"
                 "<li><b>Adjunto:</b> %s</li>"
                 "</ul>"
-            ) % (
+            )) % (
                 record.employee_id.name or record.employee_name or '',
                 record.license_type_id.name or '',
                 record.work_site_id.name or 'Sin especificar',
@@ -317,7 +329,7 @@ class hrLicense(models.Model):
                 record.start_date or '',
                 record.end_date or '',
                 record.days_qty or 0,
-                (record.reason or '').replace('\n', '<br/>'),
+                _nl2br(record.reason),
                 record.document_name or 'Sin adjunto',
             )
             record._notify_license_managers(subject, body)
@@ -340,13 +352,13 @@ class hrLicense(models.Model):
             
             # Notificar al empleado
             subject = _("Solicitud de licencia aprobada")
-            body = _(
+            body = Markup(_(
                 "<p>Tu solicitud de licencia fue <b>aprobada</b>.</p>"
                 "<ul>"
                 "<li><b>Tipo:</b> %s</li>"
                 "<li><b>Período:</b> %s al %s (%s días)</li>"
                 "</ul>"
-            ) % (
+            )) % (
                 record.license_type_id.name or '',
                 record.start_date or '',
                 record.end_date or '',
@@ -366,13 +378,13 @@ class hrLicense(models.Model):
             
             # Notificar al empleado
             subject = _("Solicitud de licencia rechazada")
-            body = _(
+            body = Markup(_(
                 "<p>Tu solicitud de licencia fue <b>rechazada</b>.</p>"
                 "<ul>"
                 "<li><b>Tipo:</b> %s</li>"
                 "<li><b>Período:</b> %s al %s (%s días)</li>"
                 "</ul>"
-            ) % (
+            )) % (
                 record.license_type_id.name or '',
                 record.start_date or '',
                 record.end_date or '',

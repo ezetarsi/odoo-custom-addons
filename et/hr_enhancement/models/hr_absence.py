@@ -368,13 +368,13 @@ class HrAbsence(models.Model):
 
         return '%02d:%02d' % (total // 60, total % 60)
 
-    def name_get(self):
-        return [
-            (record.id, '%s · %s' % (
+    @api.depends('employee_id', 'date')
+    def _compute_display_name(self):
+        # Odoo 19: `name_get` ya no existe, el nombre visible se calcula acá.
+        for record in self:
+            record.display_name = '%s · %s' % (
                 record.employee_id.name or '',
-                record.date.strftime('%d/%m/%Y') if record.date else ''))
-            for record in self
-        ]
+                record.date.strftime('%d/%m/%Y') if record.date else '')
 
     # ------------------------------------------------------------------
     # Validaciones

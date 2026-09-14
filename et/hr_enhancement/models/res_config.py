@@ -7,8 +7,9 @@ from .purchase_internal_request import (
 )
 
 class ResConfigSettings(models.TransientModel):
+    # Sin `_description`: en un `_inherit` le cambiaba la descripción al
+    # modelo nativo de Ajustes para toda la base.
     _inherit = 'res.config.settings'
-    _description = 'Configuración de Horario Laboral'
 
     hour_start_day_check = fields.Float(string="Hora Inicio (Marcado) del Diurno", required=True, default=8.0)
     hour_end_day_check = fields.Float(string="Hora Fin (Marcado) del Diurno", required=True, default=17.0)

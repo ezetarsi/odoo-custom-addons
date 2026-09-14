@@ -61,11 +61,14 @@ class HrPrepaidPlan(models.Model):
                     'Ya hay una obra social con el código interno "%s".'
                     % code)
 
-    def name_get(self):
+    # Odoo 19: sin `name_get`. La búsqueda por código en los desplegables
+    # la da `_rec_names_search`.
+    _rec_names_search = ['name', 'code']
+
+    @api.depends('code', 'name')
+    def _compute_display_name(self):
         """Muestra el código adelante cuando lo tiene: es como la buscan."""
-        return [
-            (record.id,
-             '[%s] %s' % (record.code, record.name) if record.code
-             else record.name)
-            for record in self
-        ]
+        for record in self:
+            record.display_name = (
+                '[%s] %s' % (record.code, record.name) if record.code
+                else record.name)
