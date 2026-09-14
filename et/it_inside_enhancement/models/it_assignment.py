@@ -210,7 +210,7 @@ class ItAssignment(models.Model):
     # ------------------------------------------------------------------
     def init(self):
         self._clean_holder_followers()
-        self.env.create_live_assignment_index()
+        self._create_live_assignment_index()
 
     def _clean_holder_followers(self):
         """Saca al empleado de los seguidores de su propia asignación.

@@ -330,8 +330,8 @@ class ItAsset(models.Model):
         tienen que chocar igual. Por eso van como índices de expresión y no
         como models.Constraint.
         """
-        self.env.create_ci_index(NAME_UNIQUE_INDEX, 'name', 'etiquetas')
-        self.env.create_ci_index(
+        self._create_ci_index(NAME_UNIQUE_INDEX, 'name', 'etiquetas')
+        self._create_ci_index(
             HOSTNAME_UNIQUE_INDEX, 'hostname', 'hostnames', skip_empty=True
         )
         self._normalize_locations()
