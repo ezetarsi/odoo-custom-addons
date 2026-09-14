@@ -1003,6 +1003,12 @@ class WMSTask(models.Model):
                 record.update_stock_move_erp_digip()
                 record.crear_tms_stock_picking(internal=True)
                 record.action_enviar_compartido()
+            elif record.transfer_id.purchase_id:
+                #COMPRA: EN DIGIP SE CARGA COMO DOCUMENTO DE RECEPCIÓN, NO COMO PEDIDO
+                record.create_update_proveedor()
+                payload = record._prepare_documento_recepcion()
+                record.post_digip_recepcion(payload)
+                record.write({'digip_state': 'sent'})
             else:
                 #EN RECEPCIÓN EL DOCUMENTO ES EL PEDIDO DE COMPRA, NO LA VENTA
                 purchase = record.transfer_id.purchase_id
@@ -1045,6 +1051,52 @@ class WMSTask(models.Model):
             return True
 
         raise UserError('Error al enviar a Digip la tarea. ERROR_CODE: %s - ERROR: %s' % (response.status_code, response.text))
+
+    def _prepare_documento_recepcion(self):
+        self.ensure_one()
+        purchase = self.transfer_id.purchase_id
+        #REUTILIZA get_product_list: AGRUPA POR CÓDIGO Y VALIDA default_code
+        detalle = [
+            {
+                "CodigoArticulo": item['articuloCodigo'],
+                "Unidades": item['unidades'],
+            }
+            for item in self.get_product_list()
+        ]
+        if not detalle:
+            raise UserError(_("La tarea %s no tiene líneas con cantidad para enviar a Digip.") % self.name)
+
+        return {
+            "Numero": self.name,
+            "Factura": self.purchase_remito or "",
+            "Fecha": str(fields.Date.context_today(self)),
+            "CodigoProveedor": 'o%s' % self.partner_id.id,
+            "Proveedor": self.partner_id.name or "",
+            "Observacion": purchase.name or self.origin or self.name,
+            "DocumentoRecepcionTipo": "remito",
+            "RecepcionTipo": "abastecimiento",
+            "DocumentoRecepcionDetalleRequest": detalle,
+        }
+
+    def post_digip_recepcion(self, payload):
+        url = self.env['ir.config_parameter'].sudo().get_param('digipwms.url')
+        if not url:
+            raise UserError(_("No está configurado el parámetro digipwms.url."))
+        headers = {"x-api-key": self.env['ir.config_parameter'].sudo().get_param('digipwms.key')}
+        try:
+            response = requests.post(
+                '%s/v1/DocumentoRecepcion' % url.rstrip('/'),
+                headers=headers,
+                json=payload,
+                timeout=30
+            )
+        except requests.exceptions.RequestException as e:
+            raise UserError('Error de conexión al enviar la recepción a Digip: %s' % str(e))
+
+        if response.status_code in (200, 201):
+            return True
+
+        raise UserError('Error al enviar a Digip el documento de recepción. ERROR_CODE: %s - ERROR: %s' % (response.status_code, response.text))
 
     def update_tasks_state(self):
         sent_tasks = self.env['wms.task'].search([('digip_state', 'in', ('sent', 'pending', 'preparation'))])
@@ -2254,7 +2306,36 @@ class WMSTask(models.Model):
                 "body": resp_post.text,
             })
         return True
-    
+
+    def create_update_proveedor(self):
+        self.ensure_one()
+        p = self.partner_id
+        if not p:
+            raise UserError(_("La tarea %s no tiene proveedor asignado.") % self.name)
+
+        url = self.env['ir.config_parameter'].sudo().get_param('digipwms.url')
+        headers = CaseInsensitiveDict()
+        headers["X-API-KEY"] = self.env['ir.config_parameter'].sudo().get_param('digipwms.key')
+        codigo = 'o%s' % p.id
+        try:
+            resp_get = requests.get('%s/v1/Proveedor/%s' % (url, codigo), headers=headers, timeout=30)
+            if resp_get.status_code in (200, 201) and resp_get.content.strip() != b'null':
+                return True
+
+            new = {
+                "Codigo": codigo,
+                "Descripcion": p.name,
+                "RequiereControlCiego": True,
+                "Activo": bool(p.active),
+            }
+            resp_post = requests.post('%s/v1/Proveedor' % url, headers=headers, json=new, timeout=30)
+        except requests.exceptions.RequestException as e:
+            raise UserError(_("Error conectando con DigiP al sincronizar el proveedor: %s") % e)
+
+        if resp_post.status_code not in (200, 201):
+            raise UserError(_("Error creando proveedor %s en DigiP. Status: %s - Respuesta: %s") % (codigo, resp_post.status_code, resp_post.text))
+        return True
+
     def action_update_declared_value(self):
         for record in self:
             declared_value = 0.0
