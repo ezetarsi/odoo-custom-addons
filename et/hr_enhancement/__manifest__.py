@@ -14,10 +14,12 @@
     'website': "http://www.yourcompany.com",
 
     # Categories can be used to filter modules in modules listing
-    # Check https://github.com/odoo/odoo/blob/15.0/odoo/addons/base/data/ir_module_category_data.xml
+    # Check https://github.com/odoo/odoo/blob/19.0/odoo/addons/base/data/ir_module_category_data.xml
     # for the full list
     'category': 'Uncategorized',
-    'version': '0.1',
+    # 19.0.x: habilita los scripts de migrations/19.0.x.y.z/ al migrar la
+    # base de producción desde 15.
+    'version': '19.0.1.0.0',
 
     # any module necessary for this one to work correctly
     # `purchase` entra solo por el menú: las solicitudes de compra del
@@ -25,14 +27,19 @@
     # y los permisos son propios; no se toca purchase.order.
     'depends': ['hr', 'base', 'web', 'website', 'hr_attendance', 'mail', 'it_inside_enhancement', 'purchase'],
 
+    # Los reportes en Excel usan openpyxl.
+    'external_dependencies': {
+        'python': ['openpyxl'],
+    },
+
     # always loaded
     'data': [
         #Seguridad
+        # Todos los grupos y privilegios viven en hr_enhancement_groups.xml
+        # (data/res_groups_data.xml se eliminó: duplicaba grupos).
         'security/hr_enhancement_groups.xml',
         'security/hr_enhancement_rules.xml',
         'security/ir.model.access.csv',
-        #Datos iniciales
-        'data/res_groups_data.xml',
         #Ingreso de datos por defecto
         'data/hr_license_type_data.xml',
         'data/hr_prepaid_plan_data.xml',
@@ -104,13 +111,10 @@
             'hr_enhancement/static/src/scss/hr_employee_form.scss',
             'hr_enhancement/static/src/scss/hr_search_panel.scss',
             'hr_enhancement/static/src/scss/hr_attendance_kanban.scss',
-            'hr_enhancement/static/src/js/attendance_list_button.js',
-            'hr_enhancement/static/src/js/hr_org_chart.js',
-            'hr_enhancement/static/src/js/hour_picker.js',
-        ],
-        'web.assets_qweb': [
-            'hr_enhancement/static/src/xml/attendance_list_button.xml',
-            'hr_enhancement/static/src/xml/hr_org_chart.xml',
+            # TODO v19 fase 4: attendance_list_button.js, hr_org_chart.js y
+            # hour_picker.js eran JS legacy (odoo.define) y en 19 fallan al
+            # cargar; se sacaron hasta portarlos a OWL. Con ellos se fue el
+            # bundle `web.assets_qweb`, que no existe en 19.
         ],
     },
 }

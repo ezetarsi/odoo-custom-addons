@@ -1,144 +1,99 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
+    <!-- ==========================================================
+         Ajustes del módulo, dentro de la app "Asistencias" de Ajustes.
+
+         Desde 17 la pantalla de Ajustes se arma con <app>/<block>/<setting>.
+         El markup anterior (h2 + div.o_settings_container +
+         div.o_setting_box) ya no se dibuja bien dentro de <app> y queda
+         fuera del buscador de Ajustes. En 19 el ancla también cambió: el
+         bloque de horas extra dejó de ser un <div name="overtime_settings">
+         y pasó a ser <block name="overtime_settings">.
+
+         Cada <setting> lleva `id` (antes `name` en el div) para poder
+         apuntarle desde otra vista si hace falta.
+
+         OJO: la app `hr_attendance` de Ajustes trae
+         groups="hr_attendance.group_hr_attendance_manager", así que estos
+         bloques solo los ve un administrador de Asistencias, no el
+         Administrador RR.HH. del módulo si no tiene también ese grupo.
+         ========================================================== -->
     <record id="view_res_config_settings" model="ir.ui.view">
         <field name="name">Configuración de Horario Laboral</field>
         <field name="model">res.config.settings</field>
         <field name="inherit_id" ref="hr_attendance.res_config_settings_view_form"/>
         <field name="arch" type="xml">
-            <xpath expr="//div[@name='overtime_settings']" position="after">
-                <h2>Configuración de Limites de Marcado Laboral Eventuales</h2>
-                <div class="row mt16 o_settings_container" name="config_limits_work_schedule">
-                    <div class="col-12 col-lg-6 o_setting_box">
-                        <div class="o_setting_left_pane"/>
-                        <div class="o_setting_right_pane">
-                            <span class="o_form_label"> Hora limite inicio laboral</span>
-                            <div class="text-muted">
-                                ... Aca se define la hora limite del marcado de inicio laboral diurno.
-                            </div>
-                            <div class="text-muted">
-                                <field name="hour_start_day_check" widget="float_time"/>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-12 col-lg-6 o_setting_box">
-                        <div class="o_setting_left_pane"/>
-                        <div class="o_setting_right_pane">
-                            <span class="o_form_label"> Hora limite fin laboral</span>
-                            <div class="text-muted">
-                                ... Aca se define la hora limite del marcado de fin laboral diurno.
-                            </div>
-                            <div class="text-muted">
-                                <field name="hour_end_day_check" widget="float_time"/>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-12 col-lg-6 o_setting_box">
-                        <div class="o_setting_left_pane"/>
-                        <div class="o_setting_right_pane">
-                            <span class="o_form_label"> Hora limite inicio laboral nocturno</span>
-                            <div class="text-muted">
-                                ... Aca se define la hora limite del marcado de inicio laboral nocturno.
-                            </div>
-                            <div class="text-muted">
-                                <field name="hour_start_night_check" widget="float_time"/>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-12 col-lg-6 o_setting_box">
-                        <div class="o_setting_left_pane"/>
-                        <div class="o_setting_right_pane">
-                            <span class="o_form_label"> Hora limite fin laboral nocturno</span>
-                            <div class="text-muted">
-                                ... Aca se define la hora limite del marcado de fin laboral nocturno.
-                            </div>
-                            <div class="text-muted">
-                                <field name="hour_end_night_check" widget="float_time"/>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                <h2>Configuración de Limites de Marcado Laboral Empleado</h2>
-                <div class="row mt16 o_settings_container" name="config_limits_work_schedule">
-                    <div class="col-12 col-lg-6 o_setting_box">
-                        <div class="o_setting_left_pane"/>
-                        <div class="o_setting_right_pane">
-                            <span class="o_form_label"> Hora limite inicio (Marcado)</span>
-                            <div class="text-muted">
-                                Aca se define la hora limite del marcado de inicio laboral diurno.
-                            </div>
-                            <div class="text-muted">
-                                <field name="hour_start_day_check_employee" widget="float_time"/>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-12 col-lg-6 o_setting_box">
-                        <div class="o_setting_left_pane"/>
-                        <div class="o_setting_right_pane">
-                            <span class="o_form_label"> Hora limite fin (Marcado)</span>
-                            <div class="text-muted">
-                                Aca se define la hora limite del marcado de fin laboral diurno.
-                            </div>
-                            <div class="text-muted">
-                                <field name="hour_end_day_check_employee" widget="float_time"/>
-                            </div>
-                        </div>
-                    </div>
-                    <!-- Contraseña de acceso a /shop -->
-                    <div class="col-12 col-lg-6 o_setting_box" name="setting_portal_seb_password"
-                        title="Contraseña requerida para ingresar a /sebigus-interno.">
-                        <div class="o_setting_left_pane">
-                        </div>
-                        <div class="o_setting_right_pane">
-                            <label for="portal_seb_password" string="Contraseña de acceso a /sebigus-interno"/>
-                            <div class="text-muted">
-                                Se pedirá esta contraseña antes de permitir el acceso al Portal Interno de Sebigus. Podés cambiarla cuando quieras.
-                            </div>
-                            <!-- El atributo password hace que el input se muestre oculto -->
-                            <field name="portal_seb_password" placeholder="••••••••"/>
-                        </div>
-                    </div>
+            <xpath expr="//block[@name='overtime_settings']" position="after">
+
+                <block title="Límites de marcado laboral · Eventuales" name="hr_enh_limits_eventual">
+                    <setting id="setting_hour_start_day_check"
+                             string="Hora límite inicio laboral"
+                             help="Hora límite del marcado de inicio laboral diurno.">
+                        <field name="hour_start_day_check" widget="float_time"/>
+                    </setting>
+                    <setting id="setting_hour_end_day_check"
+                             string="Hora límite fin laboral"
+                             help="Hora límite del marcado de fin laboral diurno.">
+                        <field name="hour_end_day_check" widget="float_time"/>
+                    </setting>
+                    <setting id="setting_hour_start_night_check"
+                             string="Hora límite inicio laboral nocturno"
+                             help="Hora límite del marcado de inicio laboral nocturno.">
+                        <field name="hour_start_night_check" widget="float_time"/>
+                    </setting>
+                    <setting id="setting_hour_end_night_check"
+                             string="Hora límite fin laboral nocturno"
+                             help="Hora límite del marcado de fin laboral nocturno.">
+                        <field name="hour_end_night_check" widget="float_time"/>
+                    </setting>
+                </block>
+
+                <block title="Límites de marcado laboral · Empleados" name="hr_enh_limits_employee">
+                    <setting id="setting_hour_start_day_check_employee"
+                             string="Hora límite inicio (Marcado)"
+                             help="Hora límite del marcado de inicio laboral diurno.">
+                        <field name="hour_start_day_check_employee" widget="float_time"/>
+                    </setting>
+                    <setting id="setting_hour_end_day_check_employee"
+                             string="Hora límite fin (Marcado)"
+                             help="Hora límite del marcado de fin laboral diurno.">
+                        <field name="hour_end_day_check_employee" widget="float_time"/>
+                    </setting>
+                </block>
+
+                <block title="Portal interno, reportes y compras" name="hr_enh_portal">
+                    <!-- Contraseña de acceso al portal interno. `password`
+                         muestra el input oculto: antes el comentario lo
+                         prometía pero faltaba el atributo y se veía en claro. -->
+                    <setting id="setting_portal_seb_password"
+                             string="Contraseña de acceso a /sebigus-interno"
+                             help="Se pedirá esta contraseña antes de permitir el acceso al Portal Interno de Sebigus. Podés cambiarla cuando quieras.">
+                        <field name="portal_seb_password" password="True" placeholder="••••••••"/>
+                    </setting>
+
                     <!-- Reporte semanal de asistencias -->
-                    <div class="col-12 col-lg-6 o_setting_box" name="setting_attendance_report_email"
-                        title="Envío automático del reporte de asistencias.">
-                        <div class="o_setting_left_pane">
+                    <setting id="setting_attendance_report_email"
+                             string="Reporte semanal de asistencias"
+                             help="Todos los lunes a la mañana se manda a este correo el Excel de la semana anterior, de lunes a viernes, con el detalle y los gráficos. Para varios destinatarios, separalos con coma.">
+                        <field name="attendance_report_email" placeholder="rrhh@sebigus.com.ar"/>
+                        <div class="mt8">
+                            <button name="action_send_weekly_attendance_report"
+                                    type="object"
+                                    string="Enviar ahora el de la semana pasada"
+                                    class="btn-link"
+                                    icon="fa-paper-plane"/>
                         </div>
-                        <div class="o_setting_right_pane">
-                            <label for="attendance_report_email" string="Reporte semanal de asistencias"/>
-                            <div class="text-muted">
-                                Todos los lunes a la mañana se manda a este correo el Excel
-                                de la semana anterior, de lunes a viernes, con el detalle y
-                                los gráficos. Para varios destinatarios, separalos con coma.
-                            </div>
-                            <field name="attendance_report_email" placeholder="rrhh@sebigus.com.ar"/>
-                            <div class="mt8">
-                                <button name="action_send_weekly_attendance_report"
-                                        type="object"
-                                        string="Enviar ahora el de la semana pasada"
-                                        class="btn-link"
-                                        icon="fa-paper-plane"/>
-                            </div>
-                        </div>
-                    </div>
+                    </setting>
+
                     <!-- Solicitudes de compra del portal -->
-                    <div class="col-12 col-lg-6 o_setting_box" name="setting_purchase_request_insumo_categ"
-                        title="Qué productos ofrece el portal en una compra de insumos.">
-                        <div class="o_setting_left_pane">
-                        </div>
-                        <div class="o_setting_right_pane">
-                            <label for="purchase_request_insumo_categ_id"
-                                   string="Categoría de insumos"/>
-                            <div class="text-muted">
-                                En el portal, una <b>compra de insumos</b> solo ofrece
-                                productos de esta categoría y de todas sus subcategorías
-                                (INSUMOS/LIMPIEZA, INSUMOS/LIBRERÍA y las que se agreguen
-                                después). Si la dejás vacía, se ofrece todo lo que la
-                                empresa compra.
-                            </div>
-                            <field name="purchase_request_insumo_categ_id"
-                                   options="{'no_create': True}"/>
-                        </div>
-                    </div>
-                </div>
+                    <setting id="setting_purchase_request_insumo_categ"
+                             string="Categoría de insumos"
+                             help="En el portal, una compra de insumos solo ofrece productos de esta categoría y de todas sus subcategorías (INSUMOS/LIMPIEZA, INSUMOS/LIBRERÍA y las que se agreguen después). Si la dejás vacía, se ofrece todo lo que la empresa compra.">
+                        <field name="purchase_request_insumo_categ_id"
+                               options="{'no_create': True}"/>
+                    </setting>
+                </block>
+
             </xpath>
         </field>
     </record>

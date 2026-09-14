@@ -67,9 +67,11 @@
     </record>
 
     <!-- ==================================================================
-         Variantes por alcance: lo único que cambia es el `banner_route`,
-         que dibuja arriba el enlace de vuelta al listado de asistencias
-         del que se vino.
+         Variantes por alcance: lo único que cambiaba era el `banner_route`,
+         que dibujaba arriba el enlace de vuelta al listado de asistencias
+         del que se vino. En 19 ese atributo no existe (el RNG de <list> lo
+         rechaza), así que las variantes quedan sin cambios propios hasta la
+         fase 4. No se borran: las acciones las usan por xmlid.
 
          Hace falta una por alcance porque `banner_route` es un atributo de
          la vista y la ruta no recibe el contexto de la acción: el alcance
@@ -83,7 +85,7 @@
         <field name="mode">primary</field>
         <field name="arch" type="xml">
             <xpath expr="//list" position="attributes">
-                <attribute name="banner_route">/hr_enhancement/attendance_back_banner?scope=FIJOS</attribute>
+                <!-- TODO v19 fase 4: banner de resumen, antes banner_route="/hr_enhancement/attendance_back_banner?scope=FIJOS" -->
             </xpath>
         </field>
     </record>
@@ -95,7 +97,7 @@
         <field name="mode">primary</field>
         <field name="arch" type="xml">
             <xpath expr="//list" position="attributes">
-                <attribute name="banner_route">/hr_enhancement/attendance_back_banner?scope=LV</attribute>
+                <!-- TODO v19 fase 4: banner de resumen, antes banner_route="/hr_enhancement/attendance_back_banner?scope=LV" -->
             </xpath>
         </field>
     </record>
@@ -107,7 +109,7 @@
         <field name="mode">primary</field>
         <field name="arch" type="xml">
             <xpath expr="//list" position="attributes">
-                <attribute name="banner_route">/hr_enhancement/attendance_back_banner?scope=DEP</attribute>
+                <!-- TODO v19 fase 4: banner de resumen, antes banner_route="/hr_enhancement/attendance_back_banner?scope=DEP" -->
             </xpath>
         </field>
     </record>
@@ -119,7 +121,7 @@
         <field name="mode">primary</field>
         <field name="arch" type="xml">
             <xpath expr="//list" position="attributes">
-                <attribute name="banner_route">/hr_enhancement/attendance_back_banner?scope=EVENTUAL</attribute>
+                <!-- TODO v19 fase 4: banner de resumen, antes banner_route="/hr_enhancement/attendance_back_banner?scope=EVENTUAL" -->
             </xpath>
         </field>
     </record>
@@ -131,7 +133,7 @@
         <field name="mode">primary</field>
         <field name="arch" type="xml">
             <xpath expr="//list" position="attributes">
-                <attribute name="banner_route">/hr_enhancement/attendance_back_banner?scope=FIJOS</attribute>
+                <!-- TODO v19 fase 4: banner de resumen, antes banner_route="/hr_enhancement/attendance_back_banner?scope=FIJOS" -->
             </xpath>
         </field>
     </record>
@@ -143,7 +145,7 @@
         <field name="mode">primary</field>
         <field name="arch" type="xml">
             <xpath expr="//list" position="attributes">
-                <attribute name="banner_route">/hr_enhancement/attendance_back_banner?scope=LV</attribute>
+                <!-- TODO v19 fase 4: banner de resumen, antes banner_route="/hr_enhancement/attendance_back_banner?scope=LV" -->
             </xpath>
         </field>
     </record>
@@ -155,7 +157,7 @@
         <field name="mode">primary</field>
         <field name="arch" type="xml">
             <xpath expr="//list" position="attributes">
-                <attribute name="banner_route">/hr_enhancement/attendance_back_banner?scope=DEP</attribute>
+                <!-- TODO v19 fase 4: banner de resumen, antes banner_route="/hr_enhancement/attendance_back_banner?scope=DEP" -->
             </xpath>
         </field>
     </record>
@@ -167,7 +169,7 @@
         <field name="mode">primary</field>
         <field name="arch" type="xml">
             <xpath expr="//list" position="attributes">
-                <attribute name="banner_route">/hr_enhancement/attendance_back_banner?scope=EVENTUAL</attribute>
+                <!-- TODO v19 fase 4: banner de resumen, antes banner_route="/hr_enhancement/attendance_back_banner?scope=EVENTUAL" -->
             </xpath>
         </field>
     </record>

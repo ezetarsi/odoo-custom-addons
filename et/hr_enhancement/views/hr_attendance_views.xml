@@ -45,9 +45,11 @@
         <field name="inherit_id" eval="False"/>
         <field name="priority">1</field>
         <field name="arch" type="xml">
-            <!-- El Crear nativo abre una fila al final de la lista. Con este
-                 js_class abre el asistente en un modal, igual que en la lista
-                 de eventuales. -->
+            <!-- TODO v19 fase 4: js_class="o_hr_attendance_eventual_tree" (Crear abre el asistente)
+                 El controlador era JS legacy (odoo.define) y en 19 no carga:
+                 un js_class sin registrar hace que la lista directamente no
+                 abra. Mientras tanto, Crear se comporta como en cualquier
+                 lista de Odoo. -->
             <!-- Sin `banner_route` a propósito: esta es la lista base y la
                  que Odoo elige cuando la acción no fija ninguna. Si el
                  resumen se declara acá, cualquier lista que no lo pise
@@ -55,7 +57,7 @@
                  en las vistas primary de más abajo. -->
             <!-- `edit="0"` es el valor del estándar; lo levanta la extensión
                  `view_attendance_tree_editable_officer` de acá abajo. -->
-            <list string="Asistencias" edit="0" sample="1" js_class="o_hr_attendance_eventual_tree">
+            <list string="Asistencias" edit="0" sample="1">
                 <field name="employee_id"/>
                 <!-- El campo dejó de ser obligatorio en el modelo para poder
                      registrar la jornada de quien no fichó al entrar. En la
@@ -244,12 +246,13 @@
                 <!-- Los dos que siguen vienen del estándar y se dejan tal
                      cual estaban. `default_period` es el período con el que
                      arranca el selector de fechas al activarlo, así que se
-                     conserva. Ojo con `nocheckout`: hace exactamente lo
+                     conserva (en 19 el id del mes anterior es `month-1`; el
+                     `last_month` de 15 ya no existe). Ojo con `nocheckout`: hace exactamente lo
                      mismo que `filter_open` de más arriba; se mantienen los
                      dos porque hasta ahora convivían y hay filtros guardados
                      que pueden referenciar cualquiera de los dos nombres. -->
                 <filter name="check_in_filter" string="Fecha de entrada"
-                        date="check_in" default_period="last_month"/>
+                        date="check_in" default_period="month-1"/>
                 <filter name="nocheckout" string="Sin salida"
                         domain="[('check_out', '=', False)]"/>
                 <group expand="0" string="Agrupar por">
@@ -338,8 +341,15 @@
                 <field name="absence_reason"/>
                 <field name="late_justified"/>
                 <templates>
-                    <t t-name="kanban-box">
-                        <div t-attf-class="oe_kanban_global_click o_hr_att_card
+                    <!-- 19: la plantilla obligatoria es `card` y la tarjeta ya
+                         es clickeable sola, por eso sale `oe_kanban_global_click`.
+                         Se conserva el div interno porque las clases que
+                         dependen del registro (abierta, tarde, licencia) no
+                         pueden ir en <t t-name="card">, que solo toma un
+                         `class` fijo. `w-100`: el <article> de la tarjeta en 19
+                         es d-flex en fila y sin esto el div no ocupa el ancho. -->
+                    <t t-name="card">
+                        <div t-attf-class="o_hr_att_card w-100
                                            #{!record.check_out.raw_value ? 'o_hr_att_open' : ''}
                                            #{record.type_income.raw_value == 'PT' ? 'o_hr_att_late' : ''}
                                            #{record.type_income.raw_value == 'L' ? 'o_hr_att_leave' : ''}
@@ -466,9 +476,12 @@
     <!-- ==========================================================
          Variantes por alcance.
 
-         Lo único que cambia es la ruta del resumen: `banner_route` se lee
-         del arch de la vista, no del contexto de la acción, así que una
-         vista compartida daría el mismo resumen en los cuatro listados.
+         Lo único que cambiaba era la ruta del resumen, `banner_route`. En
+         19 ese atributo no existe: el cliente web no lo lee y el RNG de
+         <list> lo rechaza, así que las variantes quedan sin cambios propios.
+         No se borran: las acciones las referencian por xmlid y la base
+         migrada ya las tiene. El resumen vuelve en la fase 4 con un
+         js_class propio (el alcance irá por el contexto de la acción).
 
          Cada acción tiene que apuntar a su variante con `view_ids`. Ojo:
          el campo `views` de ir.actions.act_window es calculado y no tiene
@@ -484,7 +497,7 @@
         <field name="mode">primary</field>
         <field name="arch" type="xml">
             <xpath expr="//kanban" position="attributes">
-                <attribute name="banner_route">/hr_enhancement/attendance_banner?scope=FIJOS</attribute>
+                <!-- TODO v19 fase 4: banner de resumen, antes banner_route="/hr_enhancement/attendance_banner?scope=FIJOS" -->
             </xpath>
         </field>
     </record>
@@ -496,7 +509,7 @@
         <field name="mode">primary</field>
         <field name="arch" type="xml">
             <xpath expr="//kanban" position="attributes">
-                <attribute name="banner_route">/hr_enhancement/attendance_banner?scope=LV</attribute>
+                <!-- TODO v19 fase 4: banner de resumen, antes banner_route="/hr_enhancement/attendance_banner?scope=LV" -->
             </xpath>
         </field>
     </record>
@@ -508,7 +521,7 @@
         <field name="mode">primary</field>
         <field name="arch" type="xml">
             <xpath expr="//kanban" position="attributes">
-                <attribute name="banner_route">/hr_enhancement/attendance_banner?scope=DEP</attribute>
+                <!-- TODO v19 fase 4: banner de resumen, antes banner_route="/hr_enhancement/attendance_banner?scope=DEP" -->
             </xpath>
         </field>
     </record>
@@ -520,7 +533,7 @@
         <field name="mode">primary</field>
         <field name="arch" type="xml">
             <xpath expr="//kanban" position="attributes">
-                <attribute name="banner_route">/hr_enhancement/attendance_banner?scope=EVENTUAL</attribute>
+                <!-- TODO v19 fase 4: banner de resumen, antes banner_route="/hr_enhancement/attendance_banner?scope=EVENTUAL" -->
             </xpath>
         </field>
     </record>
@@ -530,8 +543,8 @@
          que se sacó es la dependencia del arch de `hr_attendance`.
 
          Se mantiene la herencia entre ellas -y no tres listas escritas
-         enteras- porque lo único que cambia es una línea, el
-         `banner_route`. Con tres copias completas, agregar una columna
+         enteras- porque lo único que cambiaba era una línea, el
+         `banner_route` (en 19 quedó como TODO, ver más arriba). Con tres copias completas, agregar una columna
          obligaría a acordarse de tocar las cuatro y la primera que se
          olvide queda distinta sin que nadie lo note. Es el mismo esquema
          que ya usan las variantes del kanban de más arriba.
@@ -548,7 +561,7 @@
         <field name="mode">primary</field>
         <field name="arch" type="xml">
             <xpath expr="//list" position="attributes">
-                <attribute name="banner_route">/hr_enhancement/attendance_banner?scope=FIJOS</attribute>
+                <!-- TODO v19 fase 4: banner de resumen, antes banner_route="/hr_enhancement/attendance_banner?scope=FIJOS" -->
             </xpath>
         </field>
     </record>
@@ -560,7 +573,7 @@
         <field name="mode">primary</field>
         <field name="arch" type="xml">
             <xpath expr="//list" position="attributes">
-                <attribute name="banner_route">/hr_enhancement/attendance_banner?scope=LV</attribute>
+                <!-- TODO v19 fase 4: banner de resumen, antes banner_route="/hr_enhancement/attendance_banner?scope=LV" -->
             </xpath>
         </field>
     </record>
@@ -572,7 +585,7 @@
         <field name="mode">primary</field>
         <field name="arch" type="xml">
             <xpath expr="//list" position="attributes">
-                <attribute name="banner_route">/hr_enhancement/attendance_banner?scope=DEP</attribute>
+                <!-- TODO v19 fase 4: banner de resumen, antes banner_route="/hr_enhancement/attendance_banner?scope=DEP" -->
             </xpath>
         </field>
     </record>
@@ -702,7 +715,9 @@
         <field name="name">hr.attendance.tree.eventual</field>
         <field name="model">hr.attendance</field>
         <field name="arch" type="xml">
-            <list string="Asistencias Eventuales" js_class="o_hr_attendance_eventual_tree" banner_route="/hr_enhancement/attendance_banner?scope=EVENTUAL" sample="1" editable="bottom">
+            <!-- TODO v19 fase 4: js_class="o_hr_attendance_eventual_tree" (Crear abre el asistente) -->
+            <!-- TODO v19 fase 4: banner de resumen, antes banner_route="/hr_enhancement/attendance_banner?scope=EVENTUAL" -->
+            <list string="Asistencias Eventuales" sample="1" editable="bottom">
                 <!-- Esta lista es editable, así que acá se cargan asistencias
                      nuevas: el dado de baja no tiene que aparecer. El campo
                      equivalente del buscador de abajo SÍ los incluye, porque

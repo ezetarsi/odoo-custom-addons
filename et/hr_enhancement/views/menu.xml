@@ -31,11 +31,11 @@
         <field name="active" eval="False"/>
     </record>
 
-    <!-- =====  Departamento ===== -->
-    <record id="hr.menu_hr_department_kanban" model="ir.ui.menu">
-        <field name="group_ids" eval="[(6, 0, [ref('hr_enhancement.group_hr_administrador')])]"/>
-    </record>
-
+    <!-- =====  Departamento =====
+         Había además un record previo sobre este mismo menú que le fijaba
+         group_ids a Administrador RR.HH. Era redundante (el menú se apaga
+         acá abajo y su padre hr.menu_hr_root también está apagado) y se
+         sacó en la migración a 19. -->
     <record id="hr.menu_hr_department_kanban" model="ir.ui.menu">
         <field name="active" eval="False"/>
     </record>

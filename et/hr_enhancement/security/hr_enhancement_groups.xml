@@ -1,9 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
 <!-- security/hr_enhancement_groups.xml -->
 <odoo>
+    <!-- ==================================================================
+         Grupos del módulo (Odoo 19).
+
+         En 19 res.groups ya no tiene `category_id`: cada grupo cuelga de un
+         `res.groups.privilege` y es el privilegio el que cuelga de una
+         categoría. Es el mismo patrón que hr/security/hr_security.xml. En la
+         ficha del usuario cada privilegio se dibuja como una opción propia
+         dentro de su categoría.
+
+         TODOS los grupos del módulo se definen acá. Antes había copias en
+         data/res_groups_data.xml que se cargaban después y pisaban, por
+         ejemplo, el nombre de Administrador ("HR Administrador"). Tienen que
+         estar en este archivo porque el ir.model.access.csv y las reglas los
+         referencian y se cargan antes que la carpeta data/.
+
+         Los xmlids de grupos y categorías NO cambian: la base de producción
+         migra desde 15 y los usan las reglas, los ACL, los menús y el Python.
+
+         Privilegios:
+         - RRHH: Self-Service > Supervisor > Administrador > Master, en cadena.
+         - Salarios (confidencial): aparte, no se hereda de ningún grupo.
+         - Solicitudes de compra: Usuario > Responsable.
+         - Notificaciones de licencias: Lavalle y Depósito, sin cadena.
+         ================================================================== -->
+
+    <!-- ===== RRHH ===== -->
+    <record id="res_groups_privilege_hr_enhancement" model="res.groups.privilege">
+        <field name="name">RRHH</field>
+        <field name="sequence">11</field>
+        <field name="category_id" ref="base.module_category_human_resources"/>
+        <field name="description">Acceso a la app RRHH propia: asistencias, licencias, solicitudes y fichas.</field>
+    </record>
+
     <!-- Empleado (self-service) -->
     <record id="group_hr_self_service" model="res.groups">
         <field name="name">Empleado (Self-Service)</field>
-        <field name="category_id" ref="base.module_category_human_resources"/>
+        <field name="sequence">10</field>
+        <field name="privilege_id" ref="hr_enhancement.res_groups_privilege_hr_enhancement"/>
         <!-- todos los usuarios internos pueden estar aquí -->
         <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
     </record>
@@ -11,72 +46,122 @@
     <!-- Supervisor RR.HH. (ve asistencias de todos y reportes) -->
     <record id="group_hr_supervisor" model="res.groups">
         <field name="name">Supervisor RR.HH.</field>
-        <field name="category_id" ref="base.module_category_human_resources"/>
+        <field name="sequence">20</field>
+        <field name="privilege_id" ref="hr_enhancement.res_groups_privilege_hr_enhancement"/>
         <field name="implied_ids" eval="[(4, ref('hr_enhancement.group_hr_self_service'))]"/>
     </record>
 
     <!-- Administrador RR.HH. (todo acceso) -->
     <record id="group_hr_administrador" model="res.groups">
         <field name="name">Administrador RR.HH.</field>
-        <field name="category_id" ref="base.module_category_human_resources"/>
+        <field name="sequence">30</field>
+        <field name="privilege_id" ref="hr_enhancement.res_groups_privilege_hr_enhancement"/>
         <field name="implied_ids" eval="[(4, ref('hr_enhancement.group_hr_supervisor'))]"/>
+    </record>
+
+    <!-- Master: Administrador más las tareas de mantenimiento (por ejemplo,
+         importar asistencias). Antes vivía en data/res_groups_data.xml. -->
+    <record id="group_hr_master" model="res.groups">
+        <field name="name">HR Master</field>
+        <field name="sequence">40</field>
+        <field name="privilege_id" ref="hr_enhancement.res_groups_privilege_hr_enhancement"/>
+        <field name="implied_ids" eval="[(4, ref('hr_enhancement.group_hr_administrador'))]"/>
     </record>
 
     <!-- ==================================================================
          Acceso a información salarial.
 
-         Va acá y no en data/res_groups_data.xml porque el
-         ir.model.access.csv lo referencia, y ese archivo se carga antes
-         que la carpeta data/.
-
-         En su propia categoría y SIN heredarse de ningún otro grupo a
-         propósito: ser Administrador de RR.HH. no alcanza para ver
-         sueldos. Hay que marcar esta casilla persona por persona.
+         En su propio privilegio y categoría, y SIN heredarse de ningún otro
+         grupo a propósito: ser Administrador de RR.HH. no alcanza para ver
+         sueldos. Hay que marcarlo persona por persona.
          ================================================================== -->
     <record id="module_category_hr_confidential" model="ir.module.category">
         <field name="name">Confidencialidad RRHH</field>
         <field name="sequence">31</field>
     </record>
 
+    <record id="res_groups_privilege_hr_salary" model="res.groups.privilege">
+        <field name="name">Salarios (confidencial)</field>
+        <field name="sequence">10</field>
+        <field name="category_id" ref="hr_enhancement.module_category_hr_confidential"/>
+    </record>
+
     <record id="group_hr_salary" model="res.groups">
         <field name="name">Salarios (confidencial)</field>
-        <field name="category_id" ref="hr_enhancement.module_category_hr_confidential"/>
+        <field name="sequence">10</field>
+        <field name="privilege_id" ref="hr_enhancement.res_groups_privilege_hr_salary"/>
         <field name="comment">Único grupo que ve sueldos, historial salarial, planillas de liquidación, costos laborales y datos bancarios. No se hereda de Administrador de RR.HH.</field>
     </record>
 
     <!-- ==================================================================
          Solicitudes de compra del portal interno.
 
-         Categoría propia y sin ninguna relación con RR.HH.: el pedido lo
-         hace un empleado, pero quien lo resuelve es Compras. Tampoco se
-         reusan los grupos de la app de Compras: administrar órdenes de
-         compra y hacerse cargo de estos pedidos son dos cosas distintas, y
-         casi nunca las hace la misma gente.
+         Privilegio y categoría propios, sin ninguna relación con RR.HH.: el
+         pedido lo hace un empleado, pero quien lo resuelve es Compras.
+         Tampoco se reusan los grupos de la app de Compras: administrar
+         órdenes de compra y hacerse cargo de estos pedidos son dos cosas
+         distintas, y casi nunca las hace la misma gente.
 
-         Van acá y no en data/res_groups_data.xml porque el
-         ir.model.access.csv los referencia, y ese archivo se carga antes
-         que la carpeta data/.
-
-         Las dos comparten categoría y se encadenan con implied_ids, así en
-         la ficha del usuario aparecen como una sola lista desplegable:
-         nadie, Usuario o Responsable.
+         Los dos grupos comparten privilegio y se encadenan con implied_ids,
+         así en la ficha del usuario aparecen como una sola opción: nadie,
+         Usuario o Responsable.
          ================================================================== -->
     <record id="module_category_purchase_request" model="ir.module.category">
         <field name="name">Solicitudes de Compra</field>
         <field name="sequence">32</field>
     </record>
 
+    <record id="res_groups_privilege_purchase_request" model="res.groups.privilege">
+        <field name="name">Solicitudes de Compra</field>
+        <field name="sequence">10</field>
+        <field name="category_id" ref="hr_enhancement.module_category_purchase_request"/>
+    </record>
+
     <record id="group_purchase_request_user" model="res.groups">
         <field name="name">Usuario</field>
-        <field name="category_id" ref="hr_enhancement.module_category_purchase_request"/>
+        <field name="sequence">10</field>
+        <field name="privilege_id" ref="hr_enhancement.res_groups_privilege_purchase_request"/>
         <field name="implied_ids" eval="[(4, ref('base.group_user'))]"/>
         <field name="comment">Ve las solicitudes de compra que llegan del portal interno y puede cargarlas a mano. No aprueba ni rechaza.</field>
     </record>
 
     <record id="group_purchase_request_manager" model="res.groups">
         <field name="name">Responsable</field>
-        <field name="category_id" ref="hr_enhancement.module_category_purchase_request"/>
+        <field name="sequence">20</field>
+        <field name="privilege_id" ref="hr_enhancement.res_groups_privilege_purchase_request"/>
         <field name="implied_ids" eval="[(4, ref('hr_enhancement.group_purchase_request_user'))]"/>
         <field name="comment">Recibe el aviso de cada solicitud nueva y es quien la aprueba o la rechaza. Marcá acá a quien se hace cargo de comprar.</field>
+    </record>
+
+    <!-- ==================================================================
+         Grupos de notificación de licencias, uno por establecimiento.
+
+         Mismo privilegio pero SIN implied_ids entre ellos: alguien que cubre
+         las dos sedes puede estar en ambos. Solo definen a quién se avisa,
+         no otorgan permisos. Antes vivían en data/res_groups_data.xml.
+         ================================================================== -->
+    <record id="module_category_hr_license_notifications" model="ir.module.category">
+        <field name="name">Notificaciones de Licencias</field>
+        <field name="sequence">30</field>
+    </record>
+
+    <record id="res_groups_privilege_license_notifications" model="res.groups.privilege">
+        <field name="name">Notificaciones de Licencias</field>
+        <field name="sequence">10</field>
+        <field name="category_id" ref="hr_enhancement.module_category_hr_license_notifications"/>
+    </record>
+
+    <record id="group_license_notif_lavalle" model="res.groups">
+        <field name="name">Licencias - Lavalle</field>
+        <field name="sequence">10</field>
+        <field name="privilege_id" ref="hr_enhancement.res_groups_privilege_license_notifications"/>
+        <field name="comment">Reciben las solicitudes de licencia de los empleados del establecimiento Lavalle.</field>
+    </record>
+
+    <record id="group_license_notif_deposito" model="res.groups">
+        <field name="name">Licencias - Depósito</field>
+        <field name="sequence">20</field>
+        <field name="privilege_id" ref="hr_enhancement.res_groups_privilege_license_notifications"/>
+        <field name="comment">Reciben las solicitudes de licencia de los empleados del establecimiento Depósito.</field>
     </record>
 </odoo>

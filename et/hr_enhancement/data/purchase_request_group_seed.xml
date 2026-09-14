@@ -2,23 +2,28 @@
 <odoo>
 
     <!--
-        Deja al menos un Responsable de solicitudes de compra la primera
-        vez que se carga el grupo.
+        Deja al administrador como Responsable de solicitudes de compra.
 
-        Sin esto, al actualizar el módulo el menú Compras > Solicitudes
-        queda invisible para todo el mundo —el administrador incluido,
-        porque la visibilidad de los menús es estrictamente por grupo— y no
-        habría por dónde entrar a repartirlo.
+        Sin esto, al instalar el módulo el menú Compras > Solicitudes queda
+        invisible para todo el mundo -el administrador incluido, porque la
+        visibilidad de los menús es estrictamente por grupo- y no habría por
+        dónde entrar a repartirlo.
 
-        Va como <function> y no como un <record> sobre base.user_admin
-        porque ese registro está marcado noupdate: en una base ya instalada
-        el <record> se saltea y la siembra no ocurriría nunca.
+        Hasta 15 esto era un <function> que llamaba a
+        purchase.internal.request._seed_purchase_request_managers una sola
+        vez (marca hr_enhancement.purchase_request_seed_done). En 19 se usa
+        el mecanismo nativo, igual que hr.group_hr_manager o
+        hr_attendance.group_hr_attendance_manager: `user_ids` sobre el grupo.
 
-        Corre una sola vez: la marca vive en ir.config_parameter
-        (hr_enhancement.purchase_request_seed_done). Borrar ese parámetro
-        es lo que la vuelve a habilitar.
+        Se escribe sobre el GRUPO y no sobre base.user_admin, que es
+        noupdate. Este archivo tampoco es noupdate a propósito: tiene el mismo
+        flag que security/hr_enhancement_groups.xml, así no cambia el noupdate
+        del xmlid del grupo. El (4, ...) solo agrega: no saca a nadie. Si
+        alguien quita al administrador del grupo, la próxima actualización
+        del módulo lo vuelve a agregar (mismo comportamiento que el core).
     -->
-    <function model="purchase.internal.request"
-              name="_seed_purchase_request_managers"/>
+    <record id="hr_enhancement.group_purchase_request_manager" model="res.groups">
+        <field name="user_ids" eval="[(4, ref('base.user_root')), (4, ref('base.user_admin'))]"/>
+    </record>
 
 </odoo>
