@@ -1034,7 +1034,7 @@ class ItTicket(models.Model):
             'type': 'ir.actions.act_window',
             'name': _('Asignaciones de %s') % self.name,
             'res_model': 'it.assignment',
-            'view_mode': 'tree,form',
+            'view_mode': 'list,form',
             'domain': [('ticket_id', '=', self.id)],
             'context': {
                 'default_ticket_id': self.id,
@@ -1050,7 +1050,7 @@ class ItTicket(models.Model):
             'type': 'ir.actions.act_window',
             'name': _('Subtareas de %s') % self.name,
             'res_model': 'it.ticket',
-            'view_mode': 'tree,kanban,form',
+            'view_mode': 'list,kanban,form',
             'domain': [('parent_id', '=', self.id)],
             'context': {
                 'default_parent_id': self.id,

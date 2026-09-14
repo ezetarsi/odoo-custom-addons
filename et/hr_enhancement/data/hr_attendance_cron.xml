@@ -13,13 +13,11 @@
             <field name="code">model._cron_register_absences()</field>
             <field name="interval_number">1</field>
             <field name="interval_type">days</field>
-            <field name="numbercall">-1</field>
             <field name="active" eval="True"/>
             <!-- 10:00 UTC = 07:00 en Argentina. Se corre a la mañana y se
                  procesa el día anterior, así el turno noche —que entra
                  22:00 y sale 06:00— ya tuvo su oportunidad de marcar. -->
             <field name="nextcall" eval="(DateTime.now().replace(hour=10, minute=0, second=0) + timedelta(days=1)).strftime('%Y-%m-%d %H:%M:%S')"/>
-            <field name="doall" eval="False"/>
         </record>
 
         <record id="ir_cron_weekly_attendance_report" model="ir.cron">
@@ -29,14 +27,12 @@
             <field name="code">model._cron_send_weekly_report()</field>
             <field name="interval_number">1</field>
             <field name="interval_type">weeks</field>
-            <field name="numbercall">-1</field>
             <field name="active" eval="True"/>
             <!-- Próximo lunes a las 11:00 UTC = 08:00 en Argentina. El rango
                  se calcula desde la fecha del día y no restando 7 días, así
                  que si el servidor estuvo caído el lunes y corre el martes,
                  manda la misma semana igual. -->
             <field name="nextcall" eval="(DateTime.now() + relativedelta(days=1, weekday=0)).replace(hour=11, minute=0, second=0, microsecond=0).strftime('%Y-%m-%d %H:%M:%S')"/>
-            <field name="doall" eval="False"/>
         </record>
 
     </data>

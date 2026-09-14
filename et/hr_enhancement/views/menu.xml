@@ -33,7 +33,7 @@
 
     <!-- =====  Departamento ===== -->
     <record id="hr.menu_hr_department_kanban" model="ir.ui.menu">
-        <field name="groups_id" eval="[(6, 0, [ref('hr_enhancement.group_hr_administrador')])]"/>
+        <field name="group_ids" eval="[(6, 0, [ref('hr_enhancement.group_hr_administrador')])]"/>
     </record>
 
     <record id="hr.menu_hr_department_kanban" model="ir.ui.menu">
@@ -281,7 +281,7 @@
     <record id="action_hr_season_labor_cost" model="ir.actions.act_window">
         <field name="name">Costos Laborales por Temporada</field>
         <field name="res_model">hr.season.labor.cost</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
     </record>
     <menuitem
         id="hr_enhancement.menu_hr_season_labor_cost_config_action"
@@ -294,7 +294,7 @@
     <record id="action_hr_work_schedule" model="ir.actions.act_window">
         <field name="name">Rangos de Horario Laboral</field>
         <field name="res_model">hr.work.schedule</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
     </record>
     <menuitem
         id="hr_enhancement.menu_hr_work_schedule_action"

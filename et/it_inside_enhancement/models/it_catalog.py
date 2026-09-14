@@ -542,7 +542,7 @@ class ItCatalog(models.Model):
             'type': 'ir.actions.act_window',
             'name': _('Equipos de %s') % self.name,
             'res_model': 'it.asset',
-            'view_mode': 'kanban,tree,form',
+            'view_mode': 'kanban,list,form',
             'domain': [('catalog_id', '=', self.id)],
             'context': {'default_catalog_id': self.id},
         }
@@ -658,7 +658,7 @@ class ItCatalog(models.Model):
             'type': 'ir.actions.act_window',
             'name': _('Asignaciones de %s') % self.name,
             'res_model': 'it.assignment',
-            'view_mode': 'tree,kanban,form',
+            'view_mode': 'list,kanban,form',
             'domain': [('catalog_id', '=', self.id)],
             'context': {
                 'default_catalog_id': self.id,

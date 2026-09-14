@@ -6,7 +6,7 @@
         <field name="name">hr.salary.concept.tree</field>
         <field name="model">hr.salary.concept</field>
         <field name="arch" type="xml">
-            <tree string="Conceptos de Liquidación" editable="bottom">
+            <list string="Conceptos de Liquidación" editable="bottom">
                 <field name="sequence" widget="handle"/>
                 <field name="code"/>
                 <field name="name"/>
@@ -16,14 +16,14 @@
                        decoration-danger="concept_type == 'deduction'"/>
                 <field name="note" optional="hide"/>
                 <field name="active" optional="hide"/>
-            </tree>
+            </list>
         </field>
     </record>
 
     <record id="action_hr_salary_concept" model="ir.actions.act_window">
         <field name="name">Conceptos de Liquidación</field>
         <field name="res_model">hr.salary.concept</field>
-        <field name="view_mode">tree</field>
+        <field name="view_mode">list</field>
     </record>
 
     <!-- ================= RECIBO ================= -->
@@ -36,24 +36,18 @@
                     <field name="state" widget="statusbar"
                            statusbar_visible="draft,confirmed,paid"/>
                     <button name="action_confirm" type="object" string="Confirmar"
-                            class="btn-success" icon="fa-check"
-                            attrs="{'invisible': [('state', '!=', 'draft')]}"/>
+                            class="btn-success" icon="fa-check" invisible="state != 'draft'"/>
                     <button name="action_mark_paid" type="object" string="Marcar Pagado"
-                            class="btn-primary" icon="fa-money"
-                            attrs="{'invisible': [('state', '!=', 'confirmed')]}"/>
+                            class="btn-primary" icon="fa-money" invisible="state != 'confirmed'"/>
                     <button name="action_unmark_paid" type="object" string="Revertir Pago"
-                            icon="fa-undo"
-                            attrs="{'invisible': [('state', '!=', 'paid')]}"/>
+                            icon="fa-undo" invisible="state != 'paid'"/>
                     <button name="action_draft" type="object" string="Volver a Borrador"
-                            icon="fa-undo"
-                            attrs="{'invisible': [('state', 'not in', ('confirmed', 'cancelled'))]}"/>
+                            icon="fa-undo" invisible="state not in ['confirmed', 'cancelled']"/>
                     <button name="action_cancel" type="object" string="Anular"
-                            class="btn-danger" icon="fa-ban"
-                            attrs="{'invisible': [('state', 'in', ('paid', 'cancelled'))]}"/>
+                            class="btn-danger" icon="fa-ban" invisible="state in ['paid', 'cancelled']"/>
                 </header>
                 <sheet>
-                    <widget name="web_ribbon" title="Anulado" bg_color="bg-danger"
-                            attrs="{'invisible': [('state', '!=', 'cancelled')]}"/>
+                    <widget name="web_ribbon" title="Anulado" bg_color="bg-danger" invisible="state != 'cancelled'"/>
 
                     <div class="oe_title">
                         <h1><field name="display_name" readonly="1"/></h1>
@@ -61,8 +55,7 @@
 
                     <group>
                         <group string="Empleado">
-                            <field name="employee_id" options="{'no_create': True}"
-                                   attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                            <field name="employee_id" options="{'no_create': True}" readonly="state != 'draft'"/>
                             <field name="cuil" readonly="1"/>
                             <field name="job_title" readonly="1"/>
                             <field name="ingreso_date" readonly="1"/>
@@ -70,33 +63,29 @@
                             <field name="work_area_id" readonly="1"/>
                         </group>
                         <group string="Período">
-                            <field name="date_from"
-                                   attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="date_to"
-                                   attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="run_id" options="{'no_create': True}"
-                                   attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                            <field name="date_from" readonly="state != 'draft'"/>
+                            <field name="date_to" readonly="state != 'draft'"/>
+                            <field name="run_id" options="{'no_create': True}" readonly="state != 'draft'"/>
                             <field name="currency_id" invisible="1"/>
                         </group>
                     </group>
 
                     <notebook>
                         <page name="concepts" string="Conceptos">
-                            <field name="line_ids"
-                                   attrs="{'readonly': [('state', '!=', 'draft')]}">
-                                <tree editable="bottom"
+                            <field name="line_ids" readonly="state != 'draft'">
+                                <list editable="bottom"
                                       decoration-success="concept_type == 'remunerative'"
                                       decoration-info="concept_type == 'non_remunerative'"
                                       decoration-danger="concept_type == 'deduction'">
-                                    <field name="sequence" invisible="1"/>
-                                    <field name="currency_id" invisible="1"/>
+                                    <field name="sequence" column_invisible="1"/>
+                                    <field name="currency_id" column_invisible="1"/>
                                     <field name="concept_id" options="{'no_create': True}"/>
                                     <field name="concept_type" readonly="1"/>
                                     <field name="name"/>
                                     <field name="quantity" optional="show"/>
                                     <field name="rate" string="Unidad / %" optional="show"/>
                                     <field name="amount" sum="Total"/>
-                                </tree>
+                                </list>
                             </field>
 
                             <group class="oe_subtotal_footer oe_right">
@@ -114,8 +103,7 @@
                         <page name="payment" string="Pago y comprobante">
                             <group>
                                 <group string="Datos de pago">
-                                    <field name="payment_date"
-                                           attrs="{'readonly': [('state', '=', 'paid')]}"/>
+                                    <field name="payment_date" readonly="state == 'paid'"/>
                                     <field name="bank" readonly="1"/>
                                     <field name="cbu" readonly="1"/>
                                     <field name="user_paid" readonly="1"/>
@@ -130,11 +118,7 @@
                         </page>
                     </notebook>
                 </sheet>
-                <div class="oe_chatter">
-                    <field name="message_follower_ids" widget="mail_followers"/>
-                    <field name="activity_ids" widget="mail_activity"/>
-                    <field name="message_ids" widget="mail_thread"/>
-                </div>
+                <chatter/>
             </form>
         </field>
     </record>
@@ -143,7 +127,7 @@
         <field name="name">hr.salary.slip.tree</field>
         <field name="model">hr.salary.slip</field>
         <field name="arch" type="xml">
-            <tree string="Recibos de Sueldo" decoration-muted="state == 'cancelled'">
+            <list string="Recibos de Sueldo" decoration-muted="state == 'cancelled'">
                 <field name="employee_id"/>
                 <field name="cuil" optional="hide"/>
                 <field name="work_site_id" optional="show"/>
@@ -160,8 +144,8 @@
                        decoration-warning="state == 'confirmed'"
                        decoration-success="state == 'paid'"
                        decoration-danger="state == 'cancelled'"/>
-                <field name="currency_id" invisible="1"/>
-            </tree>
+                <field name="currency_id" column_invisible="1"/>
+            </list>
         </field>
     </record>
 
@@ -203,7 +187,7 @@
     <record id="action_hr_salary_slip" model="ir.actions.act_window">
         <field name="name">Recibos de Sueldo</field>
         <field name="res_model">hr.salary.slip</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
         <field name="search_view_id" ref="view_hr_salary_slip_search"/>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">Todavía no hay recibos cargados.</p>
@@ -225,25 +209,21 @@
                     <field name="state" widget="statusbar"
                            statusbar_visible="draft,confirmed,paid"/>
                     <button name="action_generate_slips" type="object"
-                            string="Generar Recibos" icon="fa-users" class="btn-primary"
-                            attrs="{'invisible': [('state', '!=', 'draft')]}"/>
+                            string="Generar Recibos" icon="fa-users" class="btn-primary" invisible="state != 'draft'"/>
                     <button name="action_confirm" type="object" string="Confirmar"
-                            class="btn-success" icon="fa-check"
-                            attrs="{'invisible': ['|', ('state', '!=', 'draft'), ('slip_count', '=', 0)]}"/>
+                            class="btn-success" icon="fa-check" invisible="state != 'draft' or slip_count == 0"/>
                     <button name="action_mark_all_paid" type="object"
                             string="Marcar Todo Pagado" icon="fa-money" class="btn-primary"
-                            confirm="Se van a marcar como pagados todos los recibos confirmados. ¿Confirmás?"
-                            attrs="{'invisible': ['|', ('state', 'not in', ('confirmed', 'paid')), ('pending_count', '=', 0)]}"/>
+                            confirm="Se van a marcar como pagados todos los recibos confirmados. ¿Confirmás?" invisible="state not in ['confirmed', 'paid'] or pending_count == 0"/>
                     <button name="action_cancel" type="object" string="Anular"
-                            class="btn-danger" icon="fa-ban"
-                            attrs="{'invisible': [('state', 'in', ('paid', 'cancelled'))]}"/>
+                            class="btn-danger" icon="fa-ban" invisible="state in ['paid', 'cancelled']"/>
                 </header>
                 <sheet>
                     <div class="oe_title">
                         <h1><field name="name" placeholder="Liquidación 08/2026"/></h1>
                     </div>
 
-                    <div class="o_payroll_kpis" attrs="{'invisible': [('slip_count', '=', 0)]}">
+                    <div class="o_payroll_kpis" invisible="slip_count == 0">
                         <div class="o_payroll_kpi o_payroll_kpi_total">
                             <div class="o_payroll_kpi_label">Total a pagar</div>
                             <div class="o_payroll_kpi_value">
@@ -274,8 +254,8 @@
 
                     <group>
                         <group string="Período">
-                            <field name="date_from" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="date_to" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                            <field name="date_from" readonly="state != 'draft'"/>
+                            <field name="date_to" readonly="state != 'draft'"/>
                             <field name="currency_id" invisible="1"/>
                         </group>
                     </group>
@@ -283,7 +263,7 @@
                     <notebook>
                         <page name="slips" string="Recibos">
                             <field name="slip_ids" readonly="1">
-                                <tree decoration-muted="state == 'cancelled'">
+                                <list decoration-muted="state == 'cancelled'">
                                     <field name="employee_id"/>
                                     <field name="work_area_id" optional="show"/>
                                     <field name="total_remunerative" sum="Remunerativo"/>
@@ -294,17 +274,13 @@
                                            decoration-warning="state == 'confirmed'"
                                            decoration-success="state == 'paid'"
                                            decoration-danger="state == 'cancelled'"/>
-                                    <field name="currency_id" invisible="1"/>
-                                </tree>
+                                    <field name="currency_id" column_invisible="1"/>
+                                </list>
                             </field>
                         </page>
                     </notebook>
                 </sheet>
-                <div class="oe_chatter">
-                    <field name="message_follower_ids" widget="mail_followers"/>
-                    <field name="activity_ids" widget="mail_activity"/>
-                    <field name="message_ids" widget="mail_thread"/>
-                </div>
+                <chatter/>
             </form>
         </field>
     </record>
@@ -313,7 +289,7 @@
         <field name="name">hr.salary.slip.run.tree</field>
         <field name="model">hr.salary.slip.run</field>
         <field name="arch" type="xml">
-            <tree string="Liquidaciones">
+            <list string="Liquidaciones">
                 <field name="name"/>
                 <field name="date_from"/>
                 <field name="date_to"/>
@@ -325,15 +301,15 @@
                        decoration-warning="state == 'confirmed'"
                        decoration-success="state == 'paid'"
                        decoration-danger="state == 'cancelled'"/>
-                <field name="currency_id" invisible="1"/>
-            </tree>
+                <field name="currency_id" column_invisible="1"/>
+            </list>
         </field>
     </record>
 
     <record id="action_hr_salary_slip_run" model="ir.actions.act_window">
         <field name="name">Liquidación de Fijos</field>
         <field name="res_model">hr.salary.slip.run</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
     </record>
 
     <!-- ================= MENÚS ================= -->

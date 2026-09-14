@@ -10,14 +10,14 @@
                 </header>
                 <sheet>
                     <group name="group_children_info" string="Información de Hijos">
-                        <field name="employee_id" string="Padre/Madre" required="True" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                        <field name="name" string="Nombre Completo" required="True" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                        <field name="dni" string="DNI" required="True" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                        <field name="birth_date" string="Fecha de Nacimiento" required="True" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                        <field name="age" string="Edad" required="True" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                        <field name="gender" string="Género" required="True" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                        <field name="dni_photo_front" string="Foto DNI Anverso" widget="image" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                        <field name="dni_photo_back" string="Foto DNI Reverso" widget="image" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                        <field name="employee_id" string="Padre/Madre" required="True" readonly="state != 'draft'"/>
+                        <field name="name" string="Nombre Completo" required="True" readonly="state != 'draft'"/>
+                        <field name="dni" string="DNI" required="True" readonly="state != 'draft'"/>
+                        <field name="birth_date" string="Fecha de Nacimiento" required="True" readonly="state != 'draft'"/>
+                        <field name="age" string="Edad" required="True" readonly="state != 'draft'"/>
+                        <field name="gender" string="Género" required="True" readonly="state != 'draft'"/>
+                        <field name="dni_photo_front" string="Foto DNI Anverso" widget="image" readonly="state != 'draft'"/>
+                        <field name="dni_photo_back" string="Foto DNI Reverso" widget="image" readonly="state != 'draft'"/>
                     </group>
                 </sheet>
             </form>

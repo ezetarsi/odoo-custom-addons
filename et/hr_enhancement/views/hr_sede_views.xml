@@ -5,13 +5,13 @@
         <field name="name">hr.sede.tree</field>
         <field name="model">hr.sede</field>
         <field name="arch" type="xml">
-            <tree>
+            <list>
                 <field name="name"/>
                 <field name="code"/>
                 <field name="active"/>
                 <field name="direccion"/>
                 <field name="phone"/>
-            </tree>
+            </list>
         </field>
     </record>
 
@@ -73,7 +73,7 @@
     <record id="action_hr_sede" model="ir.actions.act_window">
         <field name="name">Sedes</field>
         <field name="res_model">hr.sede</field>
-        <field name="view_mode">kanban,tree,form</field>
+        <field name="view_mode">kanban,list,form</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">
                 Crea tu primera sede

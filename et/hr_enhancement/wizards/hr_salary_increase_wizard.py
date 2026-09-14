@@ -179,7 +179,7 @@ class HrSalaryIncreaseWizard(models.TransientModel):
             'type': 'ir.actions.act_window',
             'name': 'Ajustes generados (en borrador)',
             'res_model': 'hr.employee.salary',
-            'view_mode': 'tree,form',
+            'view_mode': 'list,form',
             'domain': [('id', 'in', created.ids)],
             'target': 'current',
         }

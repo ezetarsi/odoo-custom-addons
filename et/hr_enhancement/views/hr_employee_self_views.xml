@@ -17,10 +17,8 @@
             <form string="Mi Ficha" create="false" delete="false" edit="false"
                   class="o_employee_self">
                 <sheet>
-                    <widget name="web_ribbon" title="Eventual" bg_color="bg-warning"
-                            attrs="{'invisible': [('employee_type', '!=', 'eventual')]}"/>
-                    <widget name="web_ribbon" title="Fijo" bg_color="bg-success"
-                            attrs="{'invisible': [('employee_type', '!=', 'employee')]}"/>
+                    <widget name="web_ribbon" title="Eventual" bg_color="bg-warning" invisible="employee_type != 'eventual'"/>
+                    <widget name="web_ribbon" title="Fijo" bg_color="bg-success" invisible="employee_type != 'employee'"/>
 
                     <div class="oe_button_box" name="button_box">
                         <button type="object"
@@ -78,7 +76,7 @@
                                 </group>
                             </group>
                             <div class="alert alert-info" role="alert">
-                                <i class="fa fa-info-circle mr-1"/>
+                                <i class="fa fa-info-circle me-1"/>
                                 Si algún dato no es correcto, usá
                                 <b>Solicitudes &#8250; Solicitar edición de mi ficha</b>
                                 para pedirle el cambio a RRHH.
@@ -98,8 +96,7 @@
                             </group>
                         </page>
 
-                        <page name="self_children" string="Mis dependientes"
-                              attrs="{'invisible': [('is_children', '=', False)]}">
+                        <page name="self_children" string="Mis dependientes" invisible="not is_children">
                             <field name="children_ids" readonly="1"/>
                         </page>
                     </notebook>

@@ -6,11 +6,11 @@
         <field name="name">it.category.tree</field>
         <field name="model">it.category</field>
         <field name="arch" type="xml">
-            <tree string="Categorías">
+            <list string="Categorías">
                 <field name="complete_name" string="Categoría"/>
                 <field name="parent_id" optional="hide"/>
                 <field name="team_id"/>
-            </tree>
+            </list>
         </field>
     </record>
 
@@ -30,7 +30,7 @@
                         <field name="active" invisible="1"/>
                     </group>
                     <field name="child_ids" readonly="1">
-                        <tree><field name="complete_name"/></tree>
+                        <list><field name="complete_name"/></list>
                     </field>
                 </sheet>
             </form>
@@ -56,7 +56,7 @@
     <record id="action_it_category" model="ir.actions.act_window">
         <field name="name">Categorías</field>
         <field name="res_model">it.category</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
         <field name="search_view_id" ref="view_it_category_search"/>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">Crear una categoría</p>
@@ -69,13 +69,13 @@
         <field name="name">it.area.tree</field>
         <field name="model">it.area</field>
         <field name="arch" type="xml">
-            <tree string="Áreas de trabajo" editable="bottom">
+            <list string="Áreas de trabajo" editable="bottom">
                 <field name="sequence" widget="handle"/>
                 <field name="name"/>
                 <field name="location"/>
                 <field name="responsible_id"/>
                 <field name="assignment_count"/>
-            </tree>
+            </list>
         </field>
     </record>
 
@@ -124,7 +124,7 @@
     <record id="action_it_area" model="ir.actions.act_window">
         <field name="name">Áreas de trabajo</field>
         <field name="res_model">it.area</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">Crear un área</p>
             <p>Para el equipamiento que es de un sector y no de una persona: la
@@ -137,7 +137,7 @@
         <field name="name">it.stage.tree</field>
         <field name="model">it.stage</field>
         <field name="arch" type="xml">
-            <tree string="Etapas">
+            <list string="Etapas">
                 <field name="sequence" widget="handle"/>
                 <field name="name"/>
                 <field name="stage_type"/>
@@ -145,7 +145,7 @@
                 <field name="requires_assignee"/>
                 <field name="requires_resolution"/>
                 <field name="fold"/>
-            </tree>
+            </list>
         </field>
     </record>
 
@@ -193,7 +193,7 @@
     <record id="action_it_stage" model="ir.actions.act_window">
         <field name="name">Etapas</field>
         <field name="res_model">it.stage</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
     </record>
 
     <!-- ================= EQUIPOS ================= -->
@@ -201,7 +201,7 @@
         <field name="name">it.team.tree</field>
         <field name="model">it.team</field>
         <field name="arch" type="xml">
-            <tree string="Grupos de soporte">
+            <list string="Grupos de soporte">
                 <field name="sequence" widget="handle"/>
                 <field name="name"/>
                 <field name="code"/>
@@ -209,7 +209,7 @@
                 <field name="calendar_id"/>
                 <field name="open_ticket_count"/>
                 <field name="breached_ticket_count"/>
-            </tree>
+            </list>
         </field>
     </record>
 
@@ -241,8 +241,7 @@
                         </group>
                         <group string="Avisos">
                             <field name="notify_members_on_new"/>
-                            <div colspan="2" class="text-muted"
-                                 attrs="{'invisible': [('notify_members_on_new', '=', False)]}">
+                            <div colspan="2" class="text-muted" invisible="not notify_members_on_new">
                                 Al entrar un ticket sin responsable, los integrantes reciben
                                 un correo con un botón para abrirlo y tomarlo. Es un aviso
                                 puntual: no quedan siguiendo el ticket.
@@ -267,22 +266,22 @@
                     <notebook>
                         <page string="Categorías que atiende" name="categories">
                             <field name="category_ids">
-                                <tree editable="bottom">
+                                <list editable="bottom">
                                     <field name="complete_name" readonly="1"/>
                                     <field name="name"/>
-                                </tree>
+                                </list>
                             </field>
                         </page>
                         <page string="Políticas de SLA" name="slas">
                             <field name="sla_ids">
-                                <tree editable="bottom">
+                                <list editable="bottom">
                                     <field name="name"/>
                                     <field name="priority"/>
                                     <field name="ticket_type"/>
                                     <field name="time_to_assign"/>
                                     <field name="time_to_close"/>
                                     <field name="use_calendar"/>
-                                </tree>
+                                </list>
                             </field>
                         </page>
                     </notebook>
@@ -294,7 +293,7 @@
     <record id="action_it_team" model="ir.actions.act_window">
         <field name="name">Equipos</field>
         <field name="res_model">it.team</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
     </record>
 
     <!-- ================= SLA ================= -->
@@ -302,7 +301,7 @@
         <field name="name">it.sla.tree</field>
         <field name="model">it.sla</field>
         <field name="arch" type="xml">
-            <tree string="Políticas de SLA" editable="bottom">
+            <list string="Políticas de SLA" editable="bottom">
                 <field name="name"/>
                 <field name="team_id"/>
                 <field name="priority"/>
@@ -311,7 +310,7 @@
                 <field name="time_to_close"/>
                 <field name="use_calendar"/>
                 <field name="calendar_id" optional="hide"/>
-            </tree>
+            </list>
         </field>
     </record>
 
@@ -336,8 +335,7 @@
                             <field name="time_to_assign"/>
                             <field name="time_to_close"/>
                             <field name="use_calendar"/>
-                            <field name="calendar_id"
-                                   attrs="{'invisible': [('use_calendar', '=', False)]}"/>
+                            <field name="calendar_id" invisible="not use_calendar"/>
                         </group>
                     </group>
                     <div class="alert alert-info" role="alert">
@@ -353,7 +351,7 @@
     <record id="action_it_sla" model="ir.actions.act_window">
         <field name="name">Políticas de SLA</field>
         <field name="res_model">it.sla</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
     </record>
 
     <!-- ================= TRABAJO REGISTRADO ================= -->
@@ -361,14 +359,14 @@
         <field name="name">it.ticket.worklog.tree</field>
         <field name="model">it.ticket.worklog</field>
         <field name="arch" type="xml">
-            <tree string="Trabajo registrado">
+            <list string="Trabajo registrado">
                 <field name="date"/>
                 <field name="ticket_id"/>
                 <field name="team_id" optional="show"/>
                 <field name="user_id" widget="many2one_avatar_user"/>
                 <field name="name"/>
                 <field name="hours" widget="float_time" sum="Total"/>
-            </tree>
+            </list>
         </field>
     </record>
 
@@ -407,7 +405,7 @@
     <record id="action_it_worklog" model="ir.actions.act_window">
         <field name="name">Trabajo registrado</field>
         <field name="res_model">it.ticket.worklog</field>
-        <field name="view_mode">tree,pivot</field>
+        <field name="view_mode">list,pivot</field>
         <field name="search_view_id" ref="view_it_worklog_search"/>
     </record>
 

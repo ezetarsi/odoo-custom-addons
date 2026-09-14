@@ -24,8 +24,7 @@
                         <field name="employee_type" invisible="1"/>
                         <!-- Los eventuales son todos de Depósito, así que
                              elegir sede para ellos no significa nada. -->
-                        <field name="work_site" widget="radio"
-                               attrs="{'invisible': [('employee_type', '=', 'eventual')]}"/>
+                        <field name="work_site" widget="radio" invisible="employee_type == 'eventual'"/>
                         <field name="employee_type_shift" widget="radio"/>
                     </group>
                 </group>

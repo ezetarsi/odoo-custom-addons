@@ -64,7 +64,7 @@
                             <div class="seb-toast-body">
                                 <p class="seb-toast-title">Solicitud enviada</p>
                                 <p class="seb-toast-text">
-                                    <t t-esc="success_message"/>
+                                    <t t-out="success_message"/>
                                 </p>
                             </div>
                         </t>
@@ -76,7 +76,7 @@
                             <div class="seb-toast-body">
                                 <p class="seb-toast-title">No se pudo enviar</p>
                                 <p class="seb-toast-text">
-                                    <t t-esc="error_message"/>
+                                    <t t-out="error_message"/>
                                 </p>
                             </div>
                         </t>
@@ -201,7 +201,7 @@
                                 </a>
                                 <span class="seb-app-name">Soporte Técnico IT</span>
                                 <div class="seb-breadcrumb">
-                                    <a class="seb-link" href="/sebigus-internal/inicio">Inicio</a> / <strong><t t-esc="section_label"/></strong>
+                                    <a class="seb-link" href="/sebigus-internal/inicio">Inicio</a> / <strong><t t-out="section_label"/></strong>
                                 </div>
                             </div>
                             <a class="seb-link" href="/sebigus-internal/inicio">Salir</a>
@@ -256,7 +256,7 @@
                                                 <select id="it_work_area" name="work_area_id">
                                                     <option value="">Seleccioná tu área...</option>
                                                     <t t-foreach="work_areas" t-as="area">
-                                                        <option t-att-value="area.id"><t t-esc="area.name"/></option>
+                                                        <option t-att-value="area.id"><t t-out="area.name"/></option>
                                                     </t>
                                                 </select>
                                                 <p class="seb-hint">
@@ -314,7 +314,7 @@
                                                              que es el mismo que después valida el envío. -->
                                                         <option t-att-value="team.id"
                                                                 t-att-data-types="it_team_request_types.get(team.id, '')">
-                                                            <t t-esc="team.name"/>
+                                                            <t t-out="team.name"/>
                                                         </option>
                                                     </t>
                                                 </select>
@@ -359,7 +359,7 @@
                                                 <t t-foreach="it_equipment_groups" t-as="group">
                                                     <div class="seb-check-group">
                                                         <p class="seb-check-group-title">
-                                                            <t t-esc="group['label']"/>
+                                                            <t t-out="group['label']"/>
                                                         </p>
                                                         <div class="seb-check-grid">
                                                             <t t-foreach="group['items']" t-as="option">
@@ -369,7 +369,7 @@
                                                                            t-att-value="option[0]"
                                                                            class="it-equipment-check"/>
                                                                     <span>
-                                                                        <t t-esc="option[1]"/>
+                                                                        <t t-out="option[1]"/>
                                                                     </span>
                                                                 </label>
                                                             </t>
@@ -408,7 +408,7 @@
                                                                t-att-value="item.id"
                                                                class="it-software-check"/>
                                                         <span>
-                                                            <t t-esc="item.name"/>
+                                                            <t t-out="item.name"/>
                                                         </span>
                                                     </label>
                                                 </t>
@@ -475,7 +475,7 @@
                                                     <select name="person_area">
                                                         <option value="">Seleccioná el área...</option>
                                                         <t t-foreach="work_areas" t-as="area">
-                                                            <option t-att-value="area.id"><t t-esc="area.name"/></option>
+                                                            <option t-att-value="area.id"><t t-out="area.name"/></option>
                                                         </t>
                                                     </select>
                                                 </div>
@@ -492,7 +492,7 @@
                                                 <t t-foreach="it_equipment_groups" t-as="group">
                                                     <div class="seb-check-group">
                                                         <p class="seb-check-group-title">
-                                                            <t t-esc="group['label']"/>
+                                                            <t t-out="group['label']"/>
                                                         </p>
                                                         <div class="seb-check-grid">
                                                             <t t-foreach="group['items']" t-as="option">
@@ -501,7 +501,7 @@
                                                                            name="equipment_items"
                                                                            t-att-value="option[0]"/>
                                                                     <span>
-                                                                        <t t-esc="option[1]"/>
+                                                                        <t t-out="option[1]"/>
                                                                     </span>
                                                                 </label>
                                                             </t>
@@ -556,7 +556,7 @@
                                                     <select name="person_area">
                                                         <option value="">Seleccioná el área...</option>
                                                         <t t-foreach="work_areas" t-as="area">
-                                                            <option t-att-value="area.id"><t t-esc="area.name"/></option>
+                                                            <option t-att-value="area.id"><t t-out="area.name"/></option>
                                                         </t>
                                                     </select>
                                                 </div>
@@ -678,7 +678,7 @@
                                 </a>
                                 <span class="seb-app-name">Recursos Humanos</span>
                                 <div class="seb-breadcrumb">
-                                    <a class="seb-link" href="/sebigus-internal/inicio">Inicio</a> / <strong><t t-esc="section_label"/></strong>
+                                    <a class="seb-link" href="/sebigus-internal/inicio">Inicio</a> / <strong><t t-out="section_label"/></strong>
                                 </div>
                             </div>
                             <a class="seb-link" href="/sebigus-internal/inicio">Salir</a>
@@ -752,7 +752,7 @@
                                                     <option value="" disabled="disabled" selected="selected">Seleccione el área...</option>
                                                     <t t-foreach="work_areas" t-as="area">
                                                         <option t-att-value="area.id">
-                                                            <t t-esc="area.name"/>
+                                                            <t t-out="area.name"/>
                                                         </option>
                                                     </t>
                                                 </select>
@@ -771,7 +771,7 @@
                                                             <option t-att-value="license_type.id"
                                                                     t-att-data-description="license_type.description or ''"
                                                                     t-att-title="license_type.description or ''">
-                                                                <t t-esc="license_type.name"/>
+                                                                <t t-out="license_type.name"/>
                                                             </option>
                                                         </t>
                                                     </select>
@@ -880,7 +880,7 @@
                                                                     t-att-data-description="request_type.description or ''"
                                                                     t-att-data-amount="'1' if request_type.requires_amount else ''"
                                                                     t-att-data-document="'1' if request_type.requires_document else ''">
-                                                                <t t-esc="request_type.name"/>
+                                                                <t t-out="request_type.name"/>
                                                             </option>
                                                         </t>
                                                     </select>
@@ -951,7 +951,7 @@
                                 </a>
                                 <span class="seb-app-name">Compras</span>
                                 <div class="seb-breadcrumb">
-                                    <a class="seb-link" href="/sebigus-internal/inicio">Inicio</a> / <strong><t t-esc="section_label"/></strong>
+                                    <a class="seb-link" href="/sebigus-internal/inicio">Inicio</a> / <strong><t t-out="section_label"/></strong>
                                 </div>
                             </div>
                             <a class="seb-link" href="/sebigus-internal/inicio">Salir</a>
@@ -1022,7 +1022,7 @@
                                                     <t t-foreach="purchase_types" t-as="option">
                                                         <option t-att-value="option[0]"
                                                                 t-att-selected="'selected' if option[0] == 'no_productiva' else None">
-                                                            <t t-esc="option[1]"/>
+                                                            <t t-out="option[1]"/>
                                                         </option>
                                                     </t>
                                                 </select>
@@ -1038,7 +1038,7 @@
                                                     <t t-foreach="purchase_destinations" t-as="option">
                                                         <option t-att-value="option[0]"
                                                                 t-att-selected="'selected' if option[0] == 'lavalle' else None">
-                                                            <t t-esc="option[1]"/>
+                                                            <t t-out="option[1]"/>
                                                         </option>
                                                     </t>
                                                 </select>
@@ -1148,7 +1148,7 @@
                                                 <p id="compras_photos_help" class="seb-hint">
                                                     Una foto de lo que necesitás —o de lo que se rompió—
                                                     ahorra media conversación. PNG, JPG o WEBP, hasta
-                                                    <t t-esc="max_purchase_photos"/> fotos de 10 MB cada una.
+                                                    <t t-out="max_purchase_photos"/> fotos de 10 MB cada una.
                                                 </p>
                                             </div>
                                         </div>

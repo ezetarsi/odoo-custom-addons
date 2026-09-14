@@ -41,7 +41,7 @@
                                         <path fill-rule="evenodd" clip-rule="evenodd"
                                               d="M10 18a8 8 0 100-16 8 8 0 000 16zM9 5a1 1 0 012 0v5a1 1 0 01-2 0V5zm1 10a1.25 1.25 0 100-2.5 1.25 1.25 0 000 2.5z"/>
                                     </svg>
-                                    <span><t t-esc="msg"/></span>
+                                    <span><t t-out="msg"/></span>
                                 </div>
                             </t>
 

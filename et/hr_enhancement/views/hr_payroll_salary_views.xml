@@ -10,77 +10,57 @@
                     <button name="action_confirm"
                             type="object"
                             string="Confirmar"
-                            icon="fa-check"
-                            attrs="{'invisible': [('state', '!=', 'draft')]}"
+                            icon="fa-check" invisible="state != 'draft'"
                             class="btn-success"/>
                     <button name="action_cancelled"
                             type="object"
                             string="Cancelar"
-                            icon="fa-ban"
-                            attrs="{'invisible': [('state', '!=', 'confirmed')]}"/>
+                            icon="fa-ban" invisible="state != 'confirmed'"/>
                     <button name="action_paid_all_lines"
                             type="object"
                             string="Liquidar Todo"
                             icon="fa-money"
                             class="btn-primary"
-                            confirm="Se van a marcar como liquidadas todas las líneas pendientes. ¿Confirmás?"
-                            attrs="{'invisible': ['|', ('state', 'not in', ('confirmed', 'partial_paid')), ('pending_line_count', '=', 0)]}"/>
+                            confirm="Se van a marcar como liquidadas todas las líneas pendientes. ¿Confirmás?" invisible="state not in ['confirmed', 'partial_paid'] or pending_line_count == 0"/>
                     <button name="action_paid"
                             type="object"
                             string="Confirmar Liquidación de Planilla"
-                            icon="fa-check"
-                            attrs="{'invisible': [('state', 'not in', ('confirmed', 'partial_paid'))]}"/>
+                            icon="fa-check" invisible="state not in ['confirmed', 'partial_paid']"/>
                     <button name="action_unpaid_all_lines"
                             type="object"
                             string="Deshacer Liquidación"
                             icon="fa-undo"
-                            confirm="Se va a deshacer la liquidación de todas las líneas. ¿Confirmás?"
-                            attrs="{'invisible': ['|', ('state', 'not in', ('confirmed', 'partial_paid', 'paid')), ('paid_line_count', '=', 0)]}"/>
+                            confirm="Se va a deshacer la liquidación de todas las líneas. ¿Confirmás?" invisible="state not in ['confirmed', 'partial_paid', 'paid'] or paid_line_count == 0"/>
                     <button name="action_draft"
                             type="object"
                             string="Restablecer a Borrador"
-                            icon="fa-undo"
-                            attrs="{'invisible': [('state', '!=', 'confirmed')]}"/>
+                            icon="fa-undo" invisible="state != 'confirmed'"/>
                     <button name="action_load_employees"
                             type="object"
                             string="Cargar Empleados"
-                            icon="fa-users"
-                            attrs="{'invisible': [('state', '!=', 'draft')]}"/>
+                            icon="fa-users" invisible="state != 'draft'"/>
                     <button name="action_clear_lines"
                             type="object"
                             string="Quitar Líneas de Empleados"
-                            icon="fa-trash"
-                            attrs="{'invisible': [('state', '!=', 'draft')]}"/>
+                            icon="fa-trash" invisible="state != 'draft'"/>
                 </header>
                 <sheet>
                     <!-- Cintas por tipo de planilla. Antes las de eventuales
                          iban en rojo, que en Odoo señala problema. -->
-                    <widget name="web_ribbon" title="Eventual · Día" bg_color="bg-info"
-                            attrs="{'invisible': ['|',
-                                        ('employee_type','!=','eventual'),
-                                        ('type_liquidacion_eventual','!=','eventual_day')]}"/>
-                    <widget name="web_ribbon" title="Eventual · Noche" bg_color="bg-dark"
-                            attrs="{'invisible': ['|',
-                                        ('employee_type','!=','eventual'),
-                                        ('type_liquidacion_eventual','!=','eventual_night')]}"/>
-                    <widget name="web_ribbon" title="Fijo · Día" bg_color="bg-success"
-                            attrs="{'invisible': ['|',
-                                        ('employee_type','!=','employee'),
-                                        ('type_liquidacion_employee','!=','employee_day')]}"/>
-                    <widget name="web_ribbon" title="Fijo · Noche" bg_color="bg-dark"
-                            attrs="{'invisible': ['|',
-                                        ('employee_type','!=','employee'),
-                                        ('type_liquidacion_employee','!=','employee_night')]}"/>
+                    <widget name="web_ribbon" title="Eventual · Día" bg_color="bg-info" invisible="employee_type != 'eventual' or type_liquidacion_eventual != 'eventual_day'"/>
+                    <widget name="web_ribbon" title="Eventual · Noche" bg_color="bg-dark" invisible="employee_type != 'eventual' or type_liquidacion_eventual != 'eventual_night'"/>
+                    <widget name="web_ribbon" title="Fijo · Día" bg_color="bg-success" invisible="employee_type != 'employee' or type_liquidacion_employee != 'employee_day'"/>
+                    <widget name="web_ribbon" title="Fijo · Noche" bg_color="bg-dark" invisible="employee_type != 'employee' or type_liquidacion_employee != 'employee_night'"/>
 
                     <div class="oe_title" style="width: 100%;">
                         <label for="name" class="oe_edit_only"/>
                         <h1 class="mt0">
-                            <field name="name" attrs="{'readonly': [('state', '!=', 'draft')]}" placeholder="QUINCENA-08-01"/>
+                            <field name="name" readonly="state != 'draft'" placeholder="QUINCENA-08-01"/>
                         </h1>
                     </div>
 
                     <!-- ============ INDICADORES ============ -->
-                    <div class="o_payroll_kpis" attrs="{'invisible': [('line_count', '=', 0)]}">
+                    <div class="o_payroll_kpis" invisible="line_count == 0">
 
                         <div class="o_payroll_kpi o_payroll_kpi_total">
                             <div class="o_payroll_kpi_label">Total a pagar</div>
@@ -99,8 +79,7 @@
                             <div class="o_payroll_kpi_value">
                                 <field name="line_count" readonly="1" class="oe_inline"/>
                             </div>
-                            <div class="o_payroll_kpi_hint"
-                                 attrs="{'invisible': [('state', 'in', ('draft', 'cancelled'))]}">
+                            <div class="o_payroll_kpi_hint" invisible="state in ['draft', 'cancelled']">
                                 <field name="pending_line_count" readonly="1" class="oe_inline"/>
                                 <span> pendientes de liquidar</span>
                             </div>
@@ -119,8 +98,7 @@
                             </div>
                         </div>
 
-                        <div class="o_payroll_kpi"
-                             attrs="{'invisible': [('state', 'in', ('draft', 'cancelled'))]}">
+                        <div class="o_payroll_kpi" invisible="state in ['draft', 'cancelled']">
                             <div class="o_payroll_kpi_label">Avance de liquidación</div>
                             <div class="o_payroll_kpi_progress">
                                 <field name="payment_progress" widget="progressbar"/>
@@ -134,39 +112,35 @@
                     </div>
                     <group name="group_info">
                         <group string="Período">
-                            <field name="type_paid" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="date_start" attrs="{'readonly': [('state', '!=', 'draft')], 'invisible': [('type_paid', '=', 'mensual')]}"/>
-                            <field name="date_end" attrs="{'readonly': [('state', '!=', 'draft')], 'invisible': [('type_paid', '=', 'mensual')]}"/>
-                            <field name="pay_month" attrs="{'readonly': [('state', '!=', 'draft')], 'invisible': [('type_paid', '!=', 'mensual')]}"/>
-                            <field name="pay_year" attrs="{'readonly': [('state', '!=', 'draft')], 'invisible': [('type_paid', '!=', 'mensual')]}"/>
-                            <field name="currency_id" attrs="{'readonly': [('state', '!=', 'draft')]}" invisible="1"/>
+                            <field name="type_paid" readonly="state != 'draft'"/>
+                            <field name="date_start" readonly="state != 'draft'" invisible="type_paid == 'mensual'"/>
+                            <field name="date_end" readonly="state != 'draft'" invisible="type_paid == 'mensual'"/>
+                            <field name="pay_month" readonly="state != 'draft'" invisible="type_paid != 'mensual'"/>
+                            <field name="pay_year" readonly="state != 'draft'" invisible="type_paid != 'mensual'"/>
+                            <field name="currency_id" readonly="state != 'draft'" invisible="1"/>
                         </group>
                         <group string="Alcance">
                             <field name="employee_type" readonly="1"/>
-                            <field name="type_liquidacion_eventual" attrs="{'readonly': [('state', '!=', 'draft')], 'invisible': [('employee_type', '!=', 'eventual')]}"/>
-                            <field name="type_liquidacion_employee" attrs="{'readonly': [('state', '!=', 'draft')], 'invisible': [('employee_type', '!=', 'employee')]}"/>
-                            <field name="basic_factor"
-                                   attrs="{'invisible': [('employee_type', '!=', 'employee')],
-                                           'readonly': [('state', '!=', 'draft')]}"/>
+                            <field name="type_liquidacion_eventual" readonly="state != 'draft'" invisible="employee_type != 'eventual'"/>
+                            <field name="type_liquidacion_employee" readonly="state != 'draft'" invisible="employee_type != 'employee'"/>
+                            <field name="basic_factor" invisible="employee_type != 'employee'" readonly="state != 'draft'"/>
                         </group>
                     </group>
 
                     <!-- ============ TARIFAS APLICADAS ============ -->
-                    <div attrs="{'invisible': ['|', ('employee_type', '!=', 'eventual'), ('labor_cost_id', '=', False)]}">
+                    <div invisible="employee_type != 'eventual' or not labor_cost_id">
                         <div class="o_payroll_section_title">
                             Tarifas de la temporada
                             <field name="labor_cost_id" readonly="1" class="oe_inline o_payroll_season"/>
                         </div>
                         <div class="o_payroll_rates">
-                            <div class="o_payroll_rate"
-                                 attrs="{'invisible': [('type_liquidacion_eventual', '!=', 'eventual_day')]}">
+                            <div class="o_payroll_rate" invisible="type_liquidacion_eventual != 'eventual_day'">
                                 <div class="o_payroll_rate_label">Hora normal</div>
                                 <div class="o_payroll_rate_value">
                                     <field name="hour_cost_normal" readonly="1" class="oe_inline"/>
                                 </div>
                             </div>
-                            <div class="o_payroll_rate"
-                                 attrs="{'invisible': [('type_liquidacion_eventual', '!=', 'eventual_night')]}">
+                            <div class="o_payroll_rate" invisible="type_liquidacion_eventual != 'eventual_night'">
                                 <div class="o_payroll_rate_label">Hora nocturna</div>
                                 <div class="o_payroll_rate_value">
                                     <field name="hour_cost_night" readonly="1" class="oe_inline"/>
@@ -187,9 +161,8 @@
                         </div>
                     </div>
 
-                    <div class="alert alert-warning" role="alert"
-                         attrs="{'invisible': ['|', ('employee_type', '!=', 'eventual'), ('labor_cost_id', '!=', False)]}">
-                        <i class="fa fa-exclamation-triangle mr-1"/>
+                    <div class="alert alert-warning" role="alert" invisible="employee_type != 'eventual' or labor_cost_id">
+                        <i class="fa fa-exclamation-triangle me-1"/>
                         No hay una temporada de <b>Costo Laboral</b> activa que cubra
                         estas fechas. Las líneas se van a calcular en cero hasta que
                         cargues y actives la temporada correspondiente.
@@ -197,16 +170,16 @@
 
                     <notebook>
                         <page name="employees_lines" string="Líneas de Empleados">
-                            <field name="line_ids" widget="one2many_list" attrs="{'readonly': [('state', '!=', 'draft')]}">
-                                <tree editable="bottom"
+                            <field name="line_ids" widget="one2many_list" readonly="state != 'draft'">
+                                <list editable="bottom"
                                       decoration-danger="employee_state == 'inactive'"
                                       decoration-muted="is_paid == True">
-                                    <field name="employee_state" invisible="1"/>
-                                    <field name="state" invisible="1"/>
-                                    <field name="is_paid" attrs="{'readonly': [('state', '!=', 'draft')]}" invisible="1"/>
-                                    <field name="payroll_id" invisible="1"/>
-                                    <field name="currency_id" attrs="{'readonly': [('state', '!=', 'draft')]}" invisible="1"/>
-                                    <field name="employee_id" domain="[('employee_type', '=', parent.employee_type)]" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                    <field name="employee_state" column_invisible="1"/>
+                                    <field name="state" column_invisible="1"/>
+                                    <field name="is_paid" column_invisible="1" readonly="state != 'draft'"/>
+                                    <field name="payroll_id" column_invisible="1"/>
+                                    <field name="currency_id" column_invisible="1" readonly="state != 'draft'"/>
+                                    <field name="employee_id" domain="[('employee_type', '=', parent.employee_type)]" readonly="state != 'draft'"/>
                                     <field name="worked_days" optional="show" sum="Días"/>
                                     <field name="worked_hours" digits="[16, 0]" optional="show" sum="H. Trabajadas"/>
                                     <field name="overtime" digits="[16, 0]" optional="show" sum="H. 50%"/>
@@ -215,9 +188,9 @@
                                     <field name="worked_hours_amount" widget="monetary" optional="show" sum="Monto H. Trab."/>
                                     <field name="overtime_amount" widget="monetary" optional="show" sum="Monto 50%"/>
                                     <field name="holiday_hours_amount" widget="monetary" optional="show" sum="Monto 100%"/>
-                                    <field name="gross_amount" widget="monetary" optional="show" sum="Bruto" attrs="{'readonly': [('state', '!=', 'draft')]}" />
-                                    <field name="bonus" widget="monetary" optional="show" sum="Bonos" attrs="{'readonly': [('state', '!=', 'draft')]}" />
-                                    <field name="discount" widget="monetary" optional="show" sum="Descuentos" attrs="{'readonly': [('state', '!=', 'draft')]}" />
+                                    <field name="gross_amount" widget="monetary" optional="show" sum="Bruto" readonly="state != 'draft'" />
+                                    <field name="bonus" widget="monetary" optional="show" sum="Bonos" readonly="state != 'draft'" />
+                                    <field name="discount" widget="monetary" optional="show" sum="Descuentos" readonly="state != 'draft'" />
                                     <field name="net_amount" widget="monetary" optional="show" sum="Total a Cobrar"/>
                                     <field name="date_paid" optional="hide"/>
                                     <field name="user_paid" optional="hide"/>
@@ -227,30 +200,24 @@
                                          apenas la planilla quedaba parcial los botones desaparecían y no
                                          se podía seguir liquidando el resto. -->
                                     <button name="action_paid" type="object" string="Liquidar" class="btn-primary oe_highlight"
-                                            icon="fa-check" attrs="{'invisible': ['|', ('state', 'not in', ('confirmed', 'partial_paid')), ('is_paid', '=', True)]}"/>
-                                    <button name="action_cancel_paid" type="object" string="Deshacer Liquidación" class="btn-secondary"
-                                            attrs="{'invisible': ['|', ('state', 'not in', ('confirmed', 'partial_paid', 'paid')), ('is_paid', '=', False)]}"/>
+                                            icon="fa-check" invisible="state not in ['confirmed', 'partial_paid'] or is_paid"/>
+                                    <button name="action_cancel_paid" type="object" string="Deshacer Liquidación" class="btn-secondary" invisible="state not in ['confirmed', 'partial_paid', 'paid'] or not is_paid"/>
                                     <!-- Muestra texto LIQUIDADO como badge solo cuando corresponde -->
                                     <field name="paid_label"
                                         widget="badge"
                                         decoration-success="paid_label == 'liquidado'"
-                                        decoration-danger="paid_label == 'sin_liquidar'"
-                                        attrs="{'invisible': [('state', 'in', ('draft', 'cancelled'))]}"/>
-                                </tree>
+                                        decoration-danger="paid_label == 'sin_liquidar'" invisible="state in ['draft', 'cancelled']"/>
+                                </list>
                             </field>
                         </page>
-                        <page name="liquidacion_import" string="Importacion de Liquidación" attrs="{'invisible': [('state', '!=', 'confirmed')]}">
+                        <page name="liquidacion_import" string="Importacion de Liquidación" invisible="state != 'confirmed'">
                             <field name="import_file" widget="upload"/>
                             <button name="action_importar_liquidacion" type="object" string="Importar" class="btn-primary"/>
                         </page>
                     </notebook>
                 </sheet>
                 <!--DETALLE QUIEN  -->
-                <div class="oe_chatter">
-                    <field name="message_follower_ids" widget="mail_followers"/>
-                    <field name="activity_ids" widget="mail_activity"/>
-                    <field name="message_ids" widget="mail_thread"/>
-                </div>
+                <chatter/>
             </form>
         </field>
     </record>
@@ -258,7 +225,7 @@
         <field name="name">hr.payroll.salary.tree</field>
         <field name="model">hr.payroll.salary</field>
         <field name="arch" type="xml">
-            <tree>
+            <list>
                 <field name="name"/>
                 <field name="employee_type"/>
                 <field name="type_paid"/>
@@ -266,8 +233,8 @@
                 <field name="date_end"/>
                 <field name="pay_month"/>
                 <field name="pay_year"/>
-                <field name="type_liquidacion_eventual" attrs="{'invisible': [('employee_type', '!=', 'eventual')]}" widget="badge" decoration-success="type_liquidacion_eventual == 'eventual_day'" decoration-danger="type_liquidacion_eventual == 'eventual_night'"/>
-                <field name="type_liquidacion_employee" attrs="{'invisible': [('employee_type', '!=', 'employee')]}" widget="badge" decoration-success="type_liquidacion_employee == 'employee_day'" decoration-danger="type_liquidacion_employee == 'employee_night'"/>
+                <field name="type_liquidacion_eventual" invisible="employee_type != 'eventual'" widget="badge" decoration-success="type_liquidacion_eventual == 'eventual_day'" decoration-danger="type_liquidacion_eventual == 'eventual_night'"/>
+                <field name="type_liquidacion_employee" invisible="employee_type != 'employee'" widget="badge" decoration-success="type_liquidacion_employee == 'employee_day'" decoration-danger="type_liquidacion_employee == 'employee_night'"/>
                 <field name="line_count" string="Empleados" optional="show"/>
                 <field name="payment_progress" widget="progressbar" string="Liquidado" optional="show"/>
                 <field name="total_amount" widget="monetary" sum="Total"/>
@@ -277,7 +244,7 @@
                     decoration-primary="state == 'partial_paid'"
                     decoration-success="state == 'paid'"
                     decoration-danger="state == 'cancelled'"/>
-            </tree>
+            </list>
         </field>
     </record>
 
@@ -318,7 +285,7 @@
     <record id="action_hr_payroll_eventuales" model="ir.actions.act_window">
         <field name="name">Planillas de Sueldo Eventuales</field>
         <field name="res_model">hr.payroll.salary</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
         <field name="domain">[('employee_type', '=', 'eventual')]</field>
         <field name="context">{'default_employee_type': 'eventual'}</field>
         <field name="search_view_id" ref="view_hr_payroll_salary_search"/>
@@ -326,7 +293,7 @@
     <record id="action_hr_payroll_employees" model="ir.actions.act_window">
         <field name="name">Planillas de Sueldo Empleados</field>
         <field name="res_model">hr.payroll.salary</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
         <field name="domain">[('employee_type', '=', 'employee')]</field>
         <field name="context">{'default_employee_type': 'employee'}</field>
         <field name="search_view_id" ref="view_hr_payroll_salary_search"/>

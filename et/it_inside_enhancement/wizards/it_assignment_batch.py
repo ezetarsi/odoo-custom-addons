@@ -251,7 +251,7 @@ class ItAssignmentBatch(models.TransientModel):
                 self.employee_id.name or self.area_id.display_name or ''
             ),
             'res_model': 'it.assignment',
-            'view_mode': 'tree,form',
+            'view_mode': 'list,form',
             'domain': [('id', 'in', assignments.ids)],
         }
 

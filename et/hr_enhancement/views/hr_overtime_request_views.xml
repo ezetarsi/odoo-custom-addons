@@ -9,46 +9,37 @@
                 <header>
                     <field name="state" widget="statusbar" statusbar_visible="draft,submitted,approved,rejected"/>
                     <button name="action_submit" type="object" string="Enviar"
-                            class="btn-primary" attrs="{'invisible':[('state','!=','draft')]}"/>
+                            class="btn-primary" invisible="state != 'draft'"/>
                     <button name="action_approve" type="object" string="Aprobar"
-                            class="btn-success" groups="hr_enhancement.group_hr_administrador"
-                            attrs="{'invisible':[('state','!=','submitted')]}"/>
+                            class="btn-success" groups="hr_enhancement.group_hr_administrador" invisible="state != 'submitted'"/>
                     <button name="action_reject" type="object" string="Rechazar"
-                            class="btn-danger" groups="hr_enhancement.group_hr_administrador"
-                            attrs="{'invisible':[('state','!=','submitted')]}"/>
+                            class="btn-danger" groups="hr_enhancement.group_hr_administrador" invisible="state != 'submitted'"/>
                 </header>
                 <sheet>
                     <!-- Enviado -->
-                    <widget name="web_ribbon" title="Enviado" bg_color="bg-warning"
-                        attrs="{'invisible': [('state','!=','submitted')]}"/>
+                    <widget name="web_ribbon" title="Enviado" bg_color="bg-warning" invisible="state != 'submitted'"/>
                     <!-- Aprobado -->
-                    <widget name="web_ribbon" title="Aprobado" bg_color="bg-success"
-                        attrs="{'invisible': [('state','!=','approved')]}"/>
+                    <widget name="web_ribbon" title="Aprobado" bg_color="bg-success" invisible="state != 'approved'"/>
                     <!-- Rechazado -->
-                    <widget name="web_ribbon" title="Rechazado" bg_color="bg-danger"
-                        attrs="{'invisible': [('state','!=','rejected')]}"/>
+                    <widget name="web_ribbon" title="Rechazado" bg_color="bg-danger" invisible="state != 'rejected'"/>
                     <group>
                         <group string="Información General">
-                            <field name="employee_id" attrs="{'readonly':[('state','!=','draft')]}" groups="hr_enhancement.group_hr_administrador"/>
-                            <field name="date" attrs="{'readonly':[('state','!=','draft')]}" />
+                            <field name="employee_id" readonly="state != 'draft'" groups="hr_enhancement.group_hr_administrador"/>
+                            <field name="date" readonly="state != 'draft'" />
                             <field name="weekday" readonly="1"/>
-                            <field name="time_start" attrs="{'readonly':[('state','!=','draft')]}" widget="float_time"/>
-                            <field name="time_end" attrs="{'readonly':[('state','!=','draft')]}" widget="float_time"/>
+                            <field name="time_start" readonly="state != 'draft'" widget="float_time"/>
+                            <field name="time_end" readonly="state != 'draft'" widget="float_time"/>
                             <field name="total_hours" readonly="1" widget="float_time"/>
-                            <field name="task" attrs="{'readonly':[('state','!=','draft')]}"/>
-                            <field name="justification" attrs="{'readonly':[('state','!=','draft')]}"/>
+                            <field name="task" readonly="state != 'draft'"/>
+                            <field name="justification" readonly="state != 'draft'"/>
                         </group>
-                        <group string="Justificación y aprobación" attrs="{'invisible':[('state','in',('draft'))]}">
+                        <group string="Justificación y aprobación" invisible="state == 'draft'">
                             <field name="approver_id" readonly="1"/>
                             <field name="approval_date" readonly="1"/>
                         </group>
                     </group>
                 </sheet>
-                <div class="oe_chatter">
-                    <field name="message_follower_ids" widget="mail_followers"/>
-                    <field name="activity_ids" widget="mail_activity"/>
-                    <field name="message_ids" widget="mail_thread"/>
-                </div>
+                <chatter/>
             </form>
         </field>
     </record>
@@ -57,7 +48,7 @@
         <field name="name">hr.overtime.request.tree</field>
         <field name="model">hr.overtime.request</field>
         <field name="arch" type="xml">
-            <tree>
+            <list>
                 <field name="employee_id" groups="hr_enhancement.group_hr_administrador"/>
                 <field name="date"/>
                 <field name="weekday"/>
@@ -71,7 +62,7 @@
                         decoration-warning="state=='submitted'"
                         decoration-success="state=='approved'"
                         decoration-danger="state=='rejected'"/>
-            </tree>
+            </list>
         </field>
     </record>
 
@@ -79,7 +70,7 @@
     <record id="action_my_overtime" model="ir.actions.act_window">
         <field name="name">Mis Horas extra</field>
         <field name="res_model">hr.overtime.request</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
         <field name="domain">[('employee_id.user_id','=',uid)]</field>
         <field name="context">{}</field>
     </record>
@@ -87,7 +78,7 @@
     <record id="action_approve_overtime" model="ir.actions.act_window">
         <field name="name">Aprobar Horas extra</field>
         <field name="res_model">hr.overtime.request</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
         <field name="domain">[('state','=','submitted')]</field>
     </record>
 </odoo>

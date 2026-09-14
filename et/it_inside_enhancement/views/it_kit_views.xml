@@ -5,12 +5,12 @@
         <field name="name">it.kit.tree</field>
         <field name="model">it.kit</field>
         <field name="arch" type="xml">
-            <tree string="Kits de entrega" decoration-muted="active == False">
+            <list string="Kits de entrega" decoration-muted="active == False">
                 <field name="sequence" widget="handle"/>
                 <field name="name"/>
                 <field name="item_count"/>
-                <field name="active" invisible="1"/>
-            </tree>
+                <field name="active" column_invisible="1"/>
+            </list>
         </field>
     </record>
 
@@ -43,13 +43,13 @@
 
                     <group string="Contenido">
                         <field name="line_ids" nolabel="1" colspan="2">
-                            <tree editable="bottom">
+                            <list editable="bottom">
                                 <field name="sequence" widget="handle"/>
                                 <field name="catalog_id"/>
                                 <field name="requires_asset" readonly="1" optional="show"/>
                                 <field name="quantity"/>
                                 <field name="note"/>
-                            </tree>
+                            </list>
                         </field>
                     </group>
 
@@ -73,7 +73,7 @@
     <record id="action_it_kit" model="ir.actions.act_window">
         <field name="name">Kits de entrega</field>
         <field name="res_model">it.kit</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiley_face">Armá el primer kit</p>
             <p>
@@ -90,7 +90,7 @@
         <field name="model_id" ref="model_it_assignment"/>
         <field name="binding_model_id" ref="model_it_assignment"/>
         <field name="binding_view_types">list</field>
-        <field name="groups_id" eval="[(4, ref('it_inside_enhancement.group_it_agent'))]"/>
+        <field name="group_ids" eval="[(4, ref('it_inside_enhancement.group_it_agent'))]"/>
         <field name="state">code</field>
         <field name="code">action = records.action_create_kit()</field>
     </record>

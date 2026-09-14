@@ -12,7 +12,7 @@
         <field name="name">hr.employee.tree.by.site</field>
         <field name="model">hr.employee</field>
         <field name="arch" type="xml">
-            <tree string="Personal por Establecimiento"
+            <list string="Personal por Establecimiento"
                   create="false"
                   decoration-muted="state == 'inactive'"
                   decoration-info="state == 'draft'"
@@ -39,7 +39,7 @@
                        decoration-warning="state == 'confirmed'"
                        decoration-success="state == 'active'"
                        decoration-danger="state == 'inactive'"/>
-            </tree>
+            </list>
         </field>
     </record>
 
@@ -144,7 +144,7 @@
         <field name="name">hr.employee.tree.eventual</field>
         <field name="model">hr.employee</field>
         <field name="arch" type="xml">
-            <tree string="Eventuales"
+            <list string="Eventuales"
                   create="false"
                   decoration-muted="state == 'inactive'"
                   decoration-info="state == 'draft'"
@@ -163,7 +163,7 @@
                        decoration-warning="state == 'confirmed'"
                        decoration-success="state == 'active'"
                        decoration-danger="state == 'inactive'"/>
-            </tree>
+            </list>
         </field>
     </record>
 
@@ -203,7 +203,7 @@
     <record id="action_hr_employee_lavalle" model="ir.actions.act_window">
         <field name="name">Personal de Lavalle</field>
         <field name="res_model">hr.employee</field>
-        <field name="view_mode">kanban,tree,form</field>
+        <field name="view_mode">kanban,list,form</field>
         <!-- Principal O asignado: quien tiene Lavalle entre sus
              establecimientos asignados también es personal de Lavalle. -->
         <field name="domain">['|', ('work_site_id.code', '=ilike', 'LV'),
@@ -226,7 +226,7 @@
     <record id="action_hr_employee_deposito" model="ir.actions.act_window">
         <field name="name">Personal de Depósito</field>
         <field name="res_model">hr.employee</field>
-        <field name="view_mode">kanban,tree,form</field>
+        <field name="view_mode">kanban,list,form</field>
         <!-- Ídem Lavalle: principal O asignado. -->
         <field name="domain">['|', ('work_site_id.code', '=ilike', 'DEP'),
                                    ('work_site_ids.code', '=ilike', 'DEP'),
@@ -248,11 +248,11 @@
     <record id="action_hr_employee_eventuales" model="ir.actions.act_window">
         <field name="name">Eventuales</field>
         <field name="res_model">hr.employee</field>
-        <field name="view_mode">tree,kanban,form</field>
+        <field name="view_mode">list,kanban,form</field>
         <field name="domain">[('employee_type', '=', 'eventual'), ('state', '!=', 'inactive')]</field>
         <field name="search_view_id" ref="view_hr_employee_search_eventual"/>
         <field name="views" eval="[
-            (ref('view_hr_employee_tree_eventual'), 'tree'),
+            (ref('view_hr_employee_tree_eventual'), 'list'),
             (False, 'kanban'),
             (False, 'form'),
         ]"/>
@@ -271,7 +271,7 @@
     <record id="action_hr_employee_by_site_all" model="ir.actions.act_window">
         <field name="name">Todo el Personal</field>
         <field name="res_model">hr.employee</field>
-        <field name="view_mode">kanban,tree,form</field>
+        <field name="view_mode">kanban,list,form</field>
         <field name="domain">[('state', '!=', 'inactive')]</field>
         <field name="context">{'search_default_group_site': 1}</field>
         <field name="search_view_id" ref="view_hr_employee_search_by_site"/>

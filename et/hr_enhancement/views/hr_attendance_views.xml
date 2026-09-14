@@ -36,7 +36,7 @@
              Esta vista antes heredaba hr_attendance.view_attendance_tree.
              Al actualizar, Odoo hace un write con los campos que el archivo
              declara: si `inherit_id` no está, no lo pisa, y el registro se
-             queda con el padre viejo. Resultado: arch nuevo -un <tree>
+             queda con el padre viejo. Resultado: arch nuevo -un <list>
              entero- contra un padre que sigue ahí, y la actualización se
              cae con "no puede ser localizado en la vista padre".
 
@@ -55,7 +55,7 @@
                  en las vistas primary de más abajo. -->
             <!-- `edit="0"` es el valor del estándar; lo levanta la extensión
                  `view_attendance_tree_editable_officer` de acá abajo. -->
-            <tree string="Asistencias" edit="0" sample="1" js_class="o_hr_attendance_eventual_tree">
+            <list string="Asistencias" edit="0" sample="1" js_class="o_hr_attendance_eventual_tree">
                 <field name="employee_id"/>
                 <!-- El campo dejó de ser obligatorio en el modelo para poder
                      registrar la jornada de quien no fichó al entrar. En la
@@ -66,7 +66,7 @@
                 <field name="no_checkin" string="Sin entrada" optional="hide"/>
                 <field name="check_in_date" optional="hide"/>
                 <field name="day_of_week" sum="Día Trabajado" optional="show"/>
-                <field name="justification" attrs="{'required': [('create_lector', '=', False)]}" widget="text" class="o_field_text" optional="show"/>
+                <field name="justification" required="not create_lector" widget="text" class="o_field_text" optional="show"/>
                 <!-- El estándar pisa acá la etiqueta del campo con "Work
                      Hours". Se escribe en castellano porque el módulo no
                      tiene traducciones propias: copiar el texto en inglés a
@@ -91,7 +91,7 @@
                 <field name="license_type_id" string="Tipo de Licencia" optional="hide"/>
                 <field name="absence_id" string="Permiso" optional="hide"/>
                 <field name="employee_type_shift" widget="badge" decoration-warning="employee_type_shift == 'day'" decoration-info="employee_type_shift == 'night'" optional="show"/>
-            </tree>
+            </list>
         </field>
     </record>
 
@@ -117,9 +117,9 @@
         <field name="name">hr.attendance.tree.editable.officer</field>
         <field name="model">hr.attendance</field>
         <field name="inherit_id" ref="hr_enhancement.view_attendance_tree_inherit_overtime"/>
-        <field name="groups_id" eval="[(4, ref('hr_attendance.group_hr_attendance_user'))]"/>
+        <field name="group_ids" eval="[(4, ref('hr_attendance.group_hr_attendance_user'))]"/>
         <field name="arch" type="xml">
-            <xpath expr="//tree" position="attributes">
+            <xpath expr="//list" position="attributes">
                 <attribute name="edit">1</attribute>
                 <attribute name="editable">bottom</attribute>
             </xpath>
@@ -131,7 +131,7 @@
         <field name="name">hr.attendance.tree.readonly.self</field>
         <field name="model">hr.attendance</field>
         <field name="arch" type="xml">
-            <tree string="Mis Asistencias" create="false" edit="false" delete="false">
+            <list string="Mis Asistencias" create="false" edit="false" delete="false">
                 <field name="employee_id" optional="show"/>
                 <field name="check_in" optional="show"/>
                 <field name="check_out" optional="show"/>
@@ -139,7 +139,7 @@
                 <field name="worked_hours" optional="show" widget="float_time" sum="Horas Trabajadas"/>
                 <field name="overtime" optional="show" widget="float_time" sum="Horas al 50%"/>
                 <field name="holiday_hours" optional="show" widget="float_time" sum="Horas al 100%"/>
-            </tree>
+            </list>
         </field>
     </record>
 
@@ -274,7 +274,7 @@
     <record id="action_my_attendance" model="ir.actions.act_window">
         <field name="name">Mis Asistencias</field>
         <field name="res_model">hr.attendance</field>
-        <field name="view_mode">tree</field>
+        <field name="view_mode">list</field>
         <field name="view_id" ref="hr_enhancement.view_hr_attendance_tree_readonly_self"/>
         <!-- Explícito desde que el buscador dejó de ser una extensión de la
              vista de Odoo: sin esto la acción se queda con el buscador que
@@ -377,7 +377,7 @@
                                  dicen nada y el motivo sí. -->
                             <span t-if="record.absence_reason.raw_value"
                                   class="o_hr_att_reason">
-                                <i class="fa fa-info-circle mr-1"/>
+                                <i class="fa fa-info-circle me-1"/>
                                 <field name="absence_reason"/>
                             </span>
 
@@ -425,7 +425,7 @@
 
                             <div class="o_hr_att_foot">
                                 <span class="o_hr_att_shift">
-                                    <i class="fa fa-clock-o mr-1"/>
+                                    <i class="fa fa-clock-o me-1"/>
                                     <field name="employee_type_shift"/>
                                 </span>
                                 <!-- Dónde se fichó. Se muestra siempre que no
@@ -437,23 +437,23 @@
                                 <span t-if="record.work_site_id.raw_value and record.off_site.raw_value"
                                       class="o_hr_att_flag o_hr_att_flag_warn"
                                       title="La marca se registró en un establecimiento que el empleado no tiene asignado">
-                                    <i class="fa fa-map-marker mr-1"/>
+                                    <i class="fa fa-map-marker me-1"/>
                                     <field name="work_site_id"/>
                                 </span>
                                 <span t-elif="record.work_site_id.raw_value"
                                       class="o_hr_att_flag"
                                       title="Establecimiento donde se registró la marca">
-                                    <i class="fa fa-map-marker mr-1"/>
+                                    <i class="fa fa-map-marker me-1"/>
                                     <field name="work_site_id"/>
                                 </span>
                                 <span t-if="record.auto_checkout.raw_value"
                                       class="o_hr_att_flag" title="La salida la puso el sistema, no el lector">
-                                    <i class="fa fa-magic mr-1"/>Cierre automático
+                                    <i class="fa fa-magic me-1"/>Cierre automático
                                 </span>
                                 <span t-if="record.no_checkout.raw_value and !record.check_out.raw_value"
                                       class="o_hr_att_flag o_hr_att_flag_warn"
                                       title="Falta cargar la hora real de salida">
-                                    <i class="fa fa-exclamation-triangle mr-1"/>A revisar
+                                    <i class="fa fa-exclamation-triangle me-1"/>A revisar
                                 </span>
                             </div>
                         </div>
@@ -547,7 +547,7 @@
         <field name="inherit_id" ref="hr_enhancement.view_attendance_tree_inherit_overtime"/>
         <field name="mode">primary</field>
         <field name="arch" type="xml">
-            <xpath expr="//tree" position="attributes">
+            <xpath expr="//list" position="attributes">
                 <attribute name="banner_route">/hr_enhancement/attendance_banner?scope=FIJOS</attribute>
             </xpath>
         </field>
@@ -559,7 +559,7 @@
         <field name="inherit_id" ref="hr_enhancement.view_attendance_tree_inherit_overtime"/>
         <field name="mode">primary</field>
         <field name="arch" type="xml">
-            <xpath expr="//tree" position="attributes">
+            <xpath expr="//list" position="attributes">
                 <attribute name="banner_route">/hr_enhancement/attendance_banner?scope=LV</attribute>
             </xpath>
         </field>
@@ -571,7 +571,7 @@
         <field name="inherit_id" ref="hr_enhancement.view_attendance_tree_inherit_overtime"/>
         <field name="mode">primary</field>
         <field name="arch" type="xml">
-            <xpath expr="//tree" position="attributes">
+            <xpath expr="//list" position="attributes">
                 <attribute name="banner_route">/hr_enhancement/attendance_banner?scope=DEP</attribute>
             </xpath>
         </field>
@@ -584,7 +584,7 @@
         <field name="domain">[('employee_id.employee_type', '=', 'employee')]</field>
         <field name="context">{'search_default_filter_employee_active': 1,
                                'search_default_check_in_until_today': 1}</field>
-        <field name="view_mode">kanban,tree,form</field>
+        <field name="view_mode">kanban,list,form</field>
         <!-- Obligatorio: la acción viene del estándar con `search_view_id`
              apuntando a `hr_attendance.hr_attendance_view_filter`, y desde
              que nuestro buscador dejó de ser una extensión de esa vista,
@@ -598,7 +598,7 @@
             (5, 0, 0),
             (0, 0, {'sequence': 1, 'view_mode': 'kanban',
                     'view_id': ref('hr_enhancement.view_hr_attendance_kanban_fijos')}),
-            (0, 0, {'sequence': 2, 'view_mode': 'tree',
+            (0, 0, {'sequence': 2, 'view_mode': 'list',
                     'view_id': ref('hr_enhancement.view_hr_attendance_tree_fijos')}),
             (0, 0, {'sequence': 3, 'view_mode': 'form', 'view_id': False}),
         ]"/>
@@ -617,7 +617,7 @@
     <record id="action_attendance_lavalle" model="ir.actions.act_window">
         <field name="name">Asistencia Lavalle</field>
         <field name="res_model">hr.attendance</field>
-        <field name="view_mode">kanban,tree,form</field>
+        <field name="view_mode">kanban,list,form</field>
         <!-- Por el establecimiento de LA MARCA y no por el de la ficha: el
              que está asignado a Depósito y un día ficha en Lavalle trabajó
              en Lavalle ese día, y tiene que aparecer acá. Al revés también:
@@ -636,7 +636,7 @@
             (5, 0, 0),
             (0, 0, {'sequence': 1, 'view_mode': 'kanban',
                     'view_id': ref('hr_enhancement.view_hr_attendance_kanban_lavalle')}),
-            (0, 0, {'sequence': 2, 'view_mode': 'tree',
+            (0, 0, {'sequence': 2, 'view_mode': 'list',
                     'view_id': ref('hr_enhancement.view_hr_attendance_tree_lavalle')}),
             (0, 0, {'sequence': 3, 'view_mode': 'form', 'view_id': False}),
         ]"/>
@@ -665,7 +665,7 @@
     <record id="action_attendance_deposito" model="ir.actions.act_window">
         <field name="name">Asistencia Depósito</field>
         <field name="res_model">hr.attendance</field>
-        <field name="view_mode">kanban,tree,form</field>
+        <field name="view_mode">kanban,list,form</field>
         <!-- Ídem Lavalle: manda dónde se fichó, no dónde está asignado, con
              la misma red de seguridad para la marca que quedó sin sede. -->
         <field name="domain">[('employee_id.employee_type', '=', 'employee'),
@@ -676,7 +676,7 @@
             (5, 0, 0),
             (0, 0, {'sequence': 1, 'view_mode': 'kanban',
                     'view_id': ref('hr_enhancement.view_hr_attendance_kanban_deposito')}),
-            (0, 0, {'sequence': 2, 'view_mode': 'tree',
+            (0, 0, {'sequence': 2, 'view_mode': 'list',
                     'view_id': ref('hr_enhancement.view_hr_attendance_tree_deposito')}),
             (0, 0, {'sequence': 3, 'view_mode': 'form', 'view_id': False}),
         ]"/>
@@ -702,7 +702,7 @@
         <field name="name">hr.attendance.tree.eventual</field>
         <field name="model">hr.attendance</field>
         <field name="arch" type="xml">
-            <tree string="Asistencias Eventuales" js_class="o_hr_attendance_eventual_tree" banner_route="/hr_enhancement/attendance_banner?scope=EVENTUAL" sample="1" editable="bottom">
+            <list string="Asistencias Eventuales" js_class="o_hr_attendance_eventual_tree" banner_route="/hr_enhancement/attendance_banner?scope=EVENTUAL" sample="1" editable="bottom">
                 <!-- Esta lista es editable, así que acá se cargan asistencias
                      nuevas: el dado de baja no tiene que aparecer. El campo
                      equivalente del buscador de abajo SÍ los incluye, porque
@@ -715,10 +715,10 @@
                 <field name="check_in" optional="show" required="1"/>
                 <field name="check_out" optional="show"/>
                 <field name="no_checkin" string="Sin entrada" optional="hide"/>
-                <field name="create_lector" optional="hide" invisible="1"/>
+                <field name="create_lector" optional="hide" column_invisible="1"/>
                 <field name="check_in_date" optional="hide"/>
                 <field name="day_of_week" sum="Día Trabajado" optional="show"/>
-                <field name="justification" attrs="{'required': [('create_lector', '=', False)]}" widget="text" class="o_field_text" optional="show"/>
+                <field name="justification" required="not create_lector" widget="text" class="o_field_text" optional="show"/>
                 <field name="worked_hours" optional="show" digits="[16, 0]" sum="Horas Trabajadas"/>
                 <field name="overtime" optional="show" digits="[16, 0]" sum="Horas al 50%"/>
                 <field name="holiday_hours" optional="show" digits="[16, 0]" sum="Horas al 100%"/>
@@ -726,7 +726,7 @@
                 <field name="check_in_fortnight" optional="hide"/>
                 <field name="employee_type_shift" widget="badge" decoration-warning="employee_type_shift == 'day'" decoration-info="employee_type_shift == 'night'" optional="show"/>
                 <field name="type_income" widget="badge" decoration-success="type_income == 'P'" decoration-warning="type_income == 'PT'" decoration-danger="type_income == 'F'" decoration-info="type_income == 'L' or type_income == 'J'" optional="show"/>
-            </tree>
+            </list>
         </field>
     </record>
 
@@ -785,7 +785,7 @@
     <record id="action_attendance_eventual" model="ir.actions.act_window">
         <field name="name">Asistencias Eventuales</field>
         <field name="res_model">hr.attendance</field>
-        <field name="view_mode">kanban,tree,form</field>
+        <field name="view_mode">kanban,list,form</field>
         <field name="domain">[('employee_id.employee_type', '=', 'eventual')] </field>
         <!-- Decía `search_default_today`, que no existe en este buscador, así
              que nunca hizo nada y la lista siempre abrió con el histórico
@@ -799,7 +799,7 @@
             (5, 0, 0),
             (0, 0, {'sequence': 1, 'view_mode': 'kanban',
                     'view_id': ref('hr_enhancement.view_hr_attendance_kanban_eventual')}),
-            (0, 0, {'sequence': 2, 'view_mode': 'tree',
+            (0, 0, {'sequence': 2, 'view_mode': 'list',
                     'view_id': ref('hr_enhancement.view_hr_attendance_tree_eventual')}),
             (0, 0, {'sequence': 3, 'view_mode': 'form', 'view_id': False}),
         ]"/>
@@ -826,7 +826,7 @@
         <field name="binding_view_types">list</field>
         <field name="state">code</field>
         <field name="code">action = records.action_recompute_marks()</field>
-        <field name="groups_id" eval="[(4, ref('hr_enhancement.group_hr_administrador'))]"/>
+        <field name="group_ids" eval="[(4, ref('hr_enhancement.group_hr_administrador'))]"/>
     </record>
 
     <!-- Ídem para la salida anticipada, aparte de la de arriba.
@@ -841,7 +841,7 @@
         <field name="binding_view_types">list</field>
         <field name="state">code</field>
         <field name="code">action = records.action_recompute_early_leave()</field>
-        <field name="groups_id" eval="[(4, ref('hr_enhancement.group_hr_administrador'))]"/>
+        <field name="group_ids" eval="[(4, ref('hr_enhancement.group_hr_administrador'))]"/>
     </record>
 
 </odoo>

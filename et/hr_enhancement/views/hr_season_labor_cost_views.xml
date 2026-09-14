@@ -4,7 +4,7 @@
         <field name="name">hr.season.labor.cost.tree</field>
         <field name="model">hr.season.labor.cost</field>
         <field name="arch" type="xml">
-            <tree>
+            <list>
                 <field name="name"/>
                 <field name="date_start"/>
                 <field name="date_end"/>
@@ -13,7 +13,7 @@
                 <field name="hour_cost_extra"/>
                 <field name="hour_cost_holiday"/>
                 <field name="state" widget="badge" decoration-success="state == 'active'" decoration-danger="state == 'inactive'" />
-            </tree>
+            </list>
         </field>
     </record>
 
@@ -37,11 +37,7 @@
                     </group>
                 </sheet>
                 <!--DETALLE QUIEN  -->
-                <div class="oe_chatter">
-                    <field name="message_follower_ids" widget="mail_followers"/>
-                    <field name="activity_ids" widget="mail_activity"/>
-                    <field name="message_ids" widget="mail_thread"/>
-                </div>
+                <chatter/>
             </form>
         </field>
     </record>

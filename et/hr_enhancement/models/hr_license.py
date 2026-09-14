@@ -672,7 +672,7 @@ class hrLicense(models.Model):
             'type': 'ir.actions.act_window',
             'name': 'Días justificados',
             'res_model': 'hr.attendance',
-            'view_mode': 'tree,form',
+            'view_mode': 'list,form',
             'domain': [('license_id', '=', self.id)],
             'context': {'create': False},
         }

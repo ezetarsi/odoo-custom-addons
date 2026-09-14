@@ -51,19 +51,19 @@
                                     </div>
                                     <div style="font-size:17px; font-weight:600;
                                                 color:#202124; line-height:1.3;">
-                                        <t t-esc="holder_name"/>
+                                        <t t-out="holder_name"/>
                                     </div>
 
                                     <t t-if="not is_area and employee">
                                         <div t-if="employee.work_email"
                                              style="font-size:13px; color:#5f6368;
                                                     margin-top:3px;">
-                                            <t t-esc="employee.work_email"/>
+                                            <t t-out="employee.work_email"/>
                                         </div>
                                         <div t-if="employee.job_title"
                                              style="font-size:13px; color:#5f6368;
                                                     margin-top:2px;">
-                                            <t t-esc="employee.job_title"/>
+                                            <t t-out="employee.job_title"/>
                                         </div>
                                     </t>
 
@@ -71,7 +71,7 @@
                                         <div t-if="area.responsible_id"
                                              style="font-size:13px; color:#5f6368;
                                                     margin-top:3px;">
-                                            Referente: <t t-esc="area.responsible_id.name"/>
+                                            Referente: <t t-out="area.responsible_id.name"/>
                                         </div>
                                     </t>
 
@@ -79,14 +79,14 @@
                                          style="font-size:13px; color:#5f6368;
                                                 margin-top:8px;">
                                         Fecha de entrega:
-                                        <span t-esc="date_assign"
+                                        <span t-out="date_assign"
                                               t-options="{'widget': 'datetime'}"/>
                                     </div>
 
                                     <div t-if="ticket"
                                          style="font-size:13px; color:#5f6368;
                                                 margin-top:2px;">
-                                        Ticket de origen: <t t-esc="ticket.name"/>
+                                        Ticket de origen: <t t-out="ticket.name"/>
                                     </div>
                                 </td>
                             </tr>
@@ -129,7 +129,7 @@
                                                          font-weight:600;
                                                          padding:3px 9px;
                                                          border-radius:10px;">
-                                                <t t-esc="dispositivos.get(catalog.device_type, '')"/>
+                                                <t t-out="dispositivos.get(catalog.device_type, '')"/>
                                             </span>
                                             <span t-if="catalog.category_id"
                                                   style="display:inline-block;
@@ -137,19 +137,19 @@
                                                          color:#5f6368; font-size:11px;
                                                          padding:3px 9px;
                                                          border-radius:10px;">
-                                                <t t-esc="catalog.category_id.complete_name"/>
+                                                <t t-out="catalog.category_id.complete_name"/>
                                             </span>
                                         </div>
 
                                         <div style="font-size:15px; font-weight:600;
                                                     color:#202124; line-height:1.3;">
-                                            <t t-esc="catalog.name"/>
+                                            <t t-out="catalog.name"/>
                                         </div>
                                         <div t-if="catalog.brand or catalog.model_name"
                                              style="font-size:13px; color:#5f6368;
                                                     margin-top:2px;">
-                                            <t t-esc="catalog.brand or ''"/>
-                                            <t t-esc="catalog.model_name or ''"/>
+                                            <t t-out="catalog.brand or ''"/>
+                                            <t t-out="catalog.model_name or ''"/>
                                         </div>
                                     </td>
                                 </tr>
@@ -168,7 +168,7 @@
                                                 </td>
                                                 <td style="color:#202124; padding:3px 0;
                                                            font-weight:500;">
-                                                    <t t-esc="asset.hostname"/>
+                                                    <t t-out="asset.hostname"/>
                                                 </td>
                                             </tr>
                                             <tr>
@@ -178,7 +178,7 @@
                                                     Etiqueta
                                                 </td>
                                                 <td style="color:#202124; padding:3px 0;">
-                                                    <t t-esc="asset.name"/>
+                                                    <t t-out="asset.name"/>
                                                 </td>
                                             </tr>
                                             <tr t-if="asset.serial_number">
@@ -189,7 +189,7 @@
                                                     <t t-else="">N/S</t>
                                                 </td>
                                                 <td style="color:#202124; padding:3px 0;">
-                                                    <t t-esc="asset.serial_number"/>
+                                                    <t t-out="asset.serial_number"/>
                                                 </td>
                                             </tr>
                                             <tr t-if="asset.phone_line">
@@ -199,7 +199,7 @@
                                                     Línea
                                                 </td>
                                                 <td style="color:#202124; padding:3px 0;">
-                                                    <t t-esc="asset.phone_line"/>
+                                                    <t t-out="asset.phone_line"/>
                                                 </td>
                                             </tr>
                                             <tr t-if="asset.location">
@@ -209,7 +209,7 @@
                                                     Sede
                                                 </td>
                                                 <td style="color:#202124; padding:3px 0;">
-                                                    <t t-esc="sedes.get(asset.location, '')"/>
+                                                    <t t-out="sedes.get(asset.location, '')"/>
                                                 </td>
                                             </tr>
                                         </table>
@@ -239,11 +239,11 @@
                                                     <td width="120"
                                                         style="color:#80868b; padding:3px 0;
                                                                vertical-align:top;">
-                                                        <t t-esc="spec[0]"/>
+                                                        <t t-out="spec[0]"/>
                                                     </td>
                                                     <td style="color:#202124; padding:3px 0;
                                                                font-weight:500;">
-                                                        <t t-esc="spec[1]"/>
+                                                        <t t-out="spec[1]"/>
                                                     </td>
                                                 </tr>
                                             </table>
@@ -262,14 +262,14 @@
                                             <t t-foreach="asset.component_ids" t-as="component">
                                                 <div style="font-size:13px; color:#3c4043;
                                                             padding:2px 0;">
-                                                    • <t t-esc="component.catalog_id.name"/>
+                                                    • <t t-out="component.catalog_id.name"/>
                                                     <span t-if="component.spec_summary"
                                                           style="color:#5f6368;">
-                                                        · <t t-esc="component.spec_summary"/>
+                                                        · <t t-out="component.spec_summary"/>
                                                     </span>
                                                     <span t-if="component.serial_number"
                                                           style="color:#80868b;">
-                                                        · N/S <t t-esc="component.serial_number"/>
+                                                        · N/S <t t-out="component.serial_number"/>
                                                     </span>
                                                 </div>
                                             </t>
@@ -302,19 +302,19 @@
                                 <td style="padding:10px 16px; font-size:14px;
                                            color:#202124;
                                            border-bottom:1px solid #eef0f1;">
-                                    <t t-esc="assignment.catalog_id.name"/>
+                                    <t t-out="assignment.catalog_id.name"/>
                                     <span t-if="assignment.catalog_id.spec_summary"
                                           style="color:#5f6368;">
-                                        · <t t-esc="assignment.catalog_id.spec_summary"/>
+                                        · <t t-out="assignment.catalog_id.spec_summary"/>
                                     </span>
                                     <span t-if="assignment.catalog_id.category_id"
                                           style="color:#9aa0a6; font-size:12px;">
-                                        · <t t-esc="assignment.catalog_id.category_id.complete_name"/>
+                                        · <t t-out="assignment.catalog_id.category_id.complete_name"/>
                                     </span>
                                     <div t-if="assignment.notes"
                                          style="font-size:12px; color:#80868b;
                                                 margin-top:2px;">
-                                        <t t-esc="assignment.notes"/>
+                                        <t t-out="assignment.notes"/>
                                     </div>
                                 </td>
                             </tr>
@@ -338,11 +338,11 @@
                                 <td style="padding:10px 16px; font-size:14px;
                                            color:#202124;
                                            border-bottom:1px solid #eef0f1;">
-                                    <t t-esc="assignment.catalog_id.name"/>
+                                    <t t-out="assignment.catalog_id.name"/>
                                     <div t-if="assignment.notes"
                                          style="font-size:12px; color:#80868b;
                                                 margin-top:2px;">
-                                        <t t-esc="assignment.notes"/>
+                                        <t t-out="assignment.notes"/>
                                     </div>
                                 </td>
                             </tr>
@@ -359,7 +359,7 @@
                             Observaciones
                         </div>
                         <div style="font-size:14px; color:#3c4043; line-height:1.55;">
-                            <t t-esc="notes"/>
+                            <t t-out="notes"/>
                         </div>
                     </td>
                 </tr>

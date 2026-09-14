@@ -102,7 +102,7 @@ class ItArea(models.Model):
             'type': 'ir.actions.act_window',
             'name': _('Equipamiento de %s') % self.name,
             'res_model': 'it.assignment',
-            'view_mode': 'tree,kanban,form',
+            'view_mode': 'list,kanban,form',
             'domain': [('area_id', '=', self.id)],
             'context': {
                 'default_area_id': self.id,

@@ -11,7 +11,7 @@
                         Organigrama
                         <t t-if="widget.chartData.site_name">
                             <span class="o_org_chart_site">
-                                <t t-esc="widget.chartData.site_name"/>
+                                <t t-out="widget.chartData.site_name"/>
                             </span>
                         </t>
                     </h2>
@@ -27,19 +27,19 @@
                 <div class="o_org_chart_stats">
                     <div class="o_org_chart_stat">
                         <span class="o_org_chart_stat_value">
-                            <t t-esc="widget.chartData.total_employees"/>
+                            <t t-out="widget.chartData.total_employees"/>
                         </span>
                         <span class="o_org_chart_stat_label">Empleados</span>
                     </div>
                     <div class="o_org_chart_stat">
                         <span class="o_org_chart_stat_value">
-                            <t t-esc="widget.chartData.total_managers"/>
+                            <t t-out="widget.chartData.total_managers"/>
                         </span>
                         <span class="o_org_chart_stat_label">Gerentes</span>
                     </div>
                     <div class="o_org_chart_stat">
                         <span class="o_org_chart_stat_value">
-                            <t t-esc="widget.chartData.total_leaders"/>
+                            <t t-out="widget.chartData.total_leaders"/>
                         </span>
                         <span class="o_org_chart_stat_label">Jefes de área</span>
                     </div>
@@ -48,7 +48,7 @@
                     <div class="o_org_chart_stat o_org_chart_stat_eventual"
                          t-att-title="widget.chartData.eventuales.unassigned ? widget.chartData.eventuales.unassigned + ' eventuales activos no tienen establecimiento asignado' : ''">
                         <span class="o_org_chart_stat_value">
-                            <t t-esc="widget.chartData.eventuales.total"/>
+                            <t t-out="widget.chartData.eventuales.total"/>
                         </span>
                         <span class="o_org_chart_stat_label">Eventuales</span>
                     </div>
@@ -78,8 +78,8 @@
 
             <t t-if="widget.chartData.site_code and widget.chartData.eventuales.unassigned">
                 <div class="o_org_chart_hint">
-                    <i class="fa fa-info-circle mr-1"/>
-                    Hay <b><t t-esc="widget.chartData.eventuales.unassigned"/></b>
+                    <i class="fa fa-info-circle me-1"/>
+                    Hay <b><t t-out="widget.chartData.eventuales.unassigned"/></b>
                     eventuales activos sin establecimiento asignado, así que no
                     se cuentan en el total de esta sede.
                 </div>
@@ -102,11 +102,11 @@
                             <div class="o_org_chart_manager_info">
                                 <span class="o_org_chart_role">Gerente</span>
                                 <span class="o_org_chart_manager_name">
-                                    <t t-esc="manager.name"/>
+                                    <t t-out="manager.name"/>
                                 </span>
                             </div>
                             <span class="o_org_chart_badge">
-                                <t t-esc="manager.employee_count"/> a cargo
+                                <t t-out="manager.employee_count"/> a cargo
                             </span>
                         </div>
 
@@ -128,18 +128,18 @@
                                                 </div>
                                                 <div class="o_org_chart_person_info">
                                                     <span class="o_org_chart_role">
-                                                        <t t-esc="branch.leader_role"/>
+                                                        <t t-out="branch.leader_role"/>
                                                     </span>
                                                     <span class="o_org_chart_person_name">
-                                                        <t t-esc="branch.leader.name"/>
+                                                        <t t-out="branch.leader.name"/>
                                                     </span>
                                                     <span class="o_org_chart_person_meta">
                                                         <t t-if="branch.leader.job_title">
-                                                            <t t-esc="branch.leader.job_title"/>
+                                                            <t t-out="branch.leader.job_title"/>
                                                         </t>
                                                         <t t-if="branch.leader.work_area">
                                                             <span class="o_org_chart_dot">·</span>
-                                                            <t t-esc="branch.leader.work_area"/>
+                                                            <t t-out="branch.leader.work_area"/>
                                                         </t>
                                                     </span>
                                                 </div>
@@ -149,21 +149,21 @@
                                         <t t-else="">
                                             <div class="o_org_chart_person_info">
                                                 <span class="o_org_chart_role">
-                                                    <t t-esc="branch.leader_role"/>
+                                                    <t t-out="branch.leader_role"/>
                                                 </span>
                                                 <span class="o_org_chart_person_name">
-                                                    <t t-esc="branch.leader_name"/>
+                                                    <t t-out="branch.leader_name"/>
                                                 </span>
                                                 <t t-if="branch.leader_hint">
                                                     <span class="o_org_chart_person_meta">
-                                                        <t t-esc="branch.leader_hint"/>
+                                                        <t t-out="branch.leader_hint"/>
                                                     </span>
                                                 </t>
                                             </div>
                                         </t>
 
                                         <span class="o_org_chart_badge">
-                                            <t t-esc="branch.employee_count"/>
+                                            <t t-out="branch.employee_count"/>
                                         </span>
                                     </div>
 
@@ -185,18 +185,18 @@
                                                 </div>
                                                 <div class="o_org_chart_person_info">
                                                     <span class="o_org_chart_person_name">
-                                                        <t t-esc="employee.name"/>
+                                                        <t t-out="employee.name"/>
                                                         <t t-if="employee.is_eventual">
                                                             <span class="o_org_chart_tag">Eventual</span>
                                                         </t>
                                                     </span>
                                                     <span class="o_org_chart_person_meta">
                                                         <t t-if="employee.job_title">
-                                                            <t t-esc="employee.job_title"/>
+                                                            <t t-out="employee.job_title"/>
                                                         </t>
                                                         <t t-if="employee.work_site">
                                                             <span class="o_org_chart_dot">·</span>
-                                                            <t t-esc="employee.work_site"/>
+                                                            <t t-out="employee.work_site"/>
                                                         </t>
                                                     </span>
                                                 </div>

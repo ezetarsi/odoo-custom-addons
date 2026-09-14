@@ -4,11 +4,11 @@
         <field name="name">hr.employee.edit.request.tree</field>
         <field name="model">hr.employee.edit.request</field>
         <field name="arch" type="xml">
-            <tree create="0" delete="0">
+            <list create="0" delete="0">
                 <field name="employee_id"/>
                 <field name="request_date"/>
                 <field name="state"/>
-            </tree>
+            </list>
         </field>
     </record>
 </odoo>

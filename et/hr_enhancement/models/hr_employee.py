@@ -845,7 +845,7 @@ class HrEmployee(models.Model):
             'hr_license_self': self.user_id.id == self.env.uid,
             'default_employee_id': self.id,
         }
-        result['view_mode'] = 'tree,form'
+        result['view_mode'] = 'list,form'
 
         return result
 
@@ -918,7 +918,7 @@ class HrEmployee(models.Model):
             'name': 'Ajustes Salariales',
             'type': 'ir.actions.act_window',
             'res_model': 'hr.employee.salary',
-            'view_mode': 'tree,form',
+            'view_mode': 'list,form',
             'domain': [('employee_id', '=', self.id)],
             'context': {'default_employee_id': self.id},
         }

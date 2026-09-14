@@ -768,7 +768,7 @@ class ItAsset(models.Model):
             'type': 'ir.actions.act_window',
             'name': _('Historial de %s') % self.name,
             'res_model': 'it.assignment',
-            'view_mode': 'tree,form',
+            'view_mode': 'list,form',
             'domain': [('asset_id', '=', self.id)],
         }
 

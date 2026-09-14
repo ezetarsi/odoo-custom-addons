@@ -108,7 +108,7 @@
         <field name="name">it.ticket.tree</field>
         <field name="model">it.ticket</field>
         <field name="arch" type="xml">
-            <tree string="Tickets"
+            <list string="Tickets"
                   decoration-danger="sla_status == 'breached'"
                   decoration-warning="sla_status == 'at_risk'"
                   decoration-muted="is_closed == True">
@@ -130,8 +130,8 @@
                 <field name="time_to_close" widget="float_time" optional="hide"/>
                 <field name="create_date" optional="hide"/>
                 <field name="date_closed" optional="hide"/>
-                <field name="is_closed" invisible="1"/>
-            </tree>
+                <field name="is_closed" column_invisible="1"/>
+            </list>
         </field>
     </record>
 
@@ -144,21 +144,17 @@
                 <header>
                     <button name="action_take" type="object" string="Tomar"
                             class="btn-primary"
-                            groups="it_inside_enhancement.group_it_agent"
-                            attrs="{'invisible': [('assigned_user_id', '!=', False)]}"/>
+                            groups="it_inside_enhancement.group_it_agent" invisible="assigned_user_id"/>
 
                     <button name="action_start" type="object" string="Iniciar"
                             class="btn-primary"
-                            groups="it_inside_enhancement.group_it_agent"
-                            attrs="{'invisible': ['|', ('stage_type', 'in', ['in_progress', 'done', 'cancelled']), ('is_closed', '=', True)]}"/>
+                            groups="it_inside_enhancement.group_it_agent" invisible="stage_type in ['in_progress', 'done', 'cancelled'] or is_closed"/>
 
                     <button name="action_wait_user" type="object" string="Esperar al usuario"
-                            groups="it_inside_enhancement.group_it_agent"
-                            attrs="{'invisible': ['|', ('stage_type', 'in', ['waiting', 'done', 'cancelled']), ('is_closed', '=', True)]}"/>
+                            groups="it_inside_enhancement.group_it_agent" invisible="stage_type in ['waiting', 'done', 'cancelled'] or is_closed"/>
 
                     <button name="action_toggle_blocked" type="object" string="Trabado"
-                            groups="it_inside_enhancement.group_it_agent"
-                            attrs="{'invisible': [('is_closed', '=', True)]}"/>
+                            groups="it_inside_enhancement.group_it_agent" invisible="is_closed"/>
 
                     <!-- Sacan de circulación el equipo reportado. Si estaba
                          entregado, también cierran la asignación: no puede
@@ -166,27 +162,22 @@
                     <button name="action_asset_to_maintenance" type="object"
                             string="Mandar el equipo a mantenimiento"
                             groups="it_inside_enhancement.group_it_agent"
-                            confirm="El equipo pasa a mantenimiento y, si estaba entregado, se registra la devolución. ¿Seguimos?"
-                            attrs="{'invisible': ['|', ('asset_id', '=', False), ('asset_state', 'in', ['maintenance', 'retired', 'lost'])]}"/>
+                            confirm="El equipo pasa a mantenimiento y, si estaba entregado, se registra la devolución. ¿Seguimos?" invisible="not asset_id or asset_state in ['maintenance', 'retired', 'lost']"/>
 
                     <button name="action_asset_retire" type="object"
                             string="Dar de baja el equipo"
                             groups="it_inside_enhancement.group_it_agent"
-                            confirm="El equipo queda dado de baja y, si estaba entregado, se registra la devolución. ¿Seguimos?"
-                            attrs="{'invisible': ['|', ('asset_id', '=', False), ('asset_state', '=', 'retired')]}"/>
+                            confirm="El equipo queda dado de baja y, si estaba entregado, se registra la devolución. ¿Seguimos?" invisible="not asset_id or asset_state == 'retired'"/>
 
                     <button name="action_resolve" type="object" string="Resolver"
                             class="btn-primary"
-                            groups="it_inside_enhancement.group_it_agent"
-                            attrs="{'invisible': [('is_closed', '=', True)]}"/>
+                            groups="it_inside_enhancement.group_it_agent" invisible="is_closed"/>
 
                     <button name="action_cancel" type="object" string="Cancelar"
-                            groups="it_inside_enhancement.group_it_agent"
-                            attrs="{'invisible': [('is_closed', '=', True)]}"/>
+                            groups="it_inside_enhancement.group_it_agent" invisible="is_closed"/>
 
                     <button name="action_reopen" type="object" string="Reabrir"
-                            groups="it_inside_enhancement.group_it_agent"
-                            attrs="{'invisible': [('is_closed', '=', False)]}"/>
+                            groups="it_inside_enhancement.group_it_agent" invisible="not is_closed"/>
 
                     <field name="stage_id" widget="statusbar"
                            options="{'clickable': '1', 'fold_field': 'fold'}"/>
@@ -219,20 +210,17 @@
 
                     <!-- El reloj va antes que los datos: es lo único que
                          cambia solo con el paso del tiempo. -->
-                    <div class="alert alert-danger" role="alert"
-                         attrs="{'invisible': [('sla_status', '!=', 'breached')]}">
+                    <div class="alert alert-danger" role="alert" invisible="sla_status != 'breached'">
                         <strong>SLA vencido —</strong>
                         <field name="date_deadline" widget="sla_countdown" class="oe_inline"/>.
                     </div>
 
-                    <div class="alert alert-warning" role="alert"
-                         attrs="{'invisible': [('sla_status', '!=', 'at_risk')]}">
+                    <div class="alert alert-warning" role="alert" invisible="sla_status != 'at_risk'">
                         <strong>SLA en riesgo —</strong>
                         <field name="date_deadline" widget="sla_countdown" class="oe_inline"/>.
                     </div>
 
-                    <div class="alert alert-info" role="alert"
-                         attrs="{'invisible': [('sla_status', '!=', 'paused')]}">
+                    <div class="alert alert-info" role="alert" invisible="sla_status != 'paused'">
                         <strong>Reloj en pausa.</strong>
                         El tiempo en esta etapa no cuenta contra el plazo de resolución.
                     </div>
@@ -267,22 +255,19 @@
 
                         <group string="Plazos" groups="it_inside_enhancement.group_it_agent">
                             <field name="sla_id"/>
-                            <field name="date_assign_deadline" readonly="1"
-                                   attrs="{'invisible': [('date_assign_deadline', '=', False)]}"/>
-                            <field name="assign_sla_status" readonly="1"
-                                   attrs="{'invisible': [('date_assign_deadline', '=', False)]}"/>
+                            <field name="date_assign_deadline" readonly="1" invisible="not date_assign_deadline"/>
+                            <field name="assign_sla_status" readonly="1" invisible="not date_assign_deadline"/>
                             <field name="date_first_response" readonly="1"/>
                             <field name="date_deadline" readonly="1"/>
                             <field name="sla_progress" widget="progressbar" readonly="1"/>
                             <field name="date_open" readonly="1"/>
                             <field name="date_closed" readonly="1"/>
-                            <field name="template_id" readonly="1"
-                                   attrs="{'invisible': [('template_id', '=', False)]}"/>
+                            <field name="template_id" readonly="1" invisible="not template_id"/>
                         </group>
 
                         <group string="Resolución" groups="it_inside_enhancement.group_it_agent">
                             <field name="resolution_type"/>
-                            <field name="duplicate_of_id" attrs="{'invisible': [('resolution_type', '!=', 'duplicate')]}"/>
+                            <field name="duplicate_of_id" invisible="resolution_type != 'duplicate'"/>
                             <field name="resolution" placeholder="Qué se hizo para resolverlo."/>
                         </group>
 
@@ -295,8 +280,7 @@
 
                             <!-- La captura del portal, a mano: en el chatter
                                  queda enterrada entre los mensajes. -->
-                            <group string="Captura o archivo adjunto"
-                                   attrs="{'invisible': [('portal_attachment', '=', False)]}">
+                            <group string="Captura o archivo adjunto" invisible="not portal_attachment">
                                 <field name="portal_attachment"
                                        filename="portal_attachment_name"
                                        readonly="1" nolabel="1"/>
@@ -304,16 +288,14 @@
                             </group>
                         </page>
 
-                        <page string="Equipo Afectado" name="product_affected"
-                              attrs="{'invisible': [('asset_id', '=', False), ('catalog_id', '=', False)]}">
+                        <page string="Equipo Afectado" name="product_affected" invisible="not asset_id and not catalog_id">
                             <!-- Lo que el solicitante señaló como afectado. Con el
                                 equipo a la vista, los botones de arriba lo mandan a
                                 mantenimiento o lo dan de baja sin buscarlo aparte. -->
-                            <group attrs="{'invisible': [('asset_id', '=', False), ('catalog_id', '=', False)]}">
+                            <group invisible="not asset_id and not catalog_id">
                                 <group>
                                     <field name="asset_id"/>
-                                    <field name="asset_state" readonly="1"
-                                        attrs="{'invisible': [('asset_id', '=', False)]}"/>
+                                    <field name="asset_state" readonly="1" invisible="not asset_id"/>
                                     <field name="catalog_id"/>
                                 </group>
                                 <group>
@@ -323,7 +305,7 @@
 
                         <page string="Asignaciones" name="assignments">
                             <field name="assignment_ids" readonly="1">
-                                <tree>
+                                <list>
                                     <field name="name"/>
                                     <field name="employee_id"/>
                                     <field name="catalog_id"/>
@@ -331,20 +313,20 @@
                                     <field name="date_assign"/>
                                     <field name="date_return"/>
                                     <field name="state"/>
-                                </tree>
+                                </list>
                             </field>
                         </page>
 
                         <page string="Subtareas" name="children">
                             <field name="parent_id"/>
                             <field name="child_ids" context="{'default_parent_id': active_id}">
-                                <tree>
+                                <list>
                                     <field name="name"/>
                                     <field name="subject"/>
                                     <field name="assigned_user_id"/>
                                     <field name="priority" widget="priority"/>
                                     <field name="stage_id"/>
-                                </tree>
+                                </list>
                             </field>
                             <separator string="Tickets relacionados"/>
                             <field name="related_ticket_ids" widget="many2many_tags"/>
@@ -353,22 +335,18 @@
                         <page string="Tiempo" name="worklog"
                               groups="it_inside_enhancement.group_it_agent">
                             <field name="worklog_ids">
-                                <tree editable="bottom">
+                                <list editable="bottom">
                                     <field name="date"/>
                                     <field name="user_id" widget="many2one_avatar_user"/>
                                     <field name="name"/>
                                     <field name="hours" widget="float_time" sum="Total"/>
-                                </tree>
+                                </list>
                             </field>
                         </page>
                     </notebook>
                 </sheet>
 
-                <div class="oe_chatter">
-                    <field name="message_follower_ids"/>
-                    <field name="activity_ids"/>
-                    <field name="message_ids"/>
-                </div>
+                <chatter/>
             </form>
         </field>
     </record>
@@ -473,7 +451,7 @@
     <record id="action_it_ticket" model="ir.actions.act_window">
         <field name="name">Tickets</field>
         <field name="res_model">it.ticket</field>
-        <field name="view_mode">kanban,tree,form,pivot,graph</field>
+        <field name="view_mode">kanban,list,form,pivot,graph</field>
         <field name="search_view_id" ref="view_it_ticket_search"/>
         <field name="context">{'search_default_open_tickets': 1}</field>
         <field name="help" type="html">
@@ -485,11 +463,11 @@
     <record id="action_it_ticket_my_work" model="ir.actions.act_window">
         <field name="name">Mi trabajo</field>
         <field name="res_model">it.ticket</field>
-        <field name="view_mode">kanban,tree,form,pivot,graph</field>
+        <field name="view_mode">kanban,list,form,pivot,graph</field>
         <field name="search_view_id" ref="view_it_ticket_search"/>
         <field name="view_ids" eval="[(5, 0, 0),
             (0, 0, {'sequence': 10, 'view_mode': 'kanban', 'view_id': ref('view_it_ticket_dashboard_kanban')}),
-            (0, 0, {'sequence': 20, 'view_mode': 'tree',   'view_id': ref('view_it_ticket_tree')}),
+            (0, 0, {'sequence': 20, 'view_mode': 'list',   'view_id': ref('view_it_ticket_tree')}),
             (0, 0, {'sequence': 30, 'view_mode': 'form',   'view_id': ref('view_it_ticket_form')}),
             (0, 0, {'sequence': 40, 'view_mode': 'pivot',  'view_id': ref('view_it_ticket_pivot')}),
             (0, 0, {'sequence': 50, 'view_mode': 'graph',  'view_id': ref('view_it_ticket_graph')}),
@@ -508,7 +486,7 @@
     <record id="action_it_ticket_mine" model="ir.actions.act_window">
         <field name="name">Mis solicitudes</field>
         <field name="res_model">it.ticket</field>
-        <field name="view_mode">kanban,tree,form</field>
+        <field name="view_mode">kanban,list,form</field>
         <field name="search_view_id" ref="view_it_ticket_search"/>
         <field name="context">{
             'search_default_my_tickets': 1,

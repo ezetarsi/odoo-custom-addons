@@ -55,7 +55,7 @@ class HrEmployee(models.Model):
             'type': 'ir.actions.act_window',
             'name': _('Asignado a %s') % self.name,
             'res_model': 'it.assignment',
-            'view_mode': 'tree,kanban,form',
+            'view_mode': 'list,kanban,form',
             'domain': [('employee_id', '=', self.id)],
             'context': {
                 'default_employee_id': self.id,
@@ -88,7 +88,7 @@ class HrEmployee(models.Model):
             'type': 'ir.actions.act_window',
             'name': _('Tickets de %s') % self.name,
             'res_model': 'it.ticket',
-            'view_mode': 'tree,kanban,form',
+            'view_mode': 'list,kanban,form',
             'domain': [('requester_employee_id', '=', self.id)],
             'context': {
                 'default_requester_employee_id': self.id,

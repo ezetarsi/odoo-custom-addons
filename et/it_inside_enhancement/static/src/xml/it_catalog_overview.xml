@@ -9,9 +9,9 @@
                     <div class="o_it_type_card" t-att-data-type="bucket.type">
                         <div class="o_it_type_head">
                             <i t-attf-class="fa #{bucket.icon}"/>
-                            <span class="o_it_type_label"><t t-esc="bucket.label"/></span>
+                            <span class="o_it_type_label"><t t-out="bucket.label"/></span>
                             <span class="o_it_type_articles">
-                                <t t-esc="bucket.articles"/>
+                                <t t-out="bucket.articles"/>
                             </span>
                         </div>
 
@@ -19,16 +19,16 @@
                         <t t-if="bucket.has_stock">
                             <div class="o_it_type_figure">
                                 <b t-attf-class="#{bucket.available ? '' : 'text-danger'}">
-                                    <t t-esc="bucket.available"/>
+                                    <t t-out="bucket.available"/>
                                 </b>
-                                <span>libres de <t t-esc="bucket.units"/></span>
+                                <span>libres de <t t-out="bucket.units"/></span>
                             </div>
                             <div class="o_it_bar">
                                 <span class="o_it_bar_fill"
                                       t-attf-style="width: #{bucket.units ? Math.round(bucket.assigned * 100 / bucket.units) : 0}%"/>
                             </div>
                             <div class="o_it_type_foot">
-                                <t t-esc="bucket.assigned"/> en manos de alguien
+                                <t t-out="bucket.assigned"/> en manos de alguien
                             </div>
                         </t>
 
@@ -36,23 +36,23 @@
                         <t t-elif="bucket.has_seats">
                             <div class="o_it_type_figure">
                                 <b t-attf-class="#{bucket.seats_free ? '' : 'text-danger'}">
-                                    <t t-esc="bucket.seats_free"/>
+                                    <t t-out="bucket.seats_free"/>
                                 </b>
-                                <span>puestos libres de <t t-esc="bucket.seats"/></span>
+                                <span>puestos libres de <t t-out="bucket.seats"/></span>
                             </div>
                             <div class="o_it_bar">
                                 <span class="o_it_bar_fill"
                                       t-attf-style="width: #{bucket.seats ? Math.round((bucket.seats - bucket.seats_free) * 100 / bucket.seats) : 0}%"/>
                             </div>
                             <div class="o_it_type_foot">
-                                <t t-esc="bucket.delivered"/> entregados
+                                <t t-out="bucket.delivered"/> entregados
                             </div>
                         </t>
 
                         <!-- Servicios sin cupo: solo cuántos hay entregados -->
                         <t t-else="">
                             <div class="o_it_type_figure">
-                                <b><t t-esc="bucket.delivered"/></b>
+                                <b><t t-out="bucket.delivered"/></b>
                                 <span>entregados</span>
                             </div>
                             <div class="o_it_type_foot">sin límite de cupo</div>
@@ -65,21 +65,21 @@
                         -->
                         <div class="o_it_bulk" t-if="bucket.has_bulk">
                             <span t-attf-class="o_it_bulk_qty #{bucket.bulk_low ? 'o_it_bulk_alert' : ''}">
-                                <t t-esc="bucket.bulk_qty"/>
+                                <t t-out="bucket.bulk_qty"/>
                             </span>
                             <span class="o_it_bulk_label">
-                                a granel en <t t-esc="bucket.bulk_articles"/>
+                                a granel en <t t-out="bucket.bulk_articles"/>
                                 <t t-if="bucket.bulk_articles == 1"> artículo</t>
                                 <t t-else=""> artículos</t>
                                 <t t-if="bucket.bulk_low">
-                                    · <b><t t-esc="bucket.bulk_low"/> por reponer</b>
+                                    · <b><t t-out="bucket.bulk_low"/> por reponer</b>
                                 </t>
                             </span>
                         </div>
 
                         <div class="o_it_internal_note" t-if="bucket.internal">
                             <i class="fa fa-lock"/>
-                            <t t-esc="bucket.internal"/> de uso interno
+                            <t t-out="bucket.internal"/> de uso interno
                         </div>
                     </div>
                 </t>
@@ -100,8 +100,8 @@
                 <div class="o_it_shortages_list">
                     <t t-foreach="data.shortages" t-as="item" t-key="item.id">
                         <span class="o_it_shortage" t-att-data-id="item.id">
-                            <b><t t-esc="item.name"/></b>
-                            <small><t t-esc="item.reason"/></small>
+                            <b><t t-out="item.name"/></b>
+                            <small><t t-out="item.reason"/></small>
                         </span>
                     </t>
                 </div>

@@ -5,14 +5,14 @@
         <field name="name">it.ticket.template.tree</field>
         <field name="model">it.ticket.template</field>
         <field name="arch" type="xml">
-            <tree string="Plantillas">
+            <list string="Plantillas">
                 <field name="sequence" widget="handle"/>
                 <field name="name"/>
                 <field name="type"/>
                 <field name="team_id"/>
                 <field name="category_id"/>
                 <field name="ticket_count"/>
-            </tree>
+            </list>
         </field>
     </record>
 
@@ -61,25 +61,25 @@
                     <notebook>
                         <page string="Subtareas" name="subtasks">
                             <field name="subtask_ids">
-                                <tree editable="bottom">
+                                <list editable="bottom">
                                     <field name="sequence" widget="handle"/>
                                     <field name="name"/>
                                     <field name="type"/>
                                     <field name="category_id"/>
                                     <field name="team_id"/>
                                     <field name="description"/>
-                                </tree>
+                                </list>
                             </field>
                         </page>
 
                         <page string="Equipamiento a entregar" name="lines">
                             <field name="line_ids">
-                                <tree editable="bottom">
+                                <list editable="bottom">
                                     <field name="sequence" widget="handle"/>
                                     <field name="catalog_id"/>
                                     <field name="quantity"/>
                                     <field name="description"/>
-                                </tree>
+                                </list>
                             </field>
                         </page>
 
@@ -95,7 +95,7 @@
     <record id="action_it_ticket_template" model="ir.actions.act_window">
         <field name="name">Plantillas de ticket</field>
         <field name="res_model">it.ticket.template</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">Crear una plantilla</p>
             <p>Un alta de empleado son seis tareas: notebook, usuario, correo, VPN,

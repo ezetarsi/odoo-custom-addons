@@ -5,7 +5,7 @@
         <field name="name">it.assignment.tree</field>
         <field name="model">it.assignment</field>
         <field name="arch" type="xml">
-            <tree string="Asignaciones"
+            <list string="Asignaciones"
                   decoration-muted="state in ('returned', 'cancelled')">
                 <field name="name"/>
                 <field name="holder_name" string="En poder de"/>
@@ -25,7 +25,7 @@
                        decoration-success="state == 'active'"
                        decoration-info="state == 'reserved'"
                        decoration-muted="state in ('returned', 'cancelled')"/>
-            </tree>
+            </list>
         </field>
     </record>
 
@@ -36,29 +36,23 @@
             <form string="Asignación">
                 <header>
                     <button name="action_reserve" type="object" string="Reservar"
-                            class="btn-primary"
-                            attrs="{'invisible': [('state', '!=', 'draft')]}"/>
+                            class="btn-primary" invisible="state != 'draft'"/>
 
                     <button name="action_deliver" type="object" string="Entregar"
-                            class="btn-primary"
-                            attrs="{'invisible': [('state', 'not in', ['draft', 'reserved'])]}"/>
+                            class="btn-primary" invisible="state not in ['draft', 'reserved']"/>
 
                     <button name="action_open_return_wizard" type="object"
-                            string="Registrar devolución" class="btn-primary"
-                            attrs="{'invisible': [('state', '!=', 'active')]}"/>
+                            string="Registrar devolución" class="btn-primary" invisible="state != 'active'"/>
 
                     <button name="%(action_report_it_assignment)d" type="action"
-                            string="Imprimir acta"
-                            attrs="{'invisible': [('state', 'not in', ['active', 'returned'])]}"/>
+                            string="Imprimir acta" invisible="state not in ['active', 'returned']"/>
 
                     <!-- Cancelar no aparece para una entrega ya hecha: eso se
                          cierra con la devolución, que deja registro de en qué
                          condición volvió el equipo. -->
-                    <button name="action_cancel" type="object" string="Cancelar"
-                            attrs="{'invisible': [('state', 'not in', ['draft', 'reserved'])]}"/>
+                    <button name="action_cancel" type="object" string="Cancelar" invisible="state not in ['draft', 'reserved']"/>
 
-                    <button name="action_reset_draft" type="object" string="Volver a borrador"
-                            attrs="{'invisible': [('state', '!=', 'cancelled')]}"/>
+                    <button name="action_reset_draft" type="object" string="Volver a borrador" invisible="state != 'cancelled'"/>
 
                     <field name="state" widget="statusbar"
                            statusbar_visible="draft,reserved,active,returned"/>
@@ -76,9 +70,7 @@
                          puede hacer. Quien las quiera todas juntas tiene la
                          entrega múltiple, que arma una asignación por cada
                          una. -->
-                    <div class="alert alert-info" role="alert"
-                         attrs="{'invisible': ['|', ('accessory_ids', '=', []),
-                                               ('state', 'in', ['returned', 'cancelled'])]}">
+                    <div class="alert alert-info" role="alert" invisible="accessory_ids == [] or state in ['returned', 'cancelled']">
                         Esto se entrega junto con
                         <field name="accessory_ids" readonly="1" class="oe_inline"
                                widget="many2many_tags"/>.
@@ -89,42 +81,30 @@
                     <group>
                         <group string="Entregado a">
                             <field name="assigned_to" widget="radio"/>
-                            <field name="employee_id"
-                                   attrs="{'invisible': [('assigned_to', '!=', 'employee')],
-                                           'required': [('assigned_to', '=', 'employee')]}"/>
-                            <field name="user_id"
-                                   attrs="{'invisible': [('assigned_to', '!=', 'employee')]}"/>
-                            <field name="area_id"
-                                   attrs="{'invisible': [('assigned_to', '!=', 'area')],
-                                           'required': [('assigned_to', '=', 'area')]}"/>
+                            <field name="employee_id" invisible="assigned_to != 'employee'" required="assigned_to == 'employee'"/>
+                            <field name="user_id" invisible="assigned_to != 'employee'"/>
+                            <field name="area_id" invisible="assigned_to != 'area'" required="assigned_to == 'area'"/>
                         </group>
 
                         <group string="Qué se entrega">
                             <field name="catalog_id"/>
                             <field name="catalog_type" readonly="1"/>
                             <field name="asset_id"
-                                   domain="[('catalog_id', '=', catalog_id), ('is_available', '=', True)]"
-                                   attrs="{'invisible': [('requires_asset', '=', False)],
-                                           'required': [('requires_asset', '=', True),
-                                                        ('state', 'in', ['reserved', 'active'])]}"/>
+                                   domain="[('catalog_id', '=', catalog_id), ('is_available', '=', True)]" invisible="not requires_asset" required="requires_asset and state in ['reserved', 'active']"/>
                         </group>
                     </group>
 
                     <group>
                         <group string="Fechas">
-                            <field name="date_reserved"
-                                   attrs="{'readonly': [('state', 'in', ['returned', 'cancelled'])]}"/>
-                            <field name="date_assign"
-                                   attrs="{'readonly': [('state', 'in', ['returned', 'cancelled'])]}"/>
+                            <field name="date_reserved" readonly="state in ['returned', 'cancelled']"/>
+                            <field name="date_assign" readonly="state in ['returned', 'cancelled']"/>
                             <field name="date_return" readonly="1"/>
-                            <field name="return_condition"
-                                   attrs="{'invisible': [('state', '!=', 'returned')]}"/>
+                            <field name="return_condition" invisible="state != 'returned'"/>
                         </group>
 
                         <group string="Origen">
                             <field name="ticket_id"/>
-                            <field name="ticket_line_id" readonly="1"
-                                   attrs="{'invisible': [('ticket_line_id', '=', False)]}"/>
+                            <field name="ticket_line_id" readonly="1" invisible="not ticket_line_id"/>
                         </group>
                     </group>
 
@@ -135,11 +115,7 @@
                     </notebook>
                 </sheet>
 
-                <div class="oe_chatter">
-                    <field name="message_follower_ids"/>
-                    <field name="activity_ids"/>
-                    <field name="message_ids"/>
-                </div>
+                <chatter/>
             </form>
         </field>
     </record>
@@ -231,7 +207,7 @@
     <record id="action_it_assignment" model="ir.actions.act_window">
         <field name="name">Asignaciones</field>
         <field name="res_model">it.assignment</field>
-        <field name="view_mode">tree,kanban,form</field>
+        <field name="view_mode">list,kanban,form</field>
         <field name="search_view_id" ref="view_it_assignment_search"/>
         <field name="context">{'search_default_live_assignments': 1}</field>
         <field name="help" type="html">
@@ -243,7 +219,7 @@
     <record id="action_it_assignment_mine" model="ir.actions.act_window">
         <field name="name">Lo que tengo</field>
         <field name="res_model">it.assignment</field>
-        <field name="view_mode">kanban,tree,form</field>
+        <field name="view_mode">kanban,list,form</field>
         <field name="search_view_id" ref="view_it_assignment_search"/>
         <field name="domain">['|', ('user_id', '=', uid), ('employee_id.user_id', '=', uid)]</field>
         <field name="context">{'search_default_live_assignments': 1}</field>

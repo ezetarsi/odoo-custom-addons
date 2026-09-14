@@ -181,6 +181,6 @@ class ItTicketLine(models.Model):
             'type': 'ir.actions.act_window',
             'name': _('Asignaciones de la línea'),
             'res_model': 'it.assignment',
-            'view_mode': 'tree,form',
+            'view_mode': 'list,form',
             'domain': [('ticket_line_id', '=', self.id)],
         }

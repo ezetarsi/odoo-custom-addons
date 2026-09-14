@@ -23,7 +23,7 @@
         <field name="name">hr.employee.tree.sin.marcar</field>
         <field name="model">hr.employee</field>
         <field name="arch" type="xml">
-            <tree string="Sin marcar hoy" create="false"
+            <list string="Sin marcar hoy" create="false"
                   decoration-muted="state == 'inactive'"
                   decoration-info="state == 'draft'"
                   sample="1">
@@ -41,7 +41,7 @@
                        decoration-warning="state == 'confirmed'"
                        decoration-success="state == 'active'"
                        decoration-danger="state == 'inactive'"/>
-            </tree>
+            </list>
         </field>
     </record>
 
@@ -56,13 +56,13 @@
         <field name="name">hr.employee.tree.con.licencia</field>
         <field name="model">hr.employee</field>
         <field name="arch" type="xml">
-            <tree string="De licencia hoy" create="false" sample="1">
+            <list string="De licencia hoy" create="false" sample="1">
                 <field name="name"/>
                 <field name="absence_reason_today" string="Motivo"/>
                 <field name="work_area_id" string="Área" optional="show"/>
                 <field name="work_site_id" string="Establecimiento" optional="show"/>
                 <field name="celular" optional="hide"/>
-            </tree>
+            </list>
         </field>
     </record>
 
@@ -82,7 +82,7 @@
         <field name="inherit_id" ref="view_hr_employee_tree_sin_marcar"/>
         <field name="mode">primary</field>
         <field name="arch" type="xml">
-            <xpath expr="//tree" position="attributes">
+            <xpath expr="//list" position="attributes">
                 <attribute name="banner_route">/hr_enhancement/attendance_back_banner?scope=FIJOS</attribute>
             </xpath>
         </field>
@@ -94,7 +94,7 @@
         <field name="inherit_id" ref="view_hr_employee_tree_sin_marcar"/>
         <field name="mode">primary</field>
         <field name="arch" type="xml">
-            <xpath expr="//tree" position="attributes">
+            <xpath expr="//list" position="attributes">
                 <attribute name="banner_route">/hr_enhancement/attendance_back_banner?scope=LV</attribute>
             </xpath>
         </field>
@@ -106,7 +106,7 @@
         <field name="inherit_id" ref="view_hr_employee_tree_sin_marcar"/>
         <field name="mode">primary</field>
         <field name="arch" type="xml">
-            <xpath expr="//tree" position="attributes">
+            <xpath expr="//list" position="attributes">
                 <attribute name="banner_route">/hr_enhancement/attendance_back_banner?scope=DEP</attribute>
             </xpath>
         </field>
@@ -118,7 +118,7 @@
         <field name="inherit_id" ref="view_hr_employee_tree_sin_marcar"/>
         <field name="mode">primary</field>
         <field name="arch" type="xml">
-            <xpath expr="//tree" position="attributes">
+            <xpath expr="//list" position="attributes">
                 <attribute name="banner_route">/hr_enhancement/attendance_back_banner?scope=EVENTUAL</attribute>
             </xpath>
         </field>
@@ -130,7 +130,7 @@
         <field name="inherit_id" ref="view_hr_employee_tree_con_licencia"/>
         <field name="mode">primary</field>
         <field name="arch" type="xml">
-            <xpath expr="//tree" position="attributes">
+            <xpath expr="//list" position="attributes">
                 <attribute name="banner_route">/hr_enhancement/attendance_back_banner?scope=FIJOS</attribute>
             </xpath>
         </field>
@@ -142,7 +142,7 @@
         <field name="inherit_id" ref="view_hr_employee_tree_con_licencia"/>
         <field name="mode">primary</field>
         <field name="arch" type="xml">
-            <xpath expr="//tree" position="attributes">
+            <xpath expr="//list" position="attributes">
                 <attribute name="banner_route">/hr_enhancement/attendance_back_banner?scope=LV</attribute>
             </xpath>
         </field>
@@ -154,7 +154,7 @@
         <field name="inherit_id" ref="view_hr_employee_tree_con_licencia"/>
         <field name="mode">primary</field>
         <field name="arch" type="xml">
-            <xpath expr="//tree" position="attributes">
+            <xpath expr="//list" position="attributes">
                 <attribute name="banner_route">/hr_enhancement/attendance_back_banner?scope=DEP</attribute>
             </xpath>
         </field>
@@ -166,7 +166,7 @@
         <field name="inherit_id" ref="view_hr_employee_tree_con_licencia"/>
         <field name="mode">primary</field>
         <field name="arch" type="xml">
-            <xpath expr="//tree" position="attributes">
+            <xpath expr="//list" position="attributes">
                 <attribute name="banner_route">/hr_enhancement/attendance_back_banner?scope=EVENTUAL</attribute>
             </xpath>
         </field>
@@ -175,7 +175,7 @@
     <record id="action_sin_marcar_fijos" model="ir.actions.act_window">
         <field name="name">Sin marcar hoy · Personal fijo</field>
         <field name="res_model">hr.employee</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
         <field name="view_id" ref="view_hr_employee_tree_sin_marcar_fijos"/>
         <field name="domain">[('employee_type', '=', 'employee'),
                              ('state', '!=', 'inactive'),
@@ -195,7 +195,7 @@
     <record id="action_sin_marcar_lavalle" model="ir.actions.act_window">
         <field name="name">Sin marcar hoy · Lavalle</field>
         <field name="res_model">hr.employee</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
         <field name="view_id" ref="view_hr_employee_tree_sin_marcar_lavalle"/>
         <field name="domain">[('employee_type', '=', 'employee'),
                              '|', ('work_site_id.code', '=ilike', 'LV'),
@@ -213,7 +213,7 @@
     <record id="action_sin_marcar_deposito" model="ir.actions.act_window">
         <field name="name">Sin marcar hoy · Depósito</field>
         <field name="res_model">hr.employee</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
         <field name="view_id" ref="view_hr_employee_tree_sin_marcar_deposito"/>
         <field name="domain">[('employee_type', '=', 'employee'),
                              '|', ('work_site_id.code', '=ilike', 'DEP'),
@@ -231,7 +231,7 @@
     <record id="action_sin_marcar_eventual" model="ir.actions.act_window">
         <field name="name">Sin marcar hoy · Eventuales</field>
         <field name="res_model">hr.employee</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
         <field name="view_id" ref="view_hr_employee_tree_sin_marcar_eventual"/>
         <field name="domain">[('employee_type', '=', 'eventual'),
                              ('state', '!=', 'inactive'),
@@ -249,7 +249,7 @@
     <record id="action_con_licencia_fijos" model="ir.actions.act_window">
         <field name="name">De licencia hoy · Personal fijo</field>
         <field name="res_model">hr.employee</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
         <field name="view_id" ref="view_hr_employee_tree_con_licencia_fijos"/>
         <field name="domain">[('employee_type', '=', 'employee'),
                              ('state', '!=', 'inactive'),
@@ -264,7 +264,7 @@
     <record id="action_con_licencia_lavalle" model="ir.actions.act_window">
         <field name="name">De licencia hoy · Lavalle</field>
         <field name="res_model">hr.employee</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
         <field name="view_id" ref="view_hr_employee_tree_con_licencia_lavalle"/>
         <field name="domain">[('employee_type', '=', 'employee'),
                              '|', ('work_site_id.code', '=ilike', 'LV'),
@@ -281,7 +281,7 @@
     <record id="action_con_licencia_deposito" model="ir.actions.act_window">
         <field name="name">De licencia hoy · Depósito</field>
         <field name="res_model">hr.employee</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
         <field name="view_id" ref="view_hr_employee_tree_con_licencia_deposito"/>
         <field name="domain">[('employee_type', '=', 'employee'),
                              '|', ('work_site_id.code', '=ilike', 'DEP'),
@@ -298,7 +298,7 @@
     <record id="action_con_licencia_eventual" model="ir.actions.act_window">
         <field name="name">De licencia hoy · Eventuales</field>
         <field name="res_model">hr.employee</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
         <field name="view_id" ref="view_hr_employee_tree_con_licencia_eventual"/>
         <field name="domain">[('employee_type', '=', 'eventual'),
                              ('state', '!=', 'inactive'),

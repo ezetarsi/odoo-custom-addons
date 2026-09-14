@@ -11,19 +11,16 @@
                     <button name="action_confirm"
                             type="object"
                             string="Confirmar"
-                            icon="fa-check"
-                            attrs="{'invisible': [('state', '!=', 'draft')]}"
+                            icon="fa-check" invisible="state != 'draft'"
                             class="btn-success"/>
                     <button name="action_approve"
                             type="object"
                             string="Aprobar"
-                            icon="fa-check-circle"
-                            attrs="{'invisible': [('state', '!=', 'pending')]}"/>
+                            icon="fa-check-circle" invisible="state != 'pending'"/>
                     <button name="action_reject"
                             type="object"
                             string="Rechazar"
-                            icon="fa-times"
-                            attrs="{'invisible': [('state', '!=', 'pending')]}"/>
+                            icon="fa-times" invisible="state != 'pending'"/>
                     <!-- Para licencias aprobadas antes de que existiera la
                          generación automática de días. -->
                     <button name="action_regenerate_absences"
@@ -31,8 +28,7 @@
                             string="Regenerar días"
                             icon="fa-refresh"
                             class="btn-secondary"
-                            confirm="Se van a rehacer los días justificados de esta licencia en asistencias. ¿Confirmás?"
-                            attrs="{'invisible': [('state', '!=', 'approved')]}"
+                            confirm="Se van a rehacer los días justificados de esta licencia en asistencias. ¿Confirmás?" invisible="state != 'approved'"
                             groups="hr_enhancement.group_hr_supervisor"/>
                 </header>
                 <sheet>
@@ -40,8 +36,7 @@
                         <button name="action_view_absences"
                                 type="object"
                                 class="oe_stat_button"
-                                icon="fa-calendar-times-o"
-                                attrs="{'invisible': [('attendance_count', '=', 0)]}">
+                                icon="fa-calendar-times-o" invisible="attendance_count == 0">
                             <field name="attendance_count" widget="statinfo" string="Días justificados"/>
                         </button>
                     </div>
@@ -58,56 +53,44 @@
                                  común queda fijo en sí mismo. -->
                             <field name="employee_id" string="Empleado" required="True"
                                    placeholder="¿Para quién es la licencia?"
-                                   options="{'no_create': True}"
-                                   attrs="{'readonly': ['|', ('can_manage_others', '=', False),
-                                                             ('state', 'in', ['approved', 'rejected'])]}"/>
-                            <field name="employee_name" string="Nombre informado" attrs="{'invisible': [('employee_id', '!=', False)]}"/>
-                            <field name="work_site_id" string="Establecimiento" options="{'no_create': True}" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="work_area_id" string="Área de Trabajo" options="{'no_create': True}" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="license_type_id" string="Tipo de Licencia" required="True" options="{'no_create': True}" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="start_date" string="Fecha de Inicio" required="True" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="end_date" string="Fecha de Fin" required="True" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
-                            <field name="days_qty" string="Cantidad de Días" required="True" attrs="{'readonly': [('state', '!=', 'draft')]}"/>
+                                   options="{'no_create': True}" readonly="not can_manage_others or state in ['approved', 'rejected']"/>
+                            <field name="employee_name" string="Nombre informado" invisible="employee_id"/>
+                            <field name="work_site_id" string="Establecimiento" options="{'no_create': True}" readonly="state != 'draft'"/>
+                            <field name="work_area_id" string="Área de Trabajo" options="{'no_create': True}" readonly="state != 'draft'"/>
+                            <field name="license_type_id" string="Tipo de Licencia" required="True" options="{'no_create': True}" readonly="state != 'draft'"/>
+                            <field name="start_date" string="Fecha de Inicio" required="True" readonly="state != 'draft'"/>
+                            <field name="end_date" string="Fecha de Fin" required="True" readonly="state != 'draft'"/>
+                            <field name="days_qty" string="Cantidad de Días" required="True" readonly="state != 'draft'"/>
                             <!-- El Motivo es lo que después se ve en el listado de
                                  asistencias y en el resumen del día: conviene una línea
                                  corta y clara. -->
                             <field name="reason" string="Motivo"
-                                   placeholder="Ej: Cirugía programada, reposo indicado por el médico."
-                                   attrs="{'readonly': [('state', 'in', ['approved', 'rejected'])]}"/>
+                                   placeholder="Ej: Cirugía programada, reposo indicado por el médico." readonly="state in ['approved', 'rejected']"/>
                             <!-- El adjunto es obligatorio solo si el TIPO lo exige
                                  (certificado médico, acta). Y queda editable en
                                  Pendiente a propósito: una solicitud del portal puede
                                  entrar sin papel y RRHH lo adjunta antes de aprobar. -->
                             <field name="document_required" invisible="1"/>
-                            <field name="document" filename="document_name" string="Documento de Licencia" widget="binary"
-                                   attrs="{'readonly': [('state', 'in', ['approved', 'rejected'])],
-                                           'required': ['&amp;', ('document_required', '=', True),
-                                                             ('state', 'in', ['draft', 'pending'])]}"/>
-                            <field name="description" string="Descripción" attrs="{'readonly': [('state', '!=', 'draft')], 'required': [('state', '=', 'draft')]}"/>
+                            <field name="document" filename="document_name" string="Documento de Licencia" widget="binary" readonly="state in ['approved', 'rejected']" required="document_required and state in ['draft', 'pending']"/>
+                            <field name="description" string="Descripción" readonly="state != 'draft'" required="state == 'draft'"/>
                         </group>
-                        <group name="group_approval_info" string="Resolución"
-                               attrs="{'invisible': [('state', 'in', ['draft', 'pending'])]}">
-                            <field name="approver_id" attrs="{'invisible': [('state', '!=', 'approved')]}"/>
-                            <field name="approver_date" attrs="{'invisible': [('state', '!=', 'approved')]}"/>
-                            <field name="reject_id" attrs="{'invisible': [('state', '!=', 'rejected')]}"/>
-                            <field name="reject_date" attrs="{'invisible': [('state', '!=', 'rejected')]}"/>
+                        <group name="group_approval_info" string="Resolución" invisible="state in ['draft', 'pending']">
+                            <field name="approver_id" invisible="state != 'approved'"/>
+                            <field name="approver_date" invisible="state != 'approved'"/>
+                            <field name="reject_id" invisible="state != 'rejected'"/>
+                            <field name="reject_date" invisible="state != 'rejected'"/>
                         </group>
                     </group>
 
-                    <div class="alert alert-info" role="alert"
-                         attrs="{'invisible': [('state', '!=', 'approved')]}">
-                        <i class="fa fa-info-circle mr-1"/>
+                    <div class="alert alert-info" role="alert" invisible="state != 'approved'">
+                        <i class="fa fa-info-circle me-1"/>
                         Al aprobarse, cada día laborable del período queda cargado como
                         ausencia justificada en asistencias. Esos días no figuran como
                         "Sin registro" ni se les marca falta, y muestran este motivo.
                     </div>
                 </sheet>
                 <!--DETALLE QUIEN  -->
-                <div class="oe_chatter">
-                    <field name="message_follower_ids" widget="mail_followers"/>
-                    <field name="activity_ids" widget="mail_activity"/>
-                    <field name="message_ids" widget="mail_thread"/>
-                </div>
+                <chatter/>
             </form>
         </field>
     </record>
@@ -161,7 +144,7 @@
         <field name="name">hr.license.tree</field>
         <field name="model">hr.license</field>
         <field name="arch" type="xml">
-            <tree delete="false" string="Licencias del Empleado">
+            <list delete="false" string="Licencias del Empleado">
                 <field name="employee_id"/>
                 <field name="employee_name" string="Nombre informado" optional="show"/>
                 <field name="work_site_id" optional="show"/>
@@ -177,7 +160,7 @@
                 <field name="approver_id" optional="show"/>
                 <field name="state" widget="badge" decoration-success="state == 'approved'" decoration-danger="state == 'rejected'"
                                     decoration-info="state == 'draft'" decoration-warning="state == 'pending'"/>
-            </tree>
+            </list>
         </field>
     </record>
     
@@ -190,7 +173,7 @@
     <record id="action_my_licenses" model="ir.actions.act_window">
         <field name="name">Mis Licencias</field>
         <field name="res_model">hr.license</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
         <field name="domain">[('employee_id.user_id', '=', uid)]</field> <!-- Solo licencias del empleado actual -->
         <field name="context">{'hr_license_self': 1}</field>
         <field name="view_id" ref="hr_enhancement.view_hr_license_tree"/>
@@ -200,7 +183,7 @@
     <record id="action_approve_licenses" model="ir.actions.act_window">
         <field name="name">Licencias a Aprobar</field>
         <field name="res_model">hr.license</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
         <field name="view_id" ref="hr_enhancement.view_hr_license_tree"/>
     </record>
 
@@ -212,7 +195,7 @@
         <field name="model_id" ref="hr_enhancement.model_hr_license"/>
         <field name="binding_model_id" ref="hr_enhancement.model_hr_license"/>
         <field name="binding_view_types">list</field>
-        <field name="groups_id" eval="[(4, ref('hr_enhancement.group_hr_supervisor'))]"/>
+        <field name="group_ids" eval="[(4, ref('hr_enhancement.group_hr_supervisor'))]"/>
         <field name="state">code</field>
         <field name="code">action = records.action_regenerate_absences()</field>
     </record>

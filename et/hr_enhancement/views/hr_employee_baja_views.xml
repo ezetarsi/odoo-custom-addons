@@ -22,7 +22,7 @@
         <field name="name">hr.employee.tree.baja</field>
         <field name="model">hr.employee</field>
         <field name="arch" type="xml">
-            <tree string="Personal dado de baja" create="false" delete="false"
+            <list string="Personal dado de baja" create="false" delete="false"
                   edit="false" sample="1" default_order="salida_date desc">
                 <field name="name"/>
                 <field name="salida_date" string="Fecha de baja"/>
@@ -36,7 +36,7 @@
                 <field name="cuil" optional="hide"/>
                 <field name="celular" optional="hide"/>
                 <field name="offboard_note" string="Observaciones" optional="hide"/>
-            </tree>
+            </list>
         </field>
     </record>
 
@@ -73,7 +73,7 @@
     <record id="action_hr_employee_baja" model="ir.actions.act_window">
         <field name="name">Personal dado de baja</field>
         <field name="res_model">hr.employee</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
         <field name="view_id" ref="view_hr_employee_tree_baja"/>
         <field name="search_view_id" ref="view_hr_employee_search_baja"/>
         <field name="domain">[('state', '=', 'inactive')]</field>
@@ -97,21 +97,21 @@
         <field name="name">hr.employee.offboard.tree</field>
         <field name="model">hr.employee.offboard</field>
         <field name="arch" type="xml">
-            <tree string="Histórico de bajas" create="false" delete="false"
+            <list string="Histórico de bajas" create="false" delete="false"
                   default_order="date desc">
                 <field name="date"/>
                 <field name="employee_id"/>
                 <field name="reason"/>
                 <field name="description" optional="show"/>
                 <field name="user_id" optional="show"/>
-            </tree>
+            </list>
         </field>
     </record>
 
     <record id="action_hr_employee_offboard" model="ir.actions.act_window">
         <field name="name">Histórico de bajas</field>
         <field name="res_model">hr.employee.offboard</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
         <field name="view_id" ref="view_hr_employee_offboard_tree"/>
         <field name="context">{'active_test': False}</field>
         <field name="help" type="html">

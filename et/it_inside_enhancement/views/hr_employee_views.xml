@@ -32,7 +32,7 @@
 
                     <separator string="Productos, licencias y accesos vigentes"/>
                     <field name="it_assignment_ids" readonly="1">
-                        <tree>
+                        <list>
                             <field name="name"/>
                             <field name="catalog_id"/>
                             <field name="catalog_type"/>
@@ -40,18 +40,18 @@
                             <field name="ticket_id"/>
                             <field name="date_assign"/>
                             <field name="state"/>
-                        </tree>
+                        </list>
                     </field>
 
                     <separator string="Equipos en su poder"/>
                     <field name="it_asset_ids" readonly="1">
-                        <tree>
+                        <list>
                             <field name="name"/>
                             <field name="catalog_id"/>
                             <field name="serial_number"/>
                             <field name="location"/>
                             <field name="availability_status"/>
-                        </tree>
+                        </list>
                     </field>
                 </page>
             </xpath>

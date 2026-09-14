@@ -212,6 +212,6 @@ class ItAssetBatchCreate(models.TransientModel):
             'type': 'ir.actions.act_window',
             'name': _('Equipos dados de alta'),
             'res_model': 'it.asset',
-            'view_mode': 'tree,kanban,form',
+            'view_mode': 'list,kanban,form',
             'domain': [('id', 'in', assets.ids)],
         }

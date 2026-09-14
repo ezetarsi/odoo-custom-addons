@@ -181,7 +181,7 @@ class ItTeam(models.Model):
             'type': 'ir.actions.act_window',
             'name': _('Tickets de %s') % self.name,
             'res_model': 'it.ticket',
-            'view_mode': 'kanban,tree,form,pivot,graph',
+            'view_mode': 'kanban,list,form,pivot,graph',
             'domain': [('team_id', '=', self.id)],
             'context': {
                 'default_team_id': self.id,

@@ -13,8 +13,7 @@
                     <group>
                         <field name="employee_id" readonly="1"/>
                         <field name="catalog_id" readonly="1"/>
-                        <field name="asset_id" readonly="1"
-                               attrs="{'invisible': [('asset_id', '=', False)]}"/>
+                        <field name="asset_id" readonly="1" invisible="not asset_id"/>
                     </group>
                 </group>
 
@@ -31,8 +30,7 @@
                            placeholder="Qué se observó al recibirlo."/>
                 </group>
 
-                <div class="alert alert-info" role="alert"
-                     attrs="{'invisible': [('asset_id', '=', False)]}">
+                <div class="alert alert-info" role="alert" invisible="not asset_id">
                     De esta respuesta sale el estado en el que queda el equipo:
                     en buen estado vuelve a <strong>disponible</strong>, con falla va a
                     <strong>mantenimiento</strong>, y las otras dos lo sacan de circulación.
@@ -81,31 +79,23 @@
 
                 <!-- Los mismos campos que la ficha técnica de la unidad, y se
                      muestran con el mismo criterio: según qué aparato sea. -->
-                <group string="Ficha técnica del lote (opcional)"
-                       attrs="{'invisible': [('has_tech_specs', '=', False)]}">
+                <group string="Ficha técnica del lote (opcional)" invisible="not has_tech_specs">
                     <group>
-                        <field name="cpu"
-                               attrs="{'invisible': [('device_type', 'not in', ['notebook', 'desktop', 'server', 'tablet', 'phone'])]}"
+                        <field name="cpu" invisible="device_type not in ['notebook', 'desktop', 'server', 'tablet', 'phone']"
                                placeholder="Ej: Intel Core i5-1135G7 · Snapdragon 8 Gen 2"/>
                         <field name="ram_gb"/>
-                        <field name="storage_type"
-                               attrs="{'invisible': [('device_type', 'not in', ['notebook', 'desktop', 'server', 'component'])]}"/>
+                        <field name="storage_type" invisible="device_type not in ['notebook', 'desktop', 'server', 'component']"/>
                         <field name="storage_gb"/>
-                        <field name="gpu"
-                               attrs="{'invisible': [('device_type', 'not in', ['notebook', 'desktop', 'server'])]}"
+                        <field name="gpu" invisible="device_type not in ['notebook', 'desktop', 'server']"
                                placeholder="Ej: NVIDIA GTX 1650 · vacío si es integrada"/>
                     </group>
                     <group>
-                        <field name="screen_size"
-                               attrs="{'invisible': [('device_type', 'not in', ['notebook', 'tablet', 'phone', 'monitor'])]}"/>
-                        <field name="resolution"
-                               attrs="{'invisible': [('device_type', 'not in', ['notebook', 'tablet', 'phone', 'monitor'])]}"
+                        <field name="screen_size" invisible="device_type not in ['notebook', 'tablet', 'phone', 'monitor']"/>
+                        <field name="resolution" invisible="device_type not in ['notebook', 'tablet', 'phone', 'monitor']"
                                placeholder="Ej: 1920 x 1080"/>
-                        <field name="operating_system"
-                               attrs="{'invisible': [('device_type', 'not in', ['notebook', 'desktop', 'server', 'tablet', 'phone'])]}"
+                        <field name="operating_system" invisible="device_type not in ['notebook', 'desktop', 'server', 'tablet', 'phone']"
                                placeholder="Ej: Windows 11 Pro · Android 14"/>
-                        <field name="battery"
-                               attrs="{'invisible': [('device_type', 'not in', ['notebook', 'tablet', 'phone'])]}"
+                        <field name="battery" invisible="device_type not in ['notebook', 'tablet', 'phone']"
                                placeholder="Ej: 5000 mAh · 45 Wh"/>
                     </group>
                 </group>
@@ -143,14 +133,9 @@
                 <group>
                     <group>
                         <field name="assigned_to" widget="radio"/>
-                        <field name="employee_id"
-                               attrs="{'invisible': [('assigned_to', '!=', 'employee')],
-                                       'required': [('assigned_to', '=', 'employee')]}"/>
-                        <field name="area_id"
-                               attrs="{'invisible': [('assigned_to', '!=', 'area')],
-                                       'required': [('assigned_to', '=', 'area')]}"/>
-                        <field name="user_id"
-                               attrs="{'invisible': [('assigned_to', '!=', 'employee')]}"/>
+                        <field name="employee_id" invisible="assigned_to != 'employee'" required="assigned_to == 'employee'"/>
+                        <field name="area_id" invisible="assigned_to != 'area'" required="assigned_to == 'area'"/>
+                        <field name="user_id" invisible="assigned_to != 'employee'"/>
                     </group>
                     <group>
                         <field name="kit_id"/>
@@ -162,22 +147,19 @@
 
                 <group string="Qué se entrega">
                     <field name="line_ids" nolabel="1" colspan="2">
-                        <tree editable="bottom">
+                        <list editable="bottom">
                             <field name="sequence" widget="handle"/>
                             <field name="catalog_id"/>
-                            <field name="requires_asset" invisible="1"/>
+                            <field name="requires_asset" column_invisible="1"/>
                             <!-- Tiene que estar en la vista aunque no se vea:
                                  si no viaja al cliente, el asistente se olvida
                                  de que a esta línea ya le agregó el cargador. -->
-                            <field name="accessories_added" invisible="1"/>
+                            <field name="accessories_added" column_invisible="1"/>
                             <field name="asset_id"
-                                   domain="[('catalog_id', '=', catalog_id), ('is_available', '=', True)]"
-                                   attrs="{'readonly': [('requires_asset', '=', False)],
-                                           'required': [('requires_asset', '=', True)]}"/>
-                            <field name="quantity"
-                                   attrs="{'readonly': [('requires_asset', '=', True)]}"/>
+                                   domain="[('catalog_id', '=', catalog_id), ('is_available', '=', True)]" readonly="not requires_asset" required="requires_asset"/>
+                            <field name="quantity" readonly="requires_asset"/>
                             <field name="note"/>
-                        </tree>
+                        </list>
                     </field>
                 </group>
 

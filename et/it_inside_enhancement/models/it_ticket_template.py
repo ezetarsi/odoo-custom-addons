@@ -177,7 +177,7 @@ class ItTicketTemplate(models.Model):
             'type': 'ir.actions.act_window',
             'name': _('Tickets de «%s»') % self.name,
             'res_model': 'it.ticket',
-            'view_mode': 'tree,kanban,form',
+            'view_mode': 'list,kanban,form',
             'domain': [('template_id', '=', self.id)],
         }
 

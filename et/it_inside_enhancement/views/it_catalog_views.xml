@@ -7,7 +7,7 @@
         <field name="arch" type="xml">
             <!-- Lo primero que pregunta un técnico es «¿tengo uno para dar?»,
                  así que Libres va antes que el resto de los contadores. -->
-            <tree string="Stock" decoration-muted="active == False"
+            <list string="Stock" decoration-muted="active == False"
                   decoration-warning="stock_low or (requires_asset and available_count == 0)">
                 <field name="name"/>
                 <field name="category_id"/>
@@ -28,10 +28,10 @@
                 <field name="assigned_count" optional="hide"/>
                 <field name="seats" optional="hide"/>
                 <field name="seats_used" optional="hide"/>
-                <field name="requires_asset" invisible="1"/>
-                <field name="stock_low" invisible="1"/>
-                <field name="active" invisible="1"/>
-            </tree>
+                <field name="requires_asset" column_invisible="1"/>
+                <field name="stock_low" column_invisible="1"/>
+                <field name="active" column_invisible="1"/>
+            </list>
         </field>
     </record>
 
@@ -42,16 +42,14 @@
             <form string="Artículo del Stock">
                 <header>
                     <button name="action_open_batch_create" type="object"
-                            string="Dar de alta equipos" class="btn-primary"
-                            attrs="{'invisible': [('requires_asset', '=', False)]}"/>
+                            string="Dar de alta equipos" class="btn-primary" invisible="not requires_asset"/>
                 </header>
                 <sheet>
                     <div class="oe_button_box" name="button_box">
                         <!-- Acciones Python: el atributo domain de un
                              <button type="action"> no lo lee el cliente web. -->
                         <button name="action_open_assets" type="object"
-                                class="oe_stat_button" icon="fa-laptop"
-                                attrs="{'invisible': [('requires_asset', '=', False)]}">
+                                class="oe_stat_button" icon="fa-laptop" invisible="not requires_asset">
                             <field name="available_count" widget="statinfo"
                                    string="Libres"/>
                         </button>
@@ -79,24 +77,21 @@
                         <group string="¿Qué clase de cosa es?">
                             <field name="tracking" widget="radio"/>
                             <field name="usage" widget="radio"/>
-                            <field name="is_consumable"
-                                   attrs="{'invisible': [('tracking', '=', 'none')]}"/>
+                            <field name="is_consumable" invisible="tracking == 'none'"/>
                         </group>
 
                         <group string="Identificación">
                             <field name="type"/>
                             <!-- Solo para lo que lleva ficha por unidad: es lo
                                  único que puede tener ficha técnica. -->
-                            <field name="device_type"
-                                   attrs="{'invisible': [('tracking', '!=', 'serial')]}"/>
+                            <field name="device_type" invisible="tracking != 'serial'"/>
                             <field name="category_id"/>
                             <field name="cost"/>
                         </group>
                     </group>
 
                     <group>
-                        <group string="Stock"
-                               attrs="{'invisible': [('tracking', '!=', 'quantity')]}">
+                        <group string="Stock" invisible="tracking != 'quantity'">
                             <field name="stock_qty"/>
                             <field name="stock_min"/>
                             <field name="stock_low" readonly="1"/>
@@ -105,27 +100,21 @@
                             <field name="location"/>
                         </group>
 
-                        <group string="Puestos"
-                               attrs="{'invisible': [('tracking', '!=', 'none')]}">
+                        <group string="Puestos" invisible="tracking != 'none'">
                             <field name="seats"/>
-                            <field name="seats_used" readonly="1"
-                                   attrs="{'invisible': [('seats', '=', 0)]}"/>
-                            <field name="seats_free" readonly="1"
-                                   attrs="{'invisible': [('seats', '=', 0)]}"/>
+                            <field name="seats_used" readonly="1" invisible="seats == 0"/>
+                            <field name="seats_free" readonly="1" invisible="seats == 0"/>
                         </group>
 
-                        <group string="Marca y modelo"
-                               attrs="{'invisible': [('tracking', '=', 'none')]}">
+                        <group string="Marca y modelo" invisible="tracking == 'none'">
                             <field name="brand"/>
                             <field name="model_name"/>
                             <field name="warranty_months"/>
                             <!-- Del cargador no hay ficha por unidad: todos los
                                  de un modelo son iguales, así que la potencia y
                                  el conector van una sola vez acá. -->
-                            <field name="power_watts"
-                                   attrs="{'invisible': [('device_type', '!=', 'charger')]}"/>
-                            <field name="connector"
-                                   attrs="{'invisible': [('device_type', '!=', 'charger')]}"
+                            <field name="power_watts" invisible="device_type != 'charger'"/>
+                            <field name="connector" invisible="device_type != 'charger'"
                                    placeholder="Ej: USB-C, barril 4.5 mm"/>
                         </group>
                     </group>
@@ -134,34 +123,30 @@
 
                     <field name="has_tech_specs" invisible="1"/>
 
-                    <div class="alert alert-info" role="alert"
-                         attrs="{'invisible': [('tracking', '!=', 'serial')]}">
+                    <div class="alert alert-info" role="alert" invisible="tracking != 'serial'">
                         Cada unidad va a tener su ficha con etiqueta, número de serie y
                         garantía propia. Se cargan con el botón
                         <strong>Dar de alta equipos</strong> de arriba.
-                        <span attrs="{'invisible': [('has_tech_specs', '=', False)]}">
+                        <span invisible="not has_tech_specs">
                             Como es un aparato, cada unidad además va a tener su
                             <strong>ficha técnica</strong> —procesador, memoria, disco—
                             y esos datos salen en el aviso de entrega.
                         </span>
                     </div>
 
-                    <div class="alert alert-info" role="alert"
-                         attrs="{'invisible': [('tracking', '!=', 'quantity')]}">
+                    <div class="alert alert-info" role="alert" invisible="tracking != 'quantity'">
                         No hay ficha por unidad: el control es el número de
                         <strong>Stock actual</strong>, que se descuenta solo al entregar.
                         Para reponer, editá ese número — cada cambio queda registrado abajo.
                     </div>
 
-                    <div class="alert alert-warning" role="alert"
-                         attrs="{'invisible': ['|', ('tracking', '!=', 'none'), ('seats', '!=', 0)]}">
+                    <div class="alert alert-warning" role="alert" invisible="tracking != 'none' or seats != 0">
                         Con cero puestos esto se puede entregar sin límite. Si la licencia
                         tiene cupo, cargá el número en <strong>Puestos contratados</strong>
                         y el sistema va a frenar la entrega que lo pase.
                     </div>
 
-                    <div class="alert alert-warning" role="alert"
-                         attrs="{'invisible': [('usage', '!=', 'internal')]}">
+                    <div class="alert alert-warning" role="alert" invisible="usage != 'internal'">
                         <strong>De uso interno.</strong> No se le entrega a nadie ni aparece
                         en el portal: vive en una sede. Si intentás asignarlo a un
                         empleado, el sistema lo va a frenar.
@@ -176,8 +161,7 @@
                              producto que siempre sale con ella. Declararlo acá
                              es lo que hace que en la entrega aparezca solo, sin
                              tener que armar un kit por cada modelo. -->
-                        <page string="Se entrega junto con" name="accessories"
-                              attrs="{'invisible': [('usage', '=', 'internal')]}">
+                        <page string="Se entrega junto con" name="accessories" invisible="usage == 'internal'">
                             <p class="text-muted">
                                 Lo que siempre acompaña a esto: el cargador de la
                                 notebook, la funda de la tablet, el cable HDMI del
@@ -188,43 +172,40 @@
                             </p>
                             <field name="accessory_ids" widget="many2many"
                                    domain="[('usage', '=', 'user'), ('id', '!=', id)]">
-                                <tree>
+                                <list>
                                     <field name="name"/>
                                     <field name="device_type"/>
                                     <field name="tracking"/>
                                     <field name="spec_summary" string="Ficha"/>
                                     <field name="stock_on_hand" string="Stock"/>
                                     <field name="available_count" string="Libres"/>
-                                </tree>
+                                </list>
                             </field>
 
-                            <separator string="Acompaña a"
-                                       attrs="{'invisible': [('accessory_of_ids', '=', [])]}"/>
-                            <field name="accessory_of_ids" readonly="1"
-                                   attrs="{'invisible': [('accessory_of_ids', '=', [])]}">
-                                <tree>
+                            <separator string="Acompaña a" invisible="accessory_of_ids == []"/>
+                            <field name="accessory_of_ids" readonly="1" invisible="accessory_of_ids == []">
+                                <list>
                                     <field name="name"/>
                                     <field name="device_type"/>
-                                </tree>
+                                </list>
                             </field>
                         </page>
 
-                        <page string="Equipos" name="assets"
-                              attrs="{'invisible': [('requires_asset', '=', False)]}">
+                        <page string="Equipos" name="assets" invisible="not requires_asset">
                             <field name="asset_ids" readonly="1">
-                                <tree>
+                                <list>
                                     <field name="name"/>
                                     <field name="serial_number"/>
                                     <field name="employee_id"/>
                                     <field name="location"/>
                                     <field name="availability_status"/>
-                                </tree>
+                                </list>
                             </field>
                         </page>
 
                         <page string="Asignaciones" name="assignments">
                             <field name="assignment_ids" readonly="1">
-                                <tree>
+                                <list>
                                     <field name="name"/>
                                     <field name="employee_id"/>
                                     <field name="asset_id"/>
@@ -232,17 +213,13 @@
                                     <field name="date_assign"/>
                                     <field name="date_return"/>
                                     <field name="state"/>
-                                </tree>
+                                </list>
                             </field>
                         </page>
                     </notebook>
                 </sheet>
 
-                <div class="oe_chatter">
-                    <field name="message_follower_ids"/>
-                    <field name="activity_ids"/>
-                    <field name="message_ids"/>
-                </div>
+                <chatter/>
             </form>
         </field>
     </record>
@@ -295,7 +272,7 @@
                                 </div>
 
                                 <div class="mt4" t-if="record.tracking.raw_value == 'none' and record.seats.raw_value">
-                                    <span class="badge badge-info">
+                                    <span class="badge text-bg-info">
                                         <field name="seats_free"/> de <field name="seats"/> puestos
                                     </span>
                                 </div>
@@ -368,7 +345,7 @@
     <record id="action_it_catalog" model="ir.actions.act_window">
         <field name="name">Stock</field>
         <field name="res_model">it.catalog</field>
-        <field name="view_mode">kanban,tree,form</field>
+        <field name="view_mode">kanban,list,form</field>
         <field name="search_view_id" ref="view_it_catalog_search"/>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">Cargar el primer artículo</p>

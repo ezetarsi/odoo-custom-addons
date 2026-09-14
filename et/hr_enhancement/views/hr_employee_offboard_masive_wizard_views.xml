@@ -14,12 +14,12 @@
                     <notebook>
                         <page string="Bajas a registrar">
                             <field name="line_ids" colspan="4">
-                                <tree editable="bottom">
+                                <list editable="bottom">
                                     <field name="employee_id" domain="[('state', '!=', 'inactive')]"/>
                                     <field name="date"/>
                                     <field name="reason"/>
                                     <field name="description"/>
-                                </tree>
+                                </list>
                                 <!-- Form de línea, como sale.order.line -->
                                 <form string="Baja de empleado">
                                     <group>

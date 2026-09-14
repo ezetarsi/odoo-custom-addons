@@ -21,8 +21,7 @@
                              Administrador: lo decide el campo de abajo, que
                              mira los grupos de quien está cargando. -->
                         <field name="justification_required" invisible="1"/>
-                        <field name="justificacion"
-                               attrs="{'required': [('justification_required', '=', True)]}"
+                        <field name="justificacion" required="justification_required"
                                placeholder="Por qué se carga a mano. Se suma a la justificación que ya tenga la asistencia."/>
                     </group>
                     <group>

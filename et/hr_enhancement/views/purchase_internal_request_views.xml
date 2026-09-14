@@ -5,7 +5,7 @@
         <field name="name">purchase.internal.request.tree</field>
         <field name="model">purchase.internal.request</field>
         <field name="arch" type="xml">
-            <tree string="Solicitudes de compra"
+            <list string="Solicitudes de compra"
                   decoration-info="state == 'pending'"
                   decoration-success="state == 'approved'"
                   decoration-muted="state == 'rejected'">
@@ -19,7 +19,7 @@
                 <field name="line_count" optional="show"/>
                 <field name="photo_count" optional="hide"/>
                 <field name="state"/>
-            </tree>
+            </list>
         </field>
     </record>
 
@@ -30,20 +30,16 @@
             <form string="Solicitud de compra">
                 <header>
                     <button name="action_confirm" type="object" string="Enviar a Compras"
-                            class="btn-primary"
-                            attrs="{'invisible': [('state', '!=', 'draft')]}"/>
+                            class="btn-primary" invisible="state != 'draft'"/>
                     <!-- Resolver es del Responsable: el Usuario ve y carga,
                          pero no decide. -->
                     <button name="action_approve" type="object" string="Aprobar y avisar"
                             class="btn-primary"
-                            groups="hr_enhancement.group_purchase_request_manager"
-                            attrs="{'invisible': [('state', '!=', 'pending')]}"/>
+                            groups="hr_enhancement.group_purchase_request_manager" invisible="state != 'pending'"/>
                     <button name="action_reject" type="object" string="Rechazar"
-                            groups="hr_enhancement.group_purchase_request_manager"
-                            attrs="{'invisible': [('state', '!=', 'pending')]}"/>
+                            groups="hr_enhancement.group_purchase_request_manager" invisible="state != 'pending'"/>
                     <button name="action_reset_draft" type="object" string="Volver a borrador"
-                            groups="hr_enhancement.group_purchase_request_manager"
-                            attrs="{'invisible': [('state', 'in', ['draft', 'approved'])]}"/>
+                            groups="hr_enhancement.group_purchase_request_manager" invisible="state in ['draft', 'approved']"/>
                     <field name="state" widget="statusbar"
                            statusbar_visible="draft,pending,approved"/>
                 </header>
@@ -84,7 +80,7 @@
                                  dirección no se pregunta: siempre es la
                                  oficina central y va al pie del correo. -->
                             <field name="line_ids" nolabel="1">
-                                <tree editable="bottom">
+                                <list editable="bottom">
                                     <field name="sequence" widget="handle"/>
                                     <field name="quantity"/>
                                     <!-- El producto del catálogo solo aplica a
@@ -97,7 +93,7 @@
                                          una compra de insumos limita a la
                                          categoría configurada, igual que el
                                          buscador del portal. -->
-                                    <field name="product_domain" invisible="1"/>
+                                    <field name="product_domain" column_invisible="1"/>
                                     <field name="product_id"
                                            domain="product_domain"
                                            optional="show"/>
@@ -107,7 +103,7 @@
                                     <field name="delivery_note"
                                            optional="show"
                                            placeholder="Viene en dos partes, retirar en recepción..."/>
-                                </tree>
+                                </list>
                             </field>
                         </page>
 
@@ -117,8 +113,7 @@
                                  la foto era la que hacía falta había que
                                  bajarla. Se sigue usando para agregar o
                                  sacar. -->
-                            <field name="photo_gallery" nolabel="1" readonly="1"
-                                   attrs="{'invisible': [('photo_count', '=', 0)]}"/>
+                            <field name="photo_gallery" nolabel="1" readonly="1" invisible="photo_count == 0"/>
                             <field name="photo_ids" nolabel="1"
                                    widget="many2many_binary"/>
                         </page>
@@ -131,8 +126,7 @@
                         <!-- Los datos de entrega se cargan ítem por ítem y
                              el resultado, si no, recién se ve cuando el
                              aviso ya salió. Acá se mira antes de aprobar. -->
-                        <page string="Vista previa del aviso" name="previa"
-                              attrs="{'invisible': [('state', '=', 'draft')]}">
+                        <page string="Vista previa del aviso" name="previa" invisible="state == 'draft'">
                             <div class="alert alert-info" role="status">
                                 Así le va a llegar el correo a quien pidió
                                 cuando pulses «Aprobar y avisar».
@@ -142,28 +136,23 @@
                         </page>
                     </notebook>
 
-                    <group string="Mensaje de Compras"
-                           attrs="{'invisible': [('state', '=', 'draft')]}">
+                    <group string="Mensaje de Compras" invisible="state == 'draft'">
                         <field name="resolution" nolabel="1" colspan="2"
                                placeholder="Encabeza el aviso, arriba del detalle. Si lo dejás vacío sale «Hola, buen día. Adjunto el detalle de los elementos requeridos.»"/>
                     </group>
 
                     <group>
-                        <group attrs="{'invisible': [('state', '!=', 'approved')]}">
+                        <group invisible="state != 'approved'">
                             <field name="approver_id"/>
                             <field name="approver_date"/>
                         </group>
-                        <group attrs="{'invisible': [('state', '!=', 'rejected')]}">
+                        <group invisible="state != 'rejected'">
                             <field name="reject_id"/>
                             <field name="reject_date"/>
                         </group>
                     </group>
                 </sheet>
-                <div class="oe_chatter">
-                    <field name="message_follower_ids" widget="mail_followers"/>
-                    <field name="activity_ids" widget="mail_activity"/>
-                    <field name="message_ids" widget="mail_thread"/>
-                </div>
+                <chatter/>
             </form>
         </field>
     </record>
@@ -221,7 +210,7 @@
     <record id="action_purchase_internal_request" model="ir.actions.act_window">
         <field name="name">Solicitudes</field>
         <field name="res_model">purchase.internal.request</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
         <field name="context">{'search_default_pending': 1}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiley_face">Todavía no hay solicitudes</p>

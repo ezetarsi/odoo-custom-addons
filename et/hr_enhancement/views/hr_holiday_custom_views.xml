@@ -3,12 +3,12 @@
         <field name="name">hr.holiday.custom.tree</field>
         <field name="model">hr.holiday.custom</field>
         <field name="arch" type="xml">
-            <tree>
+            <list>
                 <field name="name"/>
                 <field name="date"/>
                 <field name="is_public_holiday"/>
                 <field name="description"/>
-            </tree>
+            </list>
         </field>
     </record>
 
@@ -34,6 +34,6 @@
     <record id="action_hr_holiday_custom" model="ir.actions.act_window">
         <field name="name">Feriados</field>
         <field name="res_model">hr.holiday.custom</field>
-        <field name="view_mode">tree,form</field>
+        <field name="view_mode">list,form</field>
     </record>
 </odoo>
