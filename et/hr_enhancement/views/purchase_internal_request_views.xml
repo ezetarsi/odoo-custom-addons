@@ -189,7 +189,7 @@
                 <filter string="Mías" name="mine"
                         domain="[('employee_id.user_id', '=', uid)]"/>
 
-                <group expand="0" string="Agrupar por">
+                <group>
                     <filter string="Estado" name="group_state"
                             context="{'group_by': 'state'}"/>
                     <filter string="Tipo de compra" name="group_type"

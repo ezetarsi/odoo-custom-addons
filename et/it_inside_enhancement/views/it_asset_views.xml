@@ -330,7 +330,7 @@
                 <filter string="Archivadas" name="inactive_assets"
                         domain="[('active', '=', False)]"/>
 
-                <group expand="0" string="Agrupar por">
+                <group>
                     <filter string="Situación" name="group_status" context="{'group_by': 'availability_status'}"/>
                     <filter string="Catálogo" name="group_catalog" context="{'group_by': 'catalog_id'}"/>
                     <filter string="Va con" name="group_parent" context="{'group_by': 'parent_asset_id'}"/>

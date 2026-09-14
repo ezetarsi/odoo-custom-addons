@@ -255,7 +255,7 @@
                         date="check_in" default_period="month-1"/>
                 <filter name="nocheckout" string="Sin salida"
                         domain="[('check_out', '=', False)]"/>
-                <group expand="0" string="Agrupar por">
+                <group>
                     <filter name="employee" string="Empleado" context="{'group_by': 'employee_id'}"/>
                     <!-- `:day` explícito: al agrupar por un campo de fecha sin
                          granularidad, Odoo agrupa por MES. -->
@@ -783,7 +783,7 @@
                 <separator/>
                 <filter string="Últimos 3 meses" name="last_three_months"
                         domain="[('check_in', '>=', (context_today() - relativedelta(months=3)))]"/>
-                <group expand="0" string="Agrupar Por">
+                <group>
                     <filter string="Empleado" name="employee" context="{'group_by': 'employee_id'}"/>
                     <!-- `:day` explícito: al agrupar por un campo de fecha
                          sin granularidad, Odoo agrupa por MES. -->

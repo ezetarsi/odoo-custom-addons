@@ -642,7 +642,7 @@
                         domain="[('employee_type', '=', 'employee')]"/>
                 <filter string="Eventuales" name="filter_eventual"
                         domain="[('employee_type', '=', 'eventual')]"/>
-                <group expand="0" string="Agrupar por">
+                <group>
                     <!-- El "Responsable" de Odoo agrupaba por `parent_id`, que
                          acá no se carga nunca: la jerarquía se arma con Jefe de
                          Área y Gerente, así que se agrupa por esos. -->

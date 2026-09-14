@@ -334,7 +334,7 @@
                 <filter string="Licencias" name="type_license" domain="[('type', '=', 'license')]"/>
                 <filter string="Accesos" name="type_access" domain="[('type', '=', 'access')]"/>
 
-                <group expand="0" string="Agrupar por">
+                <group>
                     <filter string="Cómo se rastrea" name="group_tracking" context="{'group_by': 'tracking'}"/>
                     <filter string="Para quién es" name="group_usage" context="{'group_by': 'usage'}"/>
                     <filter string="Tipo" name="group_type" context="{'group_by': 'type'}"/>

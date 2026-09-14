@@ -28,7 +28,7 @@
                         domain="[('employee_type', '=', 'empleado')]"/>
                 <separator/>
                 <!-- Filtro de agrupación por empleado -->
-                <group expand="0" string="Agrupar por">
+                <group>
                     <filter name="group_employee"
                             string="Agrupar por Empleado"
                             context="{'group_by': 'employee_id'}"/>

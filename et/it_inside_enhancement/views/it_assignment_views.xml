@@ -185,7 +185,7 @@
                 <filter string="Accesos" name="type_access"
                         domain="[('catalog_type', '=', 'access')]"/>
 
-                <group expand="0" string="Agrupar por">
+                <group>
                     <filter string="Empleado" name="group_employee" context="{'group_by': 'employee_id'}"/>
                     <filter string="Área de trabajo" name="group_area" context="{'group_by': 'area_id'}"/>
                     <filter string="Se entrega a" name="group_holder" context="{'group_by': 'assigned_to'}"/>

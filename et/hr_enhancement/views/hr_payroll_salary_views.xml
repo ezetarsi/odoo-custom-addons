@@ -275,7 +275,7 @@
                 <separator/>
                 <filter name="filter_this_year" string="Este año"
                         domain="[('date_start', '&gt;=', (context_today() + relativedelta(month=1, day=1)).strftime('%Y-%m-%d'))]"/>
-                <group expand="0" string="Agrupar Por">
+                <group>
                     <filter name="group_state" string="Estado" context="{'group_by': 'state'}"/>
                     <filter name="group_type_paid" string="Tipo de Pago" context="{'group_by': 'type_paid'}"/>
                     <filter name="group_year" string="Año" context="{'group_by': 'pay_year'}"/>

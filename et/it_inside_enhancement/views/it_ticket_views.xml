@@ -409,7 +409,7 @@
                 <filter string="Creados este mes" name="this_month"
                         domain="[('create_date', '&gt;=', (context_today() + relativedelta(day=1)).strftime('%Y-%m-%d'))]"/>
 
-                <group expand="0" string="Agrupar por">
+                <group>
                     <filter string="Etapa" name="group_stage" context="{'group_by': 'stage_id'}"/>
                     <filter string="Estado del SLA" name="group_sla" context="{'group_by': 'sla_status'}"/>
                     <filter string="Grupo de soporte" name="group_team" context="{'group_by': 'team_id'}"/>

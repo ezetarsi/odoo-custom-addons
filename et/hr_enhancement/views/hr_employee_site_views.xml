@@ -83,7 +83,7 @@
                         domain="[('state', '=', 'active')]"/>
                 <filter name="state_inactive" string="Dados de baja"
                         domain="[('state', '=', 'inactive')]"/>
-                <group expand="0" string="Agrupar Por">
+                <group>
                     <filter name="group_site" string="Establecimiento"
                             context="{'group_by': 'work_site_id'}"/>
                     <filter name="group_area" string="Área"
@@ -189,7 +189,7 @@
                         help="Eventuales que dio de alta el lector y todavía no revisó RRHH."/>
                 <filter name="ev_inactive" string="Dados de baja"
                         domain="[('state', '=', 'inactive')]"/>
-                <group expand="0" string="Agrupar Por">
+                <group>
                     <filter name="ev_group_shift" string="Turno"
                             context="{'group_by': 'type_shift'}"/>
                     <filter name="ev_group_state" string="Estado"

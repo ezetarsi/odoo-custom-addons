@@ -167,7 +167,7 @@
                 <filter name="f_no_doc" string="Sin recibo firmado"
                         domain="[('document', '=', False)]"
                         help="Recibos sin el comprobante adjunto."/>
-                <group expand="0" string="Agrupar Por">
+                <group>
                     <filter name="g_employee" string="Empleado" context="{'group_by': 'employee_id'}"/>
                     <filter name="g_site" string="Establecimiento" context="{'group_by': 'work_site_id'}"/>
                     <filter name="g_area" string="Área" context="{'group_by': 'work_area_id'}"/>

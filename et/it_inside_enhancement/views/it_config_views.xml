@@ -45,7 +45,7 @@
                 <field name="complete_name" string="Categoría"/>
                 <field name="team_id"/>
                 <filter string="Archivadas" name="inactive" domain="[('active', '=', False)]"/>
-                <group expand="0" string="Agrupar por">
+                <group>
                     <filter string="Categoría padre" name="group_parent" context="{'group_by': 'parent_id'}"/>
                     <filter string="Grupo" name="group_team" context="{'group_by': 'team_id'}"/>
                 </group>
@@ -380,7 +380,7 @@
                 <filter string="Mío" name="mine" domain="[('user_id', '=', uid)]"/>
                 <filter string="Este mes" name="this_month"
                         domain="[('date', '&gt;=', (context_today() + relativedelta(day=1)).strftime('%Y-%m-%d'))]"/>
-                <group expand="0" string="Agrupar por">
+                <group>
                     <filter string="Técnico" name="group_user" context="{'group_by': 'user_id'}"/>
                     <filter string="Grupo" name="group_team" context="{'group_by': 'team_id'}"/>
                     <filter string="Ticket" name="group_ticket" context="{'group_by': 'ticket_id'}"/>

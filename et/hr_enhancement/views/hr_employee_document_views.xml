@@ -78,7 +78,7 @@
                 <separator/>
                 <filter name="sin_notificar" string="Sanciones sin notificar"
                         domain="[('type', '=', 'disciplina'), ('notified', '=', False)]"/>
-                <group expand="0" string="Agrupar Por">
+                <group>
                     <filter name="group_employee" string="Empleado"
                             context="{'group_by': 'employee_id'}"/>
                     <filter name="group_type" string="Tipo"
