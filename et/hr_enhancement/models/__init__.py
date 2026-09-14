@@ -30,3 +30,4 @@ from . import it_category
 from . import hr_salary_slip
 from . import it_ticket
 from . import purchase_internal_request
+from . import res_users

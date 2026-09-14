@@ -535,7 +535,14 @@ class HrEmployee(models.Model):
 
         La baja lo vacía a propósito para liberar la clave única, así que la
         obligatoriedad no puede vivir en `required=True` del campo.
+
+        Excepción: el empleado creado desde el usuario (botón «Crear
+        empleado» o usuario con «crear empleado» tildado, ver
+        models/res_users.py) nace sin DNI. Se completa después en la ficha
+        del empleado, que lo exige al guardar (`required` en la vista).
         """
+        if self.env.context.get('hr_enhancement_dni_optional'):
+            return
         for record in self:
             if record.state != 'inactive' and not record.dni:
                 raise ValidationError(

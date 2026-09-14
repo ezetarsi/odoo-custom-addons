@@ -338,7 +338,7 @@
                                 </group>
                                 <group string="Ciudadanía">
                                     <field name="country_id" options="{&quot;no_open&quot;: True, &quot;no_create&quot;: True}" readonly="state != 'draft'"/>
-                                    <field name="dni" readonly="state != 'draft'"/>
+                                    <field name="dni" readonly="state != 'draft'" required="state != 'inactive'"/>
                                     <field name="cuil" readonly="state != 'draft'"/>
                                     <!-- En 19 el campo es `sex` (hr.version), ya no `gender`. -->
                                     <field name="sex" readonly="state != 'draft'"/>
