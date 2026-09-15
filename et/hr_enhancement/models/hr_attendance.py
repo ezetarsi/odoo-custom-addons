@@ -23,6 +23,13 @@ DAY_LABELS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom']
 # recibir la marca del lector como si fuera su salida.
 ABSENCE_INCOME_TYPES = ('F', 'L', 'J')
 
+# Los campos de los que sale el retraso. Si cambia alguno en una marca que
+# ya existe, `write` vuelve a sacar el tipo de ingreso. El cálculo del
+# retraso depende de esta misma tupla: así no puede pasar que uno se
+# recalcule y el otro no.
+TYPE_INCOME_TRIGGERS = ('check_in', 'employee_id', 'employee_type',
+                        'employee_type_shift')
+
 
 class HrAttendance(models.Model):
     _inherit = 'hr.attendance'
@@ -175,9 +182,12 @@ class HrAttendance(models.Model):
         string='Tipo de Ingreso',
         default='P',
         index=True,
-        help='Se marca solo como "Presente Tarde" al registrar la entrada '
-             'cuando supera la tolerancia del horario laboral. Se puede '
-             'corregir a mano y las faltas cargadas nunca se pisan.\n'
+        help='Se marca solo como "Presente Tarde" cuando la entrada supera la '
+             'tolerancia del horario laboral: al registrarla y cada vez que '
+             'se corrige la hora de entrada. Se puede cambiar a mano, pero '
+             'una corrección posterior de la entrada lo vuelve a calcular; '
+             'para justificar una llegada tarde se carga un permiso. Las '
+             'faltas, licencias y ausencias justificadas nunca se pisan.\n'
              '"Licencia" lo pone el sistema al aprobar una licencia.\n'
              '"Ausencia Justificada" lo pone un permiso de día completo. '
              'Ninguna de las dos cuenta como día trabajado ni como falta.')
@@ -418,7 +428,11 @@ class HrAttendance(models.Model):
                 local_date.year, local_date.month, half
             )
 
-    @api.depends('check_in', 'employee_id')
+    # Además de la entrada y el empleado, el tipo y el turno de la marca: el
+    # cálculo los lee -el turno decide contra qué hora de entrada se mide y
+    # el tipo, qué horario aplica- y un almacenado que lee un campo sin
+    # depender de él queda viejo en cuanto ese campo cambia.
+    @api.depends(*TYPE_INCOME_TRIGGERS)
     def _compute_hours_late(self):
         for att in self:
             att.hours_late = 0.0
@@ -473,7 +487,14 @@ class HrAttendance(models.Model):
                 0.0, (att.check_in - limit).total_seconds()
             ) / 3600.0
 
-    @api.depends('check_out', 'employee_id')
+    # Depende de todo lo que el cálculo lee, no solo de la salida: el tipo y
+    # el turno de la marca -horario y domingo-, el tipo de ingreso -las
+    # ausencias se excluyen- y las marcas de salida automática o faltante.
+    # Con solo `check_out` y el empleado, cambiar cualquiera de los otros
+    # dejaba guardado el resultado viejo.
+    @api.depends('check_out', 'employee_id', 'employee_type',
+                 'employee_type_shift', 'type_income', 'auto_checkout',
+                 'no_checkout')
     def _compute_early_leave(self):
         """Salida anticipada: se fue antes del límite del horario laboral.
 
@@ -561,12 +582,13 @@ class HrAttendance(models.Model):
 
         attendances = super().create(vals_list)
 
-        for attendance, vals in zip(attendances, vals_list):
-            if vals.get('type_income'):
-                continue
-
-            if (attendance.hours_late or 0.0) > 0.0:
-                attendance.type_income = 'PT'
+        # El tipo que vino explícito manda: así llegan las faltas, las
+        # licencias y los permisos, y no hay que pisarlos.
+        attendances.browse([
+            attendance.id
+            for attendance, vals in zip(attendances, vals_list)
+            if not vals.get('type_income')
+        ])._sync_type_income()
 
         # La marca real es sagrada: se registra pase lo que pase, sin
         # importar qué permiso o licencia tenga cargado el empleado.
@@ -586,6 +608,69 @@ class HrAttendance(models.Model):
                 ', '.join(attendances.mapped('employee_id.name')))
 
         return attendances
+
+    def write(self, vals):
+        """Si se corrige la entrada, el tipo de ingreso la sigue.
+
+        `hours_late` es calculado y se rehace solo al cambiar la entrada;
+        `type_income` no -es un campo común, por lo que se explica en
+        `create`-. Sin esto, corregir una entrada de 9:20 a 9:00 dejaba el
+        retraso en cero al lado de un "Presente Tarde", y el reporte de
+        RRHH, que cuenta las llegadas tarde por el tipo, la seguía contando.
+
+        Solo reacciona a lo que mueve el retraso (TYPE_INCOME_TRIGGERS), y
+        nunca cuando el tipo viene en el mismo write: si alguien lo eligió a
+        mano junto con la hora, manda eso.
+        """
+        res = super().write(vals)
+
+        if ('type_income' not in vals
+                and any(campo in vals for campo in TYPE_INCOME_TRIGGERS)):
+            self._sync_type_income()
+
+        return res
+
+    def _sync_type_income(self):
+        """"Presente" o "Presente Tarde" según el retraso ya calculado.
+
+        Es la única regla del tipo de ingreso de una marca real y la usan
+        los tres caminos que la necesitan: el alta, la corrección de la
+        entrada y el recálculo manual. Antes estaba copiada en el alta y en
+        el recálculo, y la corrección -que no pasaba por ninguno de los dos-
+        se quedaba con el tipo viejo.
+
+        Las ausencias (F, L, J) no se tocan: no son marcas, son días sin
+        jornada, y su tipo lo decidió quien las cargó.
+
+        Escribe solo las que cambian, en dos tandas y no una por registro.
+        Devuelve cuántas cambiaron.
+        """
+        a_tarde = self.browse()
+        a_presente = self.browse()
+
+        for attendance in self:
+            if attendance.type_income in ABSENCE_INCOME_TYPES:
+                continue
+
+            esperado = 'PT' if (attendance.hours_late or 0.0) > 0.0 else 'P'
+
+            if attendance.type_income == esperado:
+                continue
+
+            if esperado == 'PT':
+                a_tarde |= attendance
+            else:
+                a_presente |= attendance
+
+        # Con `type_income` en los vals, estos write no vuelven a disparar
+        # la sincronización desde `write`.
+        if a_tarde:
+            a_tarde.write({'type_income': 'PT'})
+
+        if a_presente:
+            a_presente.write({'type_income': 'P'})
+
+        return len(a_tarde) + len(a_presente)
 
     def _drop_generated_absences(self):
         """La marca real manda: saca la ausencia generada de ese día.
@@ -768,7 +853,11 @@ class HrAttendance(models.Model):
             if att.type_income in ('F', 'J'):
                 att.absence_reason = (att.justification or '').strip() or False
 
-    @api.depends('check_in', 'check_out', 'employee_id')
+    # El tipo y el turno de la marca también: el turno decide si la jornada
+    # se reparte como de día o de noche, y el tipo elige el horario y el
+    # redondeo de los eventuales (ver `_compute_shift_hours`).
+    @api.depends('check_in', 'check_out', 'employee_id', 'employee_type',
+                 'employee_type_shift')
     def _compute_worked_hours(self):
         for att in self:
             att.worked_hours = 0.0
@@ -1225,19 +1314,10 @@ class HrAttendance(models.Model):
         registros.modified(['check_in', 'check_out'])
         registros.recompute()
 
-        # `type_income` no es calculado: se marca al crear, así que hay que
-        # rehacerlo a mano con el retraso ya corregido. Las ausencias no se
-        # tocan: no son marcas reales, son días sin jornada.
-        corregidos = 0
-        for attendance in registros:
-            if attendance.type_income in ABSENCE_INCOME_TYPES:
-                continue
-
-            esperado = 'PT' if (attendance.hours_late or 0.0) > 0.0 else 'P'
-
-            if attendance.type_income != esperado:
-                attendance.type_income = esperado
-                corregidos += 1
+        # `type_income` no es calculado. `write` lo rehace cuando se corrige
+        # la entrada, pero acá la entrada no cambió -cambió el horario-, así
+        # que hay que sincronizarlo con el retraso ya recalculado.
+        corregidos = registros._sync_type_income()
 
         _logger.info(
             'Recalculo de marcas: %s asistencias revisadas, %s corregidas.',

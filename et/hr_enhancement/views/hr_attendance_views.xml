@@ -818,7 +818,12 @@
          Aparece en el desplegable "Acción" al seleccionar registros en la
          lista. Hace falta porque `hours_late` es un campo almacenado: al
          cambiar la tolerancia o la zona horaria, lo ya guardado no se
-         actualiza solo. -->
+         actualiza solo.
+
+         Corregir la hora de entrada o de salida de una marca NO necesita
+         esta acción: horas, retraso, salida anticipada y tipo de ingreso se
+         recalculan solos al guardar. Esto queda para cuando lo que cambió
+         es el horario, no la marca. -->
     <record id="action_server_recompute_marks" model="ir.actions.server">
         <field name="name">Recalcular horas, retraso y tipo de ingreso</field>
         <field name="model_id" ref="hr_attendance.model_hr_attendance"/>
