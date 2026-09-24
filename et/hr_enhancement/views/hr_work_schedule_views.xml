@@ -10,6 +10,7 @@
                 <field name="type"/>
                 <field name="work_site_id"/>
                 <field name="works_saturday" widget="boolean_toggle"/>
+                <field name="saturday_as_holiday" widget="boolean_toggle"/>
                 <field name="hour_start" widget="float_time"/>
                 <field name="hour_end" widget="float_time"/>
                 <field name="hour_start_night" widget="float_time" />
@@ -50,6 +51,10 @@
                             <field name="saturday_start_hour" widget="float_time"
                                    attrs="{'invisible': [('works_saturday', '=', False)]}"/>
                             <field name="saturday_end_hour" widget="float_time"
+                                   attrs="{'invisible': [('works_saturday', '=', False)]}"/>
+                            <!-- Sin sábado laboral ya es todo al 100%, así
+                                 que la marca no tendría nada que cambiar. -->
+                            <field name="saturday_as_holiday"
                                    attrs="{'invisible': [('works_saturday', '=', False)]}"/>
                         </group>
                         <group string="Tolerancia">

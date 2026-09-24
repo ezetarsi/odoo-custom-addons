@@ -3,14 +3,15 @@
 
 Dos entradas de menú y un solo motor. Lo único que cambia entre ellos es el
 período -la quincena del calendario contra el mes de liquidación, que va del
-21 al 20- y a quién alcanzan. Los filtros, las cuentas y el armado del Excel
-son los mismos, y tenerlos dos veces significaría arreglar cada cosa dos
-veces.
+21 al 20-, a quién alcanzan y qué columnas se muestran. El resto -filtros,
+cuentas y armado del Excel- es lo mismo, y tenerlo dos veces significaría
+arreglar cada cosa dos veces.
 
 Es otro reporte que el de `hr_report_attendance_wizard`: aquel mide
 comportamiento -llegadas tarde, ausencias injustificadas, gráficos por área-
-y este sirve para pagar. Por eso acá el detalle es una tabla plana, como la
-lista de asistencias, y lo que importa son los totales por persona.
+y este sirve para pagar. Por eso acá va todo en una sola hoja, agrupada por
+persona: plegada es la lista para liquidar y desplegada es el respaldo, día
+por día, de cada total.
 """
 
 import base64
@@ -56,7 +57,7 @@ class HrReportLiquidationWizard(models.TransientModel):
 
     # El menú fija el modo y no se elige acá: son dos reportes distintos,
     # no dos variantes del mismo. Queda en el formulario, invisible, porque
-    # de él salen el período, el tipo de empleado y los títulos.
+    # de él salen el período, el tipo de empleado y las columnas.
     period_mode = fields.Selection(
         selection=[
             ('quincena', 'Quincena de eventuales'),
@@ -67,12 +68,6 @@ class HrReportLiquidationWizard(models.TransientModel):
         required=True,
     )
 
-    # El año no se elige: siempre es el que corre.
-    #
-    # Liquidar es una tarea del mes en curso, y dejarlo elegible solo abría
-    # la puerta a sacar sin querer el reporte de un año que ya se pagó. Se
-    # muestra igual, en vez de esconderlo, para que quede claro sobre qué
-    # año salió el archivo.
     # El año se elige, pero solo hacia atrás: el que corre y el anterior.
     #
     # Hace falta el anterior porque en enero se liquida la 2ª quincena de
@@ -262,9 +257,12 @@ class HrReportLiquidationWizard(models.TransientModel):
     # ==================================================================
     def _titulo(self):
         if self.period_mode == 'extra':
-            return 'Horas extra · Personal fijo'
+            return 'HORAS EXTRA · PERSONAL FIJO'
 
-        return 'Quincena · Eventuales'
+        return 'QUINCENA · EVENTUALES'
+
+    def _nombre_hoja(self):
+        return 'Horas extra' if self.period_mode == 'extra' else 'Quincena'
 
     def _linea_periodo(self):
         desde, hasta = self._rango()
@@ -284,7 +282,31 @@ class HrReportLiquidationWizard(models.TransientModel):
         if not self.todos:
             partes.append('%s empleados elegidos' % len(self.employee_ids))
 
-        return '  ·  '.join(partes)
+        return '     ·     '.join(partes)
+
+    def _columnas_hoja(self):
+        """(etiqueta, clave, tipo, ancho) de cada columna.
+
+        Son las mismas en los dos reportes: lo único que cambia entre ellos
+        es el período y a quién alcanzan.
+
+        Las columnas de horas son las que se suman: en la fila de la persona
+        llevan su total y en la del día, lo de ese día.
+
+        Las únicas horas que se muestran son las extra, al 50% y al 100%.
+        Las trabajadas y las de retraso quedaron afuera a pedido: no se
+        liquidan acá y hacían la tabla más ancha sin sumar nada. Se siguen
+        calculando y se ven en el listado de asistencias y en el reporte de
+        asistencias.
+        """
+        return [
+            ('EMPLEADO / DÍA', 'jerarquia', 'texto', 46),
+            ('FECHA', 'fecha', 'fecha', 12),
+            ('ENTRADA', 'entrada', 'centro', 10),
+            ('SALIDA', 'salida', 'centro', 10),
+            ('HS. AL 50%', 'ot', 'horas', 14),
+            ('HS. AL 100%', 'hh', 'horas', 14),
+        ]
 
     def _formatos(self, workbook):
         """Formatos del Excel, con la paleta del módulo.
@@ -294,21 +316,43 @@ class HrReportLiquidationWizard(models.TransientModel):
         planilla. Escritas como texto, cualquier control que quiera hacer
         RRHH sobre el archivo daría cero.
         """
-        banda = {'bg_color': excel.GRIS_BANDA}
-
         def celda(extra=None, gris=False):
             base = {'border': 1, 'border_color': excel.BORDE,
                     'valign': 'vcenter', 'font_size': 10}
-            base.update(banda if gris else {})
+
+            if gris:
+                base['bg_color'] = excel.GRIS_BANDA
+
+            base.update(extra or {})
+
+            return workbook.add_format(base)
+
+        def persona(extra=None):
+            base = {'bold': True, 'font_size': 11,
+                    'bg_color': excel.TURQUESA_SUAVE, 'border': 1,
+                    'border_color': excel.TURQUESA, 'valign': 'vcenter'}
+            base.update(extra or {})
+
+            return workbook.add_format(base)
+
+        def total(extra=None):
+            base = {'bold': True, 'font_size': 11,
+                    'bg_color': excel.PURPURA, 'font_color': 'white',
+                    'border': 1, 'border_color': excel.PURPURA,
+                    'valign': 'vcenter'}
             base.update(extra or {})
 
             return workbook.add_format(base)
 
         return {
             'titulo': workbook.add_format({
-                'bold': True, 'font_size': 15, 'font_color': excel.PURPURA}),
+                'bold': True, 'font_size': 16, 'bg_color': excel.PURPURA,
+                'font_color': 'white', 'align': 'center',
+                'valign': 'vcenter'}),
             'periodo': workbook.add_format({
-                'font_size': 10, 'font_color': '#666666'}),
+                'font_size': 10, 'bg_color': excel.PURPURA_SUAVE,
+                'font_color': excel.PURPURA, 'align': 'center',
+                'valign': 'vcenter'}),
             'cab': workbook.add_format({
                 'bold': True, 'font_size': 10, 'bg_color': excel.PURPURA,
                 'font_color': 'white', 'border': 1,
@@ -324,58 +368,13 @@ class HrReportLiquidationWizard(models.TransientModel):
                              'num_format': excel.FORMATO_HORAS}),
                       celda({'align': 'right',
                              'num_format': excel.FORMATO_HORAS}, gris=True)],
-            'entero': [celda({'align': 'center'}),
-                       celda({'align': 'center'}, gris=True)],
-            'total': workbook.add_format({
-                'bold': True, 'font_size': 10, 'bg_color': excel.PURPURA_SUAVE,
-                'border': 1, 'border_color': excel.BORDE,
-                'valign': 'vcenter'}),
-            'total_horas': workbook.add_format({
-                'bold': True, 'font_size': 10, 'bg_color': excel.PURPURA_SUAVE,
-                'border': 1, 'border_color': excel.BORDE, 'align': 'right',
-                'num_format': excel.FORMATO_HORAS}),
-            'total_entero': workbook.add_format({
-                'bold': True, 'font_size': 10, 'bg_color': excel.PURPURA_SUAVE,
-                'border': 1, 'border_color': excel.BORDE, 'align': 'center'}),
+            'empleado': persona(),
+            'empleado_horas': persona({'align': 'right',
+                                       'num_format': excel.FORMATO_HORAS}),
+            'total': total(),
+            'total_horas': total({'align': 'right',
+                                  'num_format': excel.FORMATO_HORAS}),
         }
-
-    def _columnas_resumen(self):
-        """Columnas de la hoja de resumen, que es la que se usa para pagar.
-
-        Las horas trabajadas no van en el reporte de horas extra: ahí lo que
-        se liquida son las extras, y tener al lado el total de la jornada
-        normal se presta a sumar de más. En la quincena del eventual sí van,
-        porque es justamente lo que se le paga.
-
-        En el detalle quedan siempre: ahí no se suma nada, se controla el
-        día contra la marca.
-        """
-        columnas = [
-            ('EMPLEADO', 'name', 'texto', 34),
-            ('DÍAS TRAB.', 'dias', 'entero', 11),
-        ]
-
-        if self.period_mode != 'extra':
-            columnas.append(('HS. TRABAJADAS', 'wh', 'horas', 15))
-
-        return columnas + [
-            ('HS. AL 50%', 'ot', 'horas', 13),
-            ('HS. AL 100%', 'hh', 'horas', 13),
-            ('TOTAL EXTRA', 'extra', 'horas', 13),
-            ('HS. RETRASO', 'late', 'horas', 13),
-        ]
-
-    # Hoja de detalle: una fila por marca, las mismas columnas que la lista
-    # de asistencias.
-    COLUMNAS_DETALLE = (
-        ('EMPLEADO', 34), ('FECHA', 11), ('DÍA', 11), ('ENTRADA', 9),
-        ('SALIDA', 9), ('HS. TRABAJADAS', 15), ('HS. AL 50%', 13),
-        ('HS. AL 100%', 13), ('HS. RETRASO', 13), ('TIPO DE INGRESO', 16),
-        ('ESTABLECIMIENTO', 18), ('TURNO', 12),
-        # Ancha de verdad: acá caen la justificación del lector -que son
-        # frases largas- y el motivo de la licencia o del permiso.
-        ('MOTIVO / JUSTIFICACIÓN', 80),
-    )
 
     def _build_workbook(self, attendances):
         """Devuelve el xlsx en bytes."""
@@ -384,23 +383,37 @@ class HrReportLiquidationWizard(models.TransientModel):
         salida = io.BytesIO()
         workbook = xlsxwriter.Workbook(salida, {'in_memory': True})
 
-        por_empleado = self._totales(attendances)
-
-        self._write_resumen(workbook, por_empleado)
-        self._write_detalle(workbook, por_empleado)
+        self._write_hoja(workbook, self._totales(attendances))
 
         workbook.close()
         salida.seek(0)
 
         return salida.read()
 
-    def _write_resumen(self, workbook, por_empleado):
-        sheet = workbook.add_worksheet('Resumen')
-        fmt = self._formatos(workbook)
-        columnas = self._columnas_resumen()
+    def _write_hoja(self, workbook, por_empleado):
+        """Todo en una hoja: la persona y, colgando, sus días.
 
-        sheet.write(0, 0, self._titulo(), fmt['titulo'])
-        sheet.write(1, 0, self._linea_periodo(), fmt['periodo'])
+        Una sola hoja y no un resumen aparte porque son la misma cosa mirada
+        con distinto zoom: plegando los días queda exactamente el resumen, y
+        mantener las dos por separado obliga a cuadrarlas entre sí.
+
+        Los días se pliegan con el signo de la izquierda de cada persona, y
+        con los botones 1 y 2 de arriba a la izquierda se pliega o despliega
+        todo de una.
+        """
+        sheet = workbook.add_worksheet(self._nombre_hoja())
+        fmt = self._formatos(workbook)
+        columnas = self._columnas_hoja()
+        ultima = len(columnas) - 1
+
+        contexto = {'fmt': fmt, 'tz': excel.zona_horaria(self.env)}
+
+        # Título y período, centrados sobre todo el ancho de la tabla.
+        sheet.merge_range(0, 0, 0, ultima, self._titulo(), fmt['titulo'])
+        sheet.set_row(0, 34)
+        sheet.merge_range(1, 0, 1, ultima, self._linea_periodo(),
+                          fmt['periodo'])
+        sheet.set_row(1, 22)
 
         fila_cab = 3
 
@@ -408,38 +421,135 @@ class HrReportLiquidationWizard(models.TransientModel):
             sheet.set_column(col, col, ancho)
             sheet.write(fila_cab, col, etiqueta, fmt['cab'])
 
+        sheet.set_row(fila_cab, 28)
+
+        # El signo para plegar va sobre la fila de la persona. Por defecto
+        # Excel lo pone debajo del grupo, o sea en el último día, que es
+        # justo donde nadie lo busca.
+        sheet.outline_settings(True, False, False, False)
+
         fila = fila_cab + 1
-        totales = {'dias': 0, 'wh': 0.0, 'ot': 0.0, 'hh': 0.0,
-                   'extra': 0.0, 'late': 0.0}
+        totales = dict((clave, 0.0)
+                       for _et, clave, tipo, _an in columnas if tipo == 'horas')
+        dias_totales = 0
 
-        for i, datos in enumerate(por_empleado):
-            banda = i % 2
-            valores = self._valores_resumen(datos)
+        for datos in por_empleado:
+            dias = len(datos['dias'])
+            dias_totales += dias
+            fila = self._write_persona(sheet, fila, columnas, datos, dias,
+                                       contexto, totales)
 
-            for col, (_etiqueta, clave, tipo, _ancho) in enumerate(columnas):
-                valor = valores[clave]
+        self._write_total(sheet, fila, columnas, len(por_empleado),
+                          dias_totales, totales, fmt)
 
-                if tipo == 'horas':
-                    sheet.write_number(fila, col, excel.horas_a_excel(valor),
-                                       fmt['horas'][banda])
-                elif tipo == 'entero':
-                    sheet.write_number(fila, col, valor, fmt['entero'][banda])
-                else:
-                    sheet.write(fila, col, valor, fmt['texto'][banda])
+        sheet.freeze_panes(fila_cab + 1, 0)
 
-                if clave in totales:
-                    totales[clave] += valor
+        # Para imprimir: apaisado, todo el ancho en una hoja y la cabecera
+        # repetida en cada página.
+        sheet.set_landscape()
+        sheet.fit_to_pages(1, 0)
+        sheet.repeat_rows(fila_cab)
+
+    def _write_persona(self, sheet, fila, columnas, datos, dias, contexto,
+                       totales):
+        """La fila de la persona y, debajo, sus días. Devuelve la fila libre."""
+        fmt = contexto['fmt']
+
+        sheet.write(fila, 0, '%s     ·     %s' % (
+            datos['name'],
+            self._plural(dias, 'día trabajado', 'días trabajados'),
+        ), fmt['empleado'])
+        sheet.set_row(fila, 20)
+
+        for col, (_et, clave, tipo, _an) in enumerate(columnas):
+            if col == 0:
+                continue
+
+            if tipo == 'horas':
+                sheet.write_number(fila, col,
+                                   excel.horas_a_excel(datos[clave]),
+                                   fmt['empleado_horas'])
+                totales[clave] += datos[clave]
+            else:
+                sheet.write_blank(fila, col, None, fmt['empleado'])
+
+        fila += 1
+
+        for i, att in enumerate(self._marcas_a_mostrar(datos)):
+            # `level: 1` cuelga el día de la persona
+            sheet.set_row(fila, None, None, {'level': 1})
+
+            for col, (_et, clave, tipo, _an) in enumerate(columnas):
+                self._write_celda(sheet, fila, col, clave, tipo, att,
+                                  contexto, i % 2)
 
             fila += 1
 
-        # El total va abajo y no arriba: es lo que se controla contra la
-        # planilla de pago, y con la gente ordenada por nombre queda al lado
-        # de la última fila que se leyó.
-        sheet.write(fila, 0, 'TOTAL (%s)' % self._plural(
-            len(por_empleado), 'persona', 'personas'), fmt['total'])
+        return fila
 
-        for col, (_etiqueta, clave, tipo, _ancho) in enumerate(columnas):
-            if clave == 'name':
+    def _marcas_a_mostrar(self, datos):
+        """Qué días se listan debajo de cada persona: los trabajados.
+
+        Una falta o una licencia no tienen horario ni horas extra, así que
+        con estas columnas quedarían como una fila entera en blanco. La
+        cuenta de días de la fila de la persona ya dice cuántos trabajó.
+        """
+        ausencias = self.env['hr.attendance'].ABSENCE_INCOME_TYPES
+
+        return [att for att in datos['marcas']
+                if att.type_income not in ausencias]
+
+    def _write_celda(self, sheet, fila, col, clave, tipo, att, contexto, banda):
+        fmt = contexto['fmt']
+
+        if clave == 'jerarquia':
+            sheet.write(fila, col, '        %s' % self._etiqueta_dia(att),
+                        fmt['texto'][banda])
+
+        elif clave == 'fecha':
+            if att.check_in_date:
+                sheet.write_datetime(fila, col, att.check_in_date,
+                                     fmt['fecha'][banda])
+            else:
+                sheet.write_blank(fila, col, None, fmt['texto'][banda])
+
+        elif clave in ('entrada', 'salida'):
+            momento = excel.a_local(
+                att.check_in if clave == 'entrada' else att.check_out,
+                contexto['tz'])
+            sheet.write(fila, col,
+                        momento.strftime('%H:%M') if momento else '—',
+                        fmt['centro'][banda])
+
+        elif tipo == 'horas':
+            valor = {
+                'wh': att.worked_hours, 'ot': att.overtime,
+                'hh': att.holiday_hours, 'late': att.hours_late,
+            }[clave] or 0.0
+
+            # En blanco y no en cero: la columna se lee de un vistazo y un
+            # cero en cada día que no hizo extras la ensucia.
+            if valor:
+                sheet.write_number(fila, col, excel.horas_a_excel(valor),
+                                   fmt['horas'][banda])
+            else:
+                sheet.write_blank(fila, col, None, fmt['horas'][banda])
+
+    def _write_total(self, sheet, fila, columnas, personas, dias, totales, fmt):
+        """El total general, al pie.
+
+        Abajo y no arriba: es lo que se controla contra la planilla de pago,
+        y con la gente ordenada por nombre queda al lado de la última fila
+        que se leyó.
+        """
+        sheet.write(fila, 0, 'TOTAL     ·     %s     ·     %s' % (
+            self._plural(personas, 'persona', 'personas'),
+            self._plural(dias, 'día trabajado', 'días trabajados'),
+        ), fmt['total'])
+        sheet.set_row(fila, 22)
+
+        for col, (_et, clave, tipo, _an) in enumerate(columnas):
+            if col == 0:
                 continue
 
             if tipo == 'horas':
@@ -447,104 +557,7 @@ class HrReportLiquidationWizard(models.TransientModel):
                                    excel.horas_a_excel(totales[clave]),
                                    fmt['total_horas'])
             else:
-                sheet.write_number(fila, col, totales[clave],
-                                   fmt['total_entero'])
-
-        sheet.freeze_panes(fila_cab + 1, 0)
-        sheet.autofilter(fila_cab, 0, fila - 1, len(columnas) - 1)
-
-    def _valores_resumen(self, datos):
-        return {
-            'name': datos['name'],
-            'dias': len(datos['dias']),
-            'wh': datos['wh'],
-            'ot': datos['ot'],
-            'hh': datos['hh'],
-            'extra': datos['ot'] + datos['hh'],
-            'late': datos['late'],
-        }
-
-    def _write_detalle(self, workbook, por_empleado):
-        """Una fila por marca, con el nombre repetido en cada una.
-
-        Repetido y no agrupado como en la pantalla de Odoo a propósito: así
-        la hoja es una tabla de verdad, con filtro y tabla dinámica. Los
-        totales por persona ya están en la otra hoja.
-        """
-        sheet = workbook.add_worksheet('Detalle')
-        fmt = self._formatos(workbook)
-        tz = excel.zona_horaria(self.env)
-
-        estados = dict(
-            self.env['hr.attendance']._fields['type_income'].selection)
-        turnos = dict(
-            self.env['hr.attendance']._fields['employee_type_shift'].selection)
-
-        sheet.write(0, 0, '%s · detalle por día' % self._titulo(),
-                    fmt['titulo'])
-        sheet.write(1, 0, self._linea_periodo(), fmt['periodo'])
-
-        fila_cab = 3
-
-        for col, (etiqueta, ancho) in enumerate(self.COLUMNAS_DETALLE):
-            sheet.set_column(col, col, ancho)
-            sheet.write(fila_cab, col, etiqueta, fmt['cab'])
-
-        fila = fila_cab + 1
-
-        for datos in por_empleado:
-            for att in datos['marcas']:
-                banda = fila % 2
-                entrada = excel.a_local(att.check_in, tz)
-                salida = excel.a_local(att.check_out, tz)
-
-                sheet.write(fila, 0, datos['name'], fmt['texto'][banda])
-
-                if att.check_in_date:
-                    sheet.write_datetime(fila, 1, att.check_in_date,
-                                         fmt['fecha'][banda])
-                else:
-                    sheet.write_blank(fila, 1, None, fmt['texto'][banda])
-
-                sheet.write(fila, 2, self._etiqueta_dia(att),
-                            fmt['centro'][banda])
-                sheet.write(fila, 3,
-                            entrada.strftime('%H:%M') if entrada else '—',
-                            fmt['centro'][banda])
-                sheet.write(fila, 4,
-                            salida.strftime('%H:%M') if salida else '—',
-                            fmt['centro'][banda])
-
-                for col, valor in ((5, att.worked_hours), (6, att.overtime),
-                                   (7, att.holiday_hours), (8, att.hours_late)):
-                    sheet.write_number(fila, col,
-                                       excel.horas_a_excel(valor or 0.0),
-                                       fmt['horas'][banda])
-
-                sheet.write(fila, 9, estados.get(att.type_income, ''),
-                            fmt['centro'][banda])
-                sheet.write(fila, 10, att.work_site_id.name or '',
-                            fmt['texto'][banda])
-                sheet.write(fila, 11,
-                            turnos.get(att.employee_type_shift, ''),
-                            fmt['centro'][banda])
-                sheet.write(fila, 12, self._motivo(att), fmt['texto'][banda])
-                fila += 1
-
-        sheet.freeze_panes(fila_cab + 1, 0)
-
-        if fila > fila_cab + 1:
-            sheet.autofilter(fila_cab, 0, fila - 1,
-                             len(self.COLUMNAS_DETALLE) - 1)
-
-    def _motivo(self, attendance):
-        """Por qué ese día no fue normal.
-
-        El motivo de la licencia o del permiso manda sobre la justificación
-        escrita a mano: es el dato cargado en el sistema, no una nota.
-        """
-        return (attendance.absence_reason
-                or (attendance.justification or '').strip() or '')
+                sheet.write_blank(fila, col, None, fmt['total'])
 
     def _etiqueta_dia(self, attendance):
         return dict(attendance._fields['day_of_week'].selection).get(

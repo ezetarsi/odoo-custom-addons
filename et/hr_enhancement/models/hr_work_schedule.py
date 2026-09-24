@@ -75,8 +75,33 @@ class HrWorkSchedule(models.Model):
         string="Sábado: Hora Fin",
         default=12.0,
         tracking=True,
-        help="Hora local hasta la que se liquida la jornada del sábado. "
-             "Lo trabajado después de esa hora va a horas al 100%."
+        help="Hora local hasta la que llega la jornada del sábado.\n\n"
+             "Lo trabajado después de esa hora se paga aparte: al 50% en un "
+             "horario común y al 100% en los eventuales y en los que tienen "
+             "el sábado completo al 100%."
+    )
+
+    # A unos pocos -algunos de Administración- el sábado entero se les paga
+    # al 100%. Al resto, la mañana del sábado les cuenta al 50%.
+    #
+    # Va en el horario y no en la ficha porque es una condición de la
+    # jornada: se arma un horario con esta marca y se le asigna a quien
+    # corresponda. Si estuviera en la persona habría que acordarse de
+    # ponerlo en cada alta.
+    saturday_as_holiday = fields.Boolean(
+        string="Sábado completo al 100%",
+        default=False,
+        tracking=True,
+        help="Todo el sábado se paga al 100%, desde la hora de entrada. Es "
+             "el caso de Administración.\n\n"
+             "Sin tildar -los operarios- el sábado se cumple como jornada: "
+             "de la Hora Inicio a la Hora Fin del sábado son horas "
+             "trabajadas normales, y recién lo que se hace después va al "
+             "50%.\n\n"
+             "El domingo y los feriados van al 100% para todos, tengan o no "
+             "esta marca.\n\n"
+             "No alcanza al turno noche: esa jornada tiene su propia regla "
+             "y no recibe este beneficio."
     )
 
     tolerance_minutes = fields.Integer(

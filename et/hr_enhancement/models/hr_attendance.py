@@ -979,12 +979,19 @@ class HrAttendance(models.Model):
                 # Al eventual la mañana del sábado le cuenta como hora normal
                 att.worked_hours = att._round_hours(base, is_eventual)
                 att.holiday_hours = att._round_hours(after, is_eventual)
-            else:
-                # Al fijo le cuenta todo el sábado al 100%
+            elif schedule.saturday_as_holiday:
+                # Los pocos que tienen el sábado entero al 100%: no se
+                # parte la jornada, va todo al mismo lado.
                 att.holiday_hours = (
                     att._round_hours(base, is_eventual)
                     + att._round_hours(after, is_eventual)
                 )
+            else:
+                # Los operarios cumplen jornada el sábado: de la hora de
+                # inicio a la Hora Fin del sábado son horas trabajadas
+                # normales, y recién lo que se hace después va al 50%.
+                att.worked_hours = att._round_hours(base, is_eventual)
+                att.overtime = att._round_hours(after, is_eventual)
             return
 
         # ---------------- Lunes a viernes ----------------
