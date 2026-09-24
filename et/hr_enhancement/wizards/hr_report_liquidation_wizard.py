@@ -67,6 +67,18 @@ class HrReportLiquidationWizard(models.TransientModel):
         required=True,
     )
 
+    # El año no se elige: siempre es el que corre.
+    #
+    # Liquidar es una tarea del mes en curso, y dejarlo elegible solo abría
+    # la puerta a sacar sin querer el reporte de un año que ya se pagó. Se
+    # muestra igual, en vez de esconderlo, para que quede claro sobre qué
+    # año salió el archivo.
+    # El año se elige, pero solo hacia atrás: el que corre y el anterior.
+    #
+    # Hace falta el anterior porque en enero se liquida la 2ª quincena de
+    # diciembre y el mes del 21/12 al 20/01, que son del año pasado. Más
+    # atrás no se ofrece: liquidar es una tarea del mes en curso, y un año
+    # viejo elegido por error saca el reporte de un período ya pagado.
     anio = fields.Selection(
         selection='_selection_anio',
         string='Año',
@@ -119,14 +131,14 @@ class HrReportLiquidationWizard(models.TransientModel):
 
     @api.model
     def _selection_anio(self):
-        """Los años que se pueden liquidar.
+        """El año en curso y el anterior, en ese orden.
 
-        Se arma alrededor del actual y no con una lista fija para que no
-        haya que tocar el código cada enero.
+        Se arma con la fecha de hoy y no con una lista fija para que no haya
+        que tocar el código cada enero.
         """
         actual = fields.Date.context_today(self).year
 
-        return [(str(a), str(a)) for a in range(actual - 2, actual + 2)]
+        return [(str(actual), str(actual)), (str(actual - 1), str(actual - 1))]
 
     # ==================================================================
     # PERÍODO
@@ -262,7 +274,7 @@ class HrReportLiquidationWizard(models.TransientModel):
         partes = [
             'Del %s al %s' % (desde.strftime('%d/%m/%Y'),
                               hasta.strftime('%d/%m/%Y')),
-            dict(MESES)[self.mes] + ' ' + self.anio,
+            '%s %s' % (dict(MESES)[self.mes], self.anio),
             'Establecimiento: %s' % sedes.get(self.work_site),
         ]
 
