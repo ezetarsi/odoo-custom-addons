@@ -26,12 +26,22 @@ class HrWorkSchedule(models.Model):
     hour_end_night = fields.Float(string="Hora Fin (Noche)", tracking=True)
 
     # Reglas del sábado: antes estaban fijas en el código de asistencias.
-    saturday_start_delay = fields.Float(
-        string="Sábado: entra más tarde (h)",
-        default=1.0,
+    #
+    # `saturday_start_delay` se quitó: era un recargo sobre la hora de la
+    # semana -"el sábado entra una hora más tarde"- y el sábado no funciona
+    # así. Tiene su propio horario, que no es el de la semana corrido una
+    # cantidad fija, y cada vez que cambiaba la hora de entrada normal el
+    # sábado se movía solo sin que nadie lo pidiera.
+    #
+    # La columna sigue en la base -Odoo no la borra al sacar el campo del
+    # modelo-, así que lo cargado no se perdió. El valor ya se pasó a la
+    # hora fija: lo hace `_migrate_saturday_delay_to_hour`.
+    saturday_start_hour = fields.Float(
+        string="Sábado: Hora Inicio",
         tracking=True,
-        help="Horas que se le suman a la Hora Inicio los sábados. "
-             "Con 1.0, si entra 07:00 de lunes a viernes, el sábado entra 08:00."
+        help="Hora local de entrada de los sábados.\n\n"
+             "En cero se usa la Hora Inicio (Normal), que es lo que pasa "
+             "con un horario al que nadie le cargó la hora del sábado."
     )
     saturday_end_hour = fields.Float(
         string="Sábado: Hora Fin",
@@ -146,8 +156,74 @@ class HrWorkSchedule(models.Model):
                     'Horario laboral por defecto del tipo %s: %s.',
                     label, first.name)
 
+    def _saturday_start(self):
+        """Hora de entrada de los sábados.
+
+        En cero cae en la hora de la semana: es lo que pasa con un horario
+        que nadie configuró para el sábado, y evita que un cero accidental
+        mande a todos a entrar a medianoche.
+
+        Está acá y no repetido en cada cálculo porque lo usan el retraso,
+        el reparto de horas y las ausencias, y si el respaldo no fuera el
+        mismo en los tres, el mismo sábado se mediría distinto en cada uno.
+        """
+        self.ensure_one()
+
+        return self.saturday_start_hour or self.hour_start
+
+    @api.model
+    def _migrate_saturday_delay_to_hour(self):
+        """Pasa el recargo del sábado a la hora de entrada fija.
+
+        Sin esto, al sacar `saturday_start_delay` todos los horarios
+        quedarían con el sábado en cero, o sea entrando a la misma hora que
+        el resto de la semana, que no es lo que estaba configurado.
+
+        Corre una sola vez y se marca en `ir.config_parameter`: no puede
+        apoyarse en que el origen quede vacío porque la columna vieja no se
+        borra. Para rehacerla hay que borrar ese parámetro en Ajustes >
+        Técnico > Parámetros del sistema.
+        """
+        parametros = self.env['ir.config_parameter'].sudo()
+        clave = 'hr_enhancement.saturday_start_hour_migration_done'
+
+        if parametros.get_param(clave):
+            return
+
+        # La columna vieja puede no existir en una base nueva, donde el
+        # campo nunca llegó a crearse.
+        self.env.cr.execute("""
+            SELECT 1 FROM information_schema.columns
+             WHERE table_name = 'hr_work_schedule'
+               AND column_name = 'saturday_start_delay'
+        """)
+
+        if not self.env.cr.fetchone():
+            parametros.set_param(clave, '1')
+            return
+
+        self.env.cr.execute("""
+            UPDATE hr_work_schedule
+               SET saturday_start_hour = COALESCE(hour_start, 0)
+                                       + COALESCE(saturday_start_delay, 0)
+             WHERE COALESCE(saturday_start_hour, 0) = 0
+               AND COALESCE(hour_start, 0)
+                 + COALESCE(saturday_start_delay, 0) > 0
+        """)
+        migrados = self.env.cr.rowcount
+
+        if migrados:
+            self.invalidate_cache(['saturday_start_hour'])
+            _logger.info(
+                'Sábado: %s horarios laborales pasaron del recargo a una hora '
+                'de entrada fija. Conviene revisarla: el recargo venía con 1 '
+                'hora por defecto aunque nadie lo hubiera configurado.',
+                migrados)
+
+        parametros.set_param(clave, '1')
+
     @api.constrains('hour_start', 'hour_end', 'hour_start_night', 'hour_end_night',
-                    'saturday_end_hour', 'saturday_start_delay',
+                    'saturday_end_hour', 'saturday_start_hour',
                     'early_leave_limit_hour')
     def _check_hour_ranges(self):
         for schedule in self:
@@ -156,6 +232,7 @@ class HrWorkSchedule(models.Model):
                 'Hora Fin (Normal)': schedule.hour_end,
                 'Hora Inicio (Noche)': schedule.hour_start_night,
                 'Hora Fin (Noche)': schedule.hour_end_night,
+                'Sábado: Hora Inicio': schedule.saturday_start_hour,
                 'Sábado: Hora Fin': schedule.saturday_end_hour,
                 'Salida anticipada antes de': schedule.early_leave_limit_hour,
             }
@@ -169,4 +246,12 @@ class HrWorkSchedule(models.Model):
             if schedule.hour_end and schedule.hour_start >= schedule.hour_end:
                 raise ValidationError(
                     'La Hora Fin (Normal) debe ser posterior a la Hora Inicio.'
+                )
+
+            if (schedule.saturday_start_hour and schedule.saturday_end_hour
+                    and schedule.saturday_start_hour
+                    >= schedule.saturday_end_hour):
+                raise ValidationError(
+                    'La Hora Fin del sábado debe ser posterior a la Hora '
+                    'Inicio del sábado.'
                 )

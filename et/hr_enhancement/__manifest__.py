@@ -43,6 +43,7 @@
         #Migraciones de datos (idempotentes, corren en cada actualización)
         'data/hr_employee_reader_migration.xml',
         'data/hr_work_schedule_defaults.xml',
+        'data/hr_work_schedule_saturday_migration.xml',
         'data/hr_attendance_work_site_migration.xml',
         'data/purchase_request_group_seed.xml',
         'data/purchase_request_photo_migration.xml',
@@ -81,6 +82,7 @@
         'views/hr_holiday_custom_views.xml',
         'views/hr_temp_attendance_views.xml',
         'views/hr_report_attendance_wizard_views.xml',
+        'views/hr_report_liquidation_wizard_views.xml',
         'views/hr_attendance_create_wizard_views.xml',
         'views/hr_attendance_absence_wizard_views.xml',
         'views/hr_attendance_import_wizard_views.xml',

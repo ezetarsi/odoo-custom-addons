@@ -17,6 +17,41 @@ BORDE = '#D9D2D7'
 FORMATO_HORAS = '[h]:mm:ss'
 
 
+DEFAULT_TZ = 'America/Argentina/Buenos_Aires'
+
+
+def zona_horaria(env):
+    """Zona con la que se muestran las horas de los reportes.
+
+    Es la de la EMPRESA y no la del usuario: los reportes que salen por
+    cron corren como OdooBot, que normalmente no tiene zona cargada, y sus
+    horas saldrían en UTC -tres horas corridas- mientras que las del mismo
+    reporte bajado a mano saldrían bien.
+
+    Vive acá, con el resto del armado del Excel, porque la usan los dos
+    reportes: si cada uno tuviera la suya, el mismo horario podría salir
+    distinto en cada archivo.
+    """
+    import pytz
+
+    nombre = env.company.partner_id.tz or DEFAULT_TZ
+
+    try:
+        return pytz.timezone(nombre)
+    except pytz.UnknownTimeZoneError:
+        return pytz.timezone(DEFAULT_TZ)
+
+
+def a_local(dt, tz):
+    """Datetime de Odoo -UTC, sin zona- a la zona del reporte."""
+    import pytz
+
+    if not dt:
+        return None
+
+    return pytz.utc.localize(dt).astimezone(tz)
+
+
 def horas_a_excel(horas):
     """Horas float -> fracción de día, que es como Excel guarda una hora.
 

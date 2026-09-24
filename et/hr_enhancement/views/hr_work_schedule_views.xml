@@ -41,7 +41,7 @@
                             <field name="hour_end_night" widget="float_time"/>
                         </group>
                         <group string="Sábado">
-                            <field name="saturday_start_delay" widget="float_time"/>
+                            <field name="saturday_start_hour" widget="float_time"/>
                             <field name="saturday_end_hour" widget="float_time"/>
                         </group>
                         <group string="Tolerancia">

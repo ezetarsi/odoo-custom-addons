@@ -266,6 +266,24 @@
         sequence="2"
         groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
 
+    <!-- Los dos de abajo son para pagar, no para medir: salen por quincena
+         y por mes de liquidación, y terminan en un total por persona. -->
+    <menuitem
+        id="hr_enhancement.menu_hr_report_quincena_eventual"
+        name="Quincena de Eventuales"
+        parent="hr_enhancement.menu_hr_payroll_reports"
+        action="hr_enhancement.action_hr_report_quincena_eventual_wizard"
+        sequence="3"
+        groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
+
+    <menuitem
+        id="hr_enhancement.menu_hr_report_overtime_month"
+        name="Horas Extra de Fijos"
+        parent="hr_enhancement.menu_hr_payroll_reports"
+        action="hr_enhancement.action_hr_report_overtime_month_wizard"
+        sequence="4"
+        groups="hr_enhancement.group_hr_supervisor,hr_enhancement.group_hr_administrador"/>
+
 
     <!-- ===== Configuración =====
          La sección se define en menu_root.xml, con el motivo de su grupo. -->

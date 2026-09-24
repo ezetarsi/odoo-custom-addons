@@ -477,7 +477,7 @@ class HrAttendance(models.Model):
                 hour_start = schedule.hour_start
 
                 if dow == 5:
-                    hour_start += schedule.saturday_start_delay
+                    hour_start = schedule._saturday_start()
 
                 start_dt = att._schedule_dt(local_date, hour_start, tz)
 
@@ -948,9 +948,7 @@ class HrAttendance(models.Model):
 
         # ---------------- Sábado ----------------
         if dow == 5:
-            start_dt = att._schedule_dt(
-                day, schedule.hour_start + schedule.saturday_start_delay, tz
-            )
+            start_dt = att._schedule_dt(day, schedule._saturday_start(), tz)
             sat_end_dt = att._schedule_dt(day, schedule.saturday_end_hour, tz)
 
             eff_in = max(ci_floor, start_dt)

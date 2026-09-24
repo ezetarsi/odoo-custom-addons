@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+    <record id="views_hr_report_liquidation_wizard" model="ir.ui.view">
+        <field name="name">hr.report.liquidation.wizard.form</field>
+        <field name="model">hr.report.liquidation.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Reporte de liquidación" create="false" edit="false">
+                <group>
+                    <group string="Período">
+                        <!-- Lo fija el menú: son dos reportes distintos, no
+                             dos variantes del mismo. Sigue acá, invisible,
+                             porque de él dependen la quincena, el dominio de
+                             Empleados y el rango de fechas. -->
+                        <field name="period_mode" invisible="1"/>
+                        <field name="anio"/>
+                        <field name="mes"/>
+                        <field name="quincena"
+                               attrs="{'invisible': [('period_mode', '!=', 'quincena')],
+                                       'required': [('period_mode', '=', 'quincena')]}"/>
+                        <!-- El rango a la vista: "Febrero" en horas extra va
+                             hasta el 20 de marzo, y sin verlo es fácil
+                             liquidar el mes equivocado. -->
+                        <field name="date_start" readonly="1"/>
+                        <field name="date_end" readonly="1"/>
+                    </group>
+                    <group string="Alcance">
+                        <field name="work_site" widget="radio"/>
+                        <field name="employee_type_shift" widget="radio"/>
+                        <field name="todos"/>
+                        <field name="employee_ids" widget="many2many_tags"
+                               attrs="{'invisible': [('todos', '=', True)]}"
+                               domain="[('employee_type', '=', period_mode == 'quincena' and 'eventual' or 'employee'),
+                                        ('state', '!=', 'inactive'),
+                                        ('type_shift', 'in', employee_type_shift == 'all' and ['day', 'night'] or [employee_type_shift])]"/>
+                    </group>
+                </group>
+                <footer>
+                    <button name="action_generar_excel" type="object"
+                            string="Generar Excel" class="btn-primary"/>
+                    <button string="Cancelar" class="btn-secondary" special="cancel"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <!-- ==================================================================
+         Dos entradas y no una con un selector.
+
+         La quincena del 1 al 15 y del 16 a fin de mes es la forma en que se
+         le paga al eventual; el mes del 21 al 20, la del fijo. Son períodos
+         distintos para gente distinta, así que juntarlos en un solo
+         formulario obligaría a elegir dos veces lo mismo y dejaría elegir
+         combinaciones que nadie liquida.
+         ================================================================== -->
+    <record id="action_hr_report_quincena_eventual_wizard" model="ir.actions.act_window">
+        <field name="name">Quincena de Eventuales</field>
+        <field name="res_model">hr.report.liquidation.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="views_hr_report_liquidation_wizard"/>
+        <field name="target">new</field>
+        <field name="context">{'default_period_mode': 'quincena', 'default_work_site': 'DEP'}</field>
+    </record>
+
+    <record id="action_hr_report_overtime_month_wizard" model="ir.actions.act_window">
+        <field name="name">Horas Extra de Fijos</field>
+        <field name="res_model">hr.report.liquidation.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="views_hr_report_liquidation_wizard"/>
+        <field name="target">new</field>
+        <!-- Los fijos están en las dos sedes, así que acá el establecimiento
+             arranca en Ambos y no en Depósito. -->
+        <field name="context">{'default_period_mode': 'extra', 'default_work_site': 'all'}</field>
+    </record>
+
+</odoo>

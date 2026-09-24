@@ -232,11 +232,7 @@ class HrAbsence(models.Model):
             return schedule.hour_start_night, schedule.hour_end_night
 
         if self.date.weekday() == 5:
-            return (
-                (schedule.hour_start or 0.0)
-                + (schedule.saturday_start_delay or 0.0),
-                schedule.saturday_end_hour,
-            )
+            return schedule._saturday_start(), schedule.saturday_end_hour
 
         return schedule.hour_start, schedule.hour_end
 

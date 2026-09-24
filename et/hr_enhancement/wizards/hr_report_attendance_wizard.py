@@ -69,26 +69,14 @@ class HrReportAttendanceWizard(models.TransientModel):
     # ==================================================================
     # ZONA HORARIA
     # ==================================================================
+    # Las dos viven en `excel.py` desde que hay un segundo reporte: con una
+    # copia en cada wizard, el mismo horario podía salir distinto en cada
+    # archivo si alguien tocaba una sola.
     def _report_tz(self):
-        """Zona con la que se muestran las horas del reporte.
-
-        Es la de la EMPRESA y no la del usuario: el cron corre como OdooBot,
-        que normalmente no tiene zona cargada, y las horas del reporte
-        semanal saldrían en UTC —tres horas corridas— mientras que las del
-        mismo reporte bajado a mano saldrían bien.
-        """
-        tz_name = self.env.company.partner_id.tz or DEFAULT_TZ
-
-        try:
-            return pytz.timezone(tz_name)
-        except pytz.UnknownTimeZoneError:
-            return pytz.timezone(DEFAULT_TZ)
+        return excel.zona_horaria(self.env)
 
     def _to_local(self, dt):
-        if not dt:
-            return None
-
-        return pytz.utc.localize(dt).astimezone(self._report_tz())
+        return excel.a_local(dt, self._report_tz())
 
     # ==================================================================
     # SELECCIÓN DE REGISTROS

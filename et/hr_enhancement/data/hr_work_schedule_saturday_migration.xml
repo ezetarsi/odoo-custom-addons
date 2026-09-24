@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<odoo>
+
+    <!--
+        Pasa la regla del sábado del recargo a una hora de entrada fija.
+
+        El sábado se configuraba como "entra N horas más tarde" sobre la
+        hora de la semana. Eso ataba las dos cosas: cambiar la hora de
+        entrada normal movía sola la del sábado, y el recargo venía con 1
+        hora por defecto en horarios donde nadie lo había pensado.
+
+        Esto copia lo que estaba configurado -hora normal + recargo- al
+        campo nuevo, así ninguna jornada de sábado cambia de un día para el
+        otro por la actualización.
+
+        La columna vieja NO se borra: es el respaldo por si el pase salió
+        mal, y se puede consultar por SQL.
+
+        Es idempotente y se marca en ir.config_parameter, así que las
+        actualizaciones siguientes salen sin tocar nada.
+    -->
+    <function model="hr.work.schedule" name="_migrate_saturday_delay_to_hour"/>
+
+</odoo>
