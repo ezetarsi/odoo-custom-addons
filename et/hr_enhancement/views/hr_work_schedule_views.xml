@@ -8,6 +8,8 @@
                 <field name="sequence" widget="handle"/>
                 <field name="name"/>
                 <field name="type"/>
+                <field name="work_site_id"/>
+                <field name="works_saturday" widget="boolean_toggle"/>
                 <field name="hour_start" widget="float_time"/>
                 <field name="hour_end" widget="float_time"/>
                 <field name="hour_start_night" widget="float_time" />
@@ -28,6 +30,7 @@
                         <group string="Información General">
                             <field name="name"/>
                             <field name="type"/>
+                            <field name="work_site_id"/>
                             <field name="hour_start" widget="float_time"/>
                             <field name="hour_end" widget="float_time"/>
                             <field name="state"/>
@@ -41,8 +44,13 @@
                             <field name="hour_end_night" widget="float_time"/>
                         </group>
                         <group string="Sábado">
-                            <field name="saturday_start_hour" widget="float_time"/>
-                            <field name="saturday_end_hour" widget="float_time"/>
+                            <field name="works_saturday"/>
+                            <!-- Sin sábado laboral no hay horas que pautar:
+                                 se cobra todo al 100% desde la marca. -->
+                            <field name="saturday_start_hour" widget="float_time"
+                                   attrs="{'invisible': [('works_saturday', '=', False)]}"/>
+                            <field name="saturday_end_hour" widget="float_time"
+                                   attrs="{'invisible': [('works_saturday', '=', False)]}"/>
                         </group>
                         <group string="Tolerancia">
                             <field name="tolerance_minutes"/>

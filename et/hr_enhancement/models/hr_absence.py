@@ -232,6 +232,11 @@ class HrAbsence(models.Model):
             return schedule.hour_start_night, schedule.hour_end_night
 
         if self.date.weekday() == 5:
+            # Sin horario de sábado no hay jornada pautada, así que tampoco
+            # hay contra qué medir un permiso de ese día.
+            if not schedule.works_saturday:
+                return 0.0, 0.0
+
             return schedule._saturday_start(), schedule.saturday_end_hour
 
         return schedule.hour_start, schedule.hour_end

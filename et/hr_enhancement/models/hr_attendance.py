@@ -477,6 +477,11 @@ class HrAttendance(models.Model):
                 hour_start = schedule.hour_start
 
                 if dow == 5:
+                    # Sin horario de sábado no hay hora de entrada contra la
+                    # cual medir: el que viene igual no llega tarde.
+                    if not schedule.works_saturday:
+                        continue
+
                     hour_start = schedule._saturday_start()
 
                 start_dt = att._schedule_dt(local_date, hour_start, tz)
@@ -948,6 +953,16 @@ class HrAttendance(models.Model):
 
         # ---------------- Sábado ----------------
         if dow == 5:
+            # Sin horario de sábado se paga como un domingo: todo al 100% y
+            # desde la hora en que marcó. Es lo que pasa en Lavalle, donde
+            # no se trabaja ese día: el que viene no tiene jornada pautada,
+            # así que no hay tramo "normal" que descontarle ni una hora de
+            # inicio desde la cual empezar a contar.
+            if not schedule.works_saturday:
+                total = max(0.0, (check_out - att.check_in).total_seconds())
+                att.holiday_hours = att._round_hours(total, is_eventual)
+                return
+
             start_dt = att._schedule_dt(day, schedule._saturday_start(), tz)
             sat_end_dt = att._schedule_dt(day, schedule.saturday_end_hour, tz)
 

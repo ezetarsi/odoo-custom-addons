@@ -25,6 +25,34 @@ class HrWorkSchedule(models.Model):
     hour_start_night = fields.Float(string="Hora Inicio (Noche)", tracking=True)
     hour_end_night = fields.Float(string="Hora Fin (Noche)", tracking=True)
 
+    work_site_id = fields.Many2one(
+        'hr.work.site',
+        string="Establecimiento",
+        tracking=True,
+        help="Sede a la que corresponde este horario. Sirve para saber cuál "
+             "es cuál al asignarlo en la ficha, porque cada sede trabaja "
+             "distinto: en Lavalle no se trabaja el sábado y en Depósito sí.\n\n"
+             "El cálculo usa el horario que tiene cargado el empleado, no el "
+             "de la sede donde fichó ese día: el de Depósito que un día va a "
+             "Lavalle sigue teniendo su jornada."
+    )
+
+    # Va como marca propia y no deducido del establecimiento a propósito.
+    # Atarlo a "si la sede es Lavalle" metería el nombre de una sede adentro
+    # del cálculo de horas, y se rompería el día que abran otra sede o que
+    # Lavalle empiece a trabajar los sábados. Así queda dicho en el horario,
+    # que es donde se mira.
+    works_saturday = fields.Boolean(
+        string="Se trabaja el sábado",
+        default=True,
+        tracking=True,
+        help="Sin tildar, el sábado no tiene hora de entrada pautada: el que "
+             "venga igual cobra TODAS las horas al 100%, contadas desde la "
+             "hora en que marcó y no desde una hora de inicio que no existe. "
+             "Tampoco puede llegar tarde, porque no hay contra qué medirlo.\n\n"
+             "Es el caso de Lavalle."
+    )
+
     # Reglas del sábado: antes estaban fijas en el código de asistencias.
     #
     # `saturday_start_delay` se quitó: era un recargo sobre la hora de la

@@ -327,16 +327,31 @@ class HrReportLiquidationWizard(models.TransientModel):
                 'border': 1, 'border_color': excel.BORDE, 'align': 'center'}),
         }
 
-    # Hoja de resumen: una fila por persona. Es la que se usa para pagar.
-    COLUMNAS_RESUMEN = (
-        ('EMPLEADO', 'name', 'texto', 34),
-        ('DÍAS TRAB.', 'dias', 'entero', 11),
-        ('HS. TRABAJADAS', 'wh', 'horas', 15),
-        ('HS. AL 50%', 'ot', 'horas', 13),
-        ('HS. AL 100%', 'hh', 'horas', 13),
-        ('TOTAL EXTRA', 'extra', 'horas', 13),
-        ('HS. RETRASO', 'late', 'horas', 13),
-    )
+    def _columnas_resumen(self):
+        """Columnas de la hoja de resumen, que es la que se usa para pagar.
+
+        Las horas trabajadas no van en el reporte de horas extra: ahí lo que
+        se liquida son las extras, y tener al lado el total de la jornada
+        normal se presta a sumar de más. En la quincena del eventual sí van,
+        porque es justamente lo que se le paga.
+
+        En el detalle quedan siempre: ahí no se suma nada, se controla el
+        día contra la marca.
+        """
+        columnas = [
+            ('EMPLEADO', 'name', 'texto', 34),
+            ('DÍAS TRAB.', 'dias', 'entero', 11),
+        ]
+
+        if self.period_mode != 'extra':
+            columnas.append(('HS. TRABAJADAS', 'wh', 'horas', 15))
+
+        return columnas + [
+            ('HS. AL 50%', 'ot', 'horas', 13),
+            ('HS. AL 100%', 'hh', 'horas', 13),
+            ('TOTAL EXTRA', 'extra', 'horas', 13),
+            ('HS. RETRASO', 'late', 'horas', 13),
+        ]
 
     # Hoja de detalle: una fila por marca, las mismas columnas que la lista
     # de asistencias.
@@ -344,7 +359,10 @@ class HrReportLiquidationWizard(models.TransientModel):
         ('EMPLEADO', 34), ('FECHA', 11), ('DÍA', 11), ('ENTRADA', 9),
         ('SALIDA', 9), ('HS. TRABAJADAS', 15), ('HS. AL 50%', 13),
         ('HS. AL 100%', 13), ('HS. RETRASO', 13), ('TIPO DE INGRESO', 16),
-        ('ESTABLECIMIENTO', 18), ('TURNO', 12), ('MOTIVO / JUSTIFICACIÓN', 42),
+        ('ESTABLECIMIENTO', 18), ('TURNO', 12),
+        # Ancha de verdad: acá caen la justificación del lector -que son
+        # frases largas- y el motivo de la licencia o del permiso.
+        ('MOTIVO / JUSTIFICACIÓN', 80),
     )
 
     def _build_workbook(self, attendances):
@@ -367,14 +385,14 @@ class HrReportLiquidationWizard(models.TransientModel):
     def _write_resumen(self, workbook, por_empleado):
         sheet = workbook.add_worksheet('Resumen')
         fmt = self._formatos(workbook)
+        columnas = self._columnas_resumen()
 
         sheet.write(0, 0, self._titulo(), fmt['titulo'])
         sheet.write(1, 0, self._linea_periodo(), fmt['periodo'])
 
         fila_cab = 3
 
-        for col, (etiqueta, _clave, _tipo, ancho) in enumerate(
-                self.COLUMNAS_RESUMEN):
+        for col, (etiqueta, _clave, _tipo, ancho) in enumerate(columnas):
             sheet.set_column(col, col, ancho)
             sheet.write(fila_cab, col, etiqueta, fmt['cab'])
 
@@ -386,8 +404,7 @@ class HrReportLiquidationWizard(models.TransientModel):
             banda = i % 2
             valores = self._valores_resumen(datos)
 
-            for col, (_etiqueta, clave, tipo, _ancho) in enumerate(
-                    self.COLUMNAS_RESUMEN):
+            for col, (_etiqueta, clave, tipo, _ancho) in enumerate(columnas):
                 valor = valores[clave]
 
                 if tipo == 'horas':
@@ -409,8 +426,7 @@ class HrReportLiquidationWizard(models.TransientModel):
         sheet.write(fila, 0, 'TOTAL (%s)' % self._plural(
             len(por_empleado), 'persona', 'personas'), fmt['total'])
 
-        for col, (_etiqueta, clave, tipo, _ancho) in enumerate(
-                self.COLUMNAS_RESUMEN):
+        for col, (_etiqueta, clave, tipo, _ancho) in enumerate(columnas):
             if clave == 'name':
                 continue
 
@@ -423,7 +439,7 @@ class HrReportLiquidationWizard(models.TransientModel):
                                    fmt['total_entero'])
 
         sheet.freeze_panes(fila_cab + 1, 0)
-        sheet.autofilter(fila_cab, 0, fila - 1, len(self.COLUMNAS_RESUMEN) - 1)
+        sheet.autofilter(fila_cab, 0, fila - 1, len(columnas) - 1)
 
     def _valores_resumen(self, datos):
         return {
